@@ -1,0 +1,3162 @@
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; The player: the original's platform engine (oPlayer1's step around
+; characterStepEvent, moveTo, the ledge-flip's Animation End). docs/GAME.md.
+;
+; Step 1a: running, variable jumps, gravity, landing, walls, ceilings, looking up.
+; Step 1b: ladders and their tops (ledges to stand on), hanging on ledges,
+; ducking, the ledge-flip. Push blocks are solid cells here: moving them is next.
+;
+; Positions are the original's pixels (16 a tile, 16 bits). Speeds and accelerations
+; are 8.8 fixed point, signed. One call is one step of the original (30 a second).
+; The parts follow characterStepEvent's order; each is marked with its lines.
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+ST_STAND   = 10
+ST_RUN     = 11
+ST_DUCK    = 12
+ST_LOOK    = 13
+ST_CLIMB   = 14
+ST_JUMP    = 15
+ST_FALL    = 16
+ST_HANG    = 23
+ST_DTH     = 24               ; DUCKTOHANG: the ledge-flip
+
+K_L        = $01              ; KEYS bits
+K_R        = $02
+K_U        = $04
+K_D        = $08
+K_J        = $10
+
+; the player's other variables, in RAM
+HANGC      = $1F00            ; hangCount
+LADT       = $1F01            ; ladderTimer
+CLAD       = $1F02            ; colLadder
+CPB        = $1F03            ; colPlatBot
+CPL        = $1F04            ; colPlat
+GRAVF      = $1F05            ; grav: 1, or 0 while hanging and flipping
+DTHL       = $1F06            ; the ledge-flip's animation, 8.8 frames
+DTHH       = $1F07
+XPRL       = $1F08            ; xPrev, yPrev (line 60)
+XPRH       = $1F09
+YPRL       = $1F0A
+YPRH       = $1F0B
+LADXL      = $1F0C            ; a ladder found: its cell's x, y
+LADXH      = $1F0D
+LADYL      = $1F0E
+LADYH      = $1F0F
+PTXL       = $1F10            ; a point to test
+PTXH       = $1F11
+PTYL       = $1F12
+PTYH       = $1F13
+YFRIC      = $1F14            ; yFric x 256: 0 stands for 1.0
+CMASK      = $1F15            ; the map bit a collision line tests
+VTOP       = $1F16            ; the bounds' top for a side line: TBOFF, or TBOFF-5 moving
+PINX       = $1F17            ; a tested point's x within its cell
+T1         = $1F18
+CXM6       = $1FB0            ; this step's cells for the collision flags: the columns of
+CXM5       = $1FB1            ;   x-6, x-5, x+4, x+5 and the rows of y-TBOFF, y-TBOFF-1,
+CXP4       = $1FB2            ;   y+7, y+8 (pl_cells)
+CXP5       = $1FB3
+RYT        = $1FB4
+RYT1       = $1FB5
+RYB7       = $1FB6
+RYB8       = $1FB7
+PSPR       = $1F19            ; the sprite the original shows (SP_*): its box for
+                              ;   instance_place (characterSprite, at the step's end)
+FDRAW      = $1F1A            ; facing at the last draw: 1 mirrors the box (image_xscale)
+PUSHT      = $1F1B            ; pushTimer
+BXL        = $1F1C            ; a box's x offsets, mirrored if need be
+BXR        = $1F1D
+
+SP_STAND   = 0                ; the sprites (PBL/PBR/PBT/PBB: their boxes)
+SP_WHOA    = 1
+SP_RUN     = 2
+SP_LOOKRUN = 3
+SP_DUCK    = 4
+SP_CRAWL   = 5
+SP_LOOK    = 6
+SP_JUMP    = 7
+SP_FALL    = 8
+SP_HANG    = 9
+SP_PUSH    = 10
+SP_CLIMB   = 11
+SP_DTH     = 12
+SP_STUN    = 13               ; stunned and dead (lines 2066-2079): sStunL, sDieL,
+SP_DIE     = 14               ;   sDieLBounce, sDieLFall, sDieLL, sDieLR
+SP_DIEB    = 15
+SP_DIEF    = 16
+SP_DIELL   = 17
+SP_DIELR   = 18
+
+; the player's life and hurt (CPU bank RAM: reset sets them)
+PLIFE      = $4DE0            ; global.plife, signed
+INVINC     = $4DE1            ; invincible (steps)
+BLINK      = $4DE2            ; blink (steps)
+STUNNED    = $4DE3
+DEAD       = $4DE4
+STUNT      = $4DE5            ; stunTimer
+FALLT      = $4DE6            ; fallTimer (at most 255)
+BOUNCED    = $4DE7
+BLTOG      = $4DE8            ; blinkToggle: 1 shown dim (the draw's)
+KRAW       = $4DE9            ; the stick and button this step (K_*)
+PSTRT      = $4DED            ; the player's yVel run (vgrav), and what vgrav last wrote
+PVGL       = $4DEE
+PVGH       = $4DEF
+VN         = $4DEA            ; vscale's work
+VD         = $4DEB
+VSG        = $4DEC
+
+pl_step:
+    INC TIMEL                   ; oGame.time: moveTo spreads fractions by it
+    BNE ps_t
+    INC TIMEH
+ps_t:
+    JSR pl_pad                  ; the gamepad (oGamepad, every step): pressed, released
+    JSR pl_active               ; oPlayer1's lines 515-571: the stun's timer, the fall's
+    LDA STUNNED                 ;   timer, the long drop
+    ORA DEAD
+    BEQ ps_live
+    LDA PST                     ; (line 594) stunned or dead: standing, unless ducking
+    CMP #ST_DUCK                ;   or in the ledge-flip
+    BEQ ps_still
+    CMP #ST_DTH
+    BEQ ps_still
+    LDA #ST_STAND
+    STA PST
+ps_still:
+    JSR pl_still                ; lines 602-658: the bounces
+    JMP pl_after
+ps_live:
+    LDA PST                     ; the ledge-flip: oPlayer1 skips the engine while it
+    CMP #ST_DTH                 ;   plays (its step's line 590)
+    BNE ps_eng
+    JSR flip_anim
+    JMP pl_after
+ps_eng:
+    JSR ps_engine
+pl_after:
+    JSR pl_hurtspr              ; lines 2010-2079: the stun's and death's sprites
+    JSR pl_died                 ; line 2124: no life left
+    JMP pl_count                ; line 2201: invincibility and blink
+ps_engine:
+    LDA #10                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR blk_near                ; the push blocks this step's tests take in
+    LDA PXL                     ; xPrev, yPrev
+    STA XPRL
+    LDA PXH
+    STA XPRH
+    LDA PYL
+    STA YPRL
+    LDA PYH
+    STA YPRH
+
+; ---- keys (lines 9-60) ----
+    LDA #11                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA KRAW                    ; the stick and button this step (pl_pad)
+    STA KEYS
+    LDA KEYS                    ; kLeftPushedSteps, kRightPushedSteps
+    AND #K_L
+    BEQ ps_nl
+    INC KLPS
+    BNE ps_l1
+    DEC KLPS
+    JMP ps_l1
+ps_nl:
+    STA KLPS
+ps_l1:
+    LDA KEYS
+    AND #K_R
+    BEQ ps_nr
+    INC KRPS
+    BNE ps_r1
+    DEC KRPS
+    JMP ps_r1
+ps_nr:
+    STA KRPS
+ps_r1:
+
+; ---- collisions (lines 91-116) ----
+    LDA #12                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR pl_flags                ; colLeft, colRight, colTop, colBot, the ledges
+
+; ---- running (lines 131-177), not climbing or hanging ----
+    LDA #13                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA PST
+    CMP #ST_CLIMB
+    BEQ ps_norun
+    CMP #ST_HANG
+    BNE ps_run
+ps_norun:
+    JMP ps_ladders
+ps_run:
+    LDA KREL                    ; a released key nudges a stopped player half a pixel
+    AND #K_L
+    BEQ ps_rl
+    JSR xv_small
+    BCC ps_rl
+    LDA XAL
+    SEC
+    SBC #$80
+    STA XAL
+    LDA XAH
+    SBC #0
+    STA XAH
+ps_rl:
+    LDA KREL
+    AND #K_R
+    BEQ ps_rr
+    JSR xv_small
+    BCC ps_rr
+    LDA XAL
+    CLC
+    ADC #$80
+    STA XAL
+    LDA XAH
+    ADC #0
+    STA XAH
+ps_rr:
+    LDA KEYS                    ; left and not right
+    AND #K_L+K_R
+    CMP #K_L
+    BNE ps_runr
+    LDA CSL                     ; a push block: on the ground, not ducking, push
+    BEQ ps_lnorm
+    JSR on_ground
+    BCC ps_fl
+    LDA PST
+    CMP #ST_DUCK
+    BEQ ps_fl
+    DEC XAH                     ; xAcc -= 1, pushTimer += 10
+    JSR push10
+    JMP ps_fl
+ps_lnorm:
+    LDA KLPS
+    CMP #3
+    BCC ps_fl
+    LDA PFACE
+    BEQ ps_accl
+    JSR xv_small
+    BCC ps_fl
+ps_accl:
+    LDA XAH                     ; xAcc -= runAcc (3)
+    SEC
+    SBC #3
+    STA XAH
+ps_fl:
+    LDA #0
+    STA PFACE
+ps_runr:
+    LDA KEYS                    ; right and not left
+    AND #K_L+K_R
+    CMP #K_R
+    BNE ps_ladders
+    LDA CSR
+    BEQ ps_rnorm
+    JSR on_ground
+    BCC ps_fr
+    LDA PST
+    CMP #ST_DUCK
+    BEQ ps_fr
+    INC XAH                     ; xAcc += 1, pushTimer += 10
+    JSR push10
+    JMP ps_fr
+ps_rnorm:
+    LDA CSL                     ; (the original: kRightPushedSteps > 2 or colSolidLeft)
+    BNE ps_rok
+    LDA KRPS
+    CMP #3
+    BCC ps_fr
+ps_rok:
+    LDA PFACE
+    BNE ps_accr
+    JSR xv_small
+    BCC ps_fr
+ps_accr:
+    LDA XAH
+    CLC
+    ADC #3
+    STA XAH
+ps_fr:
+    LDA #1
+    STA PFACE
+
+; ---- ladders (lines 185-236) ----
+ps_ladders:
+    LDA #14                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA PST
+    CMP #ST_CLIMB
+    BEQ ps_climb
+    LDA LADT
+    BEQ ps_nolad
+    DEC LADT
+ps_nolad:
+    JMP ps_grav
+ps_climb:
+    LDA #10
+    STA LADT
+    LDA #0                      ; on a ladder: x to its middle
+    LDY #0
+    JSR pt_ladder
+    BEQ ps_c0
+    JSR pt_mid
+ps_c0:
+    LDA KEYS
+    AND #K_L
+    BEQ ps_c1
+    LDA #0
+    STA PFACE
+    JMP ps_c2
+ps_c1:
+    LDA KEYS
+    AND #K_R
+    BEQ ps_c2
+    LDA #1
+    STA PFACE
+ps_c2:
+    LDA KEYS
+    AND #K_U
+    BEQ ps_cdown
+    LDA #0                      ; up: a ladder (or its top) 8 above
+    LDY #$F8
+    JSR pt_ladder_or_top
+    BEQ ps_cjump
+    LDA YAL                     ; yAcc -= climbAcc (0.6)
+    SEC
+    SBC #154
+    STA YAL
+    LDA YAH
+    SBC #0
+    STA YAH
+    JMP ps_cjump
+ps_cdown:
+    LDA KEYS
+    AND #K_D
+    BEQ ps_cjump
+    LDA #0                      ; down: a ladder (or its top) 8 below
+    LDY #8
+    JSR pt_ladder_or_top
+    BEQ ps_cfall
+    LDA YAL
+    CLC
+    ADC #154
+    STA YAL
+    LDA YAH
+    ADC #0
+    STA YAH
+    JMP ps_cbot
+ps_cfall:
+    LDA #ST_FALL
+    STA PST
+ps_cbot:
+    LDA CB
+    BEQ ps_cjump
+    LDA #ST_STAND
+    STA PST
+ps_cjump:
+    LDA KPRS                    ; jump off: +-departLadderXVel (4), departLadderYVel (-4)
+    AND #K_J
+    BEQ ps_grav
+    LDA #0
+    STA XVL
+    STA XVH
+    LDA KEYS
+    AND #K_L
+    BEQ ps_cj1
+    LDA #$FC
+    STA XVH
+    JMP ps_cj2
+ps_cj1:
+    LDA KEYS
+    AND #K_R
+    BEQ ps_cj2
+    LDA #4
+    STA XVH
+ps_cj2:
+    LDA YAH
+    SEC
+    SBC #4
+    STA YAH
+    LDA #ST_JUMP
+    STA PST
+    LDA #0
+    STA JBREL
+    STA JTIME
+    LDA #5
+    STA LADT
+
+; ---- gravity (lines 238-241) ----
+ps_grav:
+    LDA #15                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR in_air
+    BCC ps_land
+    LDA YAL
+    CLC
+    ADC GINL
+    STA YAL
+    LDA YAH
+    ADC GINH
+    STA YAH
+
+; ---- landed, walked off, ceiling, walls (lines 243-276) ----
+ps_land:
+    LDA #16                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA CB                      ; on a solid or a ledge
+    ORA CPB
+    BEQ ps_off
+    JSR in_air
+    BCC ps_ld2
+    LDA YVH                     ; yVel >= 0
+    BMI ps_ld2
+    LDA CPL                     ; not inside a ledge, or on a solid
+    BEQ ps_ld1
+    LDA CB
+    BEQ ps_ld2
+ps_ld1:
+    LDA #0
+    STA YVL
+    STA YVH
+    STA YAL
+    STA YAH
+    LDA #ST_RUN
+    STA PST
+ps_ld2:
+    LDA CPL                     ; (colBot or colPlatBot) and not colPlat: yVel = 0
+    BNE ps_off
+    LDA #0
+    STA YVL
+    STA YVH
+ps_off:
+    LDA CB                      ; walked off: no solid, and no ledge (or inside one)
+    BNE ps_ceil
+    LDA CPB
+    BEQ ps_off1
+    LDA CPL
+    BEQ ps_ceil
+ps_off1:
+    JSR on_ground
+    BCC ps_ceil
+    LDA #ST_FALL
+    STA PST
+    LDA YAH                     ; yAcc += grav
+    CLC
+    ADC GRAVF
+    STA YAH
+ps_ceil:
+    LDA CT
+    BEQ ps_walls
+    LDA PST
+    CMP #ST_JUMP
+    BNE ps_walls
+    LDA YVL                     ; yVel = abs(yVel * 0.3)
+    STA MT0
+    LDA YVH
+    STA MT1
+    LDA #77
+    JSR mul88
+    JSR abs_mt
+    LDA MT0
+    STA YVL
+    LDA MT1
+    STA YVH
+ps_walls:
+    LDA PFACE
+    BNE ps_wr
+    LDA CL
+    BEQ ps_jump
+    BNE ps_wstop
+ps_wr:
+    LDA CR
+    BEQ ps_jump
+ps_wstop:
+    LDA #0
+    STA XVL
+    STA XVH
+
+; ---- jumping (lines 284-375) ----
+ps_jump:
+    LDA #17                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR on_ground
+    BCC ps_jt
+    LDA KPRS
+    AND #K_J
+    BEQ ps_jt
+    LDA YAH                     ; yAcc += initialJumpAcc * 2 (-4)
+    SEC
+    SBC #4
+    STA YAH
+    LDA XVL                     ; xAcc += xVel * 2 if |xVel| > 3, else xVel / 2
+    STA MT0
+    LDA XVH
+    STA MT1
+    JSR abs_mt
+    LDA MT1
+    CMP #3
+    BCC ps_jh
+    BNE ps_j2
+    LDA MT0
+    BEQ ps_jh
+ps_j2:
+    LDA XVL
+    ASL A
+    STA MT0
+    LDA XVH
+    ROL A
+    STA MT1
+    JMP ps_jadd
+ps_jh:
+    LDA XVH
+    CMP #$80                    ; arithmetic shift right
+    ROR A
+    STA MT1
+    LDA XVL
+    ROR A
+    STA MT0
+ps_jadd:
+    LDA XAL
+    CLC
+    ADC MT0
+    STA XAL
+    LDA XAH
+    ADC MT1
+    STA XAH
+    LDA #1                      ; grav = gravNorm
+    STA GRAVF
+    LDA #ST_FALL
+    STA PST
+    LDA #0
+    STA JBREL
+    STA JTIME
+    STA PUSHT
+ps_jt:
+    LDA JTIME
+    CMP #10
+    BCS ps_jt1
+    INC JTIME
+ps_jt1:
+    LDA KEYS
+    AND #K_J
+    BNE ps_jt2
+    LDA #1
+    STA JBREL
+ps_jt2:
+    LDA JBREL
+    BEQ ps_jt3
+    LDA #10
+    STA JTIME
+ps_jt3:
+    LDA #0                      ; gravityIntensity = jumpTime / 10 * grav
+    STA GINL
+    STA GINH
+    LDA GRAVF
+    BEQ ps_look
+    LDX JTIME
+    LDA JGRAVL,X
+    STA GINL
+    LDA JGRAVH,X
+    STA GINH
+
+; ---- looking up (lines 382-392) ----
+ps_look:
+    LDA #18                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA KEYS
+    AND #K_U
+    BEQ ps_nlook
+    JSR on_ground
+    BCC ps_hang
+    LDA CLAD
+    BNE ps_hang
+    LDA XVL
+    ORA XVH
+    ORA XAL
+    ORA XAH
+    BNE ps_hang
+    LDA #ST_LOOK
+    STA PST
+    JMP ps_hang
+ps_nlook:
+    LDA PST
+    CMP #ST_LOOK
+    BNE ps_hang
+    LDA #ST_STAND
+    STA PST
+
+; ---- hanging (lines 394-537) ----
+ps_hang:
+    LDA #19                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA CT
+    BNE ps_hcount
+    LDA HANGC                   ; hangCount 0, y > 16, not on the ground
+    BNE ps_hcount
+    LDA PYH
+    BNE ps_h0
+    LDA PYL
+    CMP #17
+    BCC ps_hcount
+ps_h0:
+    JSR on_ground
+    BCS ps_hcount
+    LDA KEYS                    ; pushing right into a wall with a ledge's corner
+    AND #K_R
+    BEQ ps_hl
+    LDA CR
+    BEQ ps_hl
+    LDA #9
+    JSR ledge_at
+    BNE ps_grab
+ps_hl:
+    LDA KEYS
+    AND #K_L
+    BEQ ps_hcount
+    LDA CL
+    BEQ ps_hcount
+    LDA #$F7                    ; -9
+    JSR ledge_at
+    BEQ ps_hcount
+ps_grab:
+    LDA #ST_HANG
+    STA PST
+    JSR snap8                   ; move_snap(1, 8)
+    LDA #0
+    STA YVL
+    STA YVH
+    STA YAL
+    STA YAH
+    STA GRAVF
+ps_hcount:
+    LDA HANGC
+    BEQ ps_hst
+    DEC HANGC
+ps_hst:
+    LDA PST
+    CMP #ST_HANG
+    BEQ ps_hanging
+    LDA #1                      ; not hanging: grav = gravNorm
+    STA GRAVF
+    JMP ps_duck
+ps_hanging:
+    LDA KPRS
+    AND #K_J
+    BEQ ps_hlost
+    LDA #1
+    STA GRAVF
+    LDA KEYS
+    AND #K_D
+    BEQ ps_hjump
+    LDA #ST_FALL                ; down and jump: let go
+    STA PST
+    DEC YAH                     ; yAcc -= grav
+    LDA #5
+    STA HANGC
+    JMP ps_hlost
+ps_hjump:
+    LDA PFACE                   ; jump away from the wall: let go
+    BEQ ps_hj1
+    LDA KEYS
+    AND #K_L
+    BNE ps_hfall
+    JMP ps_hup
+ps_hj1:
+    LDA KEYS
+    AND #K_R
+    BEQ ps_hup
+ps_hfall:
+    LDA #ST_FALL
+    STA PST
+    DEC YAH
+    JMP ps_hj3
+ps_hup:
+    LDA #ST_JUMP                ; jump up: -4, two pixels off the wall
+    STA PST
+    LDA YAH
+    SEC
+    SBC #4
+    STA YAH
+    LDA PFACE
+    BEQ ps_hj2
+    LDA PXL
+    SEC
+    SBC #2
+    STA PXL
+    LDA PXH
+    SBC #0
+    STA PXH
+    JMP ps_hj3
+ps_hj2:
+    LDA PXL
+    CLC
+    ADC #2
+    STA PXL
+    LDA PXH
+    ADC #0
+    STA PXH
+ps_hj3:
+    LDA #3                      ; hangCountMax
+    STA HANGC
+ps_hlost:
+    LDA PFACE                   ; the wall gone: fall (isCollisionLeft/Right(2))
+    BNE ps_hlr
+    JSR col_left2
+    BNE ps_duck
+    BEQ ps_hgone
+ps_hlr:
+    JSR col_right2
+    BNE ps_duck
+ps_hgone:
+    LDA #1
+    STA GRAVF
+    LDA #ST_FALL
+    STA PST
+    DEC YAH
+    LDA #4
+    STA HANGC
+
+; ---- ducking (lines 539-586) ----
+ps_duck:
+    LDA #20                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA KEYS
+    AND #K_D
+    BEQ ps_ndk
+    JSR on_ground
+    BCC ps_states
+    LDA CB
+    BEQ ps_dk1
+    LDA #ST_DUCK
+    STA PST
+    JMP ps_states
+ps_dk1:
+    LDA CPB                     ; on a ledge: down the ladder below, or drop through
+    BEQ ps_states
+    LDY #16
+    JSR ladder_near
+    BCC ps_dk2
+    JSR ladder_close
+    BCC ps_states
+    JSR to_ladder
+    JMP ps_states
+ps_dk2:
+    INC PYL                     ; no ladder: y + 1, falling
+    BNE ps_dk3
+    INC PYH
+ps_dk3:
+    LDA #ST_FALL
+    STA PST
+    LDA YAH
+    CLC
+    ADC GRAVF
+    STA YAH
+    JMP ps_states
+ps_ndk:
+    LDA PST
+    CMP #ST_DUCK
+    BNE ps_states
+    LDA #ST_STAND
+    STA PST
+    LDA #0
+    STA XVL
+    STA XVH
+    STA XAL
+    STA XAH
+
+; ---- the state from the motion (lines 587-604) ----
+ps_states:
+    LDA #21                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA PST
+    CMP #ST_RUN
+    BNE ps_s1
+    LDA XVL
+    ORA XVH
+    ORA XAL
+    ORA XAH
+    BNE ps_s1
+    LDA #ST_STAND
+    STA PST
+ps_s1:
+    LDA PST
+    CMP #ST_STAND
+    BNE ps_s2
+    LDA XAL
+    ORA XAH
+    BEQ ps_s2
+    LDA #ST_RUN
+    STA PST
+ps_s2:
+    LDA #8                      ; the top bound: -8, -6 while falling
+    STA TBOFF
+    JSR in_air
+    BCC ps_cl
+    LDA YVH
+    BPL ps_s3
+    LDA #ST_JUMP
+    STA PST
+    JMP ps_cl
+ps_s3:
+    ORA YVL
+    BEQ ps_cl
+    LDA #ST_FALL
+    STA PST
+    LDA #6
+    STA TBOFF
+
+; ---- onto a ladder (lines 606-634) ----
+ps_cl:
+    LDA #22                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA LADT
+    BNE ps_fric
+    LDA #0                      ; colPointLadder: a ladder or its top at the player
+    LDY #0
+    JSR pt_ladder_or_top
+    STA T1
+    LDA KEYS
+    AND #K_U
+    BEQ ps_cl2
+    LDA T1                      ; up, at a ladder
+    BNE ps_cl4
+    JSR in_air                  ; up, in the air, a ladder 8 above
+    BCC ps_fric
+    LDA #0
+    LDY #$F8
+    JSR pt_ladder
+    BNE ps_cl4
+    JMP ps_fric
+ps_cl2:
+    LDA KEYS                    ; down, standing at a ladder's top, still
+    AND #K_D
+    BEQ ps_fric
+    LDA T1
+    BEQ ps_fric
+    JSR on_ground
+    BCC ps_fric
+    LDA XVL
+    ORA XVH
+    BNE ps_fric
+    LDA #0
+    LDY #9
+    JSR pt_top
+    BEQ ps_fric
+ps_cl4:
+    LDY #$F8                    ; the ladder about the player 8 higher
+    JSR ladder_near
+    BCC ps_fric
+    JSR ladder_close
+    BCC ps_fric
+    LDA LADXL                   ; x to its middle
+    CLC
+    ADC #8
+    STA PXL
+    LDA LADXH
+    ADC #0
+    STA PXH
+    LDA #0                      ; not at a ladder there: y to the ladder's + 14
+    LDY #0
+    JSR pt_ladder_or_top
+    BNE ps_cl5
+    LDA LADYL
+    CLC
+    ADC #14
+    STA PYL
+    LDA LADYH
+    ADC #0
+    STA PYH
+ps_cl5:
+    JSR stop_all
+    LDA #ST_CLIMB
+    STA PST
+
+; ---- friction (lines 677-779) ----
+ps_fric:
+    LDA #23                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA #0                      ; yFric 1
+    STA YFRIC
+    LDA PST
+    CMP #ST_CLIMB
+    BNE ps_f0
+    LDA #154                    ; climbing: 0.6 each way
+    STA XFRIC
+    STA YFRIC
+    JMP ps_frun
+ps_f0:
+    CMP #ST_DUCK
+    BNE ps_fair
+    LDA XVL                     ; ducking, |xVel| < 2: friction 0.2
+    STA MT0
+    LDA XVH
+    STA MT1
+    JSR abs_mt
+    LDA MT1
+    CMP #2
+    BCC ps_fd2
+    LDA XVL                     ; faster: xVel *= 0.8; below 0.5 it stops
+    STA MT0
+    LDA XVH
+    STA MT1
+    LDA #205
+    JSR mul88
+    LDA MT0
+    STA XVL
+    LDA MT1
+    STA XVH
+    BMI ps_fd1                  ; (the original tests xVel < 0.5: any leftward speed)
+    BNE ps_fd2
+    LDA XVL
+    CMP #$80
+    BCS ps_fd2
+ps_fd1:
+    LDA #0
+    STA XVL
+    STA XVH
+ps_fd2:
+    LDA #51
+    STA XFRIC
+    LDA #3
+    STA XVLIM
+    JMP ps_frun
+ps_fair:
+    LDA #205                    ; 0.8 in the air, 0.6 on the ground
+    STA XFRIC
+    JSR in_air
+    BCS ps_frun
+    LDA #154
+    STA XFRIC
+
+; ---- running on the ground, the ledge-flip (lines 780-866) ----
+ps_frun:
+    LDA #24                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR on_ground
+    BCS ps_fgr
+    JMP ps_dth
+ps_fgr:
+    LDA PST                     ; pushTimer: running into a wall
+    CMP #ST_RUN
+    BNE ps_pt0
+    LDA KEYS
+    AND #K_L
+    BEQ ps_ptr
+    LDA CL
+    BNE ps_ptinc
+ps_ptr:
+    LDA KEYS
+    AND #K_R
+    BEQ ps_pt0
+    LDA CR
+    BEQ ps_pt0
+ps_ptinc:
+    INC PUSHT
+    BNE ps_ptc
+    DEC PUSHT
+ps_ptc:
+    LDA PUSHT                   ; line 877: at most 100
+    CMP #101
+    BCC ps_ptd
+    LDA #100
+    STA PUSHT
+    JMP ps_ptd
+ps_pt0:
+    LDA #0
+    STA PUSHT
+ps_ptd:
+    LDA KEYS
+    AND #K_J+K_D
+    BNE ps_fr2
+    LDA #3
+    STA XVLIM
+ps_fr2:
+    LDA PST
+    CMP #ST_DUCK
+    BNE ps_dth
+    LDA XVL                     ; |xVel| < 3
+    STA MT0
+    LDA XVH
+    STA MT1
+    JSR abs_mt
+    LDA MT1
+    CMP #3
+    BCS ps_dth
+    LDA #0                      ; a solid under the player
+    LDY #9
+    JSR pt_solid
+    BEQ ps_dth
+    LDA PFACE
+    BNE ps_ffr
+    LDA KEYS
+    AND #K_L
+    BEQ ps_dth
+    LDA #$FF                    ; and none a pixel to the left
+    LDY #9
+    JSR pt_solid
+    BNE ps_dth
+    BEQ ps_flip
+ps_ffr:
+    LDA KEYS
+    AND #K_R
+    BEQ ps_dth
+    LDA #1
+    LDY #9
+    JSR pt_solid
+    BNE ps_dth
+ps_flip:
+    LDA #ST_DTH
+    STA PST
+ps_dth:
+    LDA PST
+    CMP #ST_DTH
+    BNE ps_limits
+    LDA XPRL                    ; back where the step began, still
+    STA PXL
+    LDA XPRH
+    STA PXH
+    LDA YPRL
+    STA PYL
+    LDA YPRH
+    STA PYH
+    JSR stop_all
+    LDA #0
+    STA GRAVF
+
+; ---- limits, velocity, friction (lines 879-935) ----
+ps_limits:
+    LDA #25                    ;@PROF
+    STA MARK                  ;@PROF
+    LDX #0                      ; xAcc within +-9, yAcc within +-6
+    LDA #9
+    JSR clamp_acc
+    LDX #2
+    LDA #6
+    JSR clamp_acc
+    LDA YVL                     ; yVel += yAcc, then yFric
+    CLC
+    ADC YAL
+    STA MT0
+    LDA YVH
+    ADC YAH
+    STA MT1
+    LDA YFRIC
+    BEQ ps_y1
+    JSR mul88
+ps_y1:
+    LDA MT0
+    STA YVL
+    LDA MT1
+    STA YVH
+    LDA XVL                     ; xVel += xAcc, then xFric
+    CLC
+    ADC XAL
+    STA MT0
+    LDA XVH
+    ADC XAH
+    STA MT1
+    LDA XFRIC
+    JSR mul88
+    LDA MT0
+    STA XVL
+    LDA MT1
+    STA XVH
+    LDA #0
+    STA XAL
+    STA XAH
+    STA YAL
+    STA YAH
+    LDX #0                      ; xVel within +-xVelLimit, yVel within +-10
+    LDA XVLIM
+    JSR clamp_vel
+    LDX #2
+    LDA #10
+    JSR clamp_vel
+    LDX #0                      ; approximatelyZero: within 0.1 is 0
+    JSR vel_zero
+    LDX #2
+    JSR vel_zero
+
+; ---- the move (lines 943-1002) ----
+    LDA #26                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR move_x
+    JSR move_y
+    LDA #8                      ; the bounds back to standing (line 1023)
+    STA TBOFF
+
+    JSR pl_sprite               ; characterSprite (line 1004)
+
+; ---- the animation (lines 1011-1029) ----
+    LDA #27                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA PST
+    CMP #ST_RUN
+    BEQ ps_arun
+    CMP #ST_LOOK
+    BEQ ps_arun
+    CMP #ST_CLIMB
+    BEQ ps_aclimb
+    CMP #ST_DTH
+    BNE ps_adone
+    LDA #205                    ; the flip starts: frame 0, 0.8 a step (then +0.8 now)
+    STA DTHL
+    LDA #0
+    STA DTHH
+    JMP ps_adone
+ps_aclimb:
+    LDA YVL                     ; climbing: |yVel| * 0.4 (xVel is 0 on a ladder)
+    STA MT0
+    LDA YVH
+    STA MT1
+    JSR abs_mt
+    LDA #102
+    JSR mul88
+    JMP ps_aadd
+ps_arun:
+    LDA XVL                     ; running: |xVel| * 0.1 + 0.1
+    STA MT0
+    LDA XVH
+    STA MT1
+    JSR abs_mt
+    LDA #26
+    JSR mul88
+    LDA MT0
+    CLC
+    ADC #26
+    STA MT0
+    BCC ps_aadd
+    INC MT1
+ps_aadd:
+    LDA ANIML
+    CLC
+    ADC MT0
+    STA ANIML
+    LDA ANIMH
+    ADC MT1
+    STA ANIMH
+ps_adone:
+    LDA PST1                    ; statePrevPrev, statePrev
+    STA PST2
+    LDA PST
+    STA PST1
+    RTS
+
+; characterSprite (the player's branch): the sprite the original shows. Falling keeps
+; the last one until three falling steps; pushTimer over 20 shows pushing.
+pl_sprite:
+    LDA PST
+    CMP #ST_STAND
+    BNE sp_1
+    LDA #$FE                    ; standing: teetering if no solid at (x-2, y+9)
+    LDY #9
+    JSR pt_solid
+    BNE sp_st
+    LDA #SP_WHOA
+    JMP sp_set
+sp_st:
+    LDA #SP_STAND
+    JMP sp_set
+sp_1:
+    CMP #ST_RUN
+    BNE sp_2
+    LDA KEYS
+    AND #K_U
+    BEQ sp_run
+    LDA #SP_LOOKRUN
+    JMP sp_set
+sp_run:
+    LDA #SP_RUN
+    JMP sp_set
+sp_2:
+    CMP #ST_DUCK
+    BNE sp_3
+    LDA XVL
+    ORA XVH
+    BNE sp_2a
+    LDA #SP_DUCK
+    JMP sp_set
+sp_2a:
+    JSR xv_under3
+    BCC sp_run
+    LDA #SP_CRAWL
+    JMP sp_set
+sp_3:
+    CMP #ST_LOOK
+    BNE sp_4
+    LDA XVL
+    ORA XVH
+    BEQ sp_look
+    LDA #SP_LOOKRUN
+    JMP sp_set
+sp_look:
+    LDA #SP_LOOK
+    JMP sp_set
+sp_4:
+    CMP #ST_JUMP
+    BNE sp_5
+    LDA #SP_JUMP
+    JMP sp_set
+sp_5:
+    CMP #ST_FALL
+    BNE sp_6
+    LDA PST1
+    CMP #ST_FALL
+    BNE sp_push
+    LDA PST2
+    CMP #ST_FALL
+    BNE sp_push
+    LDA #SP_FALL
+    JMP sp_set
+sp_6:
+    CMP #ST_HANG
+    BNE sp_push
+    LDA #SP_HANG
+sp_set:
+    STA PSPR
+sp_push:
+    LDA PUSHT
+    CMP #21
+    BCC sp_cl
+    LDA #SP_PUSH
+    STA PSPR
+sp_cl:
+    LDA PST
+    CMP #ST_CLIMB
+    BNE sp_dth
+    LDA #SP_CLIMB
+    STA PSPR
+    RTS
+sp_dth:
+    CMP #ST_DTH
+    BNE sp_done
+    LDA #SP_DTH
+    STA PSPR
+sp_done:
+    RTS
+
+xv_under3:                      ; carry set: |xVel| < 3
+    LDA XVL
+    STA MT0
+    LDA XVH
+    STA MT1
+    JSR abs_mt
+    LDA MT1
+    CMP #3
+    BCS xu_no
+    SEC
+    RTS
+xu_no:
+    CLC
+    RTS
+
+; ---- the ledge-flip plays (oPlayer1's step skips the engine), then its Animation End
+    LDA #28                    ;@PROF
+    STA MARK                  ;@PROF
+; places the player hanging from the ledge below, facing back, or on a ladder there ----
+flip_anim:
+    LDA DTHL                    ; 0.8 a frame; 9 frames
+    CLC
+    ADC #205
+    STA DTHL
+    LDA DTHH
+    ADC #0
+    STA DTHH
+    CMP #9
+    BCS fa_end
+    RTS
+fa_end:
+    LDA PYL                     ; y + 16, to a multiple of 8
+    CLC
+    ADC #16
+    STA PYL
+    LDA PYH
+    ADC #0
+    STA PYH
+    JSR snap8
+    JSR stop_all
+    LDA #0
+    STA GRAVF
+    LDA PFACE                   ; a ladder 8 to the side
+    BNE fa_r
+    LDA #$F8
+    JMP fa_lad
+fa_r:
+    LDA #8
+fa_lad:
+    STA T1
+    LDY #0
+    JSR pt_ladder_or_top
+    BEQ fa_hang
+    JSR pt_mid                  ; on it, climbing
+    LDA #ST_CLIMB
+    STA PST
+    RTS
+fa_hang:
+    LDA #ST_HANG
+    STA PST
+    LDA PFACE
+    BNE fa_hl
+    LDA #1                      ; was facing left: face right, x - 5
+    STA PFACE
+    LDA PXL
+    SEC
+    SBC #5
+    STA PXL
+    LDA PXH
+    SBC #0
+    STA PXH
+    RTS
+fa_hl:
+    LDA #0                      ; was facing right: face left, x + 6
+    STA PFACE
+    LDA PXL
+    CLC
+    ADC #6
+    STA PXL
+    LDA PXH
+    ADC #0
+    STA PXH
+    RTS
+
+; ==========================================================================
+; helpers
+; ==========================================================================
+on_ground:                      ; carry set: standing, running, ducking or looking up
+    LDA PST
+    CMP #ST_STAND
+    BCC og_no
+    CMP #ST_LOOK+1
+    BCS og_no
+    SEC
+    RTS
+og_no:
+    CLC
+    RTS
+
+in_air:                         ; carry set: jumping or falling
+    LDA PST
+    CMP #ST_JUMP
+    BCC ia_no
+    CMP #ST_FALL+1
+    BCS ia_no
+    SEC
+    RTS
+ia_no:
+    CLC
+    RTS
+
+stop_all:                       ; xVel, yVel, xAcc, yAcc = 0
+    LDA #0
+    STA XVL
+    STA XVH
+    STA YVL
+    STA YVH
+    STA XAL
+    STA XAH
+    STA YAL
+    STA YAH
+    RTS
+
+snap8:                          ; y to the nearest multiple of 8 (halves to even: GM8)
+    LDA PYL
+    AND #7
+    CMP #4
+    BCC sn_down
+    BNE sn_up
+    LDA PYL                     ; exactly half: to the even multiple
+    AND #8
+    BEQ sn_down
+sn_up:
+    LDA PYL
+    AND #$F8
+    CLC
+    ADC #8
+    STA PYL
+    BCC sn_done
+    INC PYH
+    RTS
+sn_down:
+    LDA PYL
+    AND #$F8
+    STA PYL
+sn_done:
+    RTS
+
+xv_small:                       ; carry set when -0.1 < xVel < 0.1 (|xVel| <= 25/256)
+    LDA XVH
+    BEQ xs_pos
+    CMP #$FF
+    BNE xs_no
+    LDA XVL
+    CMP #$E7                    ; -25 = $FFE7
+    BCS xs_yes
+xs_no:
+    CLC
+    RTS
+xs_pos:
+    LDA XVL
+    CMP #26
+    BCS xs_no
+xs_yes:
+    SEC
+    RTS
+
+abs_mt:                         ; MT0/MT1 = |MT0/MT1|
+    LDA MT1
+    BPL am_done
+    LDA #0
+    SEC
+    SBC MT0
+    STA MT0
+    LDA #0
+    SBC MT1
+    STA MT1
+am_done:
+    RTS
+
+; MT0/MT1 (8.8, signed) times A / 256 -> MT0/MT1, rounded toward zero
+mul88:
+    STA MT3
+    LDA MT1
+    STA MSGN
+    JSR abs_mt
+    LDA #0                      ; 16 x 8 -> 24 bits: P2 P1 P0
+    STA MP0
+    STA MP1
+    STA MP2
+    LDX #8
+mu_l:
+    ASL MP0
+    ROL MP1
+    ROL MP2
+    ASL MT3
+    BCC mu_n
+    LDA MP0
+    CLC
+    ADC MT0
+    STA MP0
+    LDA MP1
+    ADC MT1
+    STA MP1
+    BCC mu_n
+    INC MP2
+mu_n:
+    DEX
+    BNE mu_l
+    LDA MP1                     ; / 256
+    STA MT0
+    LDA MP2
+    STA MT1
+    LDA MSGN
+    BPL mu_done
+    LDA #0
+    SEC
+    SBC MT0
+    STA MT0
+    LDA #0
+    SBC MT1
+    STA MT1
+mu_done:
+    RTS
+
+clamp_acc:                      ; X = 0 (xAcc) or 2 (yAcc): within +-A (whole pixels)
+    STA MT3
+    LDA XAH,X
+    BMI ca_neg
+    CMP MT3
+    BCC ca_ok
+    BNE ca_hi
+    LDA XAL,X
+    BEQ ca_ok
+ca_hi:
+    LDA MT3
+    STA XAH,X
+    LDA #0
+    STA XAL,X
+ca_ok:
+    RTS
+ca_neg:
+    LDA #0
+    SEC
+    SBC MT3
+    STA MT2                     ; -A
+    LDA XAH,X
+    CMP MT2
+    BCS ca_ok
+    LDA MT2
+    STA XAH,X
+    LDA #0
+    STA XAL,X
+    RTS
+
+clamp_vel:                      ; X = 0 (xVel) or 2 (yVel): within +-A
+    STA MT3
+    LDA XVH,X
+    BMI cv_neg
+    CMP MT3
+    BCC cv_ok
+    BNE cv_hi
+    LDA XVL,X
+    BEQ cv_ok
+cv_hi:
+    LDA MT3
+    STA XVH,X
+    LDA #0
+    STA XVL,X
+cv_ok:
+    RTS
+cv_neg:
+    LDA #0
+    SEC
+    SBC MT3
+    STA MT2
+    LDA XVH,X
+    CMP MT2
+    BCS cv_ok
+    LDA MT2
+    STA XVH,X
+    LDA #0
+    STA XVL,X
+    RTS
+
+vel_zero:                       ; X = 0 or 2: within 0.1 of 0 -> 0
+    LDA XVH,X
+    BEQ vz_pos
+    CMP #$FF
+    BNE vz_done
+    LDA XVL,X
+    CMP #$E7
+    BCC vz_done
+    BCS vz_zero
+vz_pos:
+    LDA XVL,X
+    CMP #26
+    BCS vz_done
+vz_zero:
+    LDA #0
+    STA XVL,X
+    STA XVH,X
+vz_done:
+    RTS
+
+; ---- moveTo: whole pixels from a speed, the fraction spread over the steps ----
+; n = floor(|v|) + (time mod round(1/frac(|v|)) == 0), with the sign of v; then a
+; pixel at a time, stopping at a solid one pixel out (lines of moveTo).
+steps_of:                       ; MT0/MT1 = v -> MVN = pixels (0..16)
+    JSR abs_mt
+    LDA MT1
+    STA MVN
+    LDA MT0
+    BEQ so_done
+    TAX
+    LDA RINV,X                  ; round(1/frac); 0 for 256
+    BNE so_mod
+    LDA TIMEL                   ; time mod 256
+    BNE so_done
+    INC MVN
+    RTS
+so_mod:
+    STA MT3                     ; time mod n, n = 2..255 (1: always)
+    CMP #1
+    BEQ so_add
+    CMP #2                      ; 2: the low bit
+    BNE so_m3
+    LDA TIMEL
+    LSR A
+    BCC so_add
+    RTS
+so_m3:
+    LDA TIMEH                   ; TIMEH < n: the remainder so far is TIMEH; TIMEL's 8 bits
+    CMP MT3
+    BCS so_m16
+    LDX TIMEL
+    STX MP0
+    LDX #8
+so_l8:
+    ASL MP0
+    ROL A
+    BCS so_s8
+    CMP MT3
+    BCC so_n8
+so_s8:
+    SBC MT3
+so_n8:
+    DEX
+    BNE so_l8
+    CMP #0
+    BNE so_done
+    INC MVN
+    RTS
+so_m16:
+    LDA TIMEH
+    STA MP1
+    LDA TIMEL
+    STA MP0
+    LDA #0
+    LDX #16
+so_l:
+    ASL MP0
+    ROL MP1
+    ROL A
+    BCS so_sub
+    CMP MT3
+    BCC so_n
+so_sub:
+    SBC MT3
+so_n:
+    DEX
+    BNE so_l
+    CMP #0
+    BNE so_done
+so_add:
+    INC MVN
+so_done:
+    RTS
+
+move_x:                         ; moveTo's x: the side lines from the bounds' top + 5
+    LDA XVL
+    STA MT0
+    LDA XVH
+    STA MT1
+    JSR steps_of
+    LDA MVN
+    BEQ mx_done
+    LDA TBOFF                   ; getIdCollisionRight/Left: from tb + 5
+    SEC
+    SBC #5
+    STA VTOP
+    LDA XVH
+    BMI mx_left
+mx_r:
+    JSR col_right_v
+    BEQ mx_rgo
+    CMP #2                      ; a push block (the map's cells come first: older)
+    BNE mx_done
+    LDA #1
+    JSR blk_push
+mx_rgo:
+    INC PXL
+    BNE mx_r1
+    INC PXH
+mx_r1:
+    DEC MVN
+    BNE mx_r
+    RTS
+mx_left:
+    JSR col_left_v
+    BEQ mx_lgo
+    CMP #2
+    BNE mx_done
+    LDA #$FF
+    JSR blk_push
+mx_lgo:
+    LDA PXL
+    BNE mx_l1
+    DEC PXH
+mx_l1:
+    DEC PXL
+    DEC MVN
+    BNE mx_left
+mx_done:
+    RTS
+
+move_y:                         ; moveTo's y: down stops at a solid, or on a ledge unless
+    LDA YVL                     ;   down is held (and not already inside one); up at a solid
+    STA MT0
+    LDA YVH
+    STA MT1
+    JSR steps_of
+    LDA MVN
+    BEQ my_done
+    LDA YVH
+    BMI my_up
+my_d:
+    JSR col_bot
+    BNE my_done
+    LDA KEYS
+    AND #K_D
+    BNE my_d0
+    JSR col_plat
+    BNE my_d0
+    LDA #4
+    STA CMASK
+    JSR col_bot_m
+    BNE my_done
+my_d0:
+    INC PYL
+    BNE my_d1
+    INC PYH
+my_d1:
+    DEC MVN
+    BNE my_d
+    RTS
+my_up:
+    JSR col_top
+    BNE my_done
+    LDA PYL
+    BNE my_u1
+    DEC PYH
+my_u1:
+    DEC PYL
+    DEC MVN
+    BNE my_up
+my_done:
+    RTS
+
+; ---- collision lines against the logic map ----
+; A = non-zero (Z clear) if the line meets a cell with CMASK's bit. The bounds:
+; x-5..x+4 across, y-TBOFF..y+7 down; the side lines from y-VTOP.
+col_left:                       ; column x-6, rows y-TBOFF .. y+7, solids
+    LDA TBOFF
+    STA VTOP
+col_left_v:
+    LDA #1
+    STA CMASK
+    LDA #$FA                    ; -6
+    JMP col_v
+col_left2:                      ; isCollisionLeft(2): column x-7
+    LDA TBOFF
+    STA VTOP
+    LDA #1
+    STA CMASK
+    LDA #$F9
+    JMP col_v
+col_right2:                     ; isCollisionRight(2): column x+6
+    LDA TBOFF
+    STA VTOP
+    LDA #1
+    STA CMASK
+    LDA #6
+    JMP col_v
+col_right:                      ; column x+5
+    LDA TBOFF
+    STA VTOP
+col_right_v:
+    LDA #1
+    STA CMASK
+    LDA #5
+col_v:                          ; A = the column's offset from x. A = 1 for a map cell,
+    JSR x_plus                  ;   2 for a push block (BKHIT), 0 for none
+    LDA MT0
+    STA QX1L
+    STA QX2L
+    LDA MT1
+    STA QX1H
+    STA QX2H
+    JSR cell_of
+    STA CCOL
+    LDA PYL                     ; first row: (y - VTOP) >> 4
+    SEC
+    SBC VTOP
+    STA MT0
+    STA QY1L
+    LDA PYH
+    SBC #0
+    STA MT1
+    STA QY1H
+    JSR cell_of
+    STA CROW
+    JSR cell_at
+    BNE cv_ret
+    LDA PYL                     ; last row: (y + 7) >> 4
+    CLC
+    ADC #7
+    STA MT0
+    STA QY2L
+    LDA PYH
+    ADC #0
+    STA MT1
+    STA QY2H
+    JSR cell_of
+    CMP CROW
+    BEQ cv_blk
+    STA CROW
+    JSR cell_at
+    BNE cv_ret
+cv_blk:
+    LDA CMASK
+    CMP #1
+    BNE cv_no
+    JSR blk_query
+    BCC cv_no
+    LDA #2
+    RTS
+cv_no:
+    LDA #0
+cv_ret:
+    RTS
+
+x_plus:                         ; MT0/MT1 = x + A (A signed)
+    STA MT2
+    CLC
+    ADC PXL
+    STA MT0
+    LDA MT2
+    BMI xp_neg
+    LDA PXH
+    ADC #0
+    STA MT1
+    RTS
+xp_neg:
+    LDA PXH
+    ADC #$FF
+    STA MT1
+    RTS
+y_plus:                         ; MT0/MT1 = y + A (A signed)
+    STA MT2
+    CLC
+    ADC PYL
+    STA MT0
+    LDA MT2
+    BMI yp_neg
+    LDA PYH
+    ADC #0
+    STA MT1
+    RTS
+yp_neg:
+    LDA PYH
+    ADC #$FF
+    STA MT1
+    RTS
+
+col_top:                        ; row y-TBOFF-1, columns x-5 .. x+4, solids
+    LDA #1
+    STA CMASK
+    LDA PYL
+    CLC                         ; y - TBOFF - 1
+    SBC TBOFF
+    STA MT0
+    LDA PYH
+    SBC #0
+    STA MT1
+    JMP col_h
+col_bot:                        ; row y+8, solids
+    LDA #1
+    STA CMASK
+col_bot_m:                      ; ... with CMASK's bit
+    LDA PYL
+    CLC
+    ADC #8
+    STA MT0
+    LDA PYH
+    ADC #0
+    STA MT1
+col_h:
+    LDA MT0
+    STA QY1L
+    STA QY2L
+    LDA MT1
+    STA QY1H
+    STA QY2H
+    JSR cell_of
+    STA CROW
+    LDA #$FB                    ; x - 5
+    JSR x_plus
+    LDA MT0
+    STA QX1L
+    LDA MT1
+    STA QX1H
+    JSR cell_of
+    STA CCOL
+    JSR cell_at
+    BNE ch_ret
+    LDA #4                      ; x + 4
+    JSR x_plus
+    LDA MT0
+    STA QX2L
+    LDA MT1
+    STA QX2H
+    JSR cell_of
+    CMP CCOL
+    BEQ ch_blk
+    STA CCOL
+    JSR cell_at
+    BNE ch_ret
+ch_blk:
+    LDA CMASK
+    CMP #1
+    BNE ch_no
+    JSR blk_query
+    BCC ch_no
+    LDA #2
+    RTS
+ch_no:
+    LDA #0
+ch_ret:
+    RTS
+
+col_plat:                       ; isCollisionPlatform: the bounds overlap a ledge
+    LDA #4
+    STA CMASK
+    LDA PYL                     ; rows (y-TBOFF)>>4 and (y+7)>>4
+    SEC
+    SBC TBOFF
+    STA MT0
+    LDA PYH
+    SBC #0
+    STA MT1
+    JSR cell_of
+    STA CROW
+    JSR col_h2
+    BNE cp_ret
+    LDA PYL
+    CLC
+    ADC #7
+    STA MT0
+    LDA PYH
+    ADC #0
+    STA MT1
+    JSR cell_of
+    CMP CROW
+    BEQ cp_no
+    STA CROW
+    JMP col_h2
+cp_no:
+    LDA #0
+cp_ret:
+    RTS
+col_h2:                         ; row CROW, columns (x-5)>>4 and (x+4)>>4
+    LDA #$FB
+    JSR x_plus
+    JSR cell_of
+    STA CCOL
+    JSR cell_at
+    BNE c2_ret
+    LDA #4
+    JSR x_plus
+    JSR cell_of
+    CMP CCOL
+    BEQ c2_no
+    STA CCOL
+    JMP cell_at
+c2_no:
+    LDA #0
+c2_ret:
+    RTS
+
+col_ladder:                     ; isCollisionLadder: x-3..x+3 on row y meets a ladder top,
+    LDA PYL                     ;   or a ladder's box (x 1..14 in its cell)
+    STA MT0
+    LDA PYH
+    STA MT1
+    JSR cell_of
+    STA CROW
+    LDA #$FD                    ; the left end: x-3
+    JSR x_plus
+    LDA MT0
+    AND #15
+    STA PINX
+    JSR cell_of
+    STA CCOL
+    LDA #6                      ; the right end, x+3
+    CLC
+    ADC PINX
+    STA T1                      ; (its x in the left end's cell; 16+ is the next cell)
+    JSR cl_cell
+    BNE cl_ret
+    LDA T1
+    CMP #16
+    BCC cl_no
+    INC CCOL                    ; the right end's cell: from its x 0 to T1-16
+    LDA #0
+    STA PINX
+    LDA T1
+    SEC
+    SBC #16
+    STA T1
+    JMP cl_cell
+cl_no:
+    LDA #0
+cl_ret:
+    RTS
+cl_cell:                        ; cell (CROW, CCOL) from x PINX to min(T1, 15)
+    LDA #4
+    STA CMASK
+    JSR cell_at
+    BNE cc_yes
+    LDA #2
+    STA CMASK
+    JSR cell_at
+    BEQ cc_no
+    LDA PINX                    ; a ladder: its box is x 1..14
+    CMP #15
+    BCS cc_no
+    LDA T1
+    BEQ cc_no
+cc_yes:
+    LDA #1
+    RTS
+cc_no:
+    LDA #0
+    RTS
+
+pl_cells:                       ; the collision flags' columns and rows (CXM6 .. RYB8)
+    LDA #$FA
+    JSR x_plus
+    JSR cell_of
+    STA CXM6
+    LDA #$FB
+    JSR x_plus
+    JSR cell_of
+    STA CXM5
+    LDA #4
+    JSR x_plus
+    JSR cell_of
+    STA CXP4
+    LDA #5
+    JSR x_plus
+    JSR cell_of
+    STA CXP5
+    LDA PYL
+    SEC
+    SBC TBOFF
+    STA MT0
+    LDA PYH
+    SBC #0
+    STA MT1
+    JSR cell_of
+    STA RYT
+    LDA PYL
+    CLC
+    SBC TBOFF
+    STA MT0
+    LDA PYH
+    SBC #0
+    STA MT1
+    JSR cell_of
+    STA RYT1
+    LDA PYL
+    CLC
+    ADC #7
+    STA MT0
+    LDA PYH
+    ADC #0
+    STA MT1
+    JSR cell_of
+    STA RYB7
+    LDA PYL
+    CLC
+    ADC #8
+    STA MT0
+    LDA PYH
+    ADC #0
+    STA MT1
+    JSR cell_of
+    STA RYB8
+    RTS
+
+ctest:                          ; X = row, Y = column -> A = the logic map's byte
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDA (PTR3),Y
+    RTS
+
+blk_hline:                      ; MT0/MT1 = a row's y: A = 1 if a near push block meets
+    LDA MT0                     ;   x-5 .. x+4 on it
+    STA QY1L
+    STA QY2L
+    LDA MT1
+    STA QY1H
+    STA QY2H
+    LDA #$FB
+    JSR x_plus
+    LDA MT0
+    STA QX1L
+    LDA MT1
+    STA QX1H
+    LDA #4
+    JSR x_plus
+    LDA MT0
+    STA QX2L
+    LDA MT1
+    STA QX2H
+    JSR blk_query
+    LDA #0
+    ROL A
+    RTS
+
+cell_of:                        ; MT0/MT1 (pixels) -> A = MT >> 4 (a cell)
+    LDA MT0
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    STA MT2
+    LDA MT1
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ORA MT2
+    RTS
+
+cell_at:                        ; CROW, CCOL -> A = the cell's CMASK bit (Z clear if set)
+    LDX CROW
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDY CCOL
+    LDA (PTR3),Y
+    AND CMASK
+    RTS
+
+; ---- points: A = dx, Y = dy (signed) from the player ----
+pt_set:                         ; PTX/PTY = x + A, y + Y; CCOL, CROW, PINX
+    JSR x_plus
+    LDA MT0
+    STA PTXL
+    AND #15
+    STA PINX
+    LDA MT1
+    STA PTXH
+    JSR cell_of
+    STA CCOL
+    TYA
+    STA MT2
+    CLC
+    ADC PYL
+    STA MT0
+    STA PTYL
+    LDA MT2
+    BMI ps_yneg
+    LDA PYH
+    ADC #0
+    JMP ps_yset
+ps_yneg:
+    LDA PYH
+    ADC #$FF
+ps_yset:
+    STA MT1
+    STA PTYH
+    JSR cell_of
+    STA CROW
+    RTS
+
+pt_solid:                       ; Z clear: a solid there (a map cell or a push block)
+    JSR pt_set
+    LDA #1
+    STA CMASK
+    JSR cell_at
+    BNE pts_ret
+    LDA PTXL
+    STA QX1L
+    STA QX2L
+    LDA PTXH
+    STA QX1H
+    STA QX2H
+    LDA PTYL
+    STA QY1L
+    STA QY2L
+    LDA PTYH
+    STA QY1H
+    STA QY2H
+    JSR blk_query
+    BCC pts_no
+    LDA #2
+    RTS
+pts_no:
+    LDA #0
+pts_ret:
+    RTS
+
+blk_side:                       ; A = 1 if a push block meets column x+A, y-TBOFF..y+7
+    JSR x_plus
+    LDA MT0
+    STA QX1L
+    STA QX2L
+    LDA MT1
+    STA QX1H
+    STA QX2H
+    LDA PYL
+    SEC
+    SBC TBOFF
+    STA QY1L
+    LDA PYH
+    SBC #0
+    STA QY1H
+    LDA PYL
+    CLC
+    ADC #7
+    STA QY2L
+    LDA PYH
+    ADC #0
+    STA QY2H
+    JSR blk_query
+    LDA #0
+    ROL A
+    RTS
+
+push10:                         ; pushTimer += 10 (saturating; clamped to 100 later)
+    LDA PUSHT
+    CLC
+    ADC #10
+    BCC p10
+    LDA #$FF
+p10:
+    STA PUSHT
+    RTS
+
+pt_top:                         ; Z clear: a ladder's top there (its box: the whole cell)
+    JSR pt_set
+    LDA #4
+    STA CMASK
+    JMP cell_at
+
+pt_ladder:                      ; Z clear: a ladder there (its box: x 1..14)
+    JSR pt_set
+pl_lad:
+    LDA #2
+    STA CMASK
+    JSR cell_at
+    BEQ pl_no
+    LDA PINX
+    BEQ pl_no
+    CMP #15
+    BCS pl_no
+    LDA #1
+    RTS
+pl_no:
+    LDA #0
+    RTS
+
+pt_ladder_or_top:               ; Z clear: a ladder or its top there
+    JSR pt_set
+    LDA #4
+    STA CMASK
+    JSR cell_at
+    BNE plt_yes
+    JMP pl_lad
+plt_yes:
+    LDA #1
+    RTS
+
+pt_mid:                         ; x to the middle of the tested point's cell
+    LDA PTXL
+    AND #$F0
+    CLC
+    ADC #8
+    STA PXL
+    LDA PTXH
+    ADC #0
+    STA PXH
+    RTS
+
+ledge_at:                       ; A = dx (+-9): a corner to hang from: a solid at (dx, -5)
+    STA T1                      ;   or (dx, -6), none at (dx, -9), none at (0, +9)
+    LDY #$FB
+    JSR pt_solid
+    BNE la_1
+    LDA T1
+    LDY #$FA
+    JSR pt_solid
+    BEQ la_no
+la_1:
+    LDA T1
+    LDY #$F7
+    JSR pt_solid
+    BNE la_no
+    LDA #0
+    LDY #9
+    JSR pt_solid
+    BNE la_no
+    LDA #1
+    RTS
+la_no:
+    LDA #0
+    RTS
+
+; instance_place(x, y+Y, oLadder) with the player's box (x-7..x+6, y-8..y+7 there):
+; carry set and LADX/LADY = the first (top, then left) ladder cell it meets
+ladder_near:
+    STY T1
+    LDX PSPR                    ; the sprite's box, as the last step left it
+    LDA PBL,X
+    STA BXL
+    LDA PBR,X
+    STA BXR
+    LDA FDRAW                   ; facing right at the draw: mirrored, x-R-1 .. x-L-1
+    BEQ ln_box
+    LDA #$FF
+    SEC
+    SBC PBR,X
+    STA BXL
+    LDA #$FF
+    SEC
+    SBC PBL,X
+    STA BXR
+ln_box:
+    LDA PBT,X                   ; rows of y+Y+top .. y+Y+bottom
+    CLC
+    ADC T1
+    TAY
+    LDA BXL
+    JSR pt_set
+    LDA CROW
+    STA LADYL                   ; (the first row, kept a moment)
+    LDA CCOL
+    STA LADXL
+    LDA PINX                    ; the box's left edge's x in its cell
+    STA MP0
+    LDX PSPR
+    LDA PBB,X
+    CLC
+    ADC T1
+    TAY
+    LDA BXR
+    JSR pt_set
+    LDA CROW
+    STA LADYH                   ; the last row
+    LDA CCOL
+    STA LADXH                   ; the last column
+    LDA PINX
+    STA MP1
+    LDA LADYL
+    STA CROW
+ln_row:
+    LDA LADXL
+    STA CCOL
+ln_col:
+    LDA #2
+    STA CMASK
+    JSR cell_at
+    BEQ ln_next
+    LDA CCOL                    ; the ladder's box x 1..14 against the player's
+    CMP LADXL
+    BNE ln_c1
+    LDA MP0                     ; the first column: the box from MP0 on: needs MP0 <= 14
+    CMP #15
+    BCS ln_next
+ln_c1:
+    LDA CCOL
+    CMP LADXH
+    BNE ln_hit
+    LDA MP1                     ; the last column: the box up to MP1: needs MP1 >= 1
+    BEQ ln_next
+ln_hit:
+    LDA CCOL                    ; LADX = column * 16, LADY = row * 16
+    STA MT0
+    LDA #0
+    STA MT1
+    LDX #4
+ln_s1:
+    ASL MT0
+    ROL MT1
+    DEX
+    BNE ln_s1
+    LDA MT0
+    STA LADXL
+    LDA MT1
+    STA LADXH
+    LDA CROW
+    STA MT0
+    LDA #0
+    STA MT1
+    LDX #4
+ln_s2:
+    ASL MT0
+    ROL MT1
+    DEX
+    BNE ln_s2
+    LDA MT0
+    STA LADYL
+    LDA MT1
+    STA LADYH
+    SEC
+    RTS
+ln_next:
+    LDA CCOL
+    CMP LADXH
+    BEQ ln_nrow
+    INC CCOL
+    JMP ln_col
+ln_nrow:
+    LDA CROW
+    CMP LADYH
+    BEQ ln_none
+    INC CROW
+    JMP ln_row
+ln_none:
+    CLC
+    RTS
+
+ladder_close:                   ; carry set: |x - (LADX + 8)| < 4
+    LDA LADXL
+    CLC
+    ADC #8
+    STA MT0
+    LDA LADXH
+    ADC #0
+    STA MT1
+    LDA PXL
+    SEC
+    SBC MT0
+    STA MT0
+    LDA PXH
+    SBC MT1
+    STA MT1
+    JSR abs_mt
+    LDA MT1
+    BNE lc_no
+    LDA MT0
+    CMP #4
+    BCS lc_no
+    SEC
+    RTS
+lc_no:
+    CLC
+    RTS
+
+to_ladder:                      ; onto the ladder found: x to its middle, still, climbing
+    LDA LADXL
+    CLC
+    ADC #8
+    STA PXL
+    LDA LADXH
+    ADC #0
+    STA PXH
+    JSR stop_all
+    LDA #ST_CLIMB
+    STA PST
+    RTS
+
+; ---- the camera follows: 128 of the 320 pixels at each side, 64 of 176 lines ----
+camera:
+    LDA PXL                     ; x < VX + 128: VX = x - 128
+    SEC
+    SBC VXL
+    STA MT0
+    LDA PXH
+    SBC VXH
+    BMI cam_l
+    BNE cam_r
+    LDA MT0
+    CMP #128
+    BCS cam_r
+cam_l:
+    LDA PXL
+    SEC
+    SBC #128
+    STA VXL
+    LDA PXH
+    SBC #0
+    STA VXH
+    JMP cam_xc
+cam_r:
+    LDA PXL                     ; x > VX + 192: VX = x - 192
+    SEC
+    SBC VXL
+    STA MT0
+    LDA PXH
+    SBC VXH
+    BNE cam_r2
+    LDA MT0
+    CMP #193
+    BCC cam_xc
+cam_r2:
+    LDA PXL
+    SEC
+    SBC #192
+    STA VXL
+    LDA PXH
+    SBC #0
+    STA VXH
+cam_xc:
+    LDA VXH                     ; 0 .. 352
+    BPL cam_x1
+    LDA #0
+    STA VXL
+    STA VXH
+cam_x1:
+    LDA VXH
+    BEQ cam_x2
+    LDA VXL
+    CMP #$60                    ; 352 = $160
+    BCC cam_x2
+    LDA #$60
+    STA VXL
+cam_x2:
+    LDA VXH                     ; CX = VX / 2
+    LSR A
+    LDA VXL
+    ROR A
+    STA CX
+    LDA PYL                     ; y < CY + 64: CY = y - 64
+    SEC
+    SBC CYL
+    STA MT0
+    LDA PYH
+    SBC CYH
+    BMI cam_u
+    BNE cam_d
+    LDA MT0
+    CMP #64
+    BCS cam_d
+cam_u:
+    LDA PYL
+    SEC
+    SBC #64
+    STA CYL
+    LDA PYH
+    SBC #0
+    STA CYH
+    JMP cam_yc
+cam_d:
+    LDA PYL                     ; y > CY + 112: CY = y - 112
+    SEC
+    SBC CYL
+    STA MT0
+    LDA PYH
+    SBC CYH
+    BNE cam_d2
+    LDA MT0
+    CMP #113
+    BCC cam_yc
+cam_d2:
+    LDA PYL
+    SEC
+    SBC #112
+    STA CYL
+    LDA PYH
+    SBC #0
+    STA CYH
+cam_yc:
+    LDA CYH                     ; 0 .. 368
+    BPL cam_y1
+    LDA #0
+    STA CYL
+    STA CYH
+cam_y1:
+    LDA CYH
+    BEQ cam_y2
+    LDA CYL
+    CMP #$71
+    BCC cam_y2
+    LDA #$70
+    STA CYL
+cam_y2:
+    LDA PYL                     ; the original's view (320 x 240, border 96): its y
+    SEC                         ;   decides which push blocks fall
+    SBC OVYL
+    STA MT0
+    LDA PYH
+    SBC OVYH
+    BMI ov_u
+    BNE ov_d
+    LDA MT0
+    CMP #96
+    BCS ov_d
+ov_u:
+    LDA PYL
+    SEC
+    SBC #96
+    STA OVYL
+    LDA PYH
+    SBC #0
+    STA OVYH
+    JMP ov_c
+ov_d:
+    LDA PYL                     ; y > OVY + 144: OVY = y - 144
+    SEC
+    SBC OVYL
+    STA MT0
+    LDA PYH
+    SBC OVYH
+    BNE ov_d2
+    LDA MT0
+    CMP #145
+    BCC ov_c
+ov_d2:
+    LDA PYL
+    SEC
+    SBC #144
+    STA OVYL
+    LDA PYH
+    SBC #0
+    STA OVYH
+ov_c:
+    LDA OVYH                    ; 0 .. 304 (544 - 240)
+    BPL ov_1
+    LDA #0
+    STA OVYL
+    STA OVYH
+ov_1:
+    LDA OVYH
+    BEQ ov_2
+    LDA OVYL
+    CMP #$31                    ; 304 = $130
+    BCC ov_2
+    LDA #$30
+    STA OVYL
+ov_2:
+    RTS
+
+; ---- which frame to draw: PFR = the frame's number in PFGLO/PFPW/PFPG ----
+; left-facing 0 stand, 1 duck, 2-7 run, 8 jump, 9 fall, 10 look up, 11 hang,
+; 12-17 climb; 18-35 the same facing right. From the sprite (PSPR): teetering and
+; pushing draw standing, crawling and the flip draw ducking, look-running runs.
+pl_frame:
+    LDX PSPR
+    LDA SPFRAME,X
+    CMP #2                      ; the run's six frames
+    BNE pf_1
+    LDA ANIMH
+pf_m6:
+    CMP #6
+    BCC pf_r
+    SBC #6
+    JMP pf_m6
+pf_r:
+    CLC
+    ADC #2
+    JMP pf_set
+pf_1:
+    CMP #12                     ; the climb's six frames
+    BNE pf_set
+    LDA ANIMH
+pf_m6c:
+    CMP #6
+    BCC pf_c
+    SBC #6
+    JMP pf_m6c
+pf_c:
+    CLC
+    ADC #12
+pf_set:
+    LDX PFACE                   ; right-facing frames follow the 24 left ones
+    BEQ pf_done
+    CLC
+    ADC #24
+pf_done:
+    STA PFR
+    RTS
+
+; ==========================================================================
+; The player's hurt and life (oPlayer1's step around characterStepEvent)
+; ==========================================================================
+
+; ---- the gamepad: this step's stick and button, pressed and released ----
+pl_pad:
+    LDA #0
+    STA T0
+    LDA SWCHA                   ; active low: 7 right, 6 left, 5 down, 4 up
+    ASL A
+    BCS ps_k1
+    PHA
+    LDA T0
+    ORA #K_R
+    STA T0
+    PLA
+ps_k1:
+    ASL A
+    BCS ps_k2
+    PHA
+    LDA T0
+    ORA #K_L
+    STA T0
+    PLA
+ps_k2:
+    ASL A
+    BCS ps_k3
+    PHA
+    LDA T0
+    ORA #K_D
+    STA T0
+    PLA
+ps_k3:
+    ASL A
+    BCS ps_k4
+    LDA T0
+    ORA #K_U
+    STA T0
+ps_k4:
+    LDA INPT4                   ; the button: jump
+    BMI ps_k5
+    LDA T0
+    ORA #K_J
+    STA T0
+ps_k5:
+    LDA KPREV                   ; pressed and released, from the step before
+    EOR #$FF
+    AND T0
+    STA KPRS
+    LDA T0
+    EOR #$FF
+    AND KPREV
+    STA KREL
+    LDA T0
+    STA KRAW
+    STA KPREV
+    RTS
+
+; ---- lines 515-571: the stun's timer (while its sprite shows), the fall's timer, the
+; long drop: more than 16 falling steps, then on the ground (running, standing, ducking,
+; looking up): stunned, a life or more off, a bounce of 3 ----
+pl_active:
+    LDA PSPR
+    CMP #SP_STUN
+    BNE pa_fall
+    LDA STUNT
+    BEQ pa_s1
+    DEC STUNT
+pa_s1:
+    LDA STUNT
+    BNE pa_fall
+    LDA #0
+    STA STUNNED
+pa_fall:
+    LDA YVH                     ; yVel > 0, not climbing: falling
+    BMI pa_ground
+    ORA YVL
+    BEQ pa_ground
+    LDA PST
+    CMP #ST_CLIMB
+    BEQ pa_ground
+    INC FALLT
+    BNE pa_r
+    DEC FALLT
+pa_r:
+    RTS
+pa_ground:
+    LDA PST
+    CMP #ST_RUN
+    BEQ pa_g1
+    CMP #ST_STAND
+    BEQ pa_g1
+    CMP #ST_DUCK
+    BEQ pa_g1
+    CMP #ST_LOOK
+    BNE pa_zero
+pa_g1:
+    LDA FALLT
+    CMP #17
+    BCC pa_zero
+    LDA #1                      ; the long drop
+    STA STUNNED
+    STA BOUNCED
+    LDX #10                     ; over 48: 10 off; over 32: 2; else 1
+    LDA FALLT
+    CMP #49
+    BCS pa_hurt
+    LDX #2
+    CMP #33
+    BCS pa_hurt
+    LDX #1
+pa_hurt:
+    STX T1
+    LDA PLIFE
+    SEC
+    SBC T1
+    STA PLIFE
+    LDA STUNT                   ; stunTimer += 60
+    CLC
+    ADC #60
+    BCC pa_st
+    LDA #$FF
+pa_st:
+    STA STUNT
+    LDA #0                      ; yVel = -3
+    STA YVL
+    LDA #$FD
+    STA YVH
+pa_zero:
+    LDA #0
+    STA FALLT
+    RTS
+
+; ---- lines 602-658: stunned or dead, the player bounces ----
+pl_still:
+    JSR blk_near
+    JSR pl_flags
+    LDA BOUNCED                 ; yVel += 1 once bounced: exact as it is (the bounces
+    BEQ pst_six                 ;   make halves and quarters)
+    INC YVH
+    JMP pst_top
+pst_six:
+    LDA YVL                     ; += 0.6: in exact tenths (vgrav) if yVel is a sum of
+    STA MT0                     ;   tenths (its fraction one of TENFR's, or 101), else
+    LDA YVH                     ;   plain 8.8
+    STA MT1
+    JSR abs_mt
+    LDA MT0
+    CMP #101
+    BEQ pst_tn
+    LDX #9
+pst_tl:
+    CMP TENFR,X
+    BEQ pst_tn
+    DEX
+    BPL pst_tl
+    LDA YVL
+    CLC
+    ADC #154
+    STA YVL
+    LDA YVH
+    ADC #0
+    STA YVH
+    JMP pst_top
+pst_tn:
+    LDA YVL                     ; a yVel set elsewhere starts a new run
+    CMP PVGL
+    BNE pst_new
+    LDA YVH
+    CMP PVGH
+    BEQ pst_run
+pst_new:
+    LDA #$FF
+    STA PSTRT
+pst_run:
+    LDA YVL
+    STA VGL
+    LDA YVH
+    STA VGH
+    LDA PSTRT
+    STA VGS
+    LDA #127                    ; (no cap here: the clamp comes after the bounces)
+    STA VGCAP
+    LDA #6
+    JSR vgrav
+    LDA VGL
+    STA YVL
+    STA PVGL
+    LDA VGH
+    STA YVH
+    STA PVGH
+    LDA VGS
+    STA PSTRT
+pst_top:
+    LDA CT                      ; a ceiling, rising: yVel = -yVel * 0.8
+    BEQ pst_side
+    LDA YVH
+    BPL pst_side
+    LDX #2
+    LDA #4
+    LDY #5
+    JSR vscale
+    JSR vneg_set
+pst_side:
+    LDA CL                      ; a wall: xVel = -xVel * 0.5
+    ORA CR
+    BEQ pst_bot
+    LDX #0
+    LDA #1
+    LDY #2
+    JSR vscale
+    JSR vneg_set
+pst_bot:
+    LDA CB                      ; the floor (or a ledge)
+    ORA CPB
+    BEQ pst_lim
+    LDA YVH                     ; yVel > 1: -yVel * 0.5; else 0
+    BMI pst_y0
+    CMP #1
+    BCC pst_y0
+    BNE pst_yb
+    LDA YVL
+    BEQ pst_y0
+pst_yb:
+    LDX #2
+    LDA #1
+    LDY #2
+    JSR vscale
+    JSR vneg_set
+    JMP pst_fr
+pst_y0:
+    LDA #0
+    STA YVL
+    STA YVH
+pst_fr:
+    LDA XVL                     ; friction: under 0.1 stops; else xVel * 0.3
+    STA MT0
+    LDA XVH
+    STA MT1
+    JSR abs_mt
+    LDA MT1
+    BNE pst_f3
+    LDA MT0
+    CMP #26
+    BCS pst_f3
+    LDA #0
+    STA XVL
+    STA XVH
+    JMP pst_bnc
+pst_f3:
+    LDX #0
+    LDA #3
+    LDY #10
+    JSR vscale
+    LDA MP0
+    STA XVL
+    LDA MP1
+    STA XVH
+pst_bnc:
+    LDA #1
+    STA BOUNCED
+pst_lim:
+    LDX #0                      ; within +-10
+    LDA #10
+    JSR clamp_vel
+    LDX #2
+    LDA #10
+    JSR clamp_vel
+    JSR move_x                  ; moveTo
+    JMP move_y
+
+; MP = v * N / D (X: 0 xVel, 2 yVel; A = N, Y = D), its size rounded to the nearest
+; 1/256, its sign v's
+vscale:
+    STA VN
+    STY VD
+    LDA XVL,X
+    STA MT0
+    LDA XVH,X
+    STA MT1
+    STA VSG
+    JSR abs_mt
+    LDA #0
+    STA MP0
+    STA MP1
+    LDY VN
+vs_m:
+    BEQ vs_d
+    LDA MP0
+    CLC
+    ADC MT0
+    STA MP0
+    LDA MP1
+    ADC MT1
+    STA MP1
+    DEY
+    JMP vs_m
+vs_d:
+    LDA VD                      ; + D / 2, then / D
+    LSR A
+    CLC
+    ADC MP0
+    STA MP0
+    LDA MP1
+    ADC #0
+    STA MP1
+    LDA #0
+    LDY #16
+vs_l:
+    ASL MP0
+    ROL MP1
+    ROL A
+    BCS vs_s
+    CMP VD
+    BCC vs_n
+vs_s:
+    SBC VD
+    INC MP0
+vs_n:
+    DEY
+    BNE vs_l
+    LDA VSG
+    BPL vs_p
+    LDA #0
+    SEC
+    SBC MP0
+    STA MP0
+    LDA #0
+    SBC MP1
+    STA MP1
+vs_p:
+    RTS
+vneg_set:                       ; v (X) = -MP
+    LDA #0
+    SEC
+    SBC MP0
+    STA XVL,X
+    LDA #0
+    SBC MP1
+    STA XVH,X
+    RTS
+
+; ---- lines 2066-2079: stunned or dead, the sprite ----
+pl_hurtspr:
+    LDA STUNNED
+    ORA DEAD
+    BEQ phs_done
+    LDA XVL
+    ORA XVH
+    BNE phs_mv
+    LDA #SP_DIE                 ; still: dead, or stunned
+    LDX DEAD
+    BNE phs_set
+    LDA #SP_STUN
+    JMP phs_set
+phs_mv:
+    LDA BOUNCED
+    BEQ phs_air
+    LDA #SP_DIEF                ; bounced: rising or falling
+    LDX YVH
+    BPL phs_set
+    LDA #SP_DIEB
+    JMP phs_set
+phs_air:
+    LDA #SP_DIELR               ; thrown: left or right
+    LDX XVH
+    BPL phs_set
+    LDA #SP_DIELL
+phs_set:
+    STA PSPR
+    LDA BOUNCED                 ; (line 2101) a floor now, not bounced yet: bounced
+    BNE phs_done
+    JSR col_bot
+    BEQ phs_done
+    LDA #1
+    STA BOUNCED
+phs_done:
+    RTS
+
+; ---- line 2124: no life left: dead ----
+pl_died:
+    LDA DEAD
+    BNE pd_done
+    LDA PLIFE
+    BEQ pd_dead
+    BPL pd_done
+pd_dead:
+    LDA #0
+    STA PLIFE
+    LDA #1
+    STA DEAD
+pd_done:
+    RTS
+
+; ---- line 2201: invincibility (not while dead) and blink ----
+pl_count:
+    LDA DEAD
+    BNE pc_b
+    LDA INVINC
+    BEQ pc_b
+    DEC INVINC
+pc_b:
+    LDA BLINK
+    BEQ pc_b0
+    DEC BLINK
+    LDA BLTOG
+    EOR #1
+    STA BLTOG
+    RTS
+pc_b0:
+    STA BLTOG
+    RTS
+
+; ---- the collision flags (lines 91-116), from this step's cells ----
+pl_flags:
+    JSR pl_cells                ; the lines' cells, once: each flag is two lookups
+    LDX RYT                     ; colLeft: column x-6, rows y-TBOFF .. y+7
+    LDY CXM6
+    JSR ctest
+    STA T1
+    LDX RYB7
+    LDY CXM6
+    JSR ctest
+    ORA T1
+    AND #1
+    STA CL
+    LDX RYT                     ; colRight: column x+5
+    LDY CXP5
+    JSR ctest
+    STA T1
+    LDX RYB7
+    LDY CXP5
+    JSR ctest
+    ORA T1
+    AND #1
+    STA CR
+    LDX RYT1                    ; colTop: row y-TBOFF-1, columns x-5 .. x+4
+    LDY CXM5
+    JSR ctest
+    STA T1
+    LDX RYT1
+    LDY CXP4
+    JSR ctest
+    ORA T1
+    AND #1
+    STA CT
+    LDX RYB8                    ; colBot: row y+8; colPlatBot: a ledge there
+    LDY CXM5
+    JSR ctest
+    STA T1
+    LDX RYB8
+    LDY CXP4
+    JSR ctest
+    ORA T1
+    STA T1
+    AND #1
+    STA CB
+    LDA T1
+    AND #4
+    STA CPB
+    LDX RYT                     ; colPlat: a ledge in the bounds' cells
+    LDY CXM5
+    JSR ctest
+    STA T1
+    LDX RYT
+    LDY CXP4
+    JSR ctest
+    ORA T1
+    STA T1
+    LDX RYB7
+    LDY CXM5
+    JSR ctest
+    ORA T1
+    STA T1
+    LDX RYB7
+    LDY CXP4
+    JSR ctest
+    ORA T1
+    AND #4
+    STA CPL
+    JSR col_ladder
+    STA CLAD
+    LDA #0                      ; the push blocks near: colSolidLeft/Right (the side lines'
+    STA CSL                     ;   own geometry, so they join colLeft/Right too), and
+    STA CSR                     ;   the top and bottom lines
+    LDA NNEAR
+    BEQ ps_cdone
+    LDA #$FA
+    JSR blk_side
+    STA CSL
+    ORA CL
+    STA CL
+    LDA #5
+    JSR blk_side
+    STA CSR
+    ORA CR
+    STA CR
+    LDA PYL                     ; row y-TBOFF-1
+    CLC
+    SBC TBOFF
+    STA MT0
+    LDA PYH
+    SBC #0
+    STA MT1
+    JSR blk_hline
+    ORA CT
+    STA CT
+    LDA PYL                     ; row y+8
+    CLC
+    ADC #8
+    STA MT0
+    LDA PYH
+    ADC #0
+    STA MT1
+    JSR blk_hline
+    ORA CB
+    STA CB
+ps_cdone:
+    RTS
+
+SPFRAME:                        ; SP_* -> the first frame drawn for it
+    .byte 0,0,2,2,1,1,10,8,9,11,0,12,1,18,19,20,21,22,23

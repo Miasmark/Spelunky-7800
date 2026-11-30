@@ -1,0 +1,1947 @@
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Enemies (docs/GAME.md, "Enemies"): a table of slots in the CPU's RAM, one per oEnemy
+; the generator made, in creation order. Each step, as oLevel does, the slots whose
+; box meets the original's view +-96 are active; the active ones then run their
+; type's step in slot order (after the player's, as the original's instances are
+; newer). Each slot has its own random stream (a 16-bit LFSR), as the test harness
+; gives each enemy its own.
+;
+; The step code works on one enemy at a time through EX/EY and its bounds (EBL, EBT,
+; EBR, EBB: setCollisionBounds): its own collision helpers, apart from the player's.
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+ET_NONE    = 0                ; slot types: none (gone, or not ported)
+ET_SNAKE   = 1
+ET_BAT     = 2
+ET_SPHANG  = 3
+ET_SPIDER  = 4
+ET_OTHER   = $FF              ; an enemy not ported yet: in the static table, skipped here
+
+; the area's bank (src/mines.asm for the Mines): in during play, selected at reset (a
+; level's load later). Its header: the type step (A = the type), the alarm and animation
+; passes.
+AREA_BANK  = 1
+AREA_STEP  = $8000
+AREA_ALARMS = $8003
+AREA_ANIM  = $8006
+CURBANK    = $4DDB            ; the bank in (the bank register can't be read back)
+
+ETYP       = $4B00            ; 32 slots each
+EXL        = $4B20
+EXH        = $4B40
+EYL        = $4B60
+EYH        = $4B80
+EVXL       = $4BA0            ; xVel, yVel: 8.8
+EVXH       = $4BC0
+EVYL       = $4BE0
+EVYH       = $4C00
+ESTAT      = $4C20            ; status
+ECNT       = $4C40            ; counter
+EFACE      = $4C60            ; facing: 0 left, 1 right
+EHP        = $4C80            ; hp
+ERNL       = $4CA0            ; the random stream
+ERNH       = $4CC0
+EANL       = $4CE0            ; animation, 8.8 frames
+EANH       = $4D00
+EACT       = $4D20            ; active (oLevel's region)
+EAL0       = $4D40            ; alarms 0 and 1
+EAL1       = $4D60
+
+NEN        = $1FC0            ; slots in use
+EK         = $1FC1            ; the slot being run
+EXCL       = $1FC2            ; its x, y (copied in and out)
+EXCH       = $1FC3
+EYCL       = $1FC4
+EYCH       = $1FC5
+EBL        = $1FC6            ; its bounds from x, y: left, top, right, bottom
+EBT        = $1FC7
+EBR        = $1FC8
+EBB        = $1FC9
+ET0        = $1FCA
+ET1        = $1FCB
+ERX0       = $1FCC            ; a region's corners (activation)
+ERX1       = $1FCD
+ERY0       = $1FCE
+ERY1       = $1FCF
+
+; ---- the enemies at a level's start (stbuild: EN0* tables) ----
+en_init:
+    LDX #NEN0
+    STX NEN
+    DEX
+    BMI eni_done
+eni_l:
+    LDA EN0T,X
+    STA ETYP,X
+    LDA EN0XL,X
+    STA EXL,X
+    LDA EN0XH,X
+    STA EXH,X
+    LDA EN0YL,X
+    STA EYL,X
+    LDA EN0YH,X
+    STA EYH,X
+    LDA EN0VXL,X
+    STA EVXL,X
+    LDA EN0VXH,X
+    STA EVXH,X
+    LDA #0
+    STA EVYL,X
+    STA EVYH,X
+    STA ESTAT,X
+    STA ECNT,X
+    STA EANL,X
+    STA EANH,X
+    STA EACT,X
+    STA EAL0,X
+    STA EAL1,X
+    LDA EN0F,X
+    STA EFACE,X
+    LDA #0
+    STA NSPID
+    LDA #$FF                    ; (ebase's cache: no x or y is $FFxx)
+    STA ECKXH
+    STA ECKYH
+    STA NBCX
+    LDA #0
+    STA ESPR,X
+    LDA #$FF                    ; (a new run for en_grav)
+    STA ESTRT,X
+    LDA #1
+    STA EHP,X
+    LDA EN0RL,X
+    STA ERNL,X
+    LDA EN0RH,X
+    STA ERNH,X
+    DEX
+    BPL eni_l
+eni_done:
+    RTS
+
+; ---- a step: oLevel's activation, then each active slot's own step ----
+en_step:
+    JSR en_activate
+    LDA #31                    ;@PROF
+    STA MARK                  ;@PROF
+    LDX #0
+ens_l:
+    CPX NEN
+    BCC ens_one
+    RTS
+ens_one:
+    STX EK
+    LDA EACT,X
+    BEQ ens_next
+    LDA ETYP,X                  ;@PROF  (32 + type: 33 snake, 34 bat, 35, 36 spiders)
+    CLC                         ;@PROF
+    ADC #32                     ;@PROF
+    STA MARK                    ;@PROF
+    JSR en_load
+    LDX EK
+    LDA ETYP,X
+    JSR AREA_STEP               ; the area bank's step for this type
+ens_st:
+    JSR en_store
+    LDA #31                    ;@PROF
+    STA MARK                  ;@PROF
+ens_next:
+    LDX EK
+    INX
+    JMP ens_l
+
+en_load:                        ; slot EK's x, y to EXC/EYC; its type's bounds
+    LDA #41                    ;@PROF
+    STA MARK                  ;@PROF
+    LDX EK
+    LDA EXL,X
+    STA EXCL
+    LDA EXH,X
+    STA EXCH
+    LDA EYL,X
+    STA EYCL
+    LDA EYH,X
+    STA EYCH
+    LDA EXCL                    ; (a new slot: ebase works its base out again)
+    EOR #$FF
+    STA ECKXL
+    LDY ETYP,X
+    LDA ETBL,Y
+    STA EBL
+    LDA ETBT,Y
+    STA EBT
+    LDA ETBR,Y
+    STA EBR
+    LDA ETBB,Y
+    STA EBB
+    RTS
+
+en_store:
+    LDX EK
+    LDA EXCL
+    STA EXL,X
+    LDA EXCH
+    STA EXH,X
+    LDA EYCL
+    STA EYL,X
+    LDA EYCH
+    STA EYH,X
+    RTS
+
+; the types' bounds (setCollisionBounds): snake (2,0,14,16), bat (2,2,14,14),
+; hanging spider (4,0,12,12), spider (1,5,15,16)
+ETBL:
+    .byte 0,2,2,4,1
+ETBT:
+    .byte 0,0,2,0,5
+ETBR:
+    .byte 0,14,14,12,15
+ETBB:
+    .byte 0,16,14,12,16
+; the types' boxes for activation (their sprites' boxes): x0, y0 (to x+15, y+15)
+ETAX:
+    .byte 0,0,3,0,0
+ETAY:
+    .byte 0,3,0,0,5
+
+; ---- oLevel: active if the box meets the view +-96 (VX-96 .. VX+416, OVY-96 ..
+; OVY+336); the region in 16 pixels' steps is enough when the box is a 16 x 16 cell
+; at most: x + box > VX-96 and x < VX+416 (and the same for y) ----
+en_activate:
+    LDA VXL                     ; the activation region's corner: VX - 112, OVY - 112
+    SEC
+    SBC #112
+    STA AXBL
+    LDA VXH
+    SBC #0
+    STA AXBH
+    LDA OVYL
+    SEC
+    SBC #112
+    STA AYBL
+    LDA OVYH
+    SBC #0
+    STA AYBH
+    LDA VXL                     ; the view test's: VX - 19, OVY - 19
+    SEC
+    SBC #19
+    STA IVXL
+    LDA VXH
+    SBC #0
+    STA IVXH
+    LDA OVYL
+    SEC
+    SBC #19
+    STA IVYL
+    LDA OVYH
+    SBC #0
+    STA IVYH
+    LDA #0                      ; the push block candidates: on demand
+    STA VBV
+    LDX #0
+ena_l:
+    CPX NEN
+    BCC ena_one
+    RTS
+ena_one:
+    LDA #0
+    STA EACT,X
+    LDY ETYP,X
+    BEQ ena_next
+    CPY #ET_OTHER
+    BEQ ena_next
+    LDA EXL,X                   ; x + the box's left - (VX - 112) in 0 .. $20F
+    CLC
+    ADC ETAX,Y
+    STA ET0
+    LDA EXH,X
+    ADC #0
+    STA ET1
+    LDA ET0
+    SEC
+    SBC AXBL
+    STA ET0
+    LDA ET1
+    SBC AXBH
+    BMI ena_next
+    CMP #2
+    BCC ena_y
+    BNE ena_next
+    LDA ET0
+    CMP #$10
+    BCS ena_next
+ena_y:
+    LDA EYL,X                   ; y + the box's top - (OVY - 112) in 0 .. $1BF
+    CLC
+    ADC ETAY,Y
+    STA ET0
+    LDA EYH,X
+    ADC #0
+    STA ET1
+    LDA ET0
+    SEC
+    SBC AYBL
+    STA ET0
+    LDA ET1
+    SBC AYBH
+    BMI ena_next
+    BEQ ena_on
+    CMP #1
+    BNE ena_next
+    LDA ET0
+    CMP #$C0
+    BCS ena_next
+ena_on:
+    LDA #1
+    STA EACT,X
+ena_next:
+    INX
+    JMP ena_l
+
+; ---- the push blocks an in-view enemy could have near (blk_near's 40 about its middle):
+; an in-view x is VX-19 .. VX+323, so a near block's x is VX-58 .. VX+362; y OVY-58 ..
+; OVY+301. In index order, as blk_near's. ----
+en_vblocks:
+    LDA VXL
+    SEC
+    SBC #58
+    STA ERX0
+    LDA VXH
+    SBC #0
+    STA ERX1
+    LDA OVYL
+    SEC
+    SBC #58
+    STA ERY0
+    LDA OVYH
+    SBC #0
+    STA ERY1
+    LDY #0
+    LDX #0
+evb_l:
+    CPX NBK
+    BCS evb_done
+    LDA BKXL,X                  ; x - (VX - 58) < 421 = $1A5
+    SEC
+    SBC ERX0
+    STA MT2
+    LDA BKXH,X
+    SBC ERX1
+    BMI evb_n
+    BEQ evb_y
+    CMP #1
+    BNE evb_n
+    LDA MT2
+    CMP #$A5
+    BCS evb_n
+evb_y:
+    LDA BKYL,X                  ; y - (OVY - 58) < 360 = $168
+    SEC
+    SBC ERY0
+    STA MT2
+    LDA BKYH,X
+    SBC ERY1
+    BMI evb_n
+    BEQ evb_in
+    CMP #1
+    BNE evb_n
+    LDA MT2
+    CMP #$68
+    BCS evb_n
+evb_in:
+    TXA
+    STA VBL,Y
+    INY
+evb_n:
+    INX
+    JMP evb_l
+evb_done:
+    STY NVB
+    RTS
+
+; ---- rand(1, n) == 1, from the slot's stream: carry CLEAR if s < A:Y = ceil(65536 / n)
+; (the snake's 1 in 100: 656; the spider's 1 in 4: 16384) ----
+en_chance:
+    STA ET0
+    STY ET1
+    LDX EK
+    LSR ERNH,X
+    ROR ERNL,X
+    BCC enc_c
+    LDA ERNH,X
+    EOR #$B4
+    STA ERNH,X
+enc_c:
+    LDA ERNL,X
+    CMP ET0
+    LDA ERNH,X
+    SBC ET1
+    RTS
+
+; ---- the slot's random stream: rand(a, b) = a + (s * (b - a + 1)) >> 16 ----
+en_rand:                        ; A = b - a + 1 -> A = 0 .. b-a (add a yourself)
+    STA ET0
+    LDX EK
+    LSR ERNH,X                  ; the LFSR: a right shift, taps $B400 on a 1 out
+    ROR ERNL,X
+    BCC enr_m
+    LDA ERNH,X
+    EOR #$B4
+    STA ERNH,X
+enr_m:
+    LDA ERNL,X                  ; (s * range) >> 16: the top byte of a 24-bit product;
+    STA MT0                     ;   the range's leading zeros skipped, the first 1 is s
+    LDA ERNH,X
+    STA MT1
+    LDY #8
+enr_z:
+    ASL ET0
+    BCS enr_first
+    DEY
+    BNE enr_z
+    LDA #0
+    RTS
+enr_first:
+    LDA MT0
+    STA MP0
+    LDA MT1
+    STA MP1
+    LDA #0
+    STA MP2
+    DEY
+    BEQ enr_out
+enr_l:
+    ASL MP0
+    ROL MP1
+    ROL MP2
+    ASL ET0
+    BCC enr_n
+    LDA MP0
+    CLC
+    ADC MT0
+    STA MP0
+    LDA MP1
+    ADC MT1
+    STA MP1
+    BCC enr_n
+    INC MP2
+enr_n:
+    DEY
+    BNE enr_l
+enr_out:
+    LDA MP2
+    RTS
+
+; ---- an in-view slot's push block list: blk_near's test (|block - middle| < 40,
+; block - EXC + 39 in 0 .. 78) over the step's candidates (VBL) ----
+en_nearv:
+    LDA VBV
+    BNE env_go
+    JSR en_vblocks
+    INC VBV
+env_go:
+    LDA #0
+    STA NNEAR
+    LDA EXCL
+    SEC
+    SBC #39
+    STA ERX0
+    LDA EXCH
+    SBC #0
+    STA ERX1
+    LDA EYCL
+    SEC
+    SBC #39
+    STA ERY0
+    LDA EYCH
+    SBC #0
+    STA ERY1
+    LDY #0
+env_l:
+    CPY NVB
+    BCS env_done
+    LDX VBL,Y
+    LDA BKXL,X
+    SEC
+    SBC ERX0
+    STA MT2
+    LDA BKXH,X
+    SBC ERX1
+    BNE env_n
+    LDA MT2
+    CMP #79
+    BCS env_n
+    LDA BKYL,X
+    SEC
+    SBC ERY0
+    STA MT2
+    LDA BKYH,X
+    SBC ERY1
+    BNE env_n
+    LDA MT2
+    CMP #79
+    BCS env_n
+    LDA NNEAR
+    CMP #4
+    BCS env_done
+    TXA
+    LDX NNEAR
+    STA NEARI,X
+    INC NNEAR
+env_n:
+    INY
+    JMP env_l
+env_done:
+    RTS
+
+; ---- the slot's own push block list (blocks within 40 of its middle), from all ----
+en_near:
+    LDA PXL                     ; blk_near works about PX/PY: the enemy's middle there
+    PHA
+    LDA PXH
+    PHA
+    LDA PYL
+    PHA
+    LDA PYH
+    PHA
+    LDA EXCL
+    CLC
+    ADC #8
+    STA PXL
+    LDA EXCH
+    ADC #0
+    STA PXH
+    LDA EYCL
+    CLC
+    ADC #8
+    STA PYL
+    LDA EYCH
+    ADC #0
+    STA PYH
+    JSR blk_near
+    PLA
+    STA PYH
+    PLA
+    STA PYL
+    PLA
+    STA PXH
+    PLA
+    STA PXL
+    RTS
+
+; ---- the enemy's collision helpers ----
+ex_plus:                        ; MT0/MT1 = EX + A (A signed)
+    STA MT2
+    CLC
+    ADC EXCL
+    STA MT0
+    LDA MT2
+    BMI exp_n
+    LDA EXCH
+    ADC #0
+    STA MT1
+    RTS
+exp_n:
+    LDA EXCH
+    ADC #$FF
+    STA MT1
+    RTS
+ey_plus:                        ; MT0/MT1 = EY + A (A signed)
+    STA MT2
+    CLC
+    ADC EYCL
+    STA MT0
+    LDA MT2
+    BMI eyp_n
+    LDA EYCH
+    ADC #0
+    STA MT1
+    RTS
+eyp_n:
+    LDA EYCH
+    ADC #$FF
+    STA MT1
+    RTS
+
+; the slow paths (a push block near): the pixel box, the map and the blocks
+ept_slow:
+    STY ET1
+    JSR ex_plus
+    LDA MT0
+    STA QX1L
+    STA QX2L
+    LDA MT1
+    STA QX1H
+    STA QX2H
+    JSR cell_of
+    STA CCOL
+    LDA ET1
+    JSR ey_plus
+    LDA MT0
+    STA QY1L
+    STA QY2L
+    LDA MT1
+    STA QY1H
+    STA QY2H
+    JSR cell_of
+    STA CROW
+    LDA #1
+    STA CMASK
+    JSR cell_at
+    BNE eps_ret
+    JSR blk_query
+    LDA #0
+    ROL A
+eps_ret:
+    RTS
+
+elv_slow:
+    JSR ex_plus
+    LDA MT0
+    STA QX1L
+    STA QX2L
+    LDA MT1
+    STA QX1H
+    STA QX2H
+    JSR cell_of
+    STA CCOL
+    LDA ET0
+    JSR ey_plus
+    LDA MT0
+    STA QY1L
+    LDA MT1
+    STA QY1H
+    JSR cell_of
+    STA CROW
+    LDA #1
+    STA CMASK
+    JSR cell_at
+    BNE elv_ret
+    LDA EBB
+    SEC
+    SBC #1
+    JSR ey_plus
+    LDA MT0
+    STA QY2L
+    LDA MT1
+    STA QY2H
+    JSR cell_of
+    CMP CROW
+    BEQ elv_blk
+    STA CROW
+    JSR cell_at
+    BNE elv_ret
+elv_blk:
+    JSR blk_query
+    LDA #0
+    ROL A
+elv_ret:
+    RTS
+
+elh_slow:
+    JSR ey_plus
+    LDA MT0
+    STA QY1L
+    STA QY2L
+    LDA MT1
+    STA QY1H
+    STA QY2H
+    JSR cell_of
+    STA CROW
+    LDA EBL
+    JSR ex_plus
+    LDA MT0
+    STA QX1L
+    LDA MT1
+    STA QX1H
+    JSR cell_of
+    STA CCOL
+    LDA #1
+    STA CMASK
+    JSR cell_at
+    BNE elh_ret
+    LDA EBR
+    SEC
+    SBC #1
+    JSR ex_plus
+    LDA MT0
+    STA QX2L
+    LDA MT1
+    STA QX2H
+    JSR cell_of
+    CMP CCOL
+    BEQ elh_blk
+    STA CCOL
+    JSR cell_at
+    BNE elh_ret
+elh_blk:
+    JSR blk_query
+    LDA #0
+    ROL A
+elh_ret:
+    RTS
+
+ecol_left:                      ; isCollisionLeft(1): column lb-1, rows tb .. bb-1
+    LDA EBT
+    STA ET0
+    LDA EBL
+    SEC
+    SBC #1
+    JMP eline_v
+ecol_right:                     ; isCollisionRight(1): column rb
+    LDA EBT
+    STA ET0
+    LDA EBR
+    JMP eline_v
+ecol_top:                       ; isCollisionTop(1): row tb-1
+    LDA EBT
+    SEC
+    SBC #1
+    JMP eline_h
+ecol_bot:                       ; isCollisionBottom(1): row bb
+    LDA EBB
+    JMP eline_h
+
+ecs_slow:
+    LDA EBL
+    JSR ex_plus
+    LDA MT0
+    STA QX1L
+    LDA MT1
+    STA QX1H
+    LDA EBR
+    SEC
+    SBC #1
+    JSR ex_plus
+    LDA MT0
+    STA QX2L
+    LDA MT1
+    STA QX2H
+    LDA EBT
+    JSR ey_plus
+    LDA MT0
+    STA QY1L
+    LDA MT1
+    STA QY1H
+    LDA EBB
+    SEC
+    SBC #1
+    JSR ey_plus
+    LDA MT0
+    STA QY2L
+    LDA MT1
+    STA QY2H
+    JSR box_map
+    BNE ecs_ret
+    JSR blk_query
+    LDA #0
+    ROL A
+ecs_ret:
+    RTS
+
+; ---- the fast tests: the map's cells around the enemy (NB, 3 x 3, copied when its cell
+; changes); the pixel box and the push blocks only when a block is near (then the
+; *_slow routine does the whole test) ----
+ECKXL      = $1FE5            ; the base's x, y (EXC, EYC when it was worked out)
+ECKXH      = $1FE6
+ECKYL      = $1FE7
+ECKYH      = $1FE8
+EXF32      = $1FE9            ; (EXC & 15) + 32, (EYC & 15) + 32
+EYF32      = $1FEA
+ECX0       = $1FEB            ; EXC >> 4, EYC >> 4
+ECY0       = $1FEC
+ELA        = $1FED            ; the test's offsets
+ELY        = $1FEE
+NB         = $1FEF            ; 9: rows ECY0-1 .. +1, columns ECX0-1 .. +1
+NBCX       = $1FF8            ; the cell NB was copied about ($FF: none)
+NBCY       = $1FF9
+
+ebase:
+    LDA EXCL
+    CMP ECKXL
+    BNE eb_x
+    LDA EXCH
+    CMP ECKXH
+    BEQ eb_y
+eb_x:
+    LDA EXCH
+    STA ECKXH
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    STA MT2
+    LDA EXCL
+    STA ECKXL
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    ORA MT2
+    STA ECX0
+    LDA EXCL
+    AND #15
+    CLC
+    ADC #32
+    STA EXF32
+eb_y:
+    LDA EYCL
+    CMP ECKYL
+    BNE eb_y1
+    LDA EYCH
+    CMP ECKYH
+    BEQ eb_nb
+eb_y1:
+    LDA EYCH
+    STA ECKYH
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    STA MT2
+    LDA EYCL
+    STA ECKYL
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    ORA MT2
+    STA ECY0
+    LDA EYCL
+    AND #15
+    CLC
+    ADC #32
+    STA EYF32
+eb_nb:
+    LDA ECX0                    ; the neighbourhood, if the cell changed
+    CMP NBCX
+    BNE nb_fill
+    LDA ECY0
+    CMP NBCY
+    BNE nb_fill
+    RTS
+nb_fill:
+    LDA ECX0
+    STA NBCX
+    LDA ECY0
+    STA NBCY
+    LDX ECY0
+    DEX
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDY ECX0
+    DEY
+    LDA (PTR3),Y
+    STA NB
+    INY
+    LDA (PTR3),Y
+    STA NB+1
+    INY
+    LDA (PTR3),Y
+    STA NB+2
+    INX
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    DEY
+    DEY
+    LDA (PTR3),Y
+    STA NB+3
+    INY
+    LDA (PTR3),Y
+    STA NB+4
+    INY
+    LDA (PTR3),Y
+    STA NB+5
+    INX
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    DEY
+    DEY
+    LDA (PTR3),Y
+    STA NB+6
+    INY
+    LDA (PTR3),Y
+    STA NB+7
+    INY
+    LDA (PTR3),Y
+    STA NB+8
+    RTS
+
+; a point (EX + A, EY + Y) against the solids: Z clear (A non-zero) if solid
+ept_solid:
+    STA ELA
+    STY ELY
+    LDA EXCL                    ; (the base unchanged: same low bytes, same slot)
+    CMP ECKXL
+    BNE eb1_c
+    LDA EYCL
+    CMP ECKYL
+    BEQ eb1_ok
+eb1_c:
+    JSR ebase
+eb1_ok:
+    LDA ELA
+    CLC
+    ADC EXF32
+    TAX
+    LDA DN,X
+    STA MT2
+    LDA ELY
+    CLC
+    ADC EYF32
+    TAX
+    LDA DN3,X
+    CLC
+    ADC MT2
+    TAX
+    LDA NB,X
+    AND #1
+    BNE fps_ret
+    LDA NNEAR
+    BEQ fps_ret
+    LDA ELA
+    LDY ELY
+    JMP ept_slow
+fps_ret:
+    RTS
+
+; a vertical line: column EX + A, rows EY + ET0 .. EY + EBB - 1
+eline_v:
+    STA ELA
+    LDA EXCL                    ; (the base unchanged: same low bytes, same slot)
+    CMP ECKXL
+    BNE eb2_c
+    LDA EYCL
+    CMP ECKYL
+    BEQ eb2_ok
+eb2_c:
+    JSR ebase
+eb2_ok:
+    LDA ELA
+    CLC
+    ADC EXF32
+    TAX
+    LDA DN,X
+    STA MT2
+    LDA ET0
+    CLC
+    ADC EYF32
+    TAX
+    LDA DN3,X
+    CLC
+    ADC MT2
+    TAX
+    LDA NB,X
+    AND #1
+    BNE fv_ret
+    LDA EBB
+    CLC
+    ADC EYF32
+    TAX
+    DEX
+    LDA DN3,X
+    CLC
+    ADC MT2
+    TAX
+    LDA NB,X
+    AND #1
+    BNE fv_ret
+    LDA NNEAR
+    BEQ fv_ret
+    LDA ELA
+    JMP elv_slow
+fv_ret:
+    RTS
+
+; a horizontal line: row EY + A, columns EX + EBL .. EX + EBR - 1
+eline_h:
+    STA ELA
+    LDA EXCL                    ; (the base unchanged: same low bytes, same slot)
+    CMP ECKXL
+    BNE eb3_c
+    LDA EYCL
+    CMP ECKYL
+    BEQ eb3_ok
+eb3_c:
+    JSR ebase
+eb3_ok:
+    LDA ELA
+    CLC
+    ADC EYF32
+    TAX
+    LDA DN3,X
+    STA MT2
+    LDA EBL
+    CLC
+    ADC EXF32
+    TAX
+    LDA DN,X
+    CLC
+    ADC MT2
+    TAX
+    LDA NB,X
+    AND #1
+    BNE fh_ret
+    LDA EBR
+    CLC
+    ADC EXF32
+    TAX
+    DEX
+    LDA DN,X
+    CLC
+    ADC MT2
+    TAX
+    LDA NB,X
+    AND #1
+    BNE fh_ret
+    LDA NNEAR
+    BEQ fh_ret
+    LDA ELA
+    JMP elh_slow
+fh_ret:
+    RTS
+
+; isCollisionSolid: the bounds' box meets a solid (2 x 2 cells at most)
+ecol_solid:
+    LDA EXCL                    ; (the base unchanged: same low bytes, same slot)
+    CMP ECKXL
+    BNE eb4_c
+    LDA EYCL
+    CMP ECKYL
+    BEQ eb4_ok
+eb4_c:
+    JSR ebase
+eb4_ok:
+    LDA EBL
+    CLC
+    ADC EXF32
+    TAX
+    LDA DN,X
+    STA ELA                     ; the columns
+    LDA EBR
+    CLC
+    ADC EXF32
+    TAX
+    DEX
+    LDA DN,X
+    STA ELY
+    LDA EBT
+    CLC
+    ADC EYF32
+    TAX
+    LDA DN3,X
+    STA MT2
+    JSR fs_row
+    BNE fs_ret
+    LDA EBB
+    CLC
+    ADC EYF32
+    TAX
+    DEX
+    LDA DN3,X
+    STA MT2
+    JSR fs_row
+    BNE fs_ret
+    LDA NNEAR
+    BEQ fs_ret
+    JMP ecs_slow
+fs_ret:
+    RTS
+fs_row:                         ; row MT2's cells in columns ELA and ELY
+    LDA MT2
+    CLC
+    ADC ELA
+    TAX
+    LDA NB,X
+    AND #1
+    BNE fsr_ret
+    LDA MT2
+    CLC
+    ADC ELY
+    TAX
+    LDA NB,X
+    AND #1
+fsr_ret:
+    RTS
+
+; ---- moveTo for an enemy (no ledges, no pushing): the side lines from tb+5 ----
+en_steps:                       ; MVN for moveTo; a bat's speed is a time-mod divisor
+    LDX EK                      ;   in MT0 (0: no move)
+    LDA ETYP,X
+    CMP #ET_BAT
+    BEQ ens_bat
+    JMP steps_of
+ens_bat:
+    LDA #0
+    STA MVN
+    LDA MT0
+    BEQ ens_bd
+    JMP so_mod
+ens_bd:
+    RTS
+
+en_moveto:
+    LDX EK
+    LDA EVXL,X
+    STA MT0
+    LDA EVXH,X
+    STA MT1
+    JSR en_steps
+    LDA MVN
+    BEQ emt_y
+    LDX EK
+    LDA EVXH,X
+    BMI emt_left
+emt_r:
+    LDA EBT
+    CLC
+    ADC #5
+    STA ET0
+    LDA EBR
+    JSR eline_v
+    BNE emt_y
+    INC EXCL
+    BNE emt_r1
+    INC EXCH
+emt_r1:
+    DEC MVN
+    BNE emt_r
+    JMP emt_y
+emt_left:
+    LDA EBT
+    CLC
+    ADC #5
+    STA ET0
+    LDA EBL
+    SEC
+    SBC #1
+    JSR eline_v
+    BNE emt_y
+    LDA EXCL
+    BNE emt_l1
+    DEC EXCH
+emt_l1:
+    DEC EXCL
+    DEC MVN
+    BNE emt_left
+emt_y:
+    LDX EK
+    LDA EVYL,X
+    STA MT0
+    LDA EVYH,X
+    STA MT1
+    JSR en_steps
+    LDA MVN
+    BEQ emt_done
+    LDX EK
+    LDA EVYH,X
+    BMI emt_up
+emt_d:
+    JSR ecol_bot
+    BNE emt_done
+    INC EYCL
+    BNE emt_d1
+    INC EYCH
+emt_d1:
+    DEC MVN
+    BNE emt_d
+    RTS
+emt_up:
+    JSR ecol_top
+    BNE emt_done
+    LDA EYCL
+    BNE emt_u1
+    DEC EYCH
+emt_u1:
+    DEC EYCL
+    DEC MVN
+    BNE emt_up
+emt_done:
+    RTS
+
+; carry set: the enemy is where it acts (x > VX-20, x < VX+324, y > OVY-20,
+; y < OVY+244): the enemies' own test at their steps' start
+en_inview:                      ; x - (VX - 19) in 0 .. 342, y - (OVY - 19) in 0 .. 262
+    LDA EXCL
+    SEC
+    SBC IVXL
+    STA ET0
+    LDA EXCH
+    SBC IVXH
+    BMI eiv_no
+    BEQ eiv_yy
+    CMP #1
+    BNE eiv_no
+    LDA ET0
+    CMP #$57
+    BCS eiv_no
+eiv_yy:
+    LDA EYCL
+    SEC
+    SBC IVYL
+    STA ET0
+    LDA EYCH
+    SBC IVYH
+    BMI eiv_no
+    BEQ eiv_yes
+    CMP #1
+    BNE eiv_no
+    LDA ET0
+    CMP #$07
+    BCS eiv_no
+    JMP eiv_yes
+eiv_yes:
+    JSR en_nearv                ; in view: its push block list
+    SEC
+    RTS
+eiv_no:
+    CLC
+    RTS
+
+ESPR       = $4D80            ; a spider's sprite: 0 flipping, 1 walking
+ESTRT      = $4DA0            ; yVel's run (en_grav): $FF just assigned, S + 6, $FE other
+VBL        = $4DC0            ; the step's push blocks near the view (16), and their count
+NVB        = $4DD0
+AXBL       = $4DD1            ; the step's bounds: activation (VX - 112, OVY - 112)
+AXBH       = $4DD2
+AYBL       = $4DD3
+AYBH       = $4DD4
+IVXL       = $4DD5            ; the view test (VX - 19, OVY - 19)
+IVXH       = $4DD6
+IVYL       = $4DD7
+IVYH       = $4DD8
+VGL        = $4DF8            ; vgrav's value (8.8), its run's start, its cap (tenths + 1)
+VGH        = $4DF9
+VGS        = $4DFA
+VGCAP      = $4DFB
+CPV        = $4DFC            ; en_collide: the player's box worked out this step
+CPLL       = $4DF0            ; en_collide: the player's box
+CPLH       = $4DF1
+CPRL       = $4DF2
+CPRH       = $4DF3
+CPTL       = $4DF4
+CPTH       = $4DF5
+CPBL       = $4DF6
+CPBH       = $4DF7
+VBV        = $4DD9            ; VBL built this step
+NSPID      = $4DDA            ; non-zero once a spider exists (the alarm and animation passes)
+
+; ---- yVel += A tenths, at most 10. The speed is read back from its 8.8 form as
+; tenths (|hi| * 10 + round(lo * 10 / 256)) and written again with the fraction byte
+; TENFR[tenths mod 10] (round(k * 25.6)), which RINV reads as the exact decimal. So it
+; stays the original's sum of decimals, not a sum of rounded 8.8 steps. ----
+en_grav:                        ; the slot's (EK) yVel: vgrav on a copy, at most 10
+    PHA
+    LDX EK
+    LDA EVYL,X
+    STA VGL
+    LDA EVYH,X
+    STA VGH
+    LDA ESTRT,X
+    STA VGS
+    LDA #101
+    STA VGCAP
+    PLA
+    JSR vgrav
+    LDX EK
+    LDA VGL
+    STA EVYL,X
+    LDA VGH
+    STA EVYH,X
+    LDA VGS
+    STA ESTRT,X
+    RTS
+
+vgrav:
+    STA ET0
+    LDX EK
+    LDA VGL                  ; from 0 (a step under 1): the step's tenths at once
+    ORA VGH
+    BNE eg_gen
+    LDA ET0                     ; (a step of 1 or more: the general way)
+    CMP #10
+    BCS eg_gen
+    LDY ET0
+    LDA TENFR,Y
+    STA VGL
+    LDA VGS                 ; a new run from 0 (S + 6 = 6)
+    CMP #$FF
+    BNE eg_z1
+    LDA #6
+    STA VGS
+eg_z1:
+    RTS
+eg_gen:
+    LDA VGS                 ; a new run (yVel just assigned): its start
+    CMP #$FF
+    BNE eg_run
+    LDA #$FE
+    LDY VGL
+    BNE eg_s
+    LDA VGH
+    CLC
+    ADC #6
+    CMP #17
+    BCC eg_s
+    LDA #$FE
+eg_s:
+    STA VGS
+eg_run:
+    LDA VGH
+    STA ET1                     ; the sign
+    BPL eg_pos
+    LDA #0                      ; |v|
+    SEC
+    SBC VGL
+    STA MT0
+    LDA #0
+    SBC VGH
+    STA MT1
+    JMP eg_t
+eg_pos:
+    LDA VGL
+    STA MT0
+    LDA VGH
+    STA MT1
+eg_t:
+    LDA #0                      ; lo * 10 = lo * 8 + lo * 2
+    STA QX1H
+    LDA MT0
+    ASL A
+    ROL QX1H
+    STA QX1L                    ; lo * 2
+    LDA QX1H
+    STA QY1L
+    LDA QX1L
+    ASL A
+    ROL QX1H
+    ASL A
+    ROL QX1H                    ; lo * 8
+    CLC
+    ADC QX1L
+    STA QX1L
+    LDA QX1H
+    ADC QY1L
+    STA QX1H
+    LDA QX1L                    ; + 128, the high byte: the tenths of the fraction
+    CLC
+    ADC #128
+    LDA QX1H
+    ADC #0
+    STA QY1L
+    LDA MT1                     ; + hi * 10
+    ASL A
+    STA QX1L
+    ASL A
+    ASL A
+    CLC
+    ADC QX1L
+    CLC
+    ADC QY1L
+    BIT ET1
+    BPL eg_add
+    EOR #$FF                    ; negative again
+    CLC
+    ADC #1
+eg_add:
+    CLC
+    ADC ET0                     ; + the step
+    BMI eg_back
+    CMP VGCAP                   ; at most the cap (+1)
+    BCC eg_back
+    LDA VGCAP
+    SEC
+    SBC #1
+eg_back:
+    STA ET1                     ; tenths back to 8.8
+    ORA #0                      ; (the sign: STA sets no flags)
+    BPL eg_p2
+    EOR #$FF
+    CLC
+    ADC #1
+eg_p2:
+    LDY #0
+eg_div:
+    CMP #10
+    BCC eg_q
+    SBC #10
+    INY
+    JMP eg_div
+eg_q:
+    TAX
+    LDA TENFR,X
+    CPX #4                      ; x.4: the original's sum decides 1 in 2 or 1 in 3
+    BNE eg_st
+    JSR eg_noise
+eg_st:
+    LDX EK
+    STA VGL
+    TYA
+    STA VGH
+    LDA ET1
+    BPL eg_done
+    LDA #0
+    SEC
+    SBC VGL
+    STA VGL
+    LDA #0
+    SBC VGH
+    STA VGH
+eg_done:
+    RTS
+
+eg_noise:                       ; A = 102, or 101 where the original's sum gives 3
+    STY QX1H                    ;   (Y = the whole part; ET1 = the sign; ET0 = the step)
+    LDX EK
+    LDA VGS
+    CMP #17
+    BCS egn_no
+    ASL A                       ; NOISE[S * 8 + (step 0.6) * 4 + neg * 2 + (Y >= 8)]
+    ASL A
+    ASL A
+    STA QX1L
+    LDA ET0                     ; (the table: steps 0.2 and 0.6 only)
+    CMP #2
+    BEQ egn_1
+    CMP #6
+    BNE egn_no
+    LDA QX1L
+    ORA #4
+    STA QX1L
+egn_1:
+    BIT ET1
+    BPL egn_2
+    LDA QX1L
+    ORA #2
+    STA QX1L
+egn_2:
+    TYA
+    CMP #8
+    BCC egn_3
+    SBC #8
+    TAY
+    LDA QX1L
+    ORA #1
+    STA QX1L
+egn_3:
+    LDX QX1L
+    LDA NOISE,X
+    AND BIT8,Y
+    BEQ egn_no
+    LDY QX1H
+    LDA #101
+    RTS
+egn_no:
+    LDY QX1H
+    LDA #102
+    RTS
+
+; ---- distance_to_object(oCharacter) < 90: the boxes' gaps (inclusive edges) ----
+; the enemy's box from its sprite: hanging x..x+15, y..y+9; flipping x..x+15,
+; y..y+15; walking x..x+15, y+5..y+15. The player's: its sprite's (PSPR), mirrored
+; when it was drawn facing right (FDRAW).
+en_dist90:
+    LDX EK
+    LDA #9                      ; the enemy's box: top, bottom offsets
+    STA ET1
+    LDA #0
+    STA ET0
+    LDA ETYP,X
+    CMP #ET_SPIDER
+    BNE edd_box
+    LDA #15
+    STA ET1
+    LDA ESPR,X
+    BEQ edd_box
+    LDA #5
+    STA ET0
+edd_box:
+    LDX PSPR                    ; the player's x offsets
+    LDA PBL,X
+    STA BXL
+    LDA PBR,X
+    STA BXR
+    LDA FDRAW
+    BEQ edd_x
+    LDA #$FF
+    SEC
+    SBC PBR,X
+    STA BXL
+    LDA #$FF
+    SEC
+    SBC PBL,X
+    STA BXR
+edd_x:
+    LDA BXL                     ; dx: (ex - pR) if positive, or (pL - (ex + 15))
+    JSR x_plus                  ;   MT = px + BXL (pL)
+    LDA MT0
+    STA QX1L
+    LDA MT1
+    STA QX1H
+    LDA BXR
+    JSR x_plus                  ; pR
+    LDA EXCL                    ; ex - pR
+    SEC
+    SBC MT0
+    STA MT0
+    LDA EXCH
+    SBC MT1
+    STA MT1
+    BMI edd_x2
+    JSR edd_small               ; (90 or more: returns from en_dist90, carry clear)
+    STA QY1L                    ; dx
+    JMP edd_y
+edd_x2:
+    LDA EXCL                    ; pL - (ex + 15)
+    CLC
+    ADC #15
+    STA ET1
+    LDA EXCH
+    ADC #0
+    STA MP0
+    LDA QX1L
+    SEC
+    SBC ET1
+    STA MT0
+    LDA QX1H
+    SBC MP0
+    STA MT1
+    BMI edd_x0
+    JSR edd_small               ; (90 or more: returns from en_dist90, carry clear)
+    STA QY1L
+    JMP edd_y
+edd_x0:
+    LDA #0
+    STA QY1L
+edd_y:
+    LDX EK                      ; (the enemy's box rows again: ET1 was used)
+    LDA #9
+    STA ET1
+    LDA ETYP,X
+    CMP #ET_SPIDER
+    BNE edd_y0
+    LDA #15
+    STA ET1
+edd_y0:
+    LDX PSPR                    ; dy: (ey + top - pB) or (pT - (ey + bottom))
+    LDA PBB,X
+    CLC
+    ADC PYL
+    STA MP0
+    LDA PBB,X
+    BMI edd_yb
+    LDA PYH
+    ADC #0
+    JMP edd_yc
+edd_yb:
+    LDA PYH
+    ADC #$FF
+edd_yc:
+    STA MP1                     ; pB
+    LDA EYCL
+    CLC
+    ADC ET0
+    STA MT0
+    LDA EYCH
+    ADC #0
+    STA MT1
+    LDA MT0
+    SEC
+    SBC MP0
+    STA MT0
+    LDA MT1
+    SBC MP1
+    STA MT1
+    BMI edd_y2
+    JSR edd_small               ; (90 or more: returns from en_dist90, carry clear)
+    JMP edd_sq
+edd_y2:
+    LDX PSPR                    ; pT - (ey + bottom)
+    LDA PBT,X
+    CLC
+    ADC PYL
+    STA MP0
+    LDA PBT,X
+    BMI edd_yt
+    LDA PYH
+    ADC #0
+    JMP edd_yd
+edd_yt:
+    LDA PYH
+    ADC #$FF
+edd_yd:
+    STA MP1
+    LDA EYCL
+    CLC
+    ADC ET1
+    STA MT0
+    LDA EYCH
+    ADC #0
+    STA MT1
+    LDA MP0
+    SEC
+    SBC MT0
+    STA MT0
+    LDA MP1
+    SBC MT1
+    STA MT1
+    BMI edd_y0b
+    JSR edd_small               ; (90 or more: returns from en_dist90, carry clear)
+    JMP edd_sq
+edd_y0b:
+    LDA #0
+edd_sq:
+    TAY                         ; dx^2 + dy^2 < 8100
+    LDX QY1L
+    LDA SQL,X
+    CLC
+    ADC SQL,Y
+    STA MT0
+    LDA SQH,X
+    ADC SQH,Y
+    CMP #>8100
+    BCC edd_yes
+    BNE edd_no
+    LDA MT0
+    CMP #<8100
+    BCC edd_yes
+edd_no:
+    CLC
+    RTS
+edd_yes:
+    SEC
+    RTS
+edd_small:                      ; MT (>= 0): carry set and A = MT if under 90
+    LDA MT1
+    BNE eds_no
+    LDA MT0
+    CMP #90
+    BCS eds_no
+    SEC
+    RTS
+eds_no:
+    PLA                         ; out of en_dist90 too
+    PLA
+    CLC
+    RTS
+
+; ---- oEnemy's collision with oCharacter, after every step (GM8's collision events),
+; slot by slot: the boxes from each one's sprite (EBOXB by type, + ESPR: the bat
+; hanging or flying, the spider flipping or not; EBX0/EBX1/EBY0/EBY1 from the build)
+; against the player's sprite's (mirrored by its last draw). Within 12 of the
+; middle: a stomp (jumping or falling, above y + 8), or the hurt. ----
+EBOXB:
+    .byte 0,0,1,3,4
+
+en_collide:
+    LDA #0                      ; (the player's box: when an enemy is near)
+    STA CPV
+    LDX #0
+ecl_l:
+    CPX NEN
+    BCC ecl_one
+    RTS
+ecl_one:
+    STX EK
+    LDA EACT,X
+    BEQ ecl_next
+    LDY ETYP,X
+    BEQ ecl_next
+    CPY #ET_OTHER
+    BEQ ecl_next
+    LDA EXL,X                   ; far off (x or y beyond 40 of the player's): no meeting
+    SEC                         ;   (the boxes are 16 across at most)
+    SBC PXL
+    STA MT0
+    LDA EXH,X
+    SBC PXH
+    STA MT1
+    LDA MT0
+    CLC
+    ADC #40
+    STA MT0
+    LDA MT1
+    ADC #0
+    BNE ecl_next
+    LDA MT0
+    CMP #80
+    BCS ecl_next
+    LDA EYL,X
+    SEC
+    SBC PYL
+    STA MT0
+    LDA EYH,X
+    SBC PYH
+    STA MT1
+    LDA MT0
+    CLC
+    ADC #40
+    STA MT0
+    LDA MT1
+    ADC #0
+    BNE ecl_next
+    LDA MT0
+    CMP #80
+    BCS ecl_next
+    LDA CPV
+    BNE ecl_pv
+    JSR ecl_pbox
+    INC CPV
+    LDX EK
+ecl_pv:
+    LDY ETYP,X
+    LDA EBOXB,Y
+    CLC
+    ADC ESPR,X
+    TAY
+    JSR ecl_box                 ; the boxes meet: carry set
+    BCC ecl_next
+    JSR ecl_event
+ecl_next:
+    LDX EK
+    INX
+    JMP ecl_l
+
+ecl_pbox:
+    LDX PSPR                    ; the player's box: px + BXL .. px + BXR, py + PBT ..
+    LDA PBL,X                   ;   py + PBB (inclusive)
+    STA BXL
+    LDA PBR,X
+    STA BXR
+    LDA FDRAW
+    BEQ ecl_pb
+    LDA #$FF
+    SEC
+    SBC PBR,X
+    STA BXL
+    LDA #$FF
+    SEC
+    SBC PBL,X
+    STA BXR
+ecl_pb:
+    LDA BXL
+    JSR x_plus
+    LDA MT0
+    STA CPLL
+    LDA MT1
+    STA CPLH
+    LDA BXR
+    JSR x_plus
+    LDA MT0
+    STA CPRL
+    LDA MT1
+    STA CPRH
+    LDX PSPR
+    LDA PBT,X
+    JSR y_plus
+    LDA MT0
+    STA CPTL
+    LDA MT1
+    STA CPTH
+    LDX PSPR
+    LDA PBB,X
+    JSR y_plus
+    LDA MT0
+    STA CPBL
+    LDA MT1
+    STA CPBH
+    RTS
+
+ecl_box:                        ; slot EK's box (Y) against the player's
+    LDA EXL,X                   ; x + EBX0 <= the player's right
+    CLC
+    ADC EBX0,Y
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    LDA CPRL
+    SEC
+    SBC MT0
+    LDA CPRH
+    SBC MT1
+    BMI ecb_no
+    LDA EXL,X                   ; the player's left <= x + EBX1
+    CLC
+    ADC EBX1,Y
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    LDA MT0
+    SEC
+    SBC CPLL
+    LDA MT1
+    SBC CPLH
+    BMI ecb_no
+    LDA EYL,X                   ; y + EBY0 <= the player's bottom
+    CLC
+    ADC EBY0,Y
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    LDA CPBL
+    SEC
+    SBC MT0
+    LDA CPBH
+    SBC MT1
+    BMI ecb_no
+    LDA EYL,X                   ; the player's top <= y + EBY1
+    CLC
+    ADC EBY1,Y
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    LDA MT0
+    SEC
+    SBC CPTL
+    LDA MT1
+    SBC CPTH
+    BMI ecb_no
+    SEC
+    RTS
+ecb_no:
+    CLC
+    RTS
+
+ecl_event:
+    LDX EK                      ; |px - (x + 8)| > 12: nothing
+    LDA EXL,X
+    CLC
+    ADC #8
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    LDA PXL
+    SEC
+    SBC MT0
+    STA MT0
+    LDA PXH
+    SBC MT1
+    STA MT1
+    JSR abs_mt
+    LDA MT1
+    BNE ece_r0
+    LDA MT0
+    CMP #13
+    BCC ece_in
+ece_r0:
+    RTS
+ece_in:
+    LDA DEAD                    ; jumped on: not dead, jumping or falling, py < y + 8
+    BNE ece_hurt
+    LDA PST
+    CMP #ST_JUMP
+    BEQ ece_s1
+    CMP #ST_FALL
+    BNE ece_hurt
+ece_s1:
+    LDX EK
+    LDA EYL,X
+    CLC
+    ADC #8
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    LDA PYL
+    CMP MT0
+    LDA PYH
+    SBC MT1
+    BCS ece_hurt
+    LDX #2                      ; yVel = -6 - 0.2 yVel
+    LDA #1
+    LDY #5
+    JSR vscale
+    LDA #0
+    SEC
+    SBC MP0
+    STA YVL
+    LDA #$FA
+    SBC MP1
+    STA YVH
+    LDA FALLT                   ; hp -= floor(fallTimer / 16) + 1; fallTimer = 0
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    CLC
+    ADC #1
+    STA T1
+    LDX EK
+    LDA EHP,X
+    SEC
+    SBC T1
+    STA EHP,X
+    LDA #0
+    STA FALLT
+    RTS
+ece_hurt:
+    LDA INVINC                  ; hurt: blink, invincible for 30, knocked away by 6
+    BNE ece_no
+    LDA #30
+    STA BLINK
+    STA INVINC
+    LDX EK
+    LDA PXL                     ; the player's x < x: -6
+    CMP EXL,X
+    LDA PXH
+    SBC EXH,X
+    LDA #0
+    STA XVL
+    LDA #6
+    BCS ece_xr
+    LDA #$FA
+ece_xr:
+    STA XVH
+    LDA PLIFE                   ; a life off, if any left
+    BEQ ece_no
+    BMI ece_no
+    DEC PLIFE
+ece_no:
+    RTS
+
+; ---- the enemies drawn: each slot active and of a ported type, at x / 2 ----
+en_draw:
+    LDX #0
+end_l:
+    CPX NEN
+    BCS end_done
+    STX EK
+    LDA ETYP,X
+    BEQ end_next
+    CMP #ET_OTHER
+    BEQ end_next
+    LDA EACT,X
+    BEQ end_next
+    LDA EXH,X
+    LSR A
+    STA SXH
+    LDA EXL,X
+    ROR A
+    STA SXL
+    LDA EYL,X
+    STA SYL
+    LDA EYH,X
+    STA SYH
+    LDA EN0GLO,X
+    STA SGLO
+    LDA EN0PW,X
+    STA SPW
+    LDA EN0PG,X
+    STA SPG
+    JSR spr_emit
+end_next:
+    LDX EK
+    INX
+    JMP end_l
+end_done:
+    RTS

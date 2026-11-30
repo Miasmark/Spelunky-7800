@@ -1,0 +1,132 @@
+"""Generate Spelunky levels by running the original GML in tools/gmrun.py.
+
+  levelgen.py build/gmk --level 1 --seed 5 --png build/levels/l1_s5.png
+  levelgen.py build/gmk --level 1 --runs 200 --stats
+
+A run: scrClearGlobals, then room rLevel as GM builds it (its instances' create events in
+placement order, then each one's room-start event; oGame's calls scrInitLevel).
+"""
+import argparse
+import sys
+from collections import Counter
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from gmrun import Bag, Inst, Runtime  # noqa: E402
+
+
+def generate(dump, level, seed, quiet=True, graphics_high=True, cart_seed=None, no_dark=None):
+    R = Runtime(dump, seed)
+    if cart_seed is not None:            # the cart's generator's random numbers
+        from gmrun import CartRng
+        R.rng = CartRng(cart_seed)
+    R.setup_room("rLevel")
+    boot = Bag()
+    R.script("scrClearGlobals", boot, boot, [])
+    G = R.G
+    G.gameStart = 1
+    G.currLevel = level
+    G.graphicsHigh = 1 if graphics_high else 0
+    G.cleanSolids = 1  # left set by the previous level's exit (oPlayer1); scrEntityGen clears it
+    if no_dark is not None:              # noDarkLevel (the last level's time decides it)
+        G.noDarkLevel = 1 if no_dark else 0
+    room = R.rooms["rLevel"]
+    made = []
+    for x, y, obj, cc in room["inst"]:
+        made.append(R.create(x, y, obj))
+    for iid in made:
+        i = R.inst.get(iid)
+        if i is not None:
+            R.event(i, 7, 4)  # room start
+    return R
+
+
+def tile_map(R):
+    """42 x 34 grid of the object name of the solid (or ladder etc.) at each cell."""
+    w, h = R.RV.room_width // 16, R.RV.room_height // 16
+    grid = [[None] * w for _ in range(h)]
+    for i in R.inst.values():
+        if i.x % 16 == 0 and i.y % 16 == 0 and 0 <= i.x // 16 < w and 0 <= i.y // 16 < h:
+            name = R.objs[i.object_index]["name"]
+            if R.res["oSolid"] in R.anc[i.object_index] or name.startswith("oLadder"):
+                grid[int(i.y // 16)][int(i.x // 16)] = name
+    return grid
+
+
+def render(R, path, dump):
+    from PIL import Image
+    root = Path(dump)
+    W, H = R.RV.room_width, R.RV.room_height
+    img = Image.new("RGBA", (W, H), (24, 16, 12, 255))
+    cache = {}
+
+    def frame(spr, k):
+        key = (spr, k)
+        if key not in cache:
+            info = R.spr[spr]
+            p = root / "sprites" / f"{info['name']}_{k % max(1, info['frames'])}.png"
+            cache[key] = Image.open(p).convert("RGBA") if p.exists() else None
+        return cache[key]
+
+    items = []
+    for t in R.tiles:
+        items.append((t[7], "tile", t))
+    for i in R.inst.values():
+        if i.sprite_index >= 0 and i.visible:
+            items.append((i.depth, "inst", i))
+    items.sort(key=lambda it: -it[0])
+    bgcache = {}
+    for _, kind, it in items:
+        if kind == "tile":
+            bg, l, t, w, h, x, y, _d = it
+            name = R.idx["backgrounds"][bg]
+            if name not in bgcache:
+                p = root / "backgrounds" / f"{name}.png"
+                bgcache[name] = Image.open(p).convert("RGBA") if p.exists() else None
+            if bgcache[name] is not None:
+                img.alpha_composite(bgcache[name].crop((l, t, l + w, t + h)), (int(x), int(y)))
+        else:
+            fr = frame(it.sprite_index, int(it.image_index))
+            if fr is None:
+                continue
+            ox, oy = R.spr[it.sprite_index]["origin"]
+            if it.image_xscale < 0:
+                fr = fr.transpose(Image.FLIP_LEFT_RIGHT)
+                px = int(it.x - (fr.size[0] - ox))
+            else:
+                px = int(it.x - ox)
+            py = int(it.y - oy)
+            if -64 < px < W and -64 < py < H:
+                img.alpha_composite(fr, (max(px, 0), max(py, 0)),
+                                    (max(-px, 0), max(-py, 0)))
+    img.save(path)
+
+
+def summary(R):
+    c = Counter(R.objs[i.object_index]["name"] for i in R.inst.values())
+    return c
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("dump")
+    ap.add_argument("--level", type=int, default=1)
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--png")
+    args = ap.parse_args()
+    R = generate(args.dump, args.level, args.seed)
+    c = summary(R)
+    print(f"{len(R.inst)} instances, {len(R.tiles)} tiles")
+    for n, k in c.most_common():
+        print(f"  {k:4} {n}")
+    print("unknown builtins:", dict(R.unknown.most_common(30)))
+    print("other actions:", dict(R.actions.most_common(15)))
+    print("missing variables (top):", dict(Bag.missing.most_common(15)))
+    if args.png:
+        Path(args.png).parent.mkdir(parents=True, exist_ok=True)
+        render(R, args.png, args.dump)
+        print("wrote", args.png)
+
+
+if __name__ == "__main__":
+    main()
