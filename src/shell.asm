@@ -1,0 +1,430 @@
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; The shell (bank 2 of the CPU's half): what runs only at the boot, on the title
+; and at a level's start, out of the fixed bank. docs/GAME.md "Banks".
+;
+; Called through the fixed bank's sh_go (A = the entry's offset below), which puts
+; this bank in (CURBANK) and jumps; each entry returns to sh_go's caller. Nothing
+; here switches banks: the copies from bank 0 go through the fixed bank's bank_copy,
+; which puts this bank back. MARIA reads none of this bank: during a load her DMA
+; is off, and the title draws from her fixed half and console RAM.
+;
+; Assembled by stbuild.py after the fixed bank, with its symbols (none redefined);
+; then src/things.asm, the unpackers (tools/pack.py: pk_runs, pk_lz) and its tables (the
+; palettes, the HUD's headers, the title's list, the packed RAM tables TABPK and the
+; area's packed sprite image SPRPK).
+PKSRC      = PTR2             ; (the unpackers' pointers: free during a load)
+PKDST      = PTR
+PKREF      = MT0
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+    .org $8000
+    JMP sh_boot               ; SH_BOOT   $00
+    JMP sh_title              ; SH_TITLE  $03
+    JMP sh_clear              ; SH_CLEAR  $06
+    JMP sh_copy               ; SH_COPY   $09
+    JMP sh_start              ; SH_START  $0C
+    JMP tr_step               ; SH_TRSTEP $0F (play time: src/things.asm)
+    JMP tr_body               ; SH_TRBODY $12
+    JMP tr_make               ; SH_TRMAKE $15
+    JMP im_keys               ; SH_IMKEYS $18 (src/items.asm)
+    JMP im_use                ; SH_IMUSE  $1B
+    JMP im_hold               ; SH_IMHOLD $1E
+    JMP im_cvp                ; SH_IMCVP  $21
+    JMP im_lock               ; SH_IMLOCK $24
+    JMP en_held               ; SH_ENHELD $27
+    JMP im_exit               ; SH_IMEXIT $2A
+    JMP im_carry              ; SH_IMCARRY $2D
+    JMP snd_fill              ; SH_SNDFILL $30 (src/sound.asm)
+    JMP snd_start             ; SH_SNDSTART $33
+
+; ---- the boot: the two buttons, RAM and MARIA's RAM cleared, the preloaded level and
+; the tables, POKEY; a test's seed. A = 1: on to the title; 0: a new game ----
+sh_boot:
+    LDA #0                    ; the two buttons: port B bit 2 an output, low (port 1)
+    STA SWCHB
+    LDA #$04
+    STA CTLSWB
+    JSR sh_clear
+    LDA #$C0                  ; MARIA's RAM, all zero (the CPU writes it through $C000-$FFFF)
+    STA PTR+1
+    LDA #0
+    STA PTR
+    TAY
+sb_m:
+    STA (PTR),Y
+    INY
+    BNE sb_m
+    INC PTR+1
+    BNE sb_m
+    JSR sh_copy               ; the preloaded level and the tables (bank 0)
+    LDA #LVGEN                ; a generated level: POKEY's RANDOM at the title's press (its
+    BEQ sb_new                ;   counters start alike at every boot), or a test's seed
+    LDA #3                    ; POKEY out of its reset: the counters run
+    STA SKCTL
+    LDA #GSFIX
+    BNE sb_fix
+    LDA #1
+    RTS
+sb_fix:
+    LDA #GSEED0
+    STA XS0
+    LDA #GSEED1
+    STA XS1
+    LDA #GSEED2
+    STA XS2
+    LDA #GSEED3
+    STA XS3
+sb_new:
+    LDA #0
+    RTS
+
+; ---- the zero page (from $40) and the lists' RAM ($1800-$1FFF, $2200-$27FF: $2000-$21FF
+; holds the zero page and stack mirrors), cleared ----
+sh_clear:
+    LDA #0
+    LDX #$40
+sc_z:
+    STA $00,X
+    INX
+    BNE sc_z
+    LDA #$18
+    STA PTR+1
+    LDY #0
+    STY PTR
+sc_c:
+    LDA #0
+sc_c1:
+    STA (PTR),Y
+    INY
+    BNE sc_c1
+    INC PTR+1
+    LDA PTR+1
+    CMP #$20
+    BNE sc_cn
+    LDA #$22
+    STA PTR+1
+sc_cn:
+    CMP #$28
+    BNE sc_c
+    LDA #$D0                  ; MARIA's $5000-$5FFF and $7000-$7FFF zero (a straddling
+    LDX #16                   ;   sprite of the RAM block reads them; the map's rows
+    JSR sc_pages              ;   come after)
+    LDA #$F0
+    LDX #16
+    JSR sc_pages
+    LDA #<SPRPK               ; the area's sprite block, unpacked to MARIA's $6000 (the
+    STA PKSRC                 ;   CPU writes her RAM through $C000-$FFFF and can't read
+    LDA #>SPRPK               ;   it: zero runs, which never read back)
+    STA PKSRC+1
+    LDA #0
+    STA PKDST
+    LDA #$E0
+    STA PKDST+1
+    JMP pk_runs
+sc_pages:                       ; X pages from page A (the CPU's), zero
+    STA PTR+1
+    LDA #0
+    STA PTR
+    TAY
+scp_l:
+    STA (PTR),Y
+    INY
+    BNE scp_l
+    INC PTR+1
+    DEX
+    BNE scp_l
+    RTS
+
+; ---- the preloaded level (--fixed) and the tables, from bank 0: the characters (16
+; pages to MARIA's $4000), the map (6 to her $6000), the logic map (6 to $4000), the RAM
+; tables (TABPG to TABRAM) ----
+sh_copy:
+    LDA #LVGEN                ; (a generated level: only the tables)
+    BEQ shc_pre
+    JMP shc_tab
+shc_pre:
+    LDA #0                    ; (bank 0)
+    STA BCB
+    LDA #<CHRSRC
+    STA PTR2
+    LDA #>CHRSRC
+    STA PTR2+1
+    LDA #0
+    STA PTR
+    LDA #$C0
+    STA PTR+1
+    LDX #16
+    JSR bank_copy
+    LDA #<MAPSRC              ; the map: to the CPU's $6000 first (the generator's RAM,
+    STA PTR2                  ;   filled again below), then a row a page to MARIA's
+    LDA #>MAPSRC              ;   $50D6
+    STA PTR2+1
+    LDA #0
+    STA PTR
+    LDA #$60
+    STA PTR+1
+    LDX #6
+    JSR bank_copy
+    LDA #0
+    STA PTR
+    LDA #$60
+    STA PTR+1
+    LDA #$D6
+    STA PTR2
+    LDA #$D0
+    STA PTR2+1
+    LDX #MAPROWS
+shm_r:
+    LDY #0
+shm_c:
+    LDA (PTR),Y
+    STA (PTR2),Y
+    INY
+    CPY #MAPCOLS
+    BNE shm_c
+    LDA PTR
+    CLC
+    ADC #MAPCOLS
+    STA PTR
+    BCC shm_n
+    INC PTR+1
+shm_n:
+    INC PTR2+1
+    DEX
+    BNE shm_r
+    LDA #<LMSRC
+    STA PTR2
+    LDA #>LMSRC
+    STA PTR2+1
+    LDA #0
+    STA PTR
+    LDA #$40
+    STA PTR+1
+    LDX #6
+    JSR bank_copy
+shc_tab:
+    LDA #<TABPK               ; the RAM tables, unpacked (lz) to TABRAM
+    STA PKSRC
+    LDA #>TABPK
+    STA PKSRC+1
+    LDA #<TABRAM
+    STA PKDST
+    LDA #>TABRAM
+    STA PKDST+1
+    JSR pk_lz
+    LDA #LVGEN                ; a preloaded level: its play state from bank 3 (the
+    BNE shc_r                 ;   generator's RAM, the overlays, the builder's tables)
+    LDA #3
+    STA BCB
+    LDA #0
+    STA PTR2
+    STA PTR
+    LDA #$80
+    STA PTR2+1
+    LDA #$60
+    STA PTR+1
+    LDX #32
+    JSR bank_copy
+    LDA #$46
+    STA PTR+1
+    LDX #3
+    JSR bank_copy
+    LDA #$4A
+    STA PTR+1
+    LDX #1
+    JSR bank_copy
+shc_r:
+    RTS
+
+; ---- the title: the licence's notice (320A text, the font and the lines in MARIA's
+; fixed half at $D000, the list copied to $1800, no DLIs) until the button is pressed;
+; the press stirs the generator's numbers from POKEY's RANDOM ----
+sh_title:
+    LDA #$60                  ; DMA off while the list is set up
+    STA CTRL
+    LDY #0
+st_c:
+    LDA TITLEIMG,Y
+    STA $1800,Y
+    INY
+    CPY #TITLELEN
+    BNE st_c
+    LDA #0
+    STA BACKGRND
+    LDA #$0F                  ; palette 0 white, palette 1 gold (320A: every colour of
+    STA $21                   ;   the palette set alike)
+    STA $22
+    STA $23
+    LDA #$1A
+    STA $25
+    STA $26
+    STA $27
+    LDA #$D0
+    STA CHBASE
+    LDA #>$1800
+    STA DPPH
+    LDA #<$1800
+    STA DPPL
+st_v1:                        ; DMA on at a vertical blank
+    BIT MSTAT
+    BMI st_v1
+st_v2:
+    BIT MSTAT
+    BPL st_v2
+    LDA #$43                  ; DMA on, one-byte characters, 320A
+    STA CTRL
+    LDA #1                    ; the title's song (snd_quiet emptied the rings; level_new
+    JSR snd_song              ;   quiets the chips after the press)
+st_w1:                        ; the buttons up, then either pressed (two-button mode:
+    JSR st_frame              ;   bit 7 set while held), the sound a frame
+    LDA INPT0
+    ORA INPT1
+    BMI st_w1
+st_w2:
+    JSR st_frame
+    LDA INPT0
+    ORA INPT1
+    BPL st_w2
+    LDA RANDOM
+    EOR XS0
+    STA XS0
+    LDA RANDOM
+    EOR XS1
+    STA XS1
+    LDA RANDOM
+    EOR XS2
+    STA XS2
+    LDA RANDOM
+    EOR XS3
+    STA XS3
+    RTS
+st_frame:                     ; the next vertical blank, then the sound's frame
+    BIT MSTAT
+    BMI st_frame
+stf_v:
+    BIT MSTAT
+    BPL stf_v
+    JMP snd_frame
+
+; ---- a level's start, its state: the colours (the title changes some), the level's
+; time, the player at the entrance, falling (characterCreateEvent), the push blocks,
+; the HUD's headers (zone 0 of both sets, $1900 and $2200; the frame builder steps over
+; them) and its icons and values ----
+sh_start:
+    LDX #0
+ss_pal:
+    LDA PALS,X
+    STA $21,X
+    LDA PALS+1,X
+    STA $22,X
+    LDA PALS+2,X
+    STA $23,X
+    INX
+    INX
+    INX
+    INX
+    CPX #32
+    BNE ss_pal
+    LDA #BGCOL
+    STA BACKGRND
+    LDA #0
+    STA LSTEPL
+    STA LSTEPH
+    STA DTIME
+    STA PEXIT
+    LDA #GSTART               ; (a test's own start, on a generated level)
+    BEQ ss_ent
+    LDA #<PX0
+    STA LVPX0
+    LDA #>PX0
+    STA LVPX0+1
+    LDA #<PY0
+    STA LVPY0
+    LDA #>PY0
+    STA LVPY0+1
+ss_ent:
+    LDA LVPX0
+    STA PXL
+    LDA LVPX0+1
+    STA PXH
+    LDA LVPY0
+    STA PYL
+    LDA LVPY0+1
+    STA PYH
+    LDA #ST_FALL
+    STA PST
+    STA PST1
+    STA PST2
+    LDA #0                    ; holding nothing; whoaTimer at its most
+    STA HOLD
+    LDA #30
+    STA WHOAT
+    LDA #0                    ; no hurt yet; not whipping or running; no whip
+    STA WFRONT
+    STA WPRE
+    STA WHIP
+    STA RUNH
+    STA RUNK
+    STA INVINC
+    STA BLINK
+    STA STUNNED
+    STA DEAD
+    STA STUNT
+    STA FALLT
+    STA BOUNCED
+    STA BLTOG
+    STA KRAW
+    LDA #$FF                  ; (vgrav: no run yet)
+    STA PSTRT
+    LDA #$80
+    STA PVGH
+    LDA #1
+    STA PFACE
+    LDA #16
+    STA XVLIM
+    LDA #10
+    STA JTIME
+    LDA #8
+    STA TBOFF
+    LDA #1                    ; gravityIntensity = grav = 1
+    STA GINH
+    STA TIMEL                 ; oGame.time starts at 1 (oGame's create event)
+    STA GRAVF                 ; grav = 1 (src/player.asm)
+    LDA #$E1                  ; the level stream (gmrun.LEVEL_SEED $ACE1); no things yet
+    STA LRNL
+    LDA #$AC
+    STA LRNH
+    LDA #0
+    STA NITEM
+    STA BURN
+    STA PHIDE
+    STA RCNT
+    STA VIEWC
+    STA SPKF
+    STA TTN
+    STA TTINIT
+    LDA #$FF                  ; the push blocks (src/blocks.asm)
+    STA BSKIP
+    JSR blk_init
+    LDY #0                    ; the HUD's headers
+ss_h:
+    LDA HUDHDR,Y
+    STA $1900,Y
+    STA $2200,Y
+    INY
+    CPY #HUDLEN
+    BNE ss_h
+    LDA #HUDDBG
+    BNE ss_hud
+    LDA #22                   ; the heart, the bomb, the rope, the dollar (characters
+    STA HUDMAP                ;   11-14)
+    LDA #24
+    STA HUDMAP+3
+    LDA #26
+    STA HUDMAP+6
+    LDA #28
+    STA HUDMAP+9
+ss_hud:
+    JMP hud
+
+; ---- the tables (stbuild.py: PALS, HUDHDR, TITLEIMG) follow ----

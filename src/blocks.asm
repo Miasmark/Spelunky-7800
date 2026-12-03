@@ -43,7 +43,7 @@ BDIR       = $1F8D            ; a push's way: 1 right, $FF left
 
 ; ---- the blocks at a level's start ----
 blk_init:
-    LDX #NPB
+    LDX LVNPB
     STX NBK
     DEX
     BMI kbi_done
@@ -140,7 +140,9 @@ kbg_next:
     INX
     JMP kbg_l
 
+ENVG       = $7FEF            ; what things rest on changed (a block moved, a blast)
 rest_clear:                     ; every block's resting flag cleared
+    INC ENVG
     LDA #0
     LDX #15
 krc_l:

@@ -323,8 +323,11 @@ their logic go in that area's bank.
 |---|---|---|
 | 0 | what reset copies: characters, the char map, the logic map, the build's tables (2,343 bytes, to the CPU's RAM at $5000) | zeros |
 | 1 | the Mines: snake, spiders, bat, the alarm and animation passes (`src/mines.asm`, 1,707 bytes) | zeros |
-| 2-6 | free (the other areas) | zeros |
+| 2-4 | free (the other areas) | zeros |
 | 7 (fixed) | code: the frame, the player, push blocks, the enemies' shared routines, and a few hand-written tables (13,133 bytes on 2026-11-30, about 3.1K free below $FF80) | the sprites ($C0, $E0 blocks) |
+
+(Corrected 2026-12-01: bank 2 is the shell, bank 5 the level generator, bank 6 the
+level builder; see "The shell" below. 2-4 above now reads 3-4.)
 
 MARIA's RAM holds the characters ($4000) and the char map ($6000); the CPU's holds the
 logic map and the slots.
@@ -428,3 +431,1326 @@ cart's RAM cost what ROM reads do, so the step's cost is unchanged (worst spare 
 median 15,190). Every comparison is as before, and the verify build counts 0. The fixed
 bank went from 15,442 to 13,133 bytes. The level tables will come from the level's
 load (the generator) instead of the build once levels are made on the cart.
+
+## The level loop (2026-12-01)
+
+The basic game comes first (the user's direction, 2026-12-01): the loop, the title, the
+HUD, the player's tools, the Mines' hazards and things, then a headroom measurement,
+and only then more detail.
+
+**A game:** `game_new` sets level 1, four lives and no dark level (scrClearGlobals),
+then `level_new`. **A level's start** (`level_new`, also after an exit or a game over):
+- the stack reset, MARIA's DMA off (no lists, no DLIs while it loads), the zero page
+  and the lists' RAM cleared;
+- the level made: the generator (bank 5) on level min(GLV, 4) and `NDARK`, then the
+  builder (bank 6). With `--fixed` the preloaded level is copied again from bank 0;
+- the level's state set as at reset before (the player at the entrance, falling; the
+  blocks, the enemies, the camera, the lists), DMA on, into the main loop.
+- Life (`PLIFE`) carries from level to level.
+
+**Each step** (`lv_after`, after the player's step):
+- **The level's time:** oGame adds room_speed (30) to `xtime` each step the player
+  lives, and oTransition lets the next level be dark only if xtime's seconds,
+  floor(xtime / 1000) mod 60, are over 20. So the cart counts living steps mod 2000
+  (`LSTEP`), and `NDARK` = `LSTEP` < 700.
+- **The exit** (`pl_exit`, as oPlayer1's "exit level"): up held, on the ground
+  (standing, running, ducking or looking up), not stunned or dead, the player's point on
+  the exit's cell (the logic map's new bit 3). The player goes to the door's middle,
+  still, for the exit animation's 32 steps (sPExit: 16 frames at 0.5), with no player
+  step and no contact. Then the level counts up and the next one loads. Not yet: the
+  exit's sprite, the transition room and its stats, held items.
+- **Dead:** the button, 50 or more steps after death (when the original shows "GAME
+  OVER"), starts a new game. The original takes two presses of attack or start (the
+  first shows the money) and goes through the high scores. The generator's numbers go
+  on, stirred by POKEY's `RANDOM`.
+- **After level 4** the generator keeps level 4's rules (levels 5-8 are the Jungle).
+
+**Checked** (`build/harness/looptest.lua` on a `--genseed 0x12345678` cart): the player
+put on the exit with up held left on frame 201; level 2 was built 186 frames later (the
+32 steps, then about 2 s). Level 2's characters, map, logic map and block were the
+model's, and its cells the original's generator's continued from level 1's last state
+($45D318CD). Dead, then the button: a new game at level 1 with four lives. The eight
+comparisons are unchanged (none reaches an exit or presses while dead).
+
+## The title (2026-12-01)
+
+The licence asks for "an appropriate copyright notice somewhere in the beginning" and
+that a mod be plainly a mod. The title shows:
+
+    SPELUNKY 7800
+    AN UNOFFICIAL MOD OF SPELUNKY CLASSIC
+    SPELUNKY (C) 2008, 2009 DEREK YU AND MOSSMOUTH, LLC
+    USED UNDER THE SPELUNKY USER LICENSE V1.1B. NOT FOR SALE.
+    PRESS THE BUTTON
+
+- **When:** at boot, and after a game over (dead, the button: the title; the button
+  again: a new game). Test carts (`--fixed`, `--genseed`) skip it.
+- **The seed:** each press stirs the generator's state with POKEY's `RANDOM` (XOR), so
+  a new game after a game over is new too.
+- **How it's drawn:**
+  - 320A text: one-byte characters, 40 columns;
+  - the font: the original's small font (`sFontSmall`, space to Z), its white strokes,
+    without the black outline (320A has one colour). It sits in MARIA's fixed half as
+    character graphics (CHARBASE $D0: glyph row r on page $D7 - r);
+  - the lines' glyph codes at $D800.
+  - Those pages read as holes in the game's 16-line zones, so nothing shows in play.
+- **Its display list:** 243 lines like the game's (25 blank, 24 rows of 8, 26 blank),
+  one indirect header a line, no DLIs (the game's NMI stays out). It is a constant
+  table (`TITLEIMG`, 207 bytes) copied to $1800.
+- **Palettes:** 0 white, 1 gold; the game's colours are set again by `level_new`.
+- Text lines are at most 31 characters (one header's width).
+- **Checked:** `build/harness/overtest.lua` (title, press, game, death, press, title,
+  press, a new game in the game's colours); no rules warnings. The eight comparisons
+  are unchanged.
+- **Cost:** fixed bank 13,665 bytes (+93), RAM tables 3,874 of 4,096 bytes.
+
+## The screen: everything inside the 192-line safe area (2026-12-01)
+
+The user's rule: keep to the normal 192-line safe area, rasters 41-232. Both lists
+already do. Each covers MARIA's 243-line window, rasters 16-258 (FINDINGS "The DLL
+covers MARIA's whole DMA window"), and draws only in the middle 192:
+
+| rasters | the game | the title |
+|---|---|---|
+| 16-40 | blank (16 + 9) | blank (16 + 9) |
+| 41-56 | the HUD (16) | 24 rows of 8 lines |
+| 57-232 | the playfield, 176 lines: 16 - FINE, ten zones of 16, FINE | |
+| 233-258 | blank (16 + 10) | blank (16 + 10) |
+
+## The HUD (2026-12-01)
+
+As the original's (`scrDrawHUD`): life, bombs, ropes and money, each an icon and its
+number, at the original's x (8, 64, 120, 176 of its 320), in the 16-line zone at the top
+of the safe area. Each number is left-aligned with no leading zeros, as `string()`
+writes it. Life below 0 shows 0. The money is six BCD digits.
+- **Characters 1-16 of every level's set** (`area.Hud`):
+  - the digits 0-9 are the original's big font (`sFont`), halved, its white as colour 3
+    and its black outline left clear;
+  - then `sHeart`, `sBombIcon`, `sRopeIcon`, `sDollarSign`, and two spare.
+- **Four headers,** one a group (`HUDHDR`, 20 bytes). Each group takes the palette that
+  draws its icon closest, so the HUD needs no palette changes:
+  - the icons' black outline is left clear, and every other pixel kept to one of the
+    palette's colours (the bomb's body is darker than the cave's background);
+  - colourful pixels are weighted up, or the heart's white rim picks a grey palette;
+  - the digits are drawn in colour 3, so each palette also pays for its colour 3's
+    distance from white.
+  - Chosen: heart palette 4 ($35 red, gold digits), bomb 6 (greys), rope 6 (grey: its
+    brown lost), dollar 4.
+- **Written once a level:** `hud_init` puts the headers into zone 0 of both list sets
+  ($1900, $2200), and the icons into the HUD's row. The frame builder only steps over
+  them (`ZFILL` = 20) instead of writing a header every frame. `hud` rewrites the
+  numbers every 4th step.
+- **Starts:** 4 lives, 4 bombs, 4 ropes, no money (scrClearGlobals), reset by
+  `game_new`, carried from level to level.
+- **`--measure`** keeps the hex readout (spare cycles, the lowest, headers, runs, drops)
+  with the hex digits as characters 1-16, for the headroom measurements.
+- **Checked:** `build/harness/hudshot.lua` (money set to 12500, bombs to 12: "4 12 4
+  $12500"), the measure build's readout, the eight comparisons and the builder unchanged.
+- Fixed bank 13,851 bytes; RAM tables 3,894 of 4,096.
+- **Detail for later:** one digit colour (two now: gold and light grey), the rope's
+  brown.
+
+## Treasure and money (2026-12-01)
+
+As oPlayer1's "Collect" block and its treasure pickup (`src/treasure.asm`, each step
+after the player's):
+- **The money counts up:** a pickup adds its value to `global.collect` (`COLL`) and
+  20 to a counter (100 at most). Each step the counter counts down; at 0, up to 100 of
+  `collect` moves into the money. The exit adds what is left. The HUD shows the money.
+- **The pickup** (not dead, not stunned): if a treasure's box meets the player's
+  (x - 8 .. x + 8, y - 8 .. y + 8), the nearest treasure (`instance_nearest`: the first
+  made, at the least distance) is collected if it can be. That may be another than the
+  one touched. Gold bars can be taken at once; the big gems from their 20th step (their
+  alarm[0]).
+- **Values (the Mines, levelType 0):** gold bar 500, gold bars 1,000, ruby 1,600,
+  sapphire 1,200, emerald 800, kept as BCD (`TKVL`/`TKVH`).
+- **The level's treasures:**
+  - the builder's list in the level's block: position, kind and rank in the order
+    made, sorted by y, at most 48 (100 levels had at most 34);
+  - `TRROW[r]` the first treasure with y >= 16 r. A touching treasure is within 23
+    pixels of the player, so any nearer one is within 32, and only the rows two either
+    side of the player's are looked at.
+  - The first version looked at every treasure every step: about 70 cycles each, some
+    2,500 a step with 36. The snake run lost a step to it (259 of 260 compared).
+- **Taken:** the treasure is marked, and its sprite hidden by setting its still-sprite
+  table entry's x high byte to $40, which the frame builder's x test drops.
+- **Not yet:** the idol. (Falling treasure and gold bricks' gold: "Moving treasure"
+  below; the scarab's value: "The scarab".)
+- **Checked:**
+  - the logs now carry the money and the collected (`m` field), and `playercmp.py`
+    compares them. In the snake run the player picks up a gold bar, and money and
+    collected match the original on every step (500 collected, then counted in).
+  - `build/harness/trtest.lua` puts the player on a gold bar on a generated level and
+    logs the count: 500, the counter 20 down, then 100 a step into the money.
+  - The model's list against the original's treasures over 12 levels; the builder
+    byte for byte; the eight comparisons unchanged.
+- Fixed bank 14,498 bytes; RAM tables 3,869 of 4,096 (the still sprites' room cut to 96
+  parts and the runs' to 576 bytes, as 100 levels needed 60 and 388).
+
+## Two buttons, the run, the whip (2026-12-01)
+
+**The controls** (the user's choice): button 1 jumps, button 2 whips; down + button 2
+will drop a bomb and up + button 2 throw a rope (so the attack ignores a press with
+up or down held). Picking up and dropping items will need a gesture of its own.
+**Items** (the user's choice, 2026-12-02; not built yet): ducking + button 1 with an
+item in reach picks it up (the original's duck + attack), otherwise it jumps as before;
+ducking + button 1 while holding puts it down gently; button 2 while holding throws it
+(up + button 2 upward) instead of whipping. Down + button 2 stays the bomb and up +
+button 2 the rope, except standing on a chest or crate, where up + button 2 opens it
+(the original checks chests before anything else). Down + jump while hanging still lets
+go of the ledge (pick-up needs ducking).
+- **Two-button mode at reset:** SWCHB 0, CTLSWB $04 (port 1). Button 1 then reads on
+  INPT1, button 2 on INPT0, bit 7 set while held; INPT4 no longer sees them. The title
+  waits for either. The battery's jumps on INPT1 confirmed MAME's mapping (`P1 Button 1`,
+  `P1 Button 2`; the comparison scripts' `a` is button 2).
+- The Guide warns that driving port B low can harm a one-button stick; Spelunky can't be
+  played with one button anyway. As Triangulum, the cart doesn't test for one.
+
+**The run key** (characterStepEvent lines 117-129, 685-697, 797): holding the attack
+while not whipping is the run key (the pad has no other). On the ground with left or
+right held, after 10 steps the player speeds up 0.1 a step to 6 (friction 0.98); without
+the run key the ground limit is 3. (`RUNK`, `RUNH`.)
+
+**The attack** (oPlayer1 line 1450): button 2 pressed, not ducking or in the
+ledge-flip, not already whipping: the sprite becomes `sAttackLeft` (11 frames, its own
+box, `SP_ATTACK`), from frame 0 at 0.6 (that step's advance), then 1 a step (line
+1024). While whipping: no jump off a ladder (line 218), no ducking (540), the sprite
+stays (characterSprite 133). The animation's end (other 7) stops whipping; so does a
+stun or death (line 2019).
+- The image index is the player's one `ANIM`, as in the original. The engine adds the
+  step's speed, so the original's "image before this step's advance" is `ANIM` - 1.
+
+**The whip** (lines 688-811; `pl_whips`, `en_whip`):
+- `oWhipPre`, the back swing, appears 16 behind the player while the image is under 2,
+  and goes after 3 steps (its alarm). `oWhip` appears 16 in front once the image is past
+  4, and goes the step after whipping ends. Each keeps the side it was made on.
+- Each step an enemy's box meets one (oEnemy's collision events), its hp goes down 1;
+  the enemies' own steps do the dying.
+- They're drawn after the player, in its palette (`WGLO`/`WPW`/`WPG`), at their own x.
+- The whips' sprites are precise in the original, and the reference model takes their
+  boxes, so the comparisons check boxes.
+
+**Checked against the original** (`playercmp.py`):
+
+| run | result |
+|---|---|
+| a whip standing; a whip and a jump; down held with a press | every step |
+| left with attack held 60 steps (the run's speed-up) | every step |
+| right with attack held 80 steps, into a push block | 1 pixel on steps 46-49 at the push block (its 1.08: the known doubles case) |
+| the snake run: whip to the left as the snake comes | the snake dies on step 172 in both; every step |
+| the snake run: facing away, the back swing | the snake dies on step 178 in both; every step |
+| the bat run, four whips; turning with a whip | every step |
+| the spider run, four whips | as before: the known pixel at step 22 and what follows |
+
+- `build/harness/whipshot.lua` shows the attack and the whip on a generated level.
+- **Cost:** fixed bank 15,122 bytes, about 1.1K below $FF80; RAM tables 3,971 of
+  4,096. Sprite block $C0 is full (the whip and attack frames start $E0).
+
+## The shell: bank 2 (2026-12-01)
+
+What runs only at the boot, on the title and at a level's start moved out of the fixed
+bank into bank 2 (`src/shell.asm`), with the tables only it reads.
+
+| bank | holds |
+|---|---|
+| 0 | the preloaded level (`--fixed`) and the RAM tables' image |
+| 1 | the Mines' enemies |
+| 2 | the shell: the boot's clears, the two buttons, POKEY, the title, the preloaded level's copy, a level's starting state and the HUD's headers; the palettes, the HUD's headers and the title's list (768-783 bytes) |
+| 3-4 | free |
+| 5 | the level generator |
+| 6 | the level builder |
+| 7 | fixed: everything that runs in play |
+
+- **Calls go through the fixed bank:** `sh_go` (A = the entry's offset in the shell's
+  jump table at $8000) sets `CURBANK` and the bank register and jumps; the entry returns
+  to `sh_go`'s caller. The shell never switches banks itself. Its copies out of bank 0
+  go through the fixed bank's `bank_copy`, which puts `CURBANK` back. The generator's
+  and the builder's calls, and the area bank's selection, stay in the fixed bank.
+- **Safe for MARIA:** banks 0-6 have zeros in MARIA's half (the build checks), so the
+  switch from bank 1 to the shell at a game over changes nothing she reads. During a
+  load her DMA is off, and the title draws only from her fixed half and console RAM.
+- **Assembled** after the fixed bank with its symbols, as the Mines' bank, and checked
+  for redefined names.
+- **Saved:** the fixed bank 15,122 -> 14,585 bytes (about 1.6K free below $FF80); the
+  RAM tables 3,971 -> 3,712 of 4,096.
+- **Checked:** the eight comparisons, the level loop (exit to level 2, a new game after
+  death), the title and game-over path, the measure build and the scroll test.
+- **Side effect noted for the detail pass:** adding the attack's frames to the player's
+  sprite group changed the six sprite palettes, and the HUD's heart now takes a grey
+  palette.
+
+## Bombs, part 1: the throw and the flight (2026-12-01)
+
+- **The throw** (oPlayer1 line 1410; `pl_bomb`, between the whips and the attack, as in
+  the original's order): down + button 2 pressed, a bomb left, not whipping. The user's
+  rule for the original's down + bomb: down and button 2 together throw (xVel +-8 + the
+  player's, yVel -3); down already held 4 steps or more before the press drops it (on the
+  ground xVel * 0.1, yVel 3). The original's up + bomb (yVel -9) isn't on the pad.
+- **The bomb is a slot** (`ET_BOMB` = 5, types 5 and up are things, not enemies: the
+  player's and the whip's collisions skip them). `en_new` opens a slot after every slot
+  in use, giving back empty ones at the end first. The slot keeps x - 4, y - 4, so the
+  bomb's bounds (-4..4) are 0..8 like an enemy's, and its activation and its alarms ride
+  on the enemies' passes. ESTAT bit 7 skips its step the step it's made (the original
+  steps a new instance from the next step).
+- **Its flight** (oItem's step, `bomb_step` in the Mines' bank): in the view +-16:
+  moveTo; yVel + 0.6 off the ground, at most 8; walls: xVel * -0.5; the ground: yVel *
+  -0.5 if over 1, else 0; xVel * 0.3 (0 under 0.1); settled a pixel up if it can be;
+  pushed a pixel off a wall; a ceiling: yVel * -0.8 rising, else down a pixel. Inside a
+  solid: a pixel out, else still. The factors as exact fractions (`vscale_mt`); +0.6 by
+  `vgrav` while yVel is a sum of tenths, else plain 8.8 (as the dead player's bounces).
+- **Its fuse** (`bomb_alarms`): alarm 0, 80 steps, then the fast fuse and alarm 1, 40;
+  alarm 1 the explosion (part 2: here the bomb just goes); alarm 2, 10 steps, then it's
+  no longer safe. Drawn with `sBombArmed`'s two frames (at 0.2, then 1).
+- **The reference harness** now: walks alarms 0-11 in order each step, each as it is
+  now (GM8: alarm 1 set by alarm 0 counts down in the same pass; gmrun's dict skipped a
+  key made in the pass, which no earlier comparison met); turns button 2 with down into
+  the bomb press and with up into the rope press (button 2 held is still the attack
+  held: the run key); patches oPlayer1's bomb code to read `global.bombDrop`, set by the
+  4-step rule, in place of kDown. The logs' `i` field lists the bombs (compared), `v`
+  their speeds (for reading).
+
+**Checked** (`playercmp.py`, the default level):
+
+| throw | result |
+|---|---|
+| standing, down + B2 | the bomb's place every step (119) |
+| crouched 6 steps, then B2 (dropped) | every step, to the explosion (part 2) |
+| running left, down + B2 | every step |
+| standing, then a jump | every step |
+| running right, down + B2 | a pixel off on steps 48-51, the same resting place |
+| running right, then a jump | a pixel off on steps 36-37 |
+
+**The pixel:** after a ceiling's bounce (-1.8 * 0.8 = 1.44) the bomb's speeds are
+hundredths (2.04, 3.24, -1.62, -1.02), which 8.8 holds a little off (each +0.6 adds
+0.0016). At -1.02 the original's moveTo adds a pixel every 50 steps (1 / 0.02), the
+cart's -1.023 every 45. Exact decimal speeds for things (x 10000 in 24 bits, moveTo's
+divisor by a division) would fix it: about 400-500 bytes, in the list for after the
+basic game.
+
+## Bombs, part 2: the explosion (2026-12-01)
+
+- **The explosion is a slot** (`ET_EXPL` = 6), made by the bomb's alarm 1 (`bomb_blow`)
+  at the bomb's place: x - 24, y - 24 kept, its box x .. x + 47 by y + 2 .. y + 45
+  (sExplosion's mask, inclusive). It is active the step it's made (the player's test
+  runs later in that step). sExplosion's ten frames at 0.8 a step: gone at 10, so it
+  lives 13 steps. Drawn by `ex_draw` (the area bank's `AREA_XDRAW`).
+- **What it meets** (oExplosion's collision events, `ex_all` after `en_collide`, in the
+  original's event order): webs (gone), the damsel (not yet), items, bombs (chained:
+  alarm 1 = rand(4,8) + the throws'), enemies (hp - 30, xVel rand(4,6) away, yVel -6;
+  not ported: gone, their sprite stays for now), solids (in the view +-16, scanned in
+  the order made: overhangs above and below, rubble's 12 numbers, gold's 21 or 28,
+  spikes above, the logic map cleared, `cell_fix` redraws the cell), push blocks.
+- **The player** (oPlayer1 line 1887, `ex_player`): in an explosion's box (x - 8 .. x
+  + 8, y - 8 .. y + 8): life - 10, xVel rand(4,6) away from the nearest explosion, yVel
+  -6, stunned for 100, burning 50.
+- **Burning** (line 462, `pl_burn`): 50 steps, each draws rand(1,5) and, on a 1, two
+  numbers for a flame's place. The cart makes no flame but draws the numbers, so the
+  level stream stays in step with the original's.
+- **Life under -99** (lines 1757-1763, `pl_gib`): the player is hidden, and the hazard
+  block (crushed, arrows, rocks, explosions ...) stops: no more hits. Without it, a
+  player caught in a blast took 10 a step until the signed life byte wrapped. Dead and
+  hidden (line 337, `pl_hidden`): xVel and yVel 0, bounced, so the body sinks a pixel a
+  step to the ground, unseen.
+- **A thrown bomb hits enemies** (oItem line 312, `bomb_hits` after the bomb's step):
+  while |xVel| or |yVel| is over 2 and its box (x - 2 .. x + 2, y - 2 .. y + 2) meets
+  an enemy's, the nearest enemy (from x, y) loses 1 hp. The ported ones have 1 and die
+  in their next step. Not ported: nothing yet.
+- **Not yet:** gold chunks and nuggets from gold bricks (the numbers are drawn, the
+  treasure isn't made), flames, blood, rubble, items thrown by the blast, the damsel.
+
+**Checked** (`playercmp.py`, the default level, against the corrected reference):
+
+| test | script | result |
+|---|---|---|
+| thrown right | `20:-;1:da;150:-` | every step; solids 707 -> 700 |
+| thrown left | `20:-;10:l;1:lda;150:-` | every step; 707 -> 694 |
+| dropped, the player hurt | `20:-;6:d;1:da;140:-` | every step but a pixel of y at 162 (8.8 against decimals) |
+| two dropped, chained | `20:-;6:d;1:da;5:d;1:da;150:-` | every step; 707 -> 695 |
+| beside a push block | `--start 520,376`, `10:-;6:d;1:da;150:-` | every step; 707 -> 702 |
+| beside a web, the player killed | `--start 360,296`, `10:-;6:d;1:da;150:-` | every step; life stops at -100 |
+| thrown at a snake | `--start 408,248`, `10:-;1:da;150:-` | every step: the snake dies to the bomb |
+
+The player battery is unchanged (sphit's spider at seed 49, step 22, and the default
+run's mid-jump pixel at step 98, as before).
+
+## Ropes (2026-12-01)
+
+- **The throw** (oPlayer1 line 1318, `pl_rope`, before the bomb's): up + button 2, a
+  rope left, life above 0, not whipping, no ceiling right above (colTop: nothing
+  happens). The original's down + rope (laid over a ledge's edge) isn't on the pad:
+  down + button 2 is the bomb. A thrown rope (oRopeThrow) starts at the player, armed,
+  yVel -12.
+- **The thrown rope is a slot** (`ET_ROPE` = 7, `rope_step` in the Mines' bank). It's
+  an oItem: in the view it flies as the bomb does (`bm_body`) and hits enemies on the
+  way (`bomb_hits`). Then its own code: armed and yVel >= 0, `move_snap(16, 1)` puts x
+  on the 16s (halves to even) and leaves y (the grid's height is 1), x moves 8 away
+  from the player's side (back the other way if a solid is there), and the rope's top
+  is made there. Then it falls 8 a step, one segment a step, until the ground (gone)
+  or 17 steps. Drawn as sRopeEnd.
+- **The ropes** (`RCNT`, `RPX`/`RPY`/`RPN` in the CPU's bank RAM, at most 8 a level:
+  no throw past them): each the top's place and its count of segments. A segment is
+  an oRope, a ladder: its box x + 6 .. x + 9 by y - 4 .. y + 3, so a rope's is x + 6
+  .. x + 9 by y0 + 4 .. y0 + 8n + 3 (y0 the top's y, x the top's - 8, on the 16s).
+- **Climbing** (`rope_box`): the player's ladder tests ask the ropes when no ladder
+  cell answers: the point tests (`pl_lad`: colPointLadder, a ladder above or below),
+  isCollisionLadder (`col_ladder`) and instance_place (`ladder_near`, which gives the
+  first segment met as the ladder's place: x + 8 is the rope's middle, y + 14 the
+  climb's start). Ropes aren't ladder tops (oRopeTop isn't a ladder).
+- **Drawn** (`rope_draw`, the Mines' bank's `AREA_RDRAW`, first in the sprites: behind
+  everything, as depth 200): the top (sRopeTop, 8 x 8), then the segments two to a
+  16-line part (`sRope2`, made by area.py from two sRope) and a last one alone.
+- **Looking up and down** (line 658, `pl_look`, found while testing ropes): down or up
+  held on the ground or hanging, with no left or right, for 30 steps moves the view 4
+  a step (OVY, and the screen's camera with it); the follow and the room's edges pull
+  it back at the step's end. Things stepping after the player see the moved view: a
+  snake at the view's foot stopped when the player looked up.
+- **Not yet:** an explosion meeting a rope in flight (oItem's blast reaction), ropes
+  burning in lava (no lava in the Mines), rope piles to pick up, more than 8 ropes a
+  level.
+
+**Checked** (`playercmp.py`, the log's `q` field: the tops and the segments' count):
+
+| test | script | result |
+|---|---|---|
+| under a low ceiling, then climbing | `20:-;1:ua;40:-;40:u;20:-` | every step |
+| an open shaft, climbing to the top | `--start 200,120`, `20:-;1:ua;40:-;80:u;20:-` | every step: 10 segments |
+| two ropes, thrown while running | `--start 200,120`, `20:-;8:r;1:rua;30:-;12:l;1:lua;40:-` | every step: 24 segments |
+| climbing up, down, jumping off | `--start 200,120`, `20:-;1:ua;30:-;30:u;20:d;6:-;1:rj;30:-` | every step |
+| under a hanging bat | `--seed 39 --start 376,112`, `10:-;1:ua;100:-` | every step |
+| looking up, looking down | `20:-;41:-;40:u;20:-`, `20:-;60:d;20:-` | every step |
+
+## Hazards, part 1: spikes and arrow traps (2026-12-02)
+
+All of it in the Mines' bank, called through the header (`AREA_SPIKE`, `AREA_SPKD`,
+`AREA_TRAPS`, `AREA_ARROW`): the fixed bank has about 540 bytes left.
+
+- **Spikes** are the logic map's bit 16 (`LMK`, and the model's two maps), bit 32 once
+  bloodied: sSpikes' box is the cell's x .. x + 15 by y + 3 .. y + 15, sSpikesBlood's
+  from y + 4. An explosion that takes the block under them clears both bits.
+  - **The player** (oPlayer1 lines 1955-1985, in the hazards' block, `pl_spikes`): the
+    box x - 4 .. x + 4 by y - 4 .. y + 8 meeting spikes. Falling onto them (yVel > 0,
+    fallTimer over 4, or stunned): life - 99, still, the spikes bloodied (the first
+    met: the original takes instance_place with the sprite's box). Dead on them with
+    nothing solid at (x, y + 9): y + 0.05 a step (`SPKF`, 13/256).
+  - **Dead on spikes** (line 2083, `pl_spkdead`): moving, (x, y) in spikes: the blood's
+    rand(1,8) from the level stream.
+  - **Snakes and spiders** (oEnemy line 171, the first thing in their steps,
+    `en_spikes`): (x + 8, y + 16) in spikes with yVel > 2: hp 0, xVel 0, yVel 0.2; they
+    die at the step's hp test. Bats and hanging spiders don't inherit oEnemy's step.
+  - **Not yet:** the bloodied spikes drawn (sSpikesBlood).
+- **Arrow traps** (solids, the generator's kinds 16 and 17): each makes a trigger box
+  (oArrowTrapTest) in the level's first step (`tt_build`, in the solids' order).
+  - **The box**: left traps scan the 6 cells to the left for the first solid (a push
+    block counts) at k: x - 16k + 15 .. x - 2 (k = 1: x - 16 .. x - 1; none: x - 97 ..
+    x - 2). Right traps: x + 16 .. x + 16k - 1 (k = 1: .. x + 31; none: .. x + 95). Rows
+    y + 1 .. y + 14.
+  - **Firing** (the collision phase, `traps_coll`, after the enemies' and before the
+    explosions'): a moving thing in the box (the player, or its ledge-flip past frame
+    6; an active enemy; a bomb, a rope, an arrow) fires its trap once: an arrow at
+    (x - 2, y + 4), xVel -8, or (x + 18, y + 4), xVel 8. The box goes.
+  - **Destroyed** (by a blast) before it fired: its arrow at (x + 8, y + 8), still.
+- **Arrows** (`ET_ARROW` = 19, `arrow_step`): oItem's flight, their hit on the
+  nearest enemy ends them, drawn in one of eight directions (sArrowRight turned by 45
+  degrees: image_angle; a falling-right arrow points up-right, as the original's arctan
+  gives). A blast destroys them. Corrected 2026-12-02 (the scarab's tests saw the
+  first arrow that flew free):
+  - **myGrav 0.2 only on the first step it flies** (its create event's), then 0.6:
+    oItem's step sets myGrav 0.6 every step out of lava. ESTAT bit 6 once it has flown;
+    its yVel run is then 17 (`NOISE`'s row for 0.2 then 0.6s, whose 1.4 sits below 0.4).
+  - **A trap's arrow flies the next step.** It is made in the collision phase, after the
+    steps; only a blast's arrow (`tt_gone`, made among the steps) waits one.
+  - **Stuck** (ESTAT bit 5): set each step it flies over 6, cleared each step it meets no
+    wall. Stuck, it has no gravity and isn't pushed a pixel off a wall; at a wall, still
+    over 6 after the halving, it goes 2 pixels in and stops.
+  - **The player** (line 1786, `pl_arrows`): the box x - 8 .. x + 8 by y - 8 .. y + 8
+    meeting an arrow's (x - 4 .. x + 3, y - 1 .. y + 3); the nearest arrow, if |xVel| >
+    3 and not safe: life - 2 (if above 0), xVel the arrow's, yVel -4, stunned for 20,
+    the arrow gone.
+  - **Not yet:** arrows picked up, the explosion's other reactions to items (thrown
+    ropes), moving push blocks and treasure firing traps, the lit traps of dark levels.
+- **The view at a level's start** (`camera_snap`): the room's view (0, 0), then the
+  follow's borders, as the original (it was centred on the player: 32 pixels off, and
+  enemies at the view's edge stepped when they shouldn't).
+
+**Checked** (`playercmp.py`; `build/harness/fullreg.sh` runs every comparison):
+
+| test | script | result |
+|---|---|---|
+| falling onto spikes | `--start 392,456`, `80:-` | every step but a dead body's bounce at 66 (8.8: 1.0 against 1.002) |
+| a spider dropping onto spikes | `--seed 57 --start 408,140`, `100:-` | the spider dies on the same step; the same bounce at 50 |
+| a trap, the player walking in | `--start 472,120`, `10:-;20:l;40:-` | every step: the arrow, the hit, the knockback |
+| a trap, the player jumping | `--start 472,120`, `10:-;1:j;50:-` | every step |
+| a trap, standing still | `--start 472,120`, `60:-` | no arrow, as the original |
+| a bomb thrown through a trap's box | `--start 472,120`, `10:-;1:da;150:-` | the arrow fires; the bomb a pixel off at 34 (hundredths) |
+
+## The caveman (2026-12-02)
+
+`cave_step` and its parts in the Mines' bank (`build/caveman.asm` is spliced in).
+
+- **Slot types:** the caveman is enemy type 5. Things moved to 16-19 (bomb, explosion,
+  rope, arrow) so enemy types 5-15 stay below `ET_BOMB` for every "enemies only" test.
+- **oEnemy's part first:** its view test (`active`), spikes (status 99 and no gravity
+  for a caveman), and a stunned enemy as a projectile (`cv_proj`: stunned and moving
+  over 2, its box x .. x + 16 by y .. y + 16 meets the first enemy, which is hit:
+  another caveman stunned, the others hp - 1).
+- **Its step:** moveTo, gravity 0.6, the four collisions; inside a solid it's gone;
+  idle (a hop at a wall, a counter, then walking with rand(0,1)'s facing), walking
+  (turns at walls and edges, 1.5, rand(1,100) back to idle), attacking (3, image speed
+  1), stunned (its four sprites by speed and bounce; on the ground the counter, then
+  idle with hp left), dead (its body, stunned again if moving). Stunned or dead:
+  scrCheckCollisions (from then its bounds start at y + 6). Friction 0.1 a step, under
+  0.5 it stops.
+- **Its sight** (oEnemySight, `cv_sight`, `sg_step`): every 5 steps idle or walking, a
+  probe from its place that moves 10 a step (GameMaker's speed: the motion phase,
+  before the collisions); meeting the player, every caveman within 100 of it (box to
+  box) that isn't stunned attacks; meeting a solid, it's gone. Up to 16 at once.
+- **Its own collisions:** the player (`cv_col`: within 8 of its middle; a stomp from
+  above y + 5 stuns it for 200 and costs fallTimer / 16 + 1 hp; else, it not stunned,
+  the hurt, yVel -6 if the player is above), the whip (`cv_whip`: not stunned: hp - 1,
+  stunned, yVel -3, xVel 2 away from the whip's x), thrown things (`cv_thrown`: not
+  stunned: hp - 1, stunned, yVel -6; xVel the thing's * 0.3). The explosion's is
+  oEnemy's (hp - 30, rand(4,6) away).
+- **Speeds in doubles:** xVel keeps the tenths it was last set to (`ECXS`), and a table
+  made in Python doubles (`CXT`) says at each k.4 of the friction whether moveTo takes
+  3 steps or 2, and whether 0.5 came out just under (stopped). yVel is also kept in
+  1/320ths (`ECYL`/`ECYH`): after a bounce (* -0.5, exact while even) the 8.8 yVel is
+  rounded from them each step, since sums of 0.6 in 8.8 drift from twentieths (0.15
+  came out 0.156: every 6 steps, not 7). Before a bounce en_grav's runs of tenths go
+  on as they were (they know the doubles' x.4s).
+- **Drawn:** 15 frames and their mirrored copies (facing right) in MARIA's RAM block
+  (80 of its 214 columns used), 0.5 a step (1 attacking).
+- **Not yet:** carrying it (no pick-up yet), its blood, Kali's altar, burning's numbers
+  (its own stream; nothing after its death uses them).
+
+**Checked** (`playercmp.py`, the default level's caveman at 384, 352):
+
+| test | script | result |
+|---|---|---|
+| it sees the player, attacks, hurts | `--start 440,360`, `80:-` | every step |
+| stomped, stunned, bounces, gets up | `--start 398,328`, `200:-` | every step |
+| whipped | `--start 420,360`, `5:-;1:a;5:-;1:a;5:-;1:a;60:-` | every step |
+| a bomb thrown | `--start 440,360`, `3:-;1:da;120:-` | every step (the blast out of view: see FINDINGS) |
+
+## Webs (2026-12-02)
+
+- **Where:** a web on the grid (a GOFF thing GO_WEB with no offset) puts bit 64 in its
+  cell of the logic map (`wb_init` at a level's start); the explosion, or wearing out,
+  clears it. A web's life (12) is its GOFF entry's spare byte: the jumps out of it.
+- **The player** (characterStepEvent lines 294 and 744): with (x, y) in a web, not
+  climbing, friction 0.2 each way and fallTimer 0 (`ps_frun`); the jump pressed in one
+  is the web's own jump (`pl_webjump`, through `AREA_WEBJ`): yAcc + initialJumpAcc *
+  2, yVel - 3, xAcc + xVel / 2, jumping, and the web loses a life (gone at 1: its
+  eleventh jump).
+- **Enemies** (not spiders, not giant spiders) **and things** (not ropes) whose box
+  meets a web are stopped every step (`wb_coll`, the webs' collision events).
+- **Friction 0.2 exactly:** the player's friction multiply takes 0.2 as 1/5, not
+  51/256 (`fric_mul`): -7 * 0.2 is 1.4000000000000001 in doubles (moveTo: 2 steps), and
+  51/256 gave 1.3945 (3 steps).
+
+**Checked:** jumping out of a web (`--start 216,328`, `10:-;1:j;12:-;...`), wearing one
+out (twelve jumps), walking out, a bomb stopped in one: every step.
+
+## The giant spider and the Mines' second code bank (2026-12-02)
+
+- **Bank 4** holds the RAM sprite block's image ($8000-$8FFF) and, from $9000, the
+  Mines' second code (`src/mines2.asm`), called through the fixed bank's `area2` (A:
+  an entry's offset in its header; that bank in and CURBANK with it, the caller's
+  back after). It calls nothing in bank 1. Build: stbuild assembles it with the fixed
+  bank's symbols and its own tables (`mines2_tables`); `farfix_mines.py mines2.asm`
+  makes its long branches.
+- **Hanging** (oGiantSpiderHang, type 6, hp 10): oEnemy's own collision and whip (it
+  has none of its own). It lets go when hurt, with nothing above it, or with the player
+  below within 90 and 8 of its middle: type 7 in the same slot, with its stream (its
+  create event's rand(100,1000)).
+- **Loose** (oGiantSpider, type 7, bank 4): its step (moveTo, gravity 0.3, walls, a
+  crawl between floor and ceiling, idle with alarm 0 rand(5,20), recover, the bounce
+  within 120 with rand(3,6) leaps and rand(1,4) back to idle, the squirt's timing), its
+  alarm 0 (the jump at the player), its own collision with the player (within 16;
+  stomped from above y + 16; the hurt costs 2), the whip and thrown things (hp - 1
+  unless whipped in the last 10 steps), its animation in tenths (the flip at 0.8, then
+  0.4; the squirt's end).
+- **Big collisions:** its 32-pixel box is out of the 3 x 3 neighbourhood the enemies'
+  fast tests read, so a big enemy (`EBIG`) takes the slow tests, and a line over three
+  cells tests its middle one.
+- **Gravity 0.3 in doubles:** a second table (`NOISE3`) for en_grav's x.4 points.
+- **Drawn:** two 16-line parts (`gs_draw`), 14 frames in the RAM block (its flip's
+  every other frame; its squirt drawn with its walk).
+- **Not yet:** its web ball (the squirt makes none), the gems and paste it leaves (a
+  test saw the original's gems set off an arrow trap), its blood.
+
+**Checked** (seed 38, its spider at 256, 112):
+
+| test | script | result |
+|---|---|---|
+| it drops on the player | `--start 270,136`, `150:-` | every step |
+| the player walks under it | `--start 230,120`, `20:-;20:r;150:-` | every step |
+| whipped | `--start 270,136`, `6:-;1:a;8:-;1:a;...` | every step |
+| a long run (its squirt's timer) | `--start 230,120`, `400:-` | every step |
+| jumping in its web after a hit | `--start 270,136`, `10:-;1:j;20:-;1:j;20:-;1:rj;60:-` | every step but a dead bounce's fallTimer |
+| a bomb | `--start 230,120`, `10:-;1:da;150:-` | its death matches; the original's gems then fire a trap |
+
+## The scarab (2026-12-02)
+
+oScarab (type 8, `ET_SCAR`; dark levels only: the generator makes one 1 time in 40 per
+place it can) is in bank 4 (`src/mines2.asm`: `scr_step`, `scr_col`, `scr_anim`; the
+Mines' bank dispatches type 8 there, the fixed bank's contact too).
+
+- **Its step** (in the view, oEnemy's -20 .. +4 test): moveTo; in a solid at (x + 8,
+  y + 8), hp -999; dead, gone (its sparks aren't made). Its status is always IDLE: each
+  speed 0.5 toward 0 and to 0 under 1; with both 0 its counter counts down; at 0 a new
+  direction (away from the player within 64, else rand(0,360)) at 4 a step and the
+  counter rand(10,30); then the bounces (a wall the way it goes turns that speed; right
+  then left, top then bottom, as the original's order, so two walls turn it twice).
+- **Met by the player:** collected, + 4000 to `COLL` (the Mines) and the counter + 20.
+  Whips, thrown things and blasts take its 1 hp (oEnemy's), and it goes on its next step
+  in the view.
+- **Its speeds are signed 8.16** (xVel in EVXH.EVXL.ECYL, yVel in EVYH.EVYL.ECYH): 4
+  cos and 4 sin are any real, and moveTo's round(1 / frac) needs more than 8.8's
+  fraction. Each step works n = round(65536 / F) exactly (`scr_steps`: 2^17 / F, a
+  16-bit time mod n when n is over 255). A new direction:
+  - rand(0,360) (its stream, (s * 361) >> 16): `SCC0-2`, 4 cos r in 8.16 for r 0..90
+    (tools/scarab.py `COS4`), by quadrant; 30, 120 and 150 degrees take 1.99998 (the
+    double's -1.9999999999999998).
+  - away from the player: |a| = floor(4 |a| 65536 / sqrt(s)) = isqrt(floor(a^2 2^36 /
+    s)) for a = dx, dy (s = dx^2 + dy^2 < 4096); plus 2^-16 where s is a square, except
+    the 24 cases (`SCFX*`, `SCFY*`, all 3-4-5 triangles) where the double fell below.
+    About 9K cycles a flee, at most every 10 steps a scarab.
+  - Set from outside (a blast, a web: through `cv_ysetx`, ECFL bit 5), the low bytes
+    are 0 at its next step.
+- **Its counter at a level's start** comes from its slot's stream (the original's
+  create event drew it from the generator's; the twin redraws it the same way).
+- **Drawn:** sScarab's three frames (image_speed 0.5) in the RAM block (4 more
+  columns); never mirrored (its facing stays left).
+- **Not yet:** the dark level's darkness (the levels are drawn lit).
+
+**Checked** (`--dark --level 2`: `playercmp.py`'s new flag lets the generator make a
+dark level; `build/harness/scarabscan.py` lists the seeds with scarabs):
+
+| test | script | result |
+|---|---|---|
+| seed 14: the player under it (it flees up, falls back, is collected) | `--start 152,360`, `150:-` | every step, money too |
+| seed 14: the player far off (random flights, bounces) | `--start 40,376`, `200:-` | every step |
+| seed 14: a 3-4-5 flee (2.4, an exception) | `--start 176,376`, `200:-` | every step |
+| seed 14: walking toward it | `--start 40,376`, `20:-;60:r;100:-` | every step |
+| seed 14: whipped | `--start 168,344`, `2:-;1:a;60:-` | every step |
+| seed 14: a bomb | `--start 152,360`, `3:-;1:da;120:-` | every step |
+| seed 99: six scarabs, a trap's arrow flying free | `--start 200,184`, `400:-` | every step, the arrow too |
+
+## Moving treasure (2026-12-02)
+
+oTreasure's step: every treasure in the view (+-16) falls, bounces off walls and slides
+on the floor. The code is in bank 2 (`src/things.asm`, after the shell), the first
+play-time code there: the fixed bank's `th_call` (A: an entry's offset in the shell's
+header) puts bank 2 in and the caller's bank back after, as `area2` does for bank 4.
+The treasure's step (`tr_step`: the counting and the pickup) moved there too, which
+freed about 500 bytes of the fixed bank; the treasure kinds' tables (`TK*`) are bank 2's.
+
+- **The level's treasures stay a still list** (the builder's, sorted by y) while they
+  can't move. TRK bit 6 marks one loose: nothing under it (isCollisionBottom), or a wall
+  on one side only (the step would push it off). They are looked at again at a level's
+  start and after every blast (`TRCHK`, `tr_check`); a loose one in the view becomes a
+  slot (`tr_conv`): taken from the list (bit 7), its sprite hidden, its rank kept. So a
+  gem in a brick falls when the brick goes, from the next step, as the original's.
+- **Moving treasure is a slot**, a thing of type 20 (small: chunks and the small gems,
+  origin 2), 21 (big: nuggets and the big gems, 4), 22 (the gold bars, 8) or 23 (a gold
+  bar, 4): x and y less the origin kept, EHP its kind, ECNT its rank in the order made,
+  EAL0 its alarm[0] (gems: 20; canCollect at 0, counted in the alarm phase).
+- **Its step** (`tr_body`, from the Mines' dispatch): the walls and the floor tested
+  before moveTo; gravity 0.6 off the floor (en_grav's tenths); a ceiling turns yVel
+  (* -0.8) or pushes it a pixel down; a wall halves and turns xVel; on the floor xVel *
+  0.3 (0 under 0.1), a pixel up where it can't stay a pixel lower, yVel 0; a wall on one
+  side pushes it a pixel off. It doesn't bounce on the floor (the original's bounce is
+  commented out). It sets arrow traps off (their boxes take its sprite's box); webs and
+  blasts leave it be (it isn't an oItem).
+- **The pickup** looks at the level's list (the rows near the player) and every moving
+  slot: the nearest wins, ties to the first made (rank), and it is taken if it can be
+  (the level's big gems from the 20th step, a slot at alarm 0).
+- **Made in play** (`tr_make`, ranked after the level's): a gold brick's 3 chunks (and a
+  big one's nugget) from the blast, at the brick's middle + rand(0,4) - rand(0,4), xVel
+  rand(0,3) - rand(0,3), yVel rand(2,4), the level stream's numbers the cart already
+  drew; the giant spider's 1-3 big gems at (x + 16, y + 24), xVel rand(0,3) - rand(0,3),
+  yVel -2, from its stream. Something made during the steps (the spider's gems) waits a
+  step before its own (ESTAT bit 7), as the original's instances made during the step
+  phase do.
+- **Drawn** as the enemies are (its header from `TKGLO`..); the five kinds made in play
+  have their frames in MARIA's fixed half.
+- **The logs** carry every treasure's x, y, sorted (`t`); `playercmp.py` compares them.
+
+**Checked:**
+
+| test | script | result |
+|---|---|---|
+| seed 79191: a bomb thrown left (thl) | `20:-;10:l;1:lda;150:-` | every step: 29 -> 37 pieces |
+| seed 39: an emerald in a brick, bombed | `--start 552,248`, `10:-;6:d;1:da;150:-` | every step: it falls from 138, the chunks too |
+| seed 38: the giant spider bombed | `--start 230,120`, `10:-;1:da;150:-` | every step: its gems, and the trap they set off |
+| seed 38: the same, the player picks a gem up | `--start 214,120`, `10:-;1:da;135:-;40:r;40:-` | every step: 800 collected and counted in |
+
+- **Not yet:** a push block carrying treasure away (the list isn't looked at again when
+  a block moves); treasure thrown by the player (with the items); the spider's paste.
+
+## Packed data, round one; test carts from a seed (2026-12-02)
+
+**Packed** (`tools/pack.py`, a copy of the toolkit's, its PR #17; FINDINGS and AREAS
+"Packing the CPU side"):
+- **The RAM tables** (the level's block and the constants, 3,816 bytes) are packed lz in
+  bank 2 (`TABPK`, 1,835 bytes); `sh_copy` unpacks them to `TABRAM` with `pk_lz` (they
+  are the CPU's, readable, as lz needs).
+- **The area's RAM sprite image** (4,096 bytes) is packed in zero runs in bank 2
+  (`SPRPK`, 2,058 bytes); `sh_clear` unpacks it to MARIA's $6000 through $E000 with
+  `pk_runs`, which never reads what it wrote (the CPU can't read MARIA's RAM).
+- **Bank 0 is empty in the game:** the preloaded level (the original's, for the
+  comparisons) is built only into `--fixed` carts; the game makes every level.
+- **Bank 4's code starts at $8000** (its image gone; `area2`'s header is at $8000 now).
+- Freed: about 11K (bank 0 10,984, bank 4 4,096, less bank 2's 4,037: the packed bytes and
+  the unpackers, 54 + 90). `build/harness/unpackcheck.py` boots a game cart and a test
+  cart and compares MARIA's sprite block and the CPU's tables with Python's unpacking:
+  every byte the same, no rules warnings. The symbol file now lists bank 2's own names
+  (`b2.NAME`).
+
+**Test carts from a seed** (the user's question: could a seed stand in for the fixed
+level?). The comparisons start in the original's level, made with Python's own random
+numbers, which the cart can't make; the cart's generator matches the original's GML
+with its own numbers (CartRng: 300 of 300 seeds). So:
+- `stbuild.py --game --genseed S [--genlevel L] [--gendark] [--start x,y]` is the game
+  cart on that seed, at that level (GSLV, GSND), the player at a test's place after the
+  builder (GSTART); a start no longer forces the preloaded level.
+- `playertwin.py --cartseed S` generates with the cart's numbers; `playercmp.py --cartseed
+  S` builds and compares such a cart.
+- First run (seed $1234, level 1, the battery's default script): the level, a bat and the
+  player match for 205 steps; at 206 the player is a pixel off after a bat's knockback
+  (yVel -0.4: a double-noise tie, accepted under the precision rule).
+- **Still to do:** the comparisons' levels are the original's seeds (79191, 38, 39, 49,
+  57, 14, 99); moving each to a cart seed means finding a seed with the same situation and
+  a start in it. Once all have moved, the preloaded level, bank 3's play state and
+  `sh_copy`'s copies can go from the test carts too.
+
+## Rocks, jars and skulls (2026-12-02)
+
+The player's part is in bank 2 (`src/items.asm`, through `th_call`); the items' steps in
+the Mines' bank (`rock_step`, `jar_step`), beside the bombs' flight they share.
+
+- **The controls** (the user's, GAME.md "Two buttons"): `im_keys`, at the step's start
+  (the end of `pl_pad`, with last step's state as the original's input has), turns these
+  presses into `K_I` (KPRS bit 6), the original's attack on an item, and takes away the
+  press they replace: ducking + button 1 holding, or with an item's box in x - 8 .. x + 8
+  by y .. y + 8 (else the jump stays); button 2 alone or with up while holding (else the
+  whip or the rope). Down + button 2 stays the bomb, held or not. The twin's pad does the
+  same (`playertwin.py`).
+- **Picked up** (`im_use`, after the bomb, as the original's chain): ducking, an item in
+  reach, the nearest (instance_nearest: the level's in the order made, then the slots)
+  unless its place is in a solid. Bombs and arrows can be picked up too (oItems).
+- **Held** (`HOLD`: its slot + 1): its step puts it at x -+ 4 by the player's facing,
+  y + 4 ducking (and slower than 2), else + 2 (a jar or skull + 0).
+- **Thrown** (scrUseItem's last branch): 8 the way the player faces plus the player's
+  xVel, yVel -3; up -9; down on the ground put down (y - 2, xVel * 0.6, yVel 0.5), in the
+  air 3; without down, a solid at head height (x -+ 8, y - 10) makes it flat, 1 faster.
+  A wall at (x -+ 8, y) puts it 8 back.
+- **Dropped:** dead or stunned (still); after 30 steps teetering on a ledge (xVel 2).
+- **Slots:** the level's rocks, skulls and jars stay GOFF things, still, until picked up,
+  thrown by a blast, or left with nothing under them (looked for after blasts, with the
+  treasure). Then slot 24 (rock), 25 (skull) or 26 (jar), x and y less the sprite's origin;
+  the GOFF entry keeps its place in the order made (kind + $80, its slot), so the blast
+  still meets it in that order. The rock flies as oItem (`bm_body`, `bomb_hits`).
+- **The jar and the skull** have their own step (no view test): they break on a ceiling
+  while rising (the jar faster than 3; the skull always), on a wall faster than 3 (the
+  skull 2), on the floor faster than 3, the jar in a solid, and when, fast, their box
+  meets an enemy (hit as a thrown thing hits). Broken: the jar's 3 rubble pieces' numbers
+  (one fewer with a wall to a side), then its contents: rand(1,3) a gold chunk, rand(1,6) a
+  nugget, rand(1,12) each big gem, rand(1,6) a spider, rand(1,12) a snake (both made not
+  active till the next step's activation, their stream the level stream's state); the
+  skull's bones' numbers (`for (i = 0; i < rand(1,2); ...)`: rand drawn each time).
+- **The blast:** a jar or skull breaks (still ones where they are), a rock is thrown
+  (yVel -+ 6, xVel -+ rand(4,6)), a held one is let go.
+- **The twin:** the items' random numbers come from the level stream (as the cart's), and an
+  enemy made by a thing gets a stream from the level stream's state. The logs' `o` field:
+  every rock, jar and skull, kind and place, sorted; H the held one.
+- **A bug found on the way:** `im_solid` tested Z after `ROR MT0` (the cell, not what was
+  left of the high byte), so every cell but column 0 read empty; the throw's head-height
+  rule never fired.
+
+**Checked** (seed 79191, `--start`):
+
+| test | script | result |
+|---|---|---|
+| a rock picked up and thrown | `624,248`, `10:-;8:d;1:dj;5:d;10:-;1:a;40:-` | every step |
+| a jar picked up, thrown up (the head rule flattens it), breaks | `212,232`, `...;1:ua;80:-` | every step |
+| the same thrown along | `212,232`, `...;1:r;1:a;80:-` | every step |
+| a jar put down | `212,232`, `...;8:d;1:dj;40:-` | every step |
+| a skull thrown along, up | `536,168` | every step |
+| a still jar in a blast (its contents: treasure) | `456,360`, `10:-;6:d;1:da;5:-;30:r;120:-` | every step |
+| a rock in a blast, thrown | `648,248`, `10:-;6:d;1:da;5:-;25:l;100:-` | every step to its rest, then a pixel (friction 0.3 in 8.8) |
+| a dropped bomb picked up and thrown | `652,248`, `10:-;6:d;1:da;3:-;8:d;1:dj;5:-;1:a;100:-` | the slide a pixel off for 2 steps (8.8), then every step |
+
+- **The whip breaks jars** (oJar's collision with oWhip, `jr_whip` from en_whip's front
+  box): its 3 rubble pieces' 6 numbers and its contents, then its destroy event's as any
+  break (so a whipped jar rolls its contents twice).
+- **Still ones that would move** become slots at the level's start and after blasts: nothing
+  under them (push blocks count: `en_near`), a wall on one side only (pushed a pixel off),
+  a jar or skull sunk a pixel into the floor, a jar or rock with its place in a solid.
+  Skulls and jars take the level's first step wherever they are (`en_activate` keeps them
+  active on step 0): made before oLevel, the original's step before its deactivation.
+- **Not yet:** the damsel, carrying an item through the exit, stunned enemies picked up,
+  the item key (switching to a bomb or rope in hand).
+
+## Crates, chests, the locked chest and its key (2026-12-02)
+
+In `src/items.asm` (bank 2) beside the rocks and jars; in the Mines' bank only `hv_step`
+(oItem's flight for things with an origin of 8: their view test and hits about x, y by
+shifting EXC, `bm_body`'s middle from the type's origin, `ITOX`/`ITOY`).
+
+- **Kinds and slots:** a crate (27), a chest (28), a locked chest (29), a key (30); from
+  crates a bomb bag (31), a rope pile (32), a bomb box (33). The first three and the bomb
+  box are heavy: held at y - 4 (ducking - 2), thrown 4 along, yVel -2 (up -4). The item
+  tables now keep the x and y origins apart (`IKOX`, `IKOY`: a bomb bag's is 8, 6).
+- **Opening** (oPlayer1 lines 834-940): up + button 2 standing in a chest, a crate or a
+  flare crate is the original's attack with up (`im_keys`); `im_open` takes the first chest
+  holding the player's point (closed: opened), else the first crate, else a flare crate,
+  and each takes the attack away.
+  - **A chest:** its look open (`CHOPEN`: its still sprite's table entry, or its slot's
+    header; a still one's GOFF spare byte $80, a moved one's EFACE 1); rand(1,12) a lit bomb
+    (alarm[1] 40, xVel rand(0,3) - rand(0,3), yVel -2); else rand(3,4) small gems and, 1 in
+    4, a big one, each xVel rand(0,3) - rand(0,3), yVel -2. Made in the player's step, they
+    step from the next (ESTAT bit 7).
+  - **A crate:** rand(1,N) == 1 in turn for 18 items (500 down to 10; `CRTL`/`CRTH`: s <=
+    65535 / N on the level stream's next), then rand(1,2) a rope pile, else a bomb bag. The
+    bomb box, rope pile and bomb bag are made; the other items not yet (their numbers are
+    drawn). The crate goes.
+  - **A flare crate** (dark levels): its 3 flares' 9 numbers; it goes (no flares yet).
+- **The touch pickups** (lines 2291-2335, after the attack's chain): the first bomb bag
+  (+3 bombs), bomb box (+12), rope pile (+3 ropes) whose box meets x - 8 .. x + 8 by
+  y - 8 .. y + 8, not held, not in a solid. Only ones from crates (cost 0); a level's are a
+  shop's.
+- **The key and the locked chest** (oLockedChest's collision with oKey, from the collision
+  phase: `traps_coll` calls `im_lock`): the held key's box meeting a locked chest's: the key
+  gone, the Udjat eye's 2 numbers (the eye not made yet), the chest gone.
+- **The logs:** the o field has C, T (t open), L, K, B, P, X; the m field the bombs and
+  ropes too.
+
+**Checked:**
+
+| test | script | result |
+|---|---|---|
+| seed 79191: a crate opened | `--start 344,168`, `10:-;1:ua;60:-` | every step |
+| seed 79191: a chest opened (gems, 600 collected) | `--start 520,504`, `10:-;1:ua;60:-` | every step |
+| level 2 seed 111: the key carried into the locked chest | `--start 160,248`, `10:-;8:d;1:dj;5:d;3:-;10:l;40:-` | every step |
+| seed 79191: a crate thrown | `--start 336,168`, `...;1:a;60:-` | to step 45; then 8.8's friction (0.135 * 0.3 rounds to 0.043, the original's 0.0405) moves it a pixel, off a ledge onto a snake |
+
+- **Not yet:** the items crates and the locked chest give (jetpack, cape, the Udjat eye...),
+  flares, bags in a blast, picking up stunned enemies.
+
+
+## Headroom, measured (step 6, 2026-12-02)
+
+The basic plan's step 6: what the step costs now that the Mines' hazards, enemies,
+treasure, items and chests are in.
+
+### How it's measured
+
+- **The idle count can't be trusted for this.** The `s` field and the `--measure` readout
+  count idle loops until the next vertical blank. A step that ends inside the blank reads
+  2 loops (28 cycles), and one that runs past the blank counts on to the following one, so
+  a late step reads as plenty spare. Over the old runs the readout's worst was always 28.
+- **`tools/playerlog.lua` now writes `steps.txt`:** for every step, its real time from its
+  start (just after the flip) to `frame_done`, DMA and interrupts included, and the time
+  to the next step's start (two frames when on time).
+- **`build/harness/headroom.py`** sums `steps.txt` over the runs: spare = two frames
+  (59,736 cycles) less the step's time, the frames each step really took, the late steps.
+- **`PHSTEP=n`** makes the log write `phstep.txt`, one step's phase times (with `--nodma`
+  for CPU time). The step count rises partway through the step, so the phases of the step
+  the timing lists as n are under n + 1.
+- **Phases 70-79** (`;@PROF`): 70 arrow-trap pass start, 71 explosions, 72 treasure
+  (`tr_step`), 73 look/whip/rope/bomb, 74 `im_use`, 75 attack and hazards, 76 `im_keys`
+  and what follows until the next mark, 77 `sg_step`, 78 the web pass, 79 the trap boxes.
+  The per-type marks (32 + type) collide with 58/59 (`cell_fix`) for jars and crates.
+
+### The budget
+
+A step is two frames, 59,736 cycles of real time. On the default run DMA and interrupts
+take about 35% of it: the CPU's own work, median 28,699 (DMA off), takes 44,350 with DMA
+on. So the CPU has **about 38,000 cycles a step** at that screen's load, less where more
+sprites show.
+
+### What it costs (DMA off, the default run, cycles a step, mean)
+
+| part | cycles |
+|---|---|
+| the frame builder (lists, runs, sprites, DLL, HUD) | 6,270 |
+| the player's engine | 7,393 |
+| the enemies (activation 1,436, loop and loads 1,650, their steps 5,878) | 8,964 |
+| treasure (`tr_step`) | 2,005 |
+| items (`im_use`, `im_keys`) | 1,224 |
+| arrow-trap boxes (after the change below; 5,399 before) | 2,183 |
+| webs | 1,533 |
+| push blocks, alarms, animations | 2,381 |
+| the rest (camera, collide, attack, hazards) | 2,089 |
+| **total** | **33,842** |
+
+### Over all 58 comparison runs (DMA on)
+
+- 8,561 steps; **34% late**: 2,391 took 3 frames, 401 took 4, 116 took 5 to 12.
+- Spare: median 2,649 cycles; 5% -33,026; 1% -72,926.
+- These runs sit where the action is, so they overstate ordinary play; but each is a real
+  place in a real level.
+
+### Where it goes over
+
+- **Busy scenes.** The spike test (`--start 392,456`) has 5 snakes, a caveman and 2 bats
+  live: about 60,000 CPU cycles a step, so every step takes 3-4 frames. Per step:
+  - `en_load`: 11,400;
+  - sprites: 9,400;
+  - the web pass: 6,500;
+  - the snakes' solid tests: 6,400;
+  - the trap boxes: 5,100.
+  An active snake costs about 3,000-4,000 with its load. The quiet base is about 25,000,
+  so 3-4 live enemies fill the step.
+- **Blasts.** The step a bomb destroys solids costs 106,000-139,000 CPU cycles (9-12
+  frames with DMA on). The drop test, 11 cells:
+  - the explosion pass: 34,500. `ex_gsol` walks every solid the level made (`GSOL`, about
+    700) to keep the original's order;
+  - the rest around the cells: 65,900 (the rest of the walk, 12 rubble numbers a solid,
+    gold);
+  - the 11 cell rebuilds: 7,300.
+  The explosion meets solids on two steps, so both are long.
+- **Per-slot passes.** The web pass, the trap boxes, the treasure slots and the activation
+  each walk every slot (up to 32) and filter by type every step.
+
+### Changed in this round
+
+- **The arrow-trap boxes inside out** (`build/patch_trapfast.py`):
+  - each moving thing's box is made once and tested against every box (`tt_mark`, hits
+    in TTF bit 5);
+  - then the boxes met go, and their traps fire, in box order as before;
+  - an arrow a box fires is tested against the boxes after it, as the old pass's later
+    boxes saw it.
+  The default run went from 5,399 to 2,183 cycles a step.
+- **No web pass in levels made without webs** (`NWEB` at $4FBF, counted by `wb_init`).
+- Every comparison is as before (fullreg: the known differences only). Bank 1 is 15,892
+  bytes (+102, about 490 free).
+
+### Speed work, round two (2026-12-02): blasts, slot passes, resting treasure
+
+All exact: the full regression shows only the known differences. Checkpoint
+`build/KEEP_headroom3`.
+
+- **A blast walks only part of the solids list.** `GSOL` keeps the original's order, so a
+  blast walked all of it (about 700 entries). Now:
+  - masks of which 64-entry chunks hold a solid, by row pair and by column, are built
+    in the load (`xm_build`, bank 4; `$7340-$73D5`, past the largest grid's flags;
+    the generator clears that RAM at each load);
+  - `ex_gsol` walks only the chunks set in both its rows' and its columns' masks, with
+    a tight loop on x and y; an entry in the box goes to the old per-entry code.
+  The drop test's blast walks 192 entries instead of 707 (`build/harness/chunkscope.py`
+  shows the chunks for a level and a bomb).
+- **Rubble numbers step the level stream** directly (`ex_burn`): `lr_rand`'s range
+  multiply runs only for the last of the 12, for the same state and result.
+- **The explosion's thing passes use a list.** Each explosion step lists the things within
+  2 cells of its box, and the moved ones, up to 16 (`ex_near`, bank 4; more: the whole
+  list as before). The web, damsel and item passes walk it in the same order
+  (`exn_first`, `exn_next`; `exn_idx` gives an item's entry number).
+- **The loose checks after a blast look only near it.** `br_add` (bank 4) widens a
+  rectangle by each destroyed cell, 2 cells round. `tr_check` and `im_check` skip things
+  outside it; a loose treasure outside keeps its bit and is counted. At a level's start
+  the rectangle is the whole level, as before; after the checks it is empty.
+- **The web and trap passes skip slots in rows with neither.** `WRP` (`$7FD3`, a byte a
+  row pair): bit 0 a web made there (`wb_init`), bit 1 a trap's box (`tt_add`).
+  `rp_flags` reads a slot's rows (y/16 - 1 to + 2). A web gone keeps its bit.
+- **Treasure at rest skips its step.** A gem lying still changes nothing in its step, and
+  the step depends only on the slot and on the solids and push blocks around it.
+  - `ENVG` (`$7FEF`) counts changes to those: `rest_clear` (any block moving) and a blast
+    that changes the terrain.
+  - After a full step that leaves x, y, the speeds (0) and ESTRT ($FF) as they were, the
+    slot rests (ESTAT bit 6, `EANL` = `ENVG`).
+  - While it rests, with its speeds 0 and `ENVG` the same, the step is skipped.
+- **Room:** `rope_draw` and its tables moved to bank 4 (entry 36). Bank 1 is 16,237 bytes
+  (147 free), bank 4 4,677, bank 2 10,779, the fixed bank to $FD71.
+- **Measuring:** per-type marks are now 100 + type, set just before the type's step; marks
+  80-82 (the loose checks), 83-89 (the explosion's passes), 90-95 (a destroyed solid).
+
+| CPU cycles a step (DMA off) | before | after |
+|---|---|---|
+| the drop test's blast, first step | 138,537 | 65,343 |
+| the drop test's blast, second step | 105,781 | 45,850 |
+| the busy scene (spike test), median | 59,792 | 52,953 |
+| the default run, median | 28,699 | 28,361 |
+
+Over the 58 runs with DMA on, late steps went from 34.0% to 30.6%. Steps of 4 frames or
+more went from 504 to 257, and the worst blast from 12 frames to 8.
+
+**What's left in the busy scene** (52,953 a step against about 38,000):
+- sprites 9,400;
+- five snakes in view, about 2,800 each: the original's floor, wall and point tests,
+  already on the cached cells;
+- the trap pass 5,100: the snakes walk in rows with trap boxes;
+- the caveman 3,300;
+- the dead player's bounces 3,600.
+
+The late runs in the regression are nearly all in that one part of the seed-79191 level:
+`cave1`, `cvstomp2`, `web`, `push`, `spike`.
+
+## Background gaps: empty stretches as headers into the DMA hole (2026-12-02)
+
+MARIA reads every character a run header covers, empty or not (9 colour clocks each), and
+the runs covered whole rows. Now each stretch of 3 or more empty cells is a run of its
+own, drawn as a header into the DMA hole: about 13 clocks whatever its width
+(FINDINGS "Where MARIA's time goes"). The saving comes on both frames of a step.
+
+- **The runs:** `levelbuild.row_runs` / `lb_runs` (bank 6), byte for byte the same.
+  - A cell's code: its palette << 5.
+  - A cell in a stretch of 3+ empty cells (no visible layer): code 1.
+  - Any other empty cell: the run it's in (0 at a row's start), as before.
+  - A run starts where the code changes.
+- **They always fit:** a row keeps its gaps only if the runs so far, this row's and 16
+  bytes for each row after it stay within `RUNMAX` (now 768); otherwise the row is
+  plain. The largest of 100 generated levels takes 662 bytes (384 without gaps;
+  `build/harness/runscope.py`). The RAM tables are 4,008 of 4,096 bytes.
+- **The header:** `run_pal` (fixed bank) sets `PAL`, `HMODE` and `GAPF` ($7FF2, $7FF3)
+  from a run's code. `bg_zone`, `er_right` and `edge_l` write a gap's header as a 5-byte
+  direct header (`$40`) at `$90xx`, with byte 0 the map column as for a character run.
+  So the scrolling code (`bs_h`, the edge steps, the row shift) works on it unchanged.
+  - Every playfield zone is holey-16, and `$9000-$9FFF` (with any offset) is in the hole.
+  - Banks 0-6's MARIA halves are zero there, so a player that doesn't skip holes draws
+    nothing either.
+- **Never wrong in play:** a cell only loses layers in play (solids, overhangs, webs go;
+  `lb_cellfix` rewrites characters, not runs), so a gap never covers something that
+  later shows.
+- **Checked:**
+  - `lbcmp.py`: levels 1-4, dark levels and the largest level, all the same as the
+    model; a build takes 434-517 ms (350-484 before).
+  - `build/harness/gapshots.sh`: the same carts with and without gaps (`SPL_NOGAP=1`),
+    screenshots on every 3rd step (`SNAPEVERY`, by step so a faster cart compares like
+    with like) of five scripts: 276 snapshots, none differs.
+  - The verify build: 0 wrong run bytes on three scrolling scripts.
+  - The full regression: the known differences only.
+- **Measured (DMA on, the 58 comparison runs):**
+  - late steps 30.6% to 23.9%;
+  - steps of 4+ frames 257 to 156;
+  - median spare 4,508 to 11,298 cycles of real time.
+  - On the default run a step's real time went from 44,350 to 41,703 for the same CPU
+    work.
+- Fixed bank code to $FDB6. Checkpoint `build/KEEP_gaps`.
+
+### The decision on crowded scenes (2026-12-02)
+
+The user's call: for the moment, accept the slowdown where many enemies are active (the
+crowded part of the seed-79191 level runs at about 3 frames a step). Activation stays as
+the original's, so play still matches it. More speed work only when bank room allows or
+play-testing asks for it.
+
+## Carrying the caveman (2026-12-02)
+
+As the original: oPlayer1 line 1573, oEnemy's step when `held`, the caveman's own step,
+scrUseItem's last branch.
+
+- **Picking up** (`im_enlift`, bank 2): ducking + button 1 with no item in reach, an
+  active enemy's box meets x - 8 .. x + 8, y .. y + 8 (the enemies' sprite boxes and
+  `ecl_box`, the pickup's box in `CPL..CPB`), and the nearest active enemy
+  (instance_nearest: strictly nearer, the first in slot order) is stunned or dead
+  (status 98 or 99; in the Mines only the caveman). The press is a pickup only then,
+  else a jump; the twin decides it the same way.
+- **Held** (`cave_step`, with `en_held` in bank 2, `CVHELD` at $7FF4):
+  - x = px - 12 facing left (its facing 0), px - 4 right (1); y = py - 10 ducking and
+    slower than 2, else py - 12;
+  - its speeds 0 (as a web stops it), no gravity;
+  - the stun's counter runs while held, and a caveman that wakes is dropped;
+  - in a solid (stunned or dead, held too) it's gone, and so is the hold;
+  - drawn sCavemanHeldL with hp left, else sCavemanDHeldL. The held sprite has 5 frames;
+    one of each is kept for the RAM block's room (now 204 of 214 columns). Their boxes
+    are 15 and 16, so `EBOXB`'s giant spider and scarab moved to 17 and 23.
+- **Thrown, put down, dropped by the whoa:** the heavy item's code (`im_kind` gives an
+  enemy the crate's kind). Then `im_enthr` puts its speeds in the caveman's units:
+  - yVel * 320 (whole, or 0.5 put down), a new run, `cv_ysetx`'s flags;
+  - xVel's tenths: with the player still, 10 times the whole part (24 put down);
+    otherwise plain (`$80`).
+- **Room:** the bat moved to bank 4 (entry 39) to make room in bank 1: bank 1 is 15,537
+  bytes (with the carrying), bank 4 5,494, bank 2 11,488.
+- **Checked** (`--start 398,328`: the stomp of the default level's caveman, then
+  `30:-;10:r;6:-;6:d;1:dj;10:d` lifts it):
+
+| test | then | result |
+|---|---|---|
+| carry2 | `6:d;1:dj;40:-` put down | every step |
+| carry4 | `200:-` held till it wakes and drops | every step |
+| carry1 | `10:-;1:a;60:-` thrown | the flight exact; a pixel in y for some steps after its first bounce; rests the same |
+| carry5 | `5:-;1:ua;60:-` thrown up | the same: 9 steps a pixel apart; rests the same |
+| carry3 | `5:-;20:r;1:ra;40:-` thrown running | a pixel apart after the bounce, and at rest |
+
+  - **Why the throws differ:** landing takes xVel * 0.3 (3.1 to 0.93), which isn't a
+    whole number of tenths, so the cart carries it in 8.8. moveTo then spreads the
+    fraction a pixel differently for a few steps.
+  - Thrown while running, xVel is 4 plus the player's, never tenths.
+  - These are 8.8 differences of the kind accepted for the crate throw.
+- `DBGV=1` adds the cavemen's speeds (`w`) to both logs, for debugging; the comparison
+  ignores it.
+- **Not yet:** the damsel (an oItem, picked up by the item path).
+
+## An item carried through the exit (2026-12-02)
+
+As the original (oPlayer1 line 1040; oLevel's create, scrHoldItem).
+
+- **At the exit** (`im_exit`, bank 2, from `pl_exit` as the exit's animation starts):
+  - `global.pickupItem` is cleared;
+  - a held light item (rock, skull, jar, arrow, key) is remembered and goes, without
+    pieces;
+  - a heavy one (crate, chest, locked chest) or an enemy is dropped.
+  - Bombs and ropes are never held in the cart, so their branches have nothing to do.
+- **At the next level's start** (`im_carry`, after `en_init`): the same kind is made at the
+  player's place (`im_make`) and held, whoaTimer at its most. It steps from the first
+  step: oLevel's create makes it, not a step. None of the kinds draws random numbers when
+  made.
+- **`CARRY`** (0 none, else the kind + 1) is at **$2000**: a load's `sh_clear` clears
+  `$1800-$1FFF` and `$2200-$27FF`, and `$2000-$203F` is real RAM, not a mirror. (A first try
+  at `$1F8E` was cleared by the load.) A new game clears it.
+- **Checked:** `build/harness/carrytest.lua` on `--genseed` carts (0x1234, 0x2468):
+  - the player is put on the level's first rock and lifts it (ducking + button 1);
+  - then on the exit with up held;
+  - level 2 starts with a rock held at the player's side, and the screenshot shows it.
+  - The twin runs one level, so it can't compare this.
+  - The full regression is unchanged.
+
+## Sound, part 1: the driver, the Mines' music, the effects (2026-12-02)
+
+The user's choices: music plays during play (as the original's in the Mines); effects
+converted from the original's.
+
+- **The source:** the game's own zip has the music (OGG) and the effects (SFXR WAVs); see
+  FINDINGS "The original's audio". Only conversions are in the repository (CREDITS.md).
+- **The music** (`src/music.asm`): the Cave theme from a MIDI transcription by opaopa
+  (`build/source/music/spelunky_cave.mid`, not in the repository).
+  - `sound/music.json` gives the arrangement: lead (track 3) and support (track 2) as
+    pure tones, the bass (track 4) in distortion 6 at period 15. The drums and the two
+    echo tracks are left out.
+  - The toolkit's `pokeymusic.py` builds it: 125 bpm, 48 bars, 631 bytes of song plus a
+    369-byte player. Tuning is median 7-9 cents, worst 38. Its `check` runs the 6502
+    player against the model: 5,531 frames, all the same.
+  - The player's state is at $2100-$2126, its scratch in zero page `$9D-$9F` (the maths
+    bytes `MT1-MT3`, free between steps), and its register writes go to a RAM shadow at
+    $2130.
+- **The effects** (`src/sfx.asm`, ids in `src/sfxids.asm`): `tools/sfxconv.py` measures
+  the 17 effects the Mines use, a POKEY frame per video frame. Per frame:
+  - the level is the RMS, the loudest frame of all at 15;
+  - a tone if the autocorrelation (past its first decorrelation) peaks over 0.5: pure tone,
+    or distortion 6 under 126 Hz;
+  - otherwise noise, at the AUDF whose rendered noise crosses zero as often.
+  - The POKEY version is rendered and measured back: pitch within 0-5 cents for most
+    effects, 41-62 for the high coin and gem (POKEY's 64 kHz steps there). The levels
+    follow the original's at r 0.98-1.00.
+  - 715 bytes in all. `build/sound/cmp_NAME.wav` has the original, then the POKEY version.
+- **The driver** (`src/sound.asm`, bank 2; the ring's player in the fixed bank's NMI):
+  - **The ring:** each step's end (`frame_done`, `SH_SNDFILL`) ticks the music and the
+    effect into the shadow a frame at a time, into a ring of eight frames at
+    $2000-$203F, filled to four. The HUD's DLI plays one frame a frame: eight bytes to
+    POKEY, about 110 cycles.
+  - **Timing:** the music keeps the DLI's time when a step runs late. In the crowded
+    scene (3-4 frames a step) the cart's channels 1-3 matched the model on all 1,432
+    frames. A hitch longer than four frames holds a note.
+  - **Effects:** one voice, channel 4. `sfx_req` (fixed; A the id) keeps the step's
+    highest id; the ids are in priority order, a later one cutting an earlier one. A new
+    effect is written into the frames already queued, from the next the DLI plays: it
+    sounds 3-4 frames after the press, which is the step's own latency.
+  - **Silence:** loads and the title have no DLIs, so `snd_quiet` empties the ring and
+    silences POKEY there (and sets `SKCTL` 3, `AUDCTL` 0).
+  - **Moved:** `CARRY` moved to $212C, the ring's indices are at $212D-$212F.
+- **Where the effects are asked for** (the original's playSound):
+  - jump, whip, bomb and rope throws, the item throw, death;
+  - hurt (enemy, arrow, caveman, giant spider, a blast);
+  - hit (the whip, stomps, the caveman whipped or stomped);
+  - the exit's steps, gold (coin) and gems (gem);
+  - a chest (chestopen), a crate and bags (pickup);
+  - a trap firing, an explosion, a jar or skull breaking, the caveman's death.
+  - Not yet: climbing (oPlayer1's alarm 2), the chest's bomb trap sound (it plays
+    chestopen), the damsel's.
+- **Cost:** about 2,200 cycles of real time a step (the default run's median 41,703 to
+  43,917, DMA on). Fixed bank to $FE77 (265 free); bank 2 13,724 bytes.
+- **Checked:**
+  - `build/harness/pokeylog.lua` logs POKEY's registers each frame; `KEYS` presses
+    buttons.
+  - `build/harness/sndcmp.py` compares channels 1-3 with pokeymusic's model and renders
+    the capture: `build/sound/cart_play.wav` has a jump, the whip, a bomb and its
+    explosion, over the music.
+  - The full regression is unchanged.
+
+### Sound, part 2: three effect voices, the TIA's two (2026-12-02)
+
+The user's listening: some higher notes sound a little flat, not enough to correct (the
+64 kHz clock's steps); some effects can go into the TIA.
+
+- **Three voices, each effect's fixed** (the user's rule: an effect never changes chip).
+  Each voice keeps its own priority order (`tools/sfxconv.py` `VOICES`):
+
+| voice | effects, lowest priority first |
+|---|---|
+| POKEY channel 4 (ids 1-15) | climb1, throw, pickup, coin, gem, jump, chestopen, die |
+| TIA 0 (ids 16-31) | steps, whip, break, arrowtrap, hit, hurt |
+| TIA 1 (ids 32-47) | thump, cavemandie, explosion |
+
+- **A TIA frame:**
+  - a tone at the AUDC ($4, $C, $6 or $E) and AUDF nearest the pitch;
+  - noise on AUDC $8 at the AUDF whose rendered noise crosses zero as often (its own
+    table, made through the toolkit's TIA model).
+  - Stored as AUDF, then AUDC << 4 | AUDV.
+  - On the frames that are tones, the TIA's 5-bit pitch is median 36-253 cents out
+    (POKEY's effects 0-62). These effects are mostly noise; by ear, any can go back to
+    POKEY.
+- **The driver:**
+  - `sfx_req` keeps each voice's highest request (voice = id / 16; X and Y kept).
+  - The TIA has its own ring (`TBUF` $27B0, eight frames of AUDC0, AUDC1, AUDF0, AUDF1,
+    AUDV0, AUDV1; its place is POKEY's times 3/4).
+  - The HUD's DLI copies both rings' frames.
+  - The effect state, the TIA's shadow and the rings sit in $27B0-$27FB, past list set
+    B's last zone; a load clears them.
+  - `snd_quiet` also silences the TIA.
+- **Room:** fixed bank to $FEC6 (185 free), bank 2 13,938 bytes.
+- **Checked:**
+  - `pokeylog.lua` now logs the TIA too, and `sndcmp.py` renders both chips and mixes
+    them (`build/sound/cart_play.wav`).
+  - A jump and the throws on POKEY channel 4, the whips on TIA 0, the explosion on
+    TIA 1.
+  - The music is still the model's on every frame, and the player battery is unchanged.
+
+### Sound, part 3: drums on TIA 1; the title song arranged (2026-12-02)
+
+The user chose drums on a TIA voice while it's free (option 1).
+
+- **The drums are TIA 1's lowest effects:** hi-hat, open hi-hat, snare, kick (ids
+  32-35; `tools/sfxconv.py` `DRUMS`, made, not measured).
+  - The kick is a tone falling from 145 Hz to 68 Hz in eight frames, as the title song's
+    does.
+  - The thump, the caveman's death and an explosion (36-38) cut a drum; a drum doesn't
+    cut them.
+- **The sequencer** (`src/sound.asm` `dr_tick`):
+  - each song's drum stream (`src/drums.asm`, `tools/drumconv.py`: pairs of rows since
+    the last hit and its id; one hit a row, the higher id) counts the music's rows;
+  - it keeps its own copy of the player's tempo accumulator, started at $FFFF as
+    `MU_START` starts the player's, so its rows fall on the same frames;
+  - a hit starts on TIA 1 in the frame being made (`sfx_start`, shared with the game's
+    requests).
+  - Its state is at $213A-$213F and `DRSONG` $27FC.
+  - `sound/music.json` names a song's drum track and its notes' sounds; the cave's
+    MIDI drums (kick 35, snare 38, pedal hi-hat 44, open hi-hat 46) give 286 hits in 575
+    bytes.
+  - **Checked** (`build/harness/drumcheck.py`): all 79 hits due in 1,341 frames start on
+    their frame. Four open hi-hats are counted as closed ones, the two having the same
+    first frame. The music is still the model's on every frame.
+- **The title song** (song 1, not yet played on the title screen: it has no DLIs):
+  - `build/harness/titlearr.py` makes `title_arr.mid` from the user's online conversion
+    `title.midi`:
+    - its notes on 140 bpm sixteenths, those quieter than velocity 45 left out (mostly
+      overtones);
+    - lead from C4, support C3-B3, bass under C3;
+    - plus the kick from the audio (low hits whose pitch falls a fifth within 0.12 s),
+      its pattern filled where half the patterns or more had it (`--regular`).
+  - The conversion's notes overlap a lot: pokeymusic keeps one a row (the lead 101 notes,
+    788 dropped).
+  - 24 bars, 39 kicks.
+  - It's a first attempt for the user's ears.
+- **Listening** (`build/harness/songwav.py`: the music's model and the drum sequencer's
+  frames rendered and mixed): `build/sound/cave_cart.wav`, `build/sound/title_cart.wav`.
+- **Room:** bank 2 is 15,628 bytes (756 free), so the sound will want a bank of its own
+  (bank 0 or 3 once the tests move to cart seeds).
+
+### Sound, part 4: the title's song on the title screen, four POKEY voices (2026-12-03)
+
+The user: on the title, use all four channels. The arrangement is FINDINGS "The title
+song's violin and synth, from the audio" (`build/harness/titlearr3.py`, `title_arr3.mid`).
+
+- **Four voices on the title:** keyboard (ch1), violin (ch2), synth (ch3) and the held
+  strings (ch4; the instrument `strings`, a swell). The player owns all four POKEY
+  channels (`sound/music.json` `channels` [1,2,3,4]).
+  - **In play** the cave song has no ch4 voice, so the player writes ch4 silent every
+    frame ($C0: distortion 6, volume 0). The effects voice writes ch4 after it while an
+    effect plays. `sfx_play` no longer writes ch4 silent when no effect plays, so on the
+    title the music keeps it.
+  - The player is about 80 cycles a frame dearer; its worst frame is 1,223 cycles (917
+    with three voices).
+- **The RAM moves.** Only $2100-$213F of the page is real RAM ($2140-$21FF mirrors the
+  stack). The 4-voice player needs 50 bytes:
+  - player state: $2100-$2131;
+  - POKEY shadow `MU_AUDF`/`MU_AUDC`: $2132-$2139;
+  - `CARRY`: $213A (it must survive a load's clear);
+  - `SNWR`, `SNRD`, `SNCNT`: $213B-$213D (the NMI reads them);
+  - the drum sequencer's six bytes: the CPU's bank RAM, $7FF5-$7FFA. Only `snd_fill`
+    reads them, and a song's start sets them.
+- **The title's sound path:** the title has no DLIs, so no NMI plays the rings.
+  - `sh_title` starts song 1 (`snd_song`, A = the song).
+  - Its button wait calls `st_frame` once a frame: the next vertical blank (MSTAT), then
+    `snd_frame`, which fills the rings (`snd_fill`, as in play) and sends their next frame
+    to POKEY and the TIA, as the NMI does.
+  - The press goes on to `level_new`, which quiets the chips.
+  - The button is now read once a frame. The press lands at the next vertical blank, so
+    a generated level from a title press differs from before (RANDOM is read at another
+    moment); test levels come from seeds or the preloaded level.
+- **Checked:**
+  - `pokeymusic.py check`: 8,001 frames, the 6502 player the model's.
+  - On the cart (`pokeylog.lua` with no keys, 1,200 frames on the title;
+    `build/harness/sndcmp.py --song 1`): all four channels are the model's on all 1,179
+    frames from the music's start; `drumcheck.py ... 1`: 30 of 30 hits on their frames.
+  - In play (`sndcmp.py`: the cave's start is now found after the load's silence): 708 of
+    708 frames on channels 1-3. Drums: 51 of 56 hits on their frames, the rest cut by
+    effects on TIA 1, as before.
+  - Rendered: `build/sound/title_cart4.wav` (the model), `build/sound/title_onCart.wav`
+    (the cart's capture, the first 20 s).
+- **Room:** bank 2 is 15,518 bytes (866 free). The fixed bank is unchanged ($FEC6).
+- **Later the same day: the arrangement from the orchestral score** (FINDINGS "The title
+  song from an orchestral score"):
+  - `title_arr4.mid` (`build/harness/titlearr4.py`): melody, the alternating eighths, the
+    arpeggio, the held horn notes; kick and snare from the score.
+  - `kicksnare` (TIA 1, id 36) where both fall on a row; the effects there are 37-39.
+  - `dr_row`: a drum cuts the drum before it; only an effect keeps a drum out.
+  - The title on the cart: 1,179 of 1,179 frames and 60 of 60 drum hits.
+  - Bank 2 is 15,549 bytes (835 free). Rendered: `build/sound/title_cart5.wav` (the model),
+    `build/sound/title_onCart5.wav` (the cart).
+
+## The snake and the bat animated (2026-12-03)
+
+The user noticed the snake and the bat didn't move their sprites. Each kept the frame the
+level build gave it: the snake its object's `sSnakeLeft`, never mirrored, so it walked
+backwards going right; the bat `sBatHang`, flying or not. The dropped spider is still
+the same (left for the shared MARIA window image: the user's choice).
+
+- **The original** (oEnemy's draw mirrors a sprite facing right):
+  - the snake: `sSnakeWalkL`, 4 frames, image_speed 0.4 walking, 0.2 still;
+  - the bat: `sBatHang` hanging, else `sBatLeft` or `sBatRight` by the player's side, 3
+    frames at 0.5.
+- **The frames** (`tools/area.py` `ANIM_KEYS`): the snake's walk both ways and the bat's
+  six flying frames, 14 frames of 2 bytes, in the snake's and the bat's palettes. They go
+  in the fixed half's sprite blocks (the user's choice: the RAM block has 10 columns
+  free); block $E0 is at 211 of 256 columns.
+- **The code:**
+  - the snake already kept its image_index (`snk_anim`: EANH.EANL, 0.4 or 0.2 a step);
+  - the bat now keeps its own in EANH (halves in EANL's bit 7): 0.5 a step while flying,
+    from 0 when it takes off (`bat_alive`, bank 4);
+  - `an_look` (bank 4, area2 entry 42) sets a snake's or a bat's frame bytes (EN0GLO,
+    EN0PW, EN0PG) from those: snake (EANH & 3) + 4 facing right; bat hanging 14, else
+    8 + EANH + 3 facing right (tables ANGLO/ANPW/ANPG);
+  - `en_draw` calls it for types 1 and 2 before emitting the sprite (fixed bank, 9 bytes).
+- **Checked:**
+  - the snake and rope-bat runs match the original on every step (161 and 111);
+  - the snapshots show the walk both ways and the bat hanging, then flapping
+    (`docs/img/anim_snake.png`, `docs/img/anim_bat.png`).
+- **Room:** fixed code to $FECF; bank 4 5,652 bytes.
+- **On the Pocket** (the user, 2026-12-03): the game tests good.
+
+## The player solid on a ladder (2026-12-03)
+
+The user: the player looks very see-through on the ladder.
+
+- **Why:** `quantize` makes a visible pixel transparent when it's nearer the background
+  ($01, almost black) than any of the palette's three colours. On the dark cave that's
+  invisible, but on a ladder the ladder shows through. Every player frame lost about a
+  third of its visible pixels: the original's black outline and the dark parts inside it.
+  The climbing frames (the player's back) lost up to 40%.
+- **The fix** (`stbuild.solid_inside`, applied to the player's frames in `area.Sprites`):
+  only the dark pixels that touch the sprite's outside (its outline) stay transparent.
+  Those inside the body get their nearest palette colour: 9-15 pixels a frame.
+  - The palettes, the columns and every other sprite are unchanged.
+  - `SPL_SEETHRU=1` builds the old look, for comparisons.
+- **What's left:** the outline itself. The original's is black, and the player's palette
+  ($24, $29, $3D) has no black, so the ladder's rails still show at the edge. If that's
+  still too open, the climbing frames could also have their outline in the darkest
+  colour; the player is on a ladder or rope then.
+- **Checked:**
+  - `build/harness/seethru.py` (`docs/img/climb_fix.png`): the original, the old
+    conversion and the new, over the game's ladder and over black.
+  - The ladder climb (`--start 56,248`) in the game, old and new
+    (`docs/img/climb_before_after.png`).
+  - The comparison matches on every step (129).

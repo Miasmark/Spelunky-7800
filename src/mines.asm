@@ -7,23 +7,82 @@
     JMP mn_step                 ; AREA_STEP: A = the slot's type
     JMP en_alarms               ; AREA_ALARMS
     JMP en_anim                 ; AREA_ANIM
+    JMP ex_all                  ; AREA_EXPL
+    JMP ex_draw                 ; AREA_XDRAW
+    JMP ex_player               ; AREA_BLAST
+    JMP rd_far                  ; AREA_RDRAW (bank 4)
+    JMP pl_spikes               ; AREA_SPIKE
+    JMP pl_spkdead              ; AREA_SPKD
+    JMP traps_coll              ; AREA_TRAPS
+    JMP pl_arrows               ; AREA_ARROW
+    JMP cv_col                  ; AREA_CVCOL
+    JMP cv_whip                 ; AREA_CVWHIP
+    JMP en_einit                ; AREA_EINIT
+    JMP pl_webjump              ; AREA_WEBJ
+    JMP jr_whip                 ; AREA_JWHIP
 
 mn_step:
     CMP #ET_SNAKE
     BNE mn_t2
     JMP snake_step
 mn_t2:
-    CMP #ET_BAT
+    CMP #ET_BAT                 ; the bat: bank 4
     BNE mn_t3
-    JMP bat_step
+    LDA #39
+    JMP area2
 mn_t3:
     CMP #ET_SPHANG
     BNE mn_t4
     JMP sphang_step
 mn_t4:
     CMP #ET_SPIDER
-    BNE mn_none
+    BNE mn_t4c
     JMP spider_step
+mn_t4c:
+    CMP #ET_CAVE
+    BNE mn_t4g
+    JMP cave_step
+mn_t4g:
+    CMP #ET_GSPH                ; giant spiders: bank 4
+    BEQ mn_gs
+    CMP #ET_GSP
+    BNE mn_t4s
+mn_gs:
+    LDA #0
+    JMP area2
+mn_t4s:
+    CMP #ET_SCAR                ; the scarab: bank 4
+    BNE mn_t5
+    LDA #18
+    JMP area2
+mn_t5:
+    CMP #ET_ROCK                ; items: a rock; a skull or a jar
+    BCC mn_t5t
+    BNE mn_t5j
+    JMP rock_step
+mn_t5j:
+    CMP #ET_JAR+1
+    BCS mn_t5h
+    JMP jar_step
+mn_t5h:
+    JMP hv_step
+mn_t5t:
+    CMP #ET_TRS                 ; moving treasure: bank 2
+    BCC mn_t5b
+    LDA #SH_TRBODY
+    JMP th_call
+mn_t5b:
+    CMP #ET_BOMB
+    BNE mn_t7
+    JMP bomb_step
+mn_t7:
+    CMP #ET_ROPE
+    BNE mn_t8
+    JMP rope_step
+mn_t8:
+    CMP #ET_ARROW
+    BNE mn_none
+    JMP arrow_step
 mn_none:
     RTS
 
@@ -40,6 +99,7 @@ snake_step:
     BCS snk_go
     RTS
 snk_go:
+    JSR en_spikes               ; oEnemy's step (line 171): spikes
     LDA #42                    ;@PROF
     STA MARK                  ;@PROF
     JSR en_moveto
@@ -315,6 +375,7 @@ spider_step:
     BCS spd_go
     RTS
 spd_go:
+    JSR en_spikes               ; oEnemy's step (line 171): spikes
     JSR en_moveto
     LDA #2                      ; yVel += 0.2, at most 10
     JSR en_grav
@@ -472,7 +533,9 @@ sph_left:
 
 ; ---- the alarm phase (before every step): alarm 0 of each active spider ----
 en_alarms:
-    LDA NSPID                   ; (only spiders have alarms here)
+    LDA NSPID                   ; (only spiders, giant spiders and things have alarms here)
+    ORA NGSP
+    ORA NITEM
     BNE eal_go
     RTS
 eal_go:
@@ -486,6 +549,31 @@ eal_one:
     LDA EACT,X
     BEQ eal_next
     LDA ETYP,X
+    CMP #ET_TRS                 ; moving treasure: alarm[0] (canCollect at 0)
+    BCC eal_b
+    LDA EAL0,X
+    BEQ eal_next
+    DEC EAL0,X
+    JMP eal_next
+eal_b:
+    CMP #ET_BOMB
+    BNE eal_sp
+    JSR bomb_alarms
+    JMP eal_next
+eal_sp:
+    CMP #ET_GSP
+    BNE eal_sp2
+    LDA EAL0,X
+    BEQ eal_next
+    DEC EAL0,X
+    BNE eal_next
+    JSR en_load
+    JSR en_near
+    LDA #12
+    JSR area2
+    JSR en_store
+    JMP eal_next
+eal_sp2:
     CMP #ET_SPIDER
     BNE eal_next
     LDA EAL0,X
@@ -503,7 +591,11 @@ eal_next:
 
 ; ---- the animation phase (after every step): a spider's flip ends after 9 frames ----
 en_anim:
-    LDA NSPID                   ; (only spiders animate here)
+    LDA NSPID                   ; (spiders, cavemen, giant spiders, scarabs, things
+    ORA NCAVE                   ;   animate here)
+    ORA NGSP
+    ORA NSCAR
+    ORA NITEM
     BNE ean_go
     RTS
 ean_go:
@@ -516,6 +608,35 @@ ean_one:
     LDA EACT,X
     BEQ ean_next
     LDA ETYP,X
+    CMP #ET_BOMB
+    BNE ean_ex
+    JSR bomb_anim
+    JMP ean_next
+ean_ex:
+    CMP #ET_EXPL
+    BNE ean_cv
+    JSR expl_anim
+    JMP ean_next
+ean_cv:
+    CMP #ET_CAVE
+    BNE ean_gs
+    JSR cv_anim
+    JMP ean_next
+ean_gs:
+    CMP #ET_GSP
+    BNE ean_sc
+    LDA #3
+    BNE ean_a2
+ean_sc:
+    CMP #ET_SCAR
+    BNE ean_sp
+    LDA #24
+ean_a2:
+    STX EK
+    JSR area2
+    LDX EK
+    JMP ean_next
+ean_sp:
     CMP #ET_SPIDER
     BNE ean_next
     LDA ESPR,X
@@ -536,419 +657,6842 @@ ean_next:
     JMP ean_l
 
 ; ==========================================================================
-; The bat. HANG until the player is within 90 and more than 16 below, or the
-; ceiling is gone; then ATTACK: within 160 fly at the player (walls turn it
-; straight up, down, left or right), beyond it go back up to a ceiling and hang.
-; Its speeds are moveTo divisors (en_steps): EVXL/EVYL = N, EVXH/EVYH = sign.
+; The bomb (oBomb, an oItem): thrown or dropped by the player (pl_bomb). The slot
+; keeps x - 4, y - 4, so its bounds (setCollisionBounds(-4,-4,4,4)) are 0..8 as the
+; enemies' are. Each step in view (x within the view +-16), as oItem's step:
+; - its middle not in a solid: moveTo; yVel += 0.6 off the ground, at most 8; a
+;   wall: xVel = -xVel * 0.5; the ground: yVel = -yVel * 0.5 if over 1 (else 0), xVel
+;   * 0.3 (0 under 0.1), and under 1 settled a pixel up if it can be; pushed off a
+;   wall a pixel; a ceiling: yVel = -yVel * 0.8 rising, else down a pixel;
+; - in a solid: out a pixel (up, right, left), else still.
+; Its alarms: [0] 80 steps, then the fast fuse and [1] 40; [1] the explosion (part 2:
+; the bomb goes); [2] 10, then it isn't safe. ESTAT bit 7: made this step (the
+; original steps an instance from the step after its creation), bit 0 safe.
 ; ==========================================================================
-BT_HANG    = 0
-BT_ATTACK  = 1
-BDXL       = $1FD0            ; the player from the bat's centre: dx, dy
-BDXH       = $1FD1
-BDYL       = $1FD2
-BDYH       = $1FD3
-BAX        = $1FD4            ; |dx|, |dy| (under 160 when BFAR is 0)
-BAY        = $1FD5
-BSL        = $1FD6            ; dx^2 + dy^2
-BSH        = $1FD7
-BFAR       = $1FD8            ; 1: 160 or more away
-BKL        = $1FD9            ; isqrt(4 S), and the division's work
-BKH        = $1FDA
-BREM       = $1FDB
-BV0        = $1FDC            ; isqrt's operand (24 bits) and its work
-BV1        = $1FDD
-BV2        = $1FDE
-BRL        = $1FDF
-BRH        = $1FE0
-BTL        = $1FE1
-BTH        = $1FE2
-BRML       = $1FE3
-BRMH       = $1FE4
+BFL        = $4E25            ; the step's collisions: left, right, bottom, top
+BFR        = $4E26
+BFB        = $4E27
+BFT        = $4E28
 
-bat_step:
-    JSR en_inview
-    BCS bat_go
-    RTS
-bat_go:
-    JSR en_moveto
-    LDA #8                      ; inside a solid: dead
-    LDY #8
-    JSR ept_solid
-    BEQ bat_hp
-    LDX EK                      ; inside a solid: hp 0
-    LDA #0
-    STA EHP,X
-bat_hp:
-    LDX EK                      ; hp < 1: dead (a stomp too)
-    LDA EHP,X
-    BMI bat_die
-    BNE bat_alive
-bat_die:
-    LDA #ET_NONE
-    STA ETYP,X
-    RTS
-bat_alive:
-    JSR bat_delta
+bomb_step:
     LDX EK
     LDA ESTAT,X
-    BNE bat_att
-    LDA #0                      ; (sBatHang: its box)
-    STA ESPR,X
-    LDA DEAD                    ; (a dead player wakes no bat)
-    BNE bat_hdone
-    LDA BFAR                    ; HANG: within 90 and the player below y + 16
-    BNE bat_h2
-    LDA BSH
-    CMP #>8100
-    BCC bat_h1
-    BNE bat_h2
-    LDA BSL
-    CMP #<8100
-    BCS bat_h2
-bat_h1:
-    LDA EYCL                    ; player y > y + 16
+    BPL bm_old
+    AND #$7F
+    STA ESTAT,X
+    RTS
+bm_old:
+    JSR it_inview
+    BCS bm_go
+    RTS
+bm_go:
+    JSR it_held                 ; held: at the player's hand
+    BCC bm_go1
+    LDA #SH_IMHOLD
+    JMP th_call
+bm_go1:
+    LDA #6                      ; myGrav 0.6
+    STA BGRT
+    LDA #154
+    STA BGRF
+    JSR bm_body                 ; its flight (lines 55-270), then the hits (312)
+    JMP bomb_hits
+bm_body:
+    JSR it_org                  ; its middle (its place: the origin) in a solid?
+    JSR ept_solid
+    BEQ bm_free
+    JMP bm_in
+bm_free:
+    JSR en_moveto
+    JSR bm_flags
+    LDX EK                      ; an arrow: stuck (ESTAT bit 5) cleared when no wall is
+    LDA ETYP,X                  ;   met; stuck, no gravity (oItem line 136)
+    CMP #ET_ARROW
+    BNE bmf_g
+    LDA BFL
+    ORA BFR
+    BNE bmf_s
+    LDA ESTAT,X
+    AND #$DF
+    STA ESTAT,X
+bmf_s:
+    LDA ESTAT,X
+    AND #$20
+    BEQ bmf_g
+    JMP bm_cap
+bmf_g:
+    LDA BFB                     ; off the ground: yVel += 0.6, in exact tenths (vgrav) if
+    BNE bm_cap                  ;   yVel is a sum of tenths (its fraction one of TENFR's,
+    LDX EK                      ;   or 101), else plain 8.8 (a bounce's halves)
+    LDA EVYL,X
+    STA MT0
+    LDA EVYH,X
+    STA MT1
+    JSR abs_mt
+    LDA MT0
+    CMP #101
+    BEQ bm_gt
+    LDX #9
+bm_gl:
+    CMP TENFR,X
+    BEQ bm_gt
+    DEX
+    BPL bm_gl
+    LDX EK
+    LDA EVYL,X
     CLC
-    ADC #16
+    ADC BGRF
+    STA EVYL,X
+    LDA EVYH,X
+    ADC #0
+    STA EVYH,X
+    LDA #$FE                    ; (not a run of tenths)
+    STA ESTRT,X
+    JMP bm_cap
+bm_gt:
+    LDA BGRT
+    JSR en_grav
+bm_cap:
+    LDX EK                      ; at most 8
+    LDA EVYH,X
+    BMI bm_wall
+    CMP #8
+    BCC bm_wall
+    BNE bm_c8
+    LDA EVYL,X
+    BEQ bm_wall
+bm_c8:
+    LDA #8
+    STA EVYH,X
+    LDA #0
+    STA EVYL,X
+    LDA #$FF
+    STA ESTRT,X
+bm_wall:
+    LDA BFL                     ; a wall: xVel = -xVel * 0.5
+    ORA BFR
+    BEQ bm_ground
+    JSR bm_vx
+    LDA #1
+    LDY #2
+    JSR vscale_mt
+    JSR bm_negx
+bm_ground:
+    LDA BFB
+    BNE bm_g0
+    JMP bm_side
+bm_g0:
+    LDX EK                      ; yVel over 1: -yVel * 0.5; else 0
+    LDA EVYH,X
+    BMI bm_y0
+    CMP #1
+    BCC bm_y0
+    BNE bm_yb
+    LDA EVYL,X
+    BEQ bm_y0
+bm_yb:
+    LDA EVYL,X
+    STA MT0
+    LDA EVYH,X
+    STA MT1
+    LDA #1
+    LDY #2
+    JSR vscale_mt
+    LDX EK
+    LDA #0
+    SEC
+    SBC MP0
+    STA EVYL,X
+    LDA #0
+    SBC MP1
+    STA EVYH,X
+    JMP bm_ys
+bm_y0:
+    LDA #0
+    STA EVYL,X
+    STA EVYH,X
+bm_ys:
+    LDA #$FF
+    STA ESTRT,X
+    JSR bm_vx                   ; |xVel| under 0.1: 0; else * 0.3
+    JSR abs_mt
+    LDA MT1
+    BNE bm_f3
+    LDA MT0
+    CMP #26
+    BCS bm_f3
+    LDX EK
+    LDA #0
+    STA EVXL,X
+    STA EVXH,X
+    JMP bm_f9
+bm_f3:
+    JSR bm_vx
+    LDA #3
+    LDY #10
+    JSR vscale_mt
+    LDX EK
+    LDA MP0
+    STA EVXL,X
+    LDA MP1
+    STA EVXH,X
+bm_f9:
+    LDX EK                      ; |yVel| under 1: a pixel up if it can't stay a pixel
+    LDA EVYH,X                  ;   lower; yVel 0
+    BEQ bm_up
+    CMP #$FF
+    BNE bm_side
+    LDA EVYL,X
+    BEQ bm_side
+bm_up:
+    LDA EYCL
+    BNE bm_u1
+    DEC EYCH
+bm_u1:
+    DEC EYCL
+    JSR ecol_bot
+    BNE bm_u2
+    INC EYCL
+    BNE bm_u2
+    INC EYCH
+bm_u2:
+    LDX EK
+    LDA #0
+    STA EVYL,X
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+bm_side:                        ; an arrow over 6 (after a wall's halving): at a wall,
+    LDX EK                      ;   2 pixels out of it and still; stuck. Stuck: no
+    LDA ETYP,X                  ;   pixel off a wall
+    CMP #ET_ARROW
+    BNE bm_side0
+    LDA EVXH,X
+    BMI bms_m
+    CMP #6
+    BCC bms_slow
+    BNE bms_fast
+    LDA EVXL,X
+    BEQ bms_slow
+    BNE bms_fast
+bms_m:
+    CMP #$FA                    ; (under -6: high byte $F9 or less)
+    BCS bms_slow
+bms_fast:
+    LDA BFL
+    BEQ bms_r
+    LDA EXCL
+    SEC
+    SBC #2
+    STA EXCL
+    BCS bms_0
+    DEC EXCH
+    JMP bms_0
+bms_r:
+    LDA BFR
+    BEQ bms_st
+    LDA EXCL
+    CLC
+    ADC #2
+    STA EXCL
+    BCC bms_0
+    INC EXCH
+bms_0:
+    LDX EK
+    LDA #0
+    STA EVXL,X
+    STA EVXH,X
+    STA EVYL,X
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+bms_st:
+    LDX EK
+    LDA ESTAT,X
+    ORA #$20
+    STA ESTAT,X
+    JMP bm_top
+bms_slow:
+    LDA ESTAT,X
+    AND #$20
+    BEQ bm_side0
+    JMP bm_top
+bm_side0:
+    LDA BFL                     ; pushed off a wall: right a pixel (not walled both
+    BEQ bm_sr                   ;   sides), or left
+    LDA BFR
+    BNE bm_top
+    INC EXCL
+    BNE bm_top
+    INC EXCH
+    JMP bm_top
+bm_sr:
+    LDA BFR
+    BEQ bm_top
+    LDA EXCL
+    BNE bm_s1
+    DEC EXCH
+bm_s1:
+    DEC EXCL
+bm_top:
+    JSR ecol_top                ; a ceiling: rising, yVel = -yVel * 0.8; else down a pixel
+    BEQ bm_r
+    LDX EK
+    LDA EVYH,X
+    BPL bm_t1
+    LDA EVYL,X
+    STA MT0
+    LDA EVYH,X
+    STA MT1
+    LDA #4
+    LDY #5
+    JSR vscale_mt
+    LDX EK
+    LDA #0
+    SEC
+    SBC MP0
+    STA EVYL,X
+    LDA #0
+    SBC MP1
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+    RTS
+bm_t1:
+    INC EYCL
+    BNE bm_r
+    INC EYCH
+bm_r:
+    RTS
+bm_in:                          ; in a solid: out a pixel (up, right, left), else still
+    JSR bm_flags
+    LDA BFT
+    BEQ bm_i1
+    LDA BFB
+    BNE bm_i1
+    INC EYCL
+    BNE bm_ir
+    INC EYCH
+bm_ir:
+    RTS
+bm_i1:
+    LDA BFL
+    BEQ bm_i2
+    LDA BFR
+    BNE bm_i3
+    INC EXCL
+    BNE bm_ir
+    INC EXCH
+    RTS
+bm_i2:
+    LDA BFR
+    BEQ bm_i3
+    LDA EXCL
+    BNE bm_i4
+    DEC EXCH
+bm_i4:
+    DEC EXCL
+    RTS
+bm_i3:
+    LDX EK
+    LDA #0
+    STA EVXL,X
+    STA EVXH,X
+    STA EVYL,X
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+    RTS
+
+bm_flags:                       ; the four collisions, a pixel out
+    JSR ecol_left
+    STA BFL
+    JSR ecol_right
+    STA BFR
+    JSR ecol_bot
+    STA BFB
+    JSR ecol_top
+    STA BFT
+    RTS
+bm_vx:                          ; MT = the slot's xVel
+    LDX EK
+    LDA EVXL,X
+    STA MT0
+    LDA EVXH,X
+    STA MT1
+    RTS
+bm_negx:                        ; xVel = -MP
+    LDX EK
+    LDA #0
+    SEC
+    SBC MP0
+    STA EVXL,X
+    LDA #0
+    SBC MP1
+    STA EVXH,X
+    RTS
+
+; ---- oItem line 312: thrown (|xVel| or |yVel| over 2), its box (x - 2 .. x + 2, y - 2
+; .. y + 2) meeting an enemy's: the nearest enemy (instance_nearest, from x, y) is hit.
+; The ported ones (snake, bat, spiders: hp 1) lose 1 and die in their next step; the
+; xVel * 0.3 the hit gives them moves them in that step before they go, so it isn't
+; kept. Not ported: nothing yet (their boxes 16 x 16, as the explosion's). ----
+bomb_hits:
+    LDX EK
+    LDY EVXL,X
+    LDA EVXH,X
+    JSR bh_fast
+    BCS bh_go
+    LDX EK
+    LDY EVYL,X
+    LDA EVYH,X
+    JSR bh_fast
+    BCS bh_go
+    RTS
+bh_go:
+    LDA EXCL                    ; the box: the slot's x + 2 .. x + 6 (x - 4 kept), y alike
+    CLC
+    ADC #2
+    STA CPLL
+    LDA EXCH
+    ADC #0
+    STA CPLH
+    LDA EXCL
+    CLC
+    ADC #6
+    STA CPRL
+    LDA EXCH
+    ADC #0
+    STA CPRH
+    LDA EYCL
+    CLC
+    ADC #2
+    STA CPTL
+    LDA EYCH
+    ADC #0
+    STA CPTH
+    LDA EYCL
+    CLC
+    ADC #6
+    STA CPBL
+    LDA EYCH
+    ADC #0
+    STA CPBH
+bh_scan:                        ; (the box set: CPL .. CPB)
+    LDA #0
+    STA EXQ
+    LDA #$FF                    ; the nearest so far: none
+    STA EXI
+    STA TRDL
+    STA TRDH
+    LDX #0
+bh_l:
+    CPX NEN
+    BCC bh_one
+    JMP bh_end
+bh_one:
+    STX EXR
+    LDY ETYP,X
+    BNE mfb_011
+    JMP bh_n
+mfb_011:
+    CPY #ET_OTHER               ; not ported: a 16 x 16 box (active or not, as the
+    BEQ bh_oth                  ;   explosion takes them)
+    CPY #ET_BOMB                ; (enemies only)
+    BCC mfb_012
+    JMP bh_n
+mfb_012:
+    LDA EACT,X
+    BNE mfb_013
+    JMP bh_n
+mfb_013:
+    LDA EBOXB,Y
+    CLC
+    ADC ESPR,X
+    TAY
+    JMP bh_box
+bh_oth:
+    LDY #6
+bh_box:
+    JSR ecl_box
+    BCC bh_d
+    LDA #1                      ; met
+    STA EXQ
+bh_d:
+    LDX EXR                     ; its distance squared from x, y (the slot's + 4)
+    LDA EXCL
+    CLC
+    ADC #4
+    STA MT0
+    LDA EXCH
+    ADC #0
+    STA MT1
+    LDA MT0
+    SEC
+    SBC EXL,X
+    STA MT0
+    LDA MT1
+    SBC EXH,X
+    JSR exl_abs
+    TAY
+    LDA SQL,Y
+    STA TRDX
+    LDA SQH,Y
+    STA TRDY
+    LDA EYCL
+    CLC
+    ADC #4
     STA MT0
     LDA EYCH
     ADC #0
     STA MT1
     LDA MT0
-    CMP PYL
-    LDA MT1
-    SBC PYH
-    BCC bat_wake                ; y + 16 < player y
-bat_h2:
-    LDA #8                      ; or no ceiling at (x + 8, y - 1)
-    LDY #$FF
-    JSR ept_solid
-    BNE bat_hdone
-bat_wake:
-    LDX EK
-    LDA #BT_ATTACK
-    STA ESTAT,X
-bat_hdone:
-    RTS
-
-bat_att:
-    LDA DEAD                    ; the player dead: back to a ceiling, or up; the sprite
-    BEQ bat_alv                 ;   stays
-    LDA #8
-    LDY #$FF
-    JSR ept_solid
-    BEQ bat_dup
-    LDX EK
-    LDA #BT_HANG
-    STA ESTAT,X
-    RTS
-bat_dup:
-    JMP bat_n90
-bat_alv:
-    LDA BFAR                    ; within 160?
-    BNE bat_far
-    LDA BSH
-    CMP #>25600
-    BCS bat_far
-    JSR bat_dir                 ; the general direction's divisors
-    JSR ecol_right              ; a wall to the right, the player beyond it
-    BEQ bat_w1
-    LDA BDXH                    ; player x > x + 8: dx > 0
-    BMI bat_w1
-    ORA BDXL
-    BEQ bat_w1
-    JSR bat_vert
-bat_w1:
-    JSR ecol_left               ; a wall to the left, the player beyond it
-    BEQ bat_w2
-    LDA BDXH                    ; dx < 0
-    BPL bat_w2
-    JSR bat_vert
-bat_w2:
-    JSR ecol_top                ; a ceiling, the player above, |px - x| > 8
-    BEQ bat_w3
-    LDA BDYH                    ; dy < 0
-    BPL bat_w3
-    JSR bat_away8
-    BCC bat_w3
-    JSR bat_horiz
-bat_w3:
-    JSR ecol_bot                ; a floor, the player below, |px - x| > 8
-    BEQ bat_face
-    LDA BDYH                    ; dy > 0
-    BMI bat_face
-    ORA BDYL
-    BEQ bat_face
-    JSR bat_away8
-    BCC bat_face
-    JSR bat_horiz
-    JMP bat_face
-bat_far:
-    LDA #8                      ; a ceiling: hang; none: up
-    LDY #$FF
-    JSR ept_solid
-    BEQ bat_up
-    LDX EK
-    LDA #BT_HANG
-    STA ESTAT,X
-    JMP bat_face
-bat_up:
-    JSR bat_n90
-bat_face:
-    LDX EK                      ; facing: left if the player x < x + 8 (dx < 0)
-    LDA #1                      ; (sBatLeft / sBatRight: their box)
-    STA ESPR,X
-    LDA BDXH
-    BMI bat_fl
-    LDA #1
-    STA EFACE,X
-    RTS
-bat_fl:
-    LDA #0
-    STA EFACE,X
-    RTS
-
-bat_vert:                       ; dir 90 if the player is above y + 8 (dy < 0), else 270
-    LDA BDYH
-    BMI bat_n90
-    LDX EK                      ; 270: down 1
-    LDA #0
-    STA EVXL,X
-    STA EVXH,X
-    STA EVYH,X
-    LDA #1
-    STA EVYL,X
-    RTS
-bat_n90:
-    LDX EK                      ; 90: up 1
-    LDA #0
-    STA EVXL,X
-    STA EVXH,X
-    LDA #1
-    STA EVYL,X
-    LDA #$FF
-    STA EVYH,X
-    RTS
-bat_horiz:                      ; dir 180 if the player x < x + 8 (dx < 0), else 0
-    LDX EK
-    LDA #0
-    STA EVYL,X
-    STA EVYH,X
-    LDA #1
-    STA EVXL,X
-    LDA BDXH
-    BMI bat_hl
-    LDA #0
-    STA EVXH,X
-    RTS
-bat_hl:
-    LDA #$FF
-    STA EVXH,X
-    RTS
-
-bat_away8:                      ; carry set if |player x - x| > 8 (dx + 8 from the centre)
-    LDA BDXL
-    CLC
-    ADC #8
+    SEC
+    SBC EYL,X
     STA MT0
-    LDA BDXH
-    ADC #0
-    STA MT1
-    JSR abs_mt
     LDA MT1
-    BNE ba8_yes
-    LDA MT0
-    CMP #9                      ; 9 or more
+    SBC EYH,X
+    JSR exl_abs
+    TAY
+    LDA SQL,Y
+    CLC
+    ADC TRDX
+    STA TRDX
+    LDA SQH,Y
+    ADC TRDY
+    STA TRDY
+    LDA TRDX                    ; nearer than the nearest so far (the first of equals)
+    CMP TRDL
+    LDA TRDY
+    SBC TRDH
+    BCS bh_n
+    LDA TRDX
+    STA TRDL
+    LDA TRDY
+    STA TRDH
+    STX EXI
+bh_n:
+    LDX EXR
+    INX
+    JMP bh_l
+bh_end:
+    LDA EXQ
+    BEQ bh_no
+    LDX EXI
+    LDA ETYP,X
+    CMP #ET_BOMB                ; not ported ($FF): nothing yet
+    BCS bh_hit
+    CMP #ET_CAVE
+    BNE bh_gs
+    JSR cv_thrown               ; (the caveman's)
+    JMP bh_hit
+bh_gs:
+    CMP #ET_GSP
+    BNE bh_dec
+    JSR gs_hit                  ; (the giant spider's: unless whipped lately)
+    JMP bh_hit
+bh_dec:
+    DEC EHP,X                   ; hp - 1
+bh_hit:
+    SEC                         ; (carry set: it hit one)
     RTS
-ba8_yes:
+bh_no:
+    CLC
+    RTS
+
+bh_fast:                        ; A:Y (8.8): carry set if |v| > 2
+    BMI bhf_neg
+    CMP #2
+    BCC bhf_no
+    BNE bhf_yes
+    CPY #1                      ; 2 and a fraction
+    RTS
+bhf_neg:
+    CMP #$FE                    ; below -2: high byte $FD or less
+    BCC bhf_yes
+bhf_no:
+    CLC
+    RTS
+bhf_yes:
     SEC
     RTS
 
-; ---- dx, dy from the bat's centre (x + 8, y + 8) to the player; |dx|, |dy|; S ----
-bat_delta:
+; ==========================================================================
+; The thrown rope (oRopeThrow, an oItem: the item's step, then its own). Armed (EFACE
+; 1) until yVel >= 0: then to the grid (move_snap 16), 8 to the side the player wasn't
+; (or back if a solid is there), the rope's top made there (a new rope in the list,
+; EHP its number), falling (EFACE 2): each step y + 8, then gone at the ground or after
+; 17 steps, else one more segment (oRope, a ladder). EAL0/EAL1: px, the player's x.
+; ==========================================================================
+rope_step:
+    LDX EK
+    LDA ESTAT,X                 ; new this step: from the next
+    BPL rp_old
+    AND #$7F
+    STA ESTAT,X
+    RTS
+rp_old:
+    JSR it_inview               ; the item's step (in the view): its flight, its hits
+    BCC rp_own
+    LDA #6                      ; myGrav 0.6
+    STA BGRT
+    LDA #154
+    STA BGRF
+    JSR bm_body
+    JSR bomb_hits
+rp_own:
+    LDX EK
+    LDA EFACE,X
+    CMP #1
+    BNE rp_fall
+    LDA EVYH,X                  ; armed and yVel >= 0
+    BMI rp_r
+    JSR rp_arm
+rp_fall:
+    LDX EK
+    LDA EFACE,X
+    CMP #2
+    BNE rp_r
+    LDA #0                      ; still; y + 8
+    STA EVXL,X
+    STA EVXH,X
+    STA EVYL,X
+    STA EVYH,X
+    LDA EYCL
+    CLC
+    ADC #8
+    STA EYCL
+    BCC rp_f1
+    INC EYCH
+rp_f1:
+    INC ECNT,X                  ; fallCount
+    JSR ecol_bot                ; the ground: done
+    CMP #0
+    BNE rp_end
+    LDX EK
+    LDA ECNT,X                  ; over 16: done
+    CMP #17
+    BCS rp_end
+    LDY EHP,X                   ; else a segment (oRope at x - 8, y)
+    LDA RPN,Y
+    CLC
+    ADC #1
+    STA RPN,Y
+rp_r:
+    RTS
+rp_end:
+    LDX EK                      ; gone
+    LDA #ET_NONE
+    STA ETYP,X
+    DEC NITEM
+    RTS
+
+rp_arm:                         ; move_snap(16, 1): x (the slot's + 4) to 16s, y to 1s
+    LDA EXCL
+    CLC
+    ADC #4
+    STA MT0
+    LDA EXCH
+    ADC #0
+    STA MT1
+    JSR snap16
+    LDA MT0
+    SEC
+    SBC #4
+    STA EXCL
+    LDA MT1
+    SBC #0
+    STA EXCH
+    LDX EK                      ; (y to the grid of 1: it is whole already)
+                                ; px < x: to the left (x - 8) unless a solid is there
+    LDA EXCL
+    CLC
+    ADC #4
+    STA MT0
+    LDA EXCH
+    ADC #0
+    STA MT1
+    LDA EAL0,X
+    CMP MT0
+    LDA EAL1,X
+    SBC MT1
+    BCS rpa_r
+    LDA #$FC                    ; collision_point(x - 8, y)
+    LDY #4
+    JSR ept_solid
+    BNE rpa_p8
+rpa_m8:
+    LDA EXCL
+    SEC
+    SBC #8
+    STA EXCL
+    BCS rpa_top
+    DEC EXCH
+    JMP rpa_top
+rpa_r:
+    LDA #12                     ; collision_point(x + 8, y)
+    LDY #4
+    JSR ept_solid
+    BNE rpa_m8
+rpa_p8:
     LDA EXCL
     CLC
     ADC #8
-    STA MT0
+    STA EXCL
+    BCC rpa_top
+    INC EXCH
+rpa_top:
+    LDY RCNT                    ; the top (oRopeTop) at x, y: a rope at x - 8, no
+    TYA                         ;   segments yet
+    LDX EK
+    STA EHP,X
+    LDA EXCL
+    SEC
+    SBC #4
+    STA RPXL,Y
     LDA EXCH
+    SBC #0
+    STA RPXH,Y
+    LDA EYCL
+    CLC
+    ADC #4
+    STA RPYL,Y
+    LDA EYCH
+    ADC #0
+    STA RPYH,Y
+    LDA #0
+    STA RPN,Y
+    INC RCNT
+    LDA #2                      ; falling
+    STA EFACE,X
+    RTS
+
+snap16:                         ; MT to the nearest multiple of 16 (halves to even: GM8)
+    LDA MT0
+    AND #15
+    CMP #8
+    BCC s16_dn
+    BNE s16_up
+    LDA MT0
+    AND #16
+    BEQ s16_dn
+s16_up:
+    LDA MT0
+    AND #$F0
+    CLC
+    ADC #16
+    STA MT0
+    BCC s16_r
+    INC MT1
+    RTS
+s16_dn:
+    LDA MT0
+    AND #$F0
+    STA MT0
+s16_r:
+    RTS
+
+rd_far:                         ; the ropes' draw: bank 4's rope_draw
+    LDA #36
+    JMP area2
+
+; ==========================================================================
+; Arrow traps (oArrowTrapLeft/Right, solids) and their trigger boxes (oArrowTrapTest:
+; made by the trap's alarm 1 in the level's first step). Left: the first solid in
+; the 6 cells to the left (k = 1 .. 6; none: 7) gives x - 16k + 15 .. x - 2 (k 1:
+; x - 16 .. x - 1). Right: k = 1 .. 6 (none: 6) gives x + 16 .. x + 16k - 1 (k 1:
+; .. x + 31). Rows y + 1 .. y + 14. A moving thing in one: its trap fires (once), the
+; box goes. TTF: bit 0 facing right, 6 fired (or the trap gone), 7 the box gone.
+; ==========================================================================
+TTMAX      = 12
+TTI        = $4E8F
+BGRT       = $4E90            ; the items' myGrav: tenths (en_grav), and 8.8's fraction
+BGRF       = $4E91
+ARFF       = $4FBE            ; (arrow_step's: its first fall this step)
+TBX        = $4E92            ; tt_build's cell, kind, step, count
+TBY        = $4E93
+TBK        = $4E94
+TBN        = $4E95
+TBCL       = $4E96
+TBCH       = $4E97
+ARQ        = $4E98            ; pl_arrows: met, the slot looked at, the nearest
+ARI        = $4E99
+ARN        = $4E9A
+TTX0L      = $4EA0            ; each box: x0, x1 (inclusive); the trap's y, flags, cell
+TTX0H      = $4EAC
+TTX1L      = $4EB8
+TTX1H      = $4EC4
+TTYL       = $4ED0
+TTYH       = $4EDC
+TTF        = $4EE8
+TTC        = $4EF4
+TTR        = $4F00
+TTMS       = $4F0C            ; (the collision pass's, after sg_step: tt_mark's first box,
+TMY0L      = $4F0D            ;   a box's y range for the thing met)
+TMY0H      = $4F0E
+TMY1L      = $4F0F
+TMY1H      = $4F10
+
+tt_build:                       ; the traps among the solids, in the order made (GSOL)
+    LDA #0
+    STA TTN
+    LDA #<GSOL
+    STA PTR2
+    LDA #>GSOL
+    STA PTR2+1
+    LDA GNSOL
+    STA TBCL
+    LDA GNSOLH
+    STA TBCH
+ttb_l:
+    LDA TBCL
+    ORA TBCH
+    BNE ttb_one
+    RTS
+ttb_one:
+    LDY #0
+    LDA (PTR2),Y
+    CMP #$FF
+    BEQ ttb_n
+    STA TBX
+    INY
+    LDA (PTR2),Y
+    STA TBY
+    TAX
+    LDA MGRL,X
+    STA PTR
+    LDA MGRH,X
+    STA PTR+1
+    LDY TBX
+    LDA (PTR),Y
+    AND #31
+    CMP #GK_ARROWL
+    BEQ ttb_add
+    CMP #GK_ARROWR
+    BNE ttb_n
+ttb_add:
+    JSR tt_add
+ttb_n:
+    LDA PTR2
+    CLC
+    ADC #2
+    STA PTR2
+    BCC ttb_c
+    INC PTR2+1
+ttb_c:
+    LDA TBCL
+    BNE ttb_c1
+    DEC TBCH
+ttb_c1:
+    DEC TBCL
+    JMP ttb_l
+
+tt_add:                         ; a trap of kind A at (TBX, TBY): its box
+    LDX TTN
+    CPX #TTMAX
+    BCC tta_go
+    RTS
+tta_go:
+    STA TBK
+    LDA TBX
+    STA TTC,X
+    LDA TBY
+    STA TTR,X
+    STA MT0                     ; y = row * 16
+    LSR A                       ; (its row pair: WRP bit 1)
+    STX TTI
+    TAX
+    LDA WRP,X
+    ORA #2
+    STA WRP,X
+    LDX TTI
+    LDA #0
+    STA MT1
+    JSR tt_x16
+    LDA MT0
+    STA TTYL,X
+    LDA MT1
+    STA TTYH,X
+    LDA TBX                     ; x = column * 16 (MT, kept for the box)
+    STA MT0
+    LDA #0
+    STA MT1
+    JSR tt_x16
+    LDA #1                      ; k: the first solid cell along the row
+    STA TBN
+tta_k:
+    LDA TBK
+    CMP #GK_ARROWR
+    BEQ tta_kr
+    LDA TBX
+    SEC
+    SBC TBN
+    BCC tta_kn
+    JMP tta_kt
+tta_kr:
+    LDA TBX
+    CLC
+    ADC TBN
+    CMP #LW
+    BCS tta_kn
+tta_kt:
+    TAY
+    JSR tt_solid
+    BNE tta_kd
+    INC TBN
+    LDA TBN
+    CMP #7
+    BCC tta_k
+tta_kn:
+    LDA #7                      ; none
+    STA TBN
+tta_kd:
+    LDX TTN
+    LDA TBK
+    CMP #GK_ARROWR
+    BEQ tta_r
+    LDA #0                      ; left
+    STA TTF,X
+    LDA TBN
+    CMP #1
+    BNE tta_l2
+    LDA #$F0                    ; k 1: x - 16 .. x - 1
+    JSR tt_x0
+    LDA #$FF
+    JMP tt_x1
+tta_l2:
+    LDA TBN                     ; x - 16k + 15 .. x - 2
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    EOR #$FF
+    CLC
+    ADC #16                     ; (-16k + 15, as a byte)
+    JSR tt_x0
+    LDA #$FE
+    JMP tt_x1
+tta_r:
+    LDA #1                      ; right
+    STA TTF,X
+    LDA #16
+    JSR tt_x0
+    LDA TBN
+    CMP #7
+    BCC tta_r6
+    LDA #6
+tta_r6:
+    CMP #1
+    BNE tta_r2
+    LDA #2                      ; k 1: .. x + 31
+tta_r2:
+    ASL A                       ; x + 16k - 1
+    ASL A
+    ASL A
+    ASL A
+    SEC
+    SBC #1
+    JSR tt_x1u
+    RTS
+
+tt_x16:                         ; MT *= 16
+    ASL MT0
+    ROL MT1
+    ASL MT0
+    ROL MT1
+    ASL MT0
+    ROL MT1
+    ASL MT0
+    ROL MT1
+    RTS
+tt_x0:                          ; box X's x0 = MT + A (signed)
+    LDY #0
+    CMP #$80
+    BCC ttx0_p
+    DEY
+ttx0_p:
+    CLC
+    ADC MT0
+    STA TTX0L,X
+    TYA
+    ADC MT1
+    STA TTX0H,X
+    RTS
+tt_x1:                          ; box X's x1 = MT + A (signed); the box made
+    LDY #0
+    CMP #$80
+    BCC ttx1_p
+    DEY
+ttx1_p:
+    CLC
+    ADC MT0
+    STA TTX1L,X
+    TYA
+    ADC MT1
+    STA TTX1H,X
+    INC TTN
+    RTS
+tt_x1u:                         ; box X's x1 = MT + A (0 .. 255); the box made
+    CLC
+    ADC MT0
+    STA TTX1L,X
+    LDA MT1
+    ADC #0
+    STA TTX1H,X
+    INC TTN
+    RTS
+
+tt_solid:                       ; cell (Y, TBY) solid (a solid, or a push block): Z clear
+    LDX TBY
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDA (PTR3),Y
+    AND #1
+    BNE tts_r
+    LDA MGRL,X
+    STA PTR3
+    LDA MGRH,X
+    STA PTR3+1
+    LDA (PTR3),Y
+    AND #31
+    CMP #GK_PUSH
+    BEQ tts_y
+    LDA #0
+tts_r:
+    RTS
+tts_y:
+    LDA #1
+    RTS
+
+; ---- the collision phase: each box still there, against a moving thing ----
+traps_coll:
+    LDA #SH_IMLOCK              ; (the locked chests' collision with the held key)
+    JSR th_call
+    LDA #77                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR sg_step
+    LDA #78                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR wb_coll
+    LDA #79                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA TTINIT
+    BNE ttc_go
+    INC TTINIT
+    JSR tt_build
+ttc_go:
+    LDX TTN                     ; any box left?
+ttc_any:
+    DEX
+    BPL ttc_any1
+    RTS
+ttc_any1:
+    LDA TTF,X
+    BMI ttc_any
+    LDA #0                      ; each moving thing's box once, against every box (TTF
+    STA TTMS                    ;   bit 5: met)
+    LDA XVL                     ; the player (oCharacter): moving, or the ledge-flip
+    ORA XVH                     ;   past frame 6
+    ORA YVL
+    ORA YVH
+    BNE tth_pm
+    LDA PST
+    CMP #ST_DTH
+    BNE tth_sl
+    LDA DTHH
+    CMP #7
+    BCS tth_pm
+    CMP #6
+    BNE tth_sl
+    LDA DTHL
+    BEQ tth_sl
+tth_pm:
+    JSR ecl_pbox
+    LDA CPLL
+    STA OB0L
+    LDA CPLH
+    STA OB0H
+    LDA CPRL
+    STA OB1L
+    LDA CPRH
+    STA OB1H
+    LDA CPTL
+    STA OC0L
+    LDA CPTH
+    STA OC0H
+    LDA CPBL
+    STA OC1L
+    LDA CPBH
+    STA OC1H
+    JSR tt_mark
+tth_sl:
+    LDX #0                      ; the slots: enemies and things, active and moving
+tts_l:
+    CPX NEN
+    BCS ttc_fire
+    STX ARI
+    LDA EACT,X
+    BEQ tts_n
+    LDA EVXL,X
+    ORA EVXH,X
+    ORA EVYL,X
+    ORA EVYH,X
+    BEQ tts_n
+    JSR rp_flags                ; no trap box in its rows
+    AND #2
+    BEQ tts_n
+    LDY ETYP,X
+    BEQ tts_n
+    CPY #ET_BOMB
+    BCS tts_th
+    LDA EBOXB,Y                 ; an enemy: its sprite's box
+    CLC
+    ADC ESPR,X
+    TAY
+    JSR exe_bx
+    JMP tts_t
+tts_th:
+    CPY #ET_EXPL
+    BEQ tts_n
+    CPY #ET_ARROW+1
+    BCC tts_it
+    CPY #ET_TRS
+    BCC tts_n
+    CPY #ET_TRBAR+1
+    BCS tts_n
+tts_it:
+    JSR it_box                  ; a bomb, a rope, an arrow, moving treasure
+tts_t:
+    JSR tt_mark
+tts_n:
+    LDX ARI
+    INX
+    JMP tts_l
+ttc_fire:                       ; the boxes met go, in their order; each trap fires if it
+    LDX #0                      ;   hasn't
+ttc_l:
+    CPX TTN
+    BCC ttc_one
+ttc_r:
+    RTS
+ttc_one:
+    STX TTI
+    LDA TTF,X
+    AND #$20
+    BEQ ttc_n
+    LDA TTF,X
+    EOR #$A0                    ; (bit 5 off, bit 7 on: gone)
+    STA TTF,X
+    AND #$40
+    BNE ttc_n
+    LDA TTF,X
+    ORA #$40
+    STA TTF,X
+    LDA #$FF
+    STA ARI
+    JSR tt_fire
+    LDX ARI                     ; its arrow (active, moving) against the boxes after it
+    BMI ttc_n
+    LDY #ET_ARROW
+    JSR it_box
+    LDX TTI
+    INX
+    STX TTMS
+    JSR tt_mark
+ttc_n:
+    LDX TTI
+    INX
+    JMP ttc_l
+
+tt_mark:                        ; the boxes from TTMS on, not gone, that OB0 .. OB1, OC0 ..
+    LDA OC0L                    ;   OC1 meets (inclusive; a box's rows y + 1 .. y + 14):
+    SEC                         ;   TTF bit 5
+    SBC #14
+    STA TMY0L
+    LDA OC0H
+    SBC #0
+    STA TMY0H
+    LDA OC1L
+    SEC
+    SBC #1
+    STA TMY1L
+    LDA OC1H
+    SBC #0
+    STA TMY1H
+    LDX TTMS
+ttm_l:
+    CPX TTN
+    BCS ttm_r
+    LDA TTF,X
+    AND #$A0
+    BNE ttm_n
+    LDA TTYL,X                  ; y >= OC0 - 14
+    CMP TMY0L
+    LDA TTYH,X
+    SBC TMY0H
+    BMI ttm_n
+    LDA TMY1L                   ; y <= OC1 - 1
+    CMP TTYL,X
+    LDA TMY1H
+    SBC TTYH,X
+    BMI ttm_n
+    LDA TTX1L,X                 ; OB0 <= x1
+    CMP OB0L
+    LDA TTX1H,X
+    SBC OB0H
+    BMI ttm_n
+    LDA OB1L                    ; x0 <= OB1
+    CMP TTX0L,X
+    LDA OB1H
+    SBC TTX0H,X
+    BMI ttm_n
+    LDA TTF,X
+    ORA #$20
+    STA TTF,X
+ttm_n:
+    INX
+    JMP ttm_l
+ttm_r:
+    RTS
+
+it_box:                         ; slot X's thing (type Y): its sprite's box in OB, OC
+    LDA EXL,X
+    STA OB0L
+    STA OB1L
+    LDA EXH,X
+    STA OB0H
+    STA OB1H
+    LDA EYL,X
+    STA OC0L
+    STA OC1L
+    LDA EYH,X
+    STA OC0H
+    STA OC1H
+    TYA
+    SEC
+    SBC #ET_BOMB
+    TAY
+    LDA ITBX0,Y
+    JSR ex_ob0
+    LDA ITBX1,Y
+    JSR ex_ob1
+    LDA ITBY0,Y
+    JSR ex_oc0
+    LDA ITBY1,Y
+    JMP ex_oc1
+ITBX0:                          ; from the slot (x - 4, y - 4): sBombArmed, -, sRopeEnd,
+    .byte 1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1 ; sArrowRight; treasure from x, y less its
+ITBX1:                          ;   origin: small, big, the gold bars, a gold bar (its
+    .byte 7,0,7,7,3,7,15,7,7,7,12,14,13,14,13,13,13,14 ; sprite's box); a rock, a skull,
+ITBY0:                          ;   a jar; a crate, a chest, a locked chest, a key, a
+    .byte 1,0,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5 ;   bomb bag, a rope pile, a bomb box
+ITBY1:
+    .byte 7,0,7,7,3,7,15,7,7,7,13,15,15,15,11,11,9,15
+ITOX:                           ; the things' origins (types 16 on: the slot keeps x, y less
+    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,8,8,8 ;   them)
+ITOY:
+    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,6,5,8
+
+ar_box:                         ; slot X's arrow: its box in EXA .. EYA? no: OB, OC
+    LDY #ET_ARROW
+    JMP it_box
+
+tt_fire:                        ; box TTI's trap fires: an arrow at (x - 2, y + 4), xVel -8,
+    JSR en_new                  ;   or (x + 18, y + 4), xVel 8
+    BCC ttf_go
+    RTS
+ttf_go:
+    LDA #SN_ARROWTRAP               ; (sound)
+    JSR sfx_req
+    LDY TTI
+    LDA #ET_ARROW
+    STA ETYP,X
+    LDA TTYL,Y                  ; the slot's y: y + 4 - 4
+    STA EYL,X
+    LDA TTYH,Y
+    STA EYH,X
+    LDA TTX0L,Y                 ; the trap's x again: x0 + (x - x0)... from its cell
+    LDA TTC,Y
+    STA MT0
+    LDA #0
+    STA MT1
+    STX ARI
+    JSR tt_x16
+    LDX ARI
+    LDY TTI
+    LDA TTF,Y
+    AND #1
+    BNE ttf_r
+    LDA MT0                     ; left: the slot's x = x - 2 - 4
+    SEC
+    SBC #6
+    STA EXL,X
+    LDA MT1
+    SBC #0
+    STA EXH,X
+    LDA #$F8
+    JMP ttf_v
+ttf_r:
+    LDA MT0                     ; right: x + 18 - 4
+    CLC
+    ADC #14
+    STA EXL,X
+    LDA MT1
+    ADC #0
+    STA EXH,X
+    LDA #8
+ttf_v:
+    STA EVXH,X
+    JSR ar_new                  ; (made in the collision phase, after the steps: its own
+    LDA #0                      ;   step comes next; tt_gone's, made among the steps,
+    STA ESTAT,X                 ;   waits one)
+    RTS
+
+ar_new:                        ; slot X: a new arrow (its speeds set): new this step,
+    LDA #$FF                    ;   active (makeActive), drawn pointing right till its
+    STA ESTRT,X                 ;   first step
+    LDA #$80
+    STA ESTAT,X
+    LDA #1
+    STA EACT,X
+    LDA ARGLO
+    STA EN0GLO,X
+    LDA ARPW
+    STA EN0PW,X
+    LDA ARPG
+    STA EN0PG,X
+    INC NITEM
+    RTS
+
+tt_gone:                        ; the trap at (EXQ, EXR) destroyed: if it hasn't fired, its
+    LDX #0                      ;   arrow at (x + 8, y + 8), still
+ttg_l:
+    CPX TTN
+    BCC ttg_one
+    RTS
+ttg_one:
+    LDA TTC,X
+    CMP EXQ
+    BNE ttg_n
+    LDA TTR,X
+    CMP EXR
+    BNE ttg_n
+    LDA TTF,X
+    AND #$40
+    BNE ttg_r
+    LDA TTF,X
+    ORA #$40
+    STA TTF,X
+    STX TTI
+    JSR en_new
+    BCS ttg_r
+    LDY TTI
+    LDA #ET_ARROW
+    STA ETYP,X
+    LDA TTC,Y                   ; the slot: x + 8 - 4, y + 8 - 4
+    STA MT0
+    LDA #0
+    STA MT1
+    STX ARI
+    JSR tt_x16
+    LDX ARI
+    LDY TTI
+    LDA MT0
+    CLC
+    ADC #4
+    STA EXL,X
+    LDA MT1
+    ADC #0
+    STA EXH,X
+    LDA TTYL,Y
+    CLC
+    ADC #4
+    STA EYL,X
+    LDA TTYH,Y
+    ADC #0
+    STA EYH,X
+    JMP ar_new
+ttg_n:
+    INX
+    JMP ttg_l
+ttg_r:
+    RTS
+
+; ---- the arrow (oArrow: an oItem at myGrav 0.2; its hit on an enemy ends it), then its
+; direction (image_angle: one of eight frames; the original's falling-right arrow
+; points up-right, as its arctan gives) ----
+arrow_step:
+    LDX EK
+    LDA ESTAT,X
+    BPL ar_old
+    AND #$7F
+    STA ESTAT,X
+    RTS
+ar_old:
+    JSR it_inview
+    BCC ar_dir
+    JSR it_held                 ; held: at the player's hand
+    BCC ar_fly
+    LDA #SH_IMHOLD
+    JSR th_call
+    JMP ar_dir
+ar_fly:
+    LDX EK                      ; myGrav 0.2 (its create event) for its first flight
+    LDA ESTAT,X                 ;   step, then 0.6 (oItem's step sets it each step out
+    AND #$40                    ;   of lava): ESTAT bit 6 once it has flown
+    BNE ar_g6
+    LDA #2
+    STA BGRT
+    LDA #51
+    STA BGRF
+    LDA #0
+    STA ARFF
+    LDA #4                      ; (it flies unless its middle is in a solid)
+    LDY #4
+    JSR ept_solid
+    BNE ar_body
+    LDX EK
+    LDA ESTAT,X
+    ORA #$40
+    STA ESTAT,X
+    INC ARFF
+    JMP ar_body
+ar_g6:
+    LDA #0
+    STA ARFF
+    LDA #6
+    STA BGRT
+    LDA #154
+    STA BGRF
+ar_body:
+    JSR bm_body
+    LDA ARFF                    ; its first fall (0.2 from 0): its run 17, the noise
+    BEQ ar_hit                  ;   of 0.2 then 0.6s (stbuild noise_table)
+    LDX EK
+    LDA ESTRT,X
+    CMP #6
+    BNE ar_hit
+    LDA #17
+    STA ESTRT,X
+ar_hit:
+    JSR bomb_hits
+    BCC ar_dir
+    LDX EK                      ; it hit one: gone
+    LDA #ET_NONE
+    STA ETYP,X
+    DEC NITEM
+    RTS
+ar_dir:
+    LDX EK                      ; |x|, |y| (8.8): MT, MP
+    LDA EVXL,X
+    STA MT0
+    LDA EVXH,X
+    STA MT1
+    JSR abs_mt
+    LDA MT0
+    STA MP0
+    LDA MT1
+    STA MP1
+    LDX EK
+    LDA EVYL,X
+    STA MT0
+    LDA EVYH,X
+    STA MT1
+    JSR abs_mt
+    LDY #0                      ; the angle's eighth from the axis: 0 (|y| * 2 < |x|),
+    LDA MT0                     ;   2 (|x| * 2 < |y|), else 1
+    ASL A
+    STA MT2
+    LDA MT1
+    ROL A
+    STA MT3
+    LDA MT2
+    CMP MP0
+    LDA MT3
+    SBC MP1
+    BCC ard_q
+    LDY #2
+    LDA MP0
+    ASL A
+    STA MT2
+    LDA MP1
+    ROL A
+    STA MT3
+    LDA MT2
+    CMP MT0
+    LDA MT3
+    SBC MT1
+    BCC ard_q
+    LDY #1
+ard_q:
+    STY TBN
+    LDX EK                      ; the quarter: xVel, yVel's signs
+    LDA EVXL,X
+    ORA EVXH,X
+    BEQ ard_x0
+    LDA EVYL,X
+    ORA EVYH,X
+    BEQ ard_y0
+    LDA EVXH,X
+    BMI ard_l
+    LDA TBN                     ; right, up or down: theta (up)
+    JMP ard_set
+ard_l:
+    LDA EVYH,X
+    BMI ard_lu
+    LDA TBN                     ; left and down: 180 + theta
+    CLC
+    ADC #4
+    JMP ard_set
+ard_lu:
+    LDA #4                      ; left and up: 180 - theta
+    SEC
+    SBC TBN
+    JMP ard_set
+ard_y0:
+    LDA EVXH,X                  ; (yVel 0: xVel < 0 points left)
+    BPL ard_x0
+    LDA #4
+    JMP ard_set
+ard_x0:
+    LDA #0                      ; (xVel 0, or not moving: right)
+ard_set:
+    AND #7
+    TAY
+    LDA ARGLO,Y
+    STA EN0GLO,X
+    LDA ARPW,Y
+    STA EN0PW,X
+    LDA ARPG,Y
+    STA EN0PG,X
+    RTS
+
+; ---- oPlayer1 line 1786 (the hazards): the box x - 8 .. x + 8 by y - 8 .. y + 8 meets
+; an arrow's; the nearest arrow, if |xVel| > 3 and not safe: life - 2 (if above 0),
+; xVel the arrow's, yVel -4, the arrow gone, stunned for 20 ----
+pl_arrows:
+    LDA NITEM
+    BNE pla_go
+    RTS
+pla_go:
+    LDA #0
+    STA ARQ
+    LDA #$FF
+    STA ARN
+    STA TRDL
+    STA TRDH
+    LDX #0
+pla_l:
+    CPX NEN
+    BCC pla_one
+    JMP pla_end
+pla_one:
+    STX ARI
+    LDA ETYP,X
+    CMP #ET_ARROW
+    BEQ pla_a
+    JMP pla_n
+pla_a:
+    JSR ar_box                  ; its box into OB, OC; the player's into EXA, EYA
+    LDA PXL
+    SEC
+    SBC #8
+    STA EXA0L
+    LDA PXH
+    SBC #0
+    STA EXA0H
+    LDA PXL
+    CLC
+    ADC #8
+    STA EXA1L
+    LDA PXH
+    ADC #0
+    STA EXA1H
+    LDA PYL
+    SEC
+    SBC #8
+    STA EYA0L
+    LDA PYH
+    SBC #0
+    STA EYA0H
+    LDA PYL
+    CLC
+    ADC #8
+    STA EYA1L
+    LDA PYH
+    ADC #0
+    STA EYA1H
+    JSR ex_meet
+    BCC pla_d
+    LDA #1
+    STA ARQ
+pla_d:
+    LDX ARI                     ; its distance from the player (x, y: the slot's + 4)
+    LDA EXL,X
+    CLC
+    ADC #4
+    STA MT0
+    LDA EXH,X
     ADC #0
     STA MT1
     LDA PXL
     SEC
     SBC MT0
-    STA BDXL
+    STA MT0
     LDA PXH
     SBC MT1
-    STA BDXH
-    LDA EYCL
+    JSR exl_abs
+    TAY
+    LDA SQL,Y
+    STA TRDX
+    LDA SQH,Y
+    STA TRDY
+    LDX ARI
+    LDA EYL,X
     CLC
-    ADC #8
+    ADC #4
     STA MT0
-    LDA EYCH
+    LDA EYH,X
     ADC #0
     STA MT1
     LDA PYL
     SEC
     SBC MT0
-    STA BDYL
+    STA MT0
     LDA PYH
     SBC MT1
-    STA BDYH
-    LDA #1
-    STA BFAR
-    LDA BDXL                    ; |dx|
-    STA MT0
-    LDA BDXH
-    STA MT1
-    JSR abs_mt
-    LDA MT1
-    BNE bd_done
-    LDA MT0
-    CMP #160
-    BCS bd_done
-    STA BAX
-    LDA BDYL                    ; |dy|
-    STA MT0
-    LDA BDYH
-    STA MT1
-    JSR abs_mt
-    LDA MT1
-    BNE bd_done
-    LDA MT0
-    CMP #160
-    BCS bd_done
-    STA BAY
-    LDX BAX                     ; S = dx^2 + dy^2
-    LDY BAY
-    LDA SQL,X
-    CLC
-    ADC SQL,Y
-    STA BSL
-    LDA SQH,X
-    ADC SQH,Y
-    STA BSH
-    LDA #0
-    STA BFAR
-bd_done:
-    RTS
-
-; ---- the divisors from dx, dy: N = (floor(K / |d|) + 1) >> 1, K = isqrt(4 S) ----
-bat_dir:
-    LDA BSL                     ; on the player's point: point_direction is 0, so xVel 1
-    ORA BSH
-    BNE bdq_go
-    LDX EK
-    LDA #1
-    STA EVXL,X
-    LDA #0
-    STA EVXH,X
-    STA EVYL,X
-    STA EVYH,X
-    RTS
-bdq_go:
-    LDA BSL                     ; V = 4 S << 6 = S << 8: the top pair at bits 23, 22
-    STA BV1                     ;   (4 S < 2^18)
-    LDA BSH
-    STA BV2
-    LDA #0
-    STA BV0
-    STA BRL
-    STA BRH
-    STA BRML
-    STA BRMH
-    LDX #9
-bdq_l:
-    ASL BV0                     ; REM = REM << 2 | V's top pair
-    ROL BV1
-    ROL BV2
-    ROL BRML
-    ROL BRMH
-    ASL BV0
-    ROL BV1
-    ROL BV2
-    ROL BRML
-    ROL BRMH
-    LDA BRL                     ; T = R << 2 | 1
-    ASL A
-    STA BTL
-    LDA BRH
-    ROL A
-    STA BTH
-    ASL BTL
-    ROL BTH
-    LDA BTL
-    ORA #1
-    STA BTL
-    ASL BRL                     ; R <<= 1
-    ROL BRH
-    LDA BRML                    ; REM >= T: REM -= T, R |= 1
-    SEC
-    SBC BTL
+    JSR exl_abs
     TAY
-    LDA BRMH
-    SBC BTH
-    BCC bdq_n
-    STA BRMH
-    STY BRML
-    INC BRL
-bdq_n:
-    DEX
-    BNE bdq_l
-    LDX EK
-    LDA BAX                     ; x: N from |dx| (0: no move), the sign of dx
-    JSR bat_n
-    STA EVXL,X
-    LDA BDXH
-    AND #$80
-    BEQ bdq_x
+    LDA SQL,Y
+    CLC
+    ADC TRDX
+    STA TRDX
+    LDA SQH,Y
+    ADC TRDY
+    STA TRDY
+    LDA TRDX
+    CMP TRDL
+    LDA TRDY
+    SBC TRDH
+    BCS pla_n
+    LDA TRDX
+    STA TRDL
+    LDA TRDY
+    STA TRDH
+    LDA ARI
+    STA ARN
+pla_n:
+    LDX ARI
+    INX
+    JMP pla_l
+pla_end:
+    LDA ARQ
+    BEQ pla_r
+    LDX ARN
+    LDA ESTAT,X                 ; safe: no
+    AND #1
+    BNE pla_r
+    LDA EVXH,X                  ; |xVel| > 3
+    BMI pla_neg
+    CMP #3
+    BCC pla_r
+    BNE pla_hit
+    LDA EVXL,X
+    BEQ pla_r
+    JMP pla_hit
+pla_neg:
+    CMP #$FD
+    BCS pla_r
+pla_hit:
+    LDA #SN_HURT               ; (sound)
+    JSR sfx_req
+    LDA PLIFE                   ; life - 2, if above 0
+    BEQ pla_l2
+    BMI pla_l2
+    SEC
+    SBC #2
+    STA PLIFE
+pla_l2:
+    LDA EVXL,X                  ; xVel the arrow's, yVel -4
+    STA XVL
+    LDA EVXH,X
+    STA XVH
+    LDA #0
+    STA YVL
+    LDA #$FC
+    STA YVH
     LDA #$FF
-bdq_x:
-    STA EVXH,X
-    LDA BAY
-    JSR bat_n
-    STA EVYL,X
-    LDA BDYH
-    AND #$80
-    BEQ bdq_y
-    LDA #$FF
-bdq_y:
-    STA EVYH,X
+    STA PSTRT
+    LDA #ET_NONE                ; the arrow gone
+    STA ETYP,X
+    DEC NITEM
+    LDA #1                      ; stunned for 20
+    STA STUNNED
+    LDA #20
+    STA STUNT
+pla_r:
     RTS
 
-bat_n:                          ; A = |d| -> A = (floor(R / |d|) + 1) >> 1, 0 for d = 0
-    BEQ bn_done
-    STA BREM                    ;   (R = isqrt(4 S) < 512; X kept)
-    LDA BRH                     ; BKH:BKL = R << 7: its 9 bits at the top
-    LSR A
-    LDA BRL
-    ROR A
-    STA BKH
+; ==========================================================================
+; The caveman (oCaveman, after oEnemy's step: its view test, spikes, a stunned
+; enemy as a projectile). Statuses: 0 idle, 1 walking, 2 attacking (its sight met the
+; player), 98 stunned, 99 dead. Sprites (ESPR, its box EBOXB + ESPR, its frames CVFB):
+; 0 sCavemanLeft, 1 RunLeft, 2 StunL, 3 BounceL, 4 FallL, 5 DieLL, 6 DieLR, 7 DeadL.
+; ECNT: counter; EAL0: sightCounter; EFACE 0 left, 1 right; ECFL: bit 0 bounced, 1 dead,
+; 2 image_speed 1 (else 0.5), 3 its bounds (2, 6, 14, 16) once stunned
+; (scrCheckCollisions), 4 no gravity (spikes). ECXS: xVel's start in tenths, for the
+; friction in doubles ($80: not a run of tenths).
+; ==========================================================================
+CV_STUN    = 98
+CV_DEAD    = 99
+ECFL       = $4F20            ; 32 each
+ECXS       = $4F40
+SGN        = $4F60            ; the sights (oEnemySight): up to 16, each x, y, facing
+SGXL       = $4F61
+SGXH       = $4F71
+SGYL       = $4F81
+SGYH       = $4F91
+SGD        = $4FA1
+NCAVE      = $4FB1            ; the level's cavemen (the animation phase runs for them)
+NGSP       = $4FBB            ; the level's giant spiders (the same)
+NSCAR      = $4DDC            ; the level's scarabs (the same)
+TRMXL      = $4F14            ; (a treasure made: src/things.asm's)
+TRMXH      = $4F15
+TRMYL      = $4F16
+TRMYH      = $4F17
+TRMK       = $4F18
+TRMVX      = $4F19
+TRMVY      = $4F1A
+TK_CHUNK   = 5                ; (the kinds made in play: stbuild's TK tables)
+TK_NUGGET  = 6
+ECYL       = $4FC0            ; yVel in 1/320ths (ECFL bit 5: kept), 32 each
+ECYH       = $4FE0
+CYT0       = $4FB2            ; (cv_ysetx's)
+CYT1       = $4FB3
+CVK        = $4E9C            ; (temporaries)
+CVJ        = $4E9D
+CVS        = $4E9E
+CVT        = $4E9F
+
+en_einit:                       ; a level's start: the cavemen's hp, flags, xVel's run
+    JSR wb_init
+    LDA #27                     ; GSOL's chunk masks (bank 4)
+    JSR area2
     LDA #0
-    ROR A
-    STA BKL
-    LDA #0                      ; 9 steps: the quotient into BKH:BKL's low bits
-    LDY #9
-bn_l:
-    ASL BKL
-    ROL BKH
-    ROL A
-    BCS bn_sub
-    CMP BREM
-    BCC bn_n
-bn_sub:
-    SBC BREM
-    INC BKL
-bn_n:
+    STA SGN
+    STA NCAVE
+    STA NGSP
+    STA NSCAR
+    STA TRNL
+    LDA #1                      ; the level's treasures: any loose (src/things.asm)
+    STA TRCHK
+    LDA #48                     ; made in play: ranked after the level's (48 at most)
+    STA TRNR
+    LDX #0
+eei_l:
+    CPX NEN
+    BCS eei_r
+    LDA ETYP,X
+    CMP #ET_SCAR
+    BNE eei_gs
+    STX EK                      ; a scarab: counter rand(10,30) from its stream (the
+    LDA #21                     ;   original's create event drew it from the level's),
+    JSR en_rand                 ;   speeds 0 in 8.16
+    CLC
+    ADC #10
+    LDX EK
+    STA ECNT,X
+    LDA #0
+    STA ECFL,X
+    STA ECYL,X
+    STA ECYH,X
+    INC NSCAR
+    JMP eei_n
+eei_gs:
+    CMP #ET_GSPH
+    BNE eei_cv
+    LDA #10
+    STA EHP,X
+    INC NGSP
+    JMP eei_n
+eei_cv:
+    CMP #ET_CAVE
+    BNE eei_n
+    LDA #3
+    STA EHP,X
+    LDA #0
+    STA ECYL,X
+    STA ECYH,X
+    LDA #64
+    STA ECFL,X
+    LDA #25                     ; xVel 2.5 (its create event)
+    STA ECXS,X
+    INC NCAVE
+eei_n:
+    INX
+    JMP eei_l
+eei_r:
+    RTS
+
+cave_step:
+    JSR en_inview               ; oEnemy's step: in the view (active)
+    BCS cv_go
+    RTS
+cv_go:
+    LDA #0                      ; held (oEnemy's step): by the player, still
+    STA CVHELD
+    LDA HOLD
+    BEQ cv_nh
+    SEC
+    SBC #1
+    CMP EK
+    BNE cv_nh
+    INC CVHELD
+    LDA #SH_ENHELD
+    JSR th_call
+    LDX EK
+    LDA #0
+    STA EVXL,X
+    STA EVXH,X
+    STA ECXS,X
+    JSR cv_ysetx
+cv_nh:
+    JSR en_spikes               ; oEnemy line 171
+    JSR cv_proj                 ; oEnemy: stunned and fast, it hits an enemy
+    LDX EK
+    LDA ECFL,X                  ; its bounds since its first stun
+    AND #8
+    BEQ cv_b
+    LDA #6
+    STA EBT
+cv_b:
+    JSR en_moveto
+    LDX EK                      ; yVel += myGrav (0.6; 0 on spikes), at most 10; held: none
+    LDA CVHELD
+    BNE cv_ng
+    LDA ECFL,X
+    AND #16
+    BNE cv_ng
+    JSR cv_ugrav                ; (its units: + 192 always)
+    LDX EK
+    LDA ECFL,X                  ; after an exact bounce: from the units, else en_grav
+    AND #32
+    BEQ cv_g8
+    JSR cv_yfromu
+    JMP cv_ng
+cv_ugrav:
+    LDA ECYL,X                  ; (exact: + 192, at most 3200)
+    CLC
+    ADC #192
+    STA ECYL,X
+    LDA ECYH,X
+    ADC #0
+    STA ECYH,X
+    BMI cv_gu
+    CMP #>3200
+    BCC cv_gu
+    BNE cv_gc
+    LDA ECYL,X
+    CMP #<3200+1
+    BCC cv_gu
+cv_gc:
+    LDA #<3200
+    STA ECYL,X
+    LDA #>3200
+    STA ECYH,X
+cv_gu:
+    RTS
+cv_g8:
+    LDA #6
+    JSR en_grav
+cv_ng:
+    JSR bm_flags                ; colLeft, colRight, colBot, colTop (BFL .. BFT)
+    LDX EK                      ; in a solid: gone ((x + 8, y + 12) stunned or dead,
+    LDY #8                      ;   else (x + 8, y + 8))
+    LDA ESTAT,X
+    CMP #CV_STUN
+    BCC cv_in
+    LDY #12
+cv_in:
+    LDA #8
+    JSR ept_solid
+    BEQ cv_alive
+    LDA #SN_CAVEMANDIE               ; (sound)
+    JSR sfx_req
+    LDX EK
+    LDA #ET_NONE
+    STA ETYP,X
+    LDA CVHELD                  ; (held: the hold too)
+    BEQ cv_gr
+    LDA #0
+    STA HOLD
+cv_gr:
+    RTS
+cv_alive:
+    LDX EK                      ; not stunned or dead, hp < 1: dead
+    LDA ESTAT,X
+    CMP #CV_STUN
+    BCS cv_s1
+    LDA EHP,X
+    BEQ cv_dd
+    BPL cv_s1
+cv_dd:
+    LDA #CV_DEAD
+    STA ESTAT,X
+cv_s1:
+    LDA BFB                     ; on the ground, not stunned: yVel 0
+    BEQ cv_s2
+    LDA ESTAT,X
+    CMP #CV_STUN
+    BEQ cv_s2
+    JSR cv_yv0
+cv_s2:
+    LDX EK
+    LDA ESTAT,X
+    BNE cv_n0
+    JSR cv_idle
+    JMP cv_after
+cv_n0:
+    CMP #1
+    BNE cv_n1
+    JSR cv_walk
+    JMP cv_after
+cv_n1:
+    CMP #2
+    BNE cv_n2
+    JSR cv_attack
+    JMP cv_after
+cv_n2:
+    CMP #CV_STUN
+    BNE cv_n3
+    JSR cv_stun
+    JMP cv_after
+cv_n3:
+    CMP #CV_DEAD
+    BNE cv_after
+    JSR cv_dead
+cv_after:
+    LDX EK                      ; stunned or dead: scrCheckCollisions; still with hp < 1:
+    LDA ESTAT,X                 ;   dead
+    CMP #CV_STUN
+    BCC cv_fr
+    JSR cv_check
+    LDX EK
+    LDA EVXL,X
+    ORA EVXH,X
+    ORA EVYL,X
+    ORA EVYH,X
+    BNE cv_fr
+    LDA EHP,X
+    BEQ cv_d2
+    BPL cv_fr
+cv_d2:
+    LDA #CV_DEAD
+    STA ESTAT,X
+cv_fr:
+    JSR cv_fric                 ; xVel 0.1 toward 0; under 0.5: 0
+    LDX EK                      ; alive: running or standing
+    LDA ESTAT,X
+    CMP #CV_STUN
+    BCS cv_hs
+    LDA EVXL,X
+    ORA EVXH,X
+    BEQ cv_st
+    LDA #1
+    BNE cv_sp
+cv_st:
+    LDA #0
+cv_sp:
+    STA ESPR,X
+cv_hs:
+    LDA CVHELD                  ; held: HeldL with hp left, else DHeldL
+    BEQ cv_r
+    LDA #8
+    LDY EHP,X
+    BEQ cv_hd
+    BPL cv_h1
+cv_hd:
+    LDA #9
+cv_h1:
+    STA ESPR,X
+cv_r:
+    RTS
+
+cv_yv0:                         ; slot EK's yVel 0
+    LDA #0
+cv_yset:                        ; slot EK's yVel = A (whole, signed), its units A * 320
+    LDX EK
+cv_ysetx:                       ; (slot X)
+    STA EVYH,X
+    STA CVT
+    LDA #0
+    STA EVYL,X
+    LDA #$FF
+    STA ESTRT,X
+    LDA #0                      ; A * 320 = A * 256 + A * 64
+    STA ECYL,X
+    LDA CVT
+    STA ECYH,X
+    LDA CVT                     ; A * 64: (A << 6) with the sign
+    STA CYT0
+    LDA #0
+    BIT CVT
+    BPL cvy_p
+    LDA #$FF
+cvy_p:
+    STA CYT1
+    LDY #6
+cvy_s:
+    ASL CYT0
+    ROL CYT1
     DEY
-    BNE bn_l
-    LDA BKL                     ; (q + 1) >> 1, q in BKH:BKL (9 bits)
+    BNE cvy_s
+    LDA ECYL,X
+    CLC
+    ADC CYT0
+    STA ECYL,X
+    LDA ECYH,X
+    ADC CYT1
+    STA ECYH,X
+    LDA ECFL,X                  ; exact units (bit 6); 8.8 by en_grav (bit 5 clear)
+    AND #$DF
+    ORA #64
+    STA ECFL,X
+    RTS
+
+cv_yfromu:                      ; slot EK's yVel (8.8) from its units: round(u * 4 / 5)
+    LDX EK
+    LDA ECYL,X
+    STA MT0
+    LDA ECYH,X
+    STA MT1
+    STA CVS
+    JSR abs_mt
+    ASL MT0                     ; |u| * 4 + 2
+    ROL MT1
+    ASL MT0
+    ROL MT1
+    LDA MT0
+    CLC
+    ADC #2
+    STA MT0
+    BCC cvu_d
+    INC MT1
+cvu_d:
+    LDA #0                      ; / 5
+    LDY #16
+cvu_l:
+    ASL MT0
+    ROL MT1
+    ROL A
+    CMP #5
+    BCC cvu_n
+    SBC #5
+    INC MT0
+cvu_n:
+    DEY
+    BNE cvu_l
+    LDX EK
+    LDA CVS
+    BPL cvu_p
+    LDA #0
+    SEC
+    SBC MT0
+    STA EVYL,X
+    LDA #0
+    SBC MT1
+    STA EVYH,X
+    JMP cvu_r
+cvu_p:
+    LDA MT0
+    STA EVYL,X
+    LDA MT1
+    STA EVYH,X
+cvu_r:
+    LDA #$FE                    ; (not en_grav's run)
+    STA ESTRT,X
+    RTS
+
+cv_xv:                          ; slot EK's xVel = A (whole, signed), its run A * 10
+    LDX EK
+    STA EVXH,X
+    STA CVT                     ; (tenths: A * 10)
+    LDA #0
+    STA EVXL,X
+    LDA CVT
+    ASL A
+    STA CVS
+    ASL A
+    ASL A
+    CLC
+    ADC CVS
+    STA ECXS,X
+    RTS
+
+cv_idle:
+    LDX EK                      ; bounced = false
+    LDA ECFL,X
+    AND #$FE
+    STA ECFL,X
+    LDA BFB                     ; on the ground, a wall at (x - 1, y) or (x + 16, y): a
+    BEQ ci_1                    ;   hop: yVel -6, xVel +-1, counter - 10
+    LDA #$FF
+    LDY #0
+    JSR ept_solid
+    BNE ci_hop
+    LDA #16
+    LDY #0
+    JSR ept_solid
+    BEQ ci_1
+ci_hop:
+    LDA #$FA                    ; yVel -6
+    JSR cv_yset
+    LDA EFACE,X
+    BNE ci_hr
+    LDA #$FF
+    JSR cv_xv
+    JMP ci_hc
+ci_hr:
+    LDA #1
+    JSR cv_xv
+ci_hc:
+    LDX EK                      ; (counter under 1 is all that matters: kept at 0)
+    LDA ECNT,X
+    SEC
+    SBC #10
+    BCS ci_hc2
+    LDA #0
+ci_hc2:
+    STA ECNT,X
+ci_1:
+    LDX EK                      ; rising into a ceiling: yVel 0
+    LDA EVYH,X
+    BPL ci_2
+    LDA BFT
+    BEQ ci_2
+    JSR cv_yv0
+ci_2:
+    LDX EK                      ; on the ground: counter - 1
+    LDA BFB
+    BEQ ci_3
+    LDA ECNT,X
+    BEQ ci_3
+    DEC ECNT,X
+ci_3:
+    LDA ECNT,X                  ; counter under 1: facing rand(0,1), walking
+    BNE ci_4
+    LDA #2
+    JSR en_rand
+    LDX EK
+    STA EFACE,X
+    LDA #1
+    STA ESTAT,X
+ci_4:
+    JMP cv_sight
+
+cv_walk:
+    LDA BFL                     ; a wall: turn
+    ORA BFR
+    BEQ cw_1
+    LDX EK
+    LDA EFACE,X
+    EOR #1
+    STA EFACE,X
+cw_1:
+    LDX EK
+    LDA EFACE,X
+    BNE cw_r
+    LDA #$FF                    ; left: no ground at (x - 1, y + 16): idle
+    LDY #16
+    JSR ept_solid
+    BNE cw_l2
+    JSR cv_toidle
+cw_l2:
+    LDX EK                      ; xVel -1.5
+    LDA #$80
+    STA EVXL,X
+    LDA #$FE
+    STA EVXH,X
+    LDA #$F1                    ; (-15 tenths)
+    STA ECXS,X
+    JMP cw_3
+cw_r:
+    LDA #16                     ; right: no ground at (x + 16, y + 16): idle
+    LDY #16
+    JSR ept_solid
+    BNE cw_r2
+    JSR cv_toidle
+cw_r2:
+    LDX EK                      ; xVel 1.5
+    LDA #$80
+    STA EVXL,X
+    LDA #1
+    STA EVXH,X
+    LDA #15
+    STA ECXS,X
+cw_3:
+    LDA #100                    ; rand(1,100) == 1: idle
+    JSR en_rand
+    CMP #0
+    BNE cw_4
+    JSR cv_toidle
+cw_4:
+    JMP cv_sight
+
+cv_toidle:                      ; idle: counter rand(20,50), xVel 0
+    LDX EK
+    LDA #0
+    STA ESTAT,X
+    LDA #31
+    JSR en_rand
+    CLC
+    ADC #20
+    LDX EK
+    STA ECNT,X
+    LDA #0
+    JMP cv_xv
+
+cv_attack:
+    LDX EK                      ; image_speed 1
+    LDA ECFL,X
+    ORA #4
+    STA ECFL,X
+    LDA BFL                     ; a wall: turn
+    ORA BFR
+    BEQ ca_1
+    LDA EFACE,X
+    EOR #1
+    STA EFACE,X
+ca_1:
+    LDA EFACE,X                 ; xVel +-3
+    BNE ca_r
+    LDA #$FD
+    JMP cv_xv
+ca_r:
+    LDA #3
+    JMP cv_xv
+
+cv_stun:
+    LDX EK                      ; its sprite: still with hp left: StunL; bounced:
+    LDA EVXL,X                  ;   BounceL rising, FallL; else DieLL moving, DieLR
+    ORA EVXH,X
+    BNE cs_1
+    LDA EHP,X
+    BEQ cs_1
+    BMI cs_1
+    LDA #2
+    JMP cs_spr
+cs_1:
+    LDA ECFL,X
+    AND #1
+    BEQ cs_nb
+    LDA EVYH,X
+    BPL cs_fall
+    LDA #3
+    JMP cs_spr
+cs_fall:
+    LDA #4
+    JMP cs_spr
+cs_nb:
+    LDA EVXL,X
+    ORA EVXH,X
+    BEQ cs_lr
+    LDA #5
+    JMP cs_spr
+cs_lr:
+    LDA #6
+cs_spr:
+    STA ESPR,X
+    LDA BFB                     ; landing: bounced (its blood: not drawn)
+    BEQ cs_hd
+    LDA ECFL,X
+    ORA #1
+    STA ECFL,X
+    JMP cs_cn
+cs_hd:
+    LDA CVHELD
+    BEQ cs_r
+cs_cn:
+    LDA ECNT,X                  ; on the ground or held: counter - 1; at 0 with hp left:
+    BEQ cs_up
+    DEC ECNT,X
+    RTS
+cs_up:
+    LDA EHP,X                   ;   idle (held: dropped)
+    BEQ cs_r
+    BMI cs_r
+    LDA #0
+    STA ESTAT,X
+    LDA CVHELD
+    BEQ cs_r
+    LDA #0
+    STA HOLD
+    STA CVHELD
+cs_r:
+    RTS
+
+cv_dead:
+    LDX EK                      ; dead; DeadL; moving: stunned (a body thrown)
+    LDA ECFL,X
+    AND #2                      ; (not dead before: its cry)
+    BNE cvd_d
+    LDA #SN_CAVEMANDIE               ; (sound)
+    JSR sfx_req
+    LDX EK
+cvd_d:
+    LDA ECFL,X
+    ORA #2
+    STA ECFL,X
+    LDA #7
+    STA ESPR,X
+    LDA EVXL,X
+    ORA EVXH,X
+    ORA EVYL,X
+    ORA EVYH,X
+    BEQ cd_r
+    LDA #CV_STUN
+    STA ESTAT,X
+cd_r:
+    RTS
+
+; ---- scrCheckCollisions (stunned or dead): its bounds (2, 6, 14, 16) from now; off a
+; wall a pixel, xVel * -0.5; under a ceiling a pixel down; on the ground: yVel > 1:
+; * -0.5, |yVel| < 1: 0; xVel under 0.1: 0, else * 0.3 ----
+cv_check:
+    LDX EK
+    LDA ECFL,X
+    ORA #8
+    STA ECFL,X
+    LDA BFL
+    BEQ cck_r1
+    LDA BFR
+    BNE cck_r1
+    INC EXCL                    ; colLeft only: x + 1
+    BNE cck_x
+    INC EXCH
+    JMP cck_x
+cck_r1:
+    LDA BFR
+    BEQ cck_x
+    LDA EXCL                    ; colRight: x - 1
+    BNE cck_r2
+    DEC EXCH
+cck_r2:
+    DEC EXCL
+cck_x:
+    LDA BFL
+    ORA BFR
+    BEQ cck_y
+    LDA #1                      ; xVel * -0.5
+    LDY #2
+    JSR cv_xscale
+    JSR cv_xneg
+cck_y:
+    LDA BFT
+    BEQ cck_b
+    LDA BFB
+    BNE cck_b
+    INC EYCL                    ; colTop only: y + 1
+    BEQ mfb_014
+    JMP cck_r
+mfb_014:
+    INC EYCH
+    RTS
+cck_b:
+    LDA BFB
+    BNE mfb_025
+    JMP cck_r
+mfb_025:
+    LDX EK                      ; yVel > 1: * -0.5
+    LDA EVYH,X
+    BMI cck_yn
+    CMP #1
+    BCC cck_y0
+    BNE cck_yb
+    LDA EVYL,X
+    BEQ cck_fr
+cck_yb:
+    LDA ECFL,X                  ; exact and even: -u / 2, and 8.8 from the units after
+    AND #64
+    BEQ cck_y8
+    LDA ECYL,X
+    LSR A
+    BCS cck_y8
+    LDA ECYH,X                  ; u / 2 (u > 0 here), then negated
+    LSR A
+    STA MT1
+    LDA ECYL,X
+    ROR A
+    STA MT0
+    LDA #0
+    SEC
+    SBC MT0
+    STA ECYL,X
+    LDA #0
+    SBC MT1
+    STA ECYH,X
+    LDA ECFL,X
+    ORA #32
+    STA ECFL,X
+    JSR cv_yfromu
+    JMP cck_fr
+cck_y8:
+    LDA ECFL,X                  ; (the units no longer exact)
+    AND #$9F
+    STA ECFL,X
+    LDA EVYL,X
+    STA MT0
+    LDA EVYH,X
+    STA MT1
+    LDA #1
+    LDY #2
+    JSR vscale_mt
+    LDX EK
+    LDA #0
+    SEC
+    SBC MP0
+    STA EVYL,X
+    LDA #0
+    SBC MP1
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+    JMP cck_fr
+cck_yn:
+    CMP #$FF                    ; |yVel| < 1: 0
+    BNE cck_fr
+    LDA EVYL,X
+    BEQ cck_fr
+cck_y0:
+    JSR cv_yv0
+cck_fr:
+    LDX EK                      ; friction: under 0.1 stops, else * 0.3
+    LDA EVXL,X
+    STA MT0
+    LDA EVXH,X
+    STA MT1
+    JSR abs_mt
+    LDA MT1
+    BNE cck_f3
+    LDA MT0
+    CMP #26
+    BCS cck_f3
+    LDA #0
+    JMP cv_xv
+cck_f3:
+    LDA #3
+    LDY #10
+    JSR cv_xscale
+    LDX EK
+    LDA MP0
+    STA EVXL,X
+    LDA MP1
+    STA EVXH,X
+cck_r:
+    RTS
+
+cv_xscale:                      ; MP = xVel * A / Y; xVel's run: none
+    PHA
+    LDX EK
+    LDA EVXL,X
+    STA MT0
+    LDA EVXH,X
+    STA MT1
+    LDA #$80
+    STA ECXS,X
+    PLA
+    JMP vscale_mt
+cv_xneg:                        ; xVel = -MP
+    LDX EK
+    LDA #0
+    SEC
+    SBC MP0
+    STA EVXL,X
+    LDA #0
+    SBC MP1
+    STA EVXH,X
+    RTS
+
+; ---- the friction (every step): xVel 0.1 toward 0, under 0.5 it stops. In doubles, from
+; the run's start (ECXS, tenths): CXT says at k.4 whether moveTo takes 3 steps (the
+; fraction kept as 101) and whether 0.5 came out just under (stopped) ----
+cv_fric:
+    LDX EK
+    LDA EVXL,X
+    ORA EVXH,X
+    BNE cf_go
+    RTS
+cf_go:
+    LDA EVXL,X
+    STA MT0
+    LDA EVXH,X
+    STA MT1
+    STA CVS                     ; (the sign)
+    JSR abs_mt
+    LDX EK
+    LDA ECXS,X
+    CMP #$80
+    BNE mfb_015
+    JMP cf_plain
+mfb_015:
+    LDA MT0                     ; |xVel| in tenths: its fraction one of TENFR's (or 101)
+    CMP #101
+    BEQ cf_t4
+    LDY #9
+cf_tl:
+    CMP TENFR,Y
+    BEQ cf_tf
+    DEY
+    BPL cf_tl
+    JMP cf_plain
+cf_t4:
+    LDY #4
+cf_tf:
+    STY CVT
+    LDA MT1
+    CMP #11
+    BCS cf_plain
+    ASL A
+    STA CVK
+    ASL A
+    ASL A
+    CLC
+    ADC CVK
+    ADC CVT
+    SEC                         ; one tenth less
+    SBC #1
+    CMP #5
+    BCC cf_zero
+    BNE cf_set
+    JSR cf_bits                 ; 0.5: just under it, from that start? stopped
+    AND #1
+    BNE cf_zero
+    LDA #5
+cf_set:
+    LDY #0                      ; whole and tenth
+cf_dv:
+    CMP #10
+    BCC cf_dd
+    SBC #10
+    INY
+    JMP cf_dv
+cf_dd:
+    STY MT1
+    TAY
+    LDA TENFR,Y
+    STA MT0
+    CPY #4
+    BNE cf_sgn
+    JSR cf_bits                 ; k.4: below it in doubles: 101 (three steps)
+    LDY MT1
+    AND BIT8,Y
+    BEQ cf_sgn
+    DEC MT0
+cf_sgn:
+    LDX EK
+    LDA CVS
+    BPL cf_pos
+    LDA #0
+    SEC
+    SBC MT0
+    STA EVXL,X
+    LDA #0
+    SBC MT1
+    STA EVXH,X
+    RTS
+cf_pos:
+    LDA MT0
+    STA EVXL,X
+    LDA MT1
+    STA EVXH,X
+    RTS
+cf_zero:
+    LDX EK
+    LDA #0
+    STA EVXL,X
+    STA EVXH,X
+    RTS
+cf_plain:
+    LDA MT0                     ; not a run of tenths: 26/256 off
+    SEC
+    SBC #26
+    STA MT0
+    LDA MT1
+    SBC #0
+    STA MT1
+    BMI cf_zero
+    BNE cf_sgn
+    LDA MT0
+    CMP #128
+    BCC cf_zero
+    JMP cf_sgn
+cf_bits:                        ; A = CXT[ECXS + 60] (X: EK)
+    LDX EK
+    LDA ECXS,X
+    CLC
+    ADC #60
+    TAX
+    LDA CXT,X
+    RTS
+
+; ---- oEnemy (status 98): stunned and moving fast (|xVel| or |yVel| over 2), its box
+; (x .. x + 16, y .. y + 16) meets an enemy: the first is hit. Its xVel (if not stunned)
+; becomes this one's; a caveman not stunned: hp - 1, stunned, yVel -6; the others hp - 1
+; (not ported: nothing yet) ----
+cv_proj:
+    LDX EK
+    LDA ESTAT,X
+    CMP #CV_STUN
+    BEQ cp_go
+cp_r:
+    RTS
+cp_go:
+    LDY EVXL,X
+    LDA EVXH,X
+    JSR bh_fast
+    BCS cp_box
+    LDX EK
+    LDY EVYL,X
+    LDA EVYH,X
+    JSR bh_fast
+    BCC cp_r
+cp_box:
+    LDA EXCL
+    STA CPLL
+    CLC
+    ADC #16
+    STA CPRL
+    LDA EXCH
+    STA CPLH
+    ADC #0
+    STA CPRH
+    LDA EYCL
+    STA CPTL
+    CLC
+    ADC #16
+    STA CPBL
+    LDA EYCH
+    STA CPTH
+    ADC #0
+    STA CPBH
+    LDX #0
+cp_l:
+    CPX NEN
+    BCC cp_one
+    RTS
+cp_one:
+    STX CVJ
+    CPX EK
+    BEQ cp_n
+    LDY ETYP,X
+    BEQ cp_n
+    CPY #ET_OTHER
+    BEQ cp_oth
+    CPY #ET_BOMB
+    BCS cp_n
+    LDA EACT,X
+    BEQ cp_n
+    LDA EBOXB,Y
+    CLC
+    ADC ESPR,X
+    TAY
+    JMP cp_t
+cp_oth:
+    LDY #6
+cp_t:
+    JSR ecl_box
+    BCS cp_hit
+cp_n:
+    LDX CVJ
+    INX
+    JMP cp_l
+cp_hit:
+    LDX CVJ
+    LDA ETYP,X
+    CMP #ET_OTHER               ; not ported: nothing yet
+    BNE mfb_016
+    JMP cp_r
+mfb_016:
+    CMP #ET_CAVE
+    BNE cp_dec
+    LDA ESTAT,X                 ; a caveman: not stunned, its xVel this one's
+    CMP #CV_STUN
+    BCC mfb_017
+    JMP cp_r
+mfb_017:
+    LDY EK
+    LDA EVXL,Y
+    STA EVXL,X
+    LDA EVXH,Y
+    STA EVXH,X
+    LDA ECXS,Y
+    STA ECXS,X
+    DEC EHP,X                   ; hp - 1, stunned, counter 200, yVel -6
+    LDA #CV_STUN
+    STA ESTAT,X
+    LDA #200
+    STA ECNT,X
+    LDA #$FA
+    JMP cv_ysetx
+cp_dec:
+    CMP #ET_GSP
+    BEQ gs_hit
+    DEC EHP,X                   ; the others: hp - 1 (they die in their step)
+    RTS
+gs_hit:                         ; a loose giant spider (slot X) hit: unless whipped lately,
+    LDA EAL1,X                  ;   hp - 1, whipped for 10
+    BNE gsh_r
+    DEC EHP,X
+    LDA #10
+    STA EAL1,X
+gsh_r:
+    RTS
+
+; ---- the sight: every 5 steps idle or walking, one from (x, y) at 10 a step ----
+cv_sight:
+    LDX EK
+    LDA EAL0,X
+    BEQ csg_new
+    DEC EAL0,X
+    RTS
+csg_new:
+    LDA #5
+    STA EAL0,X
+    LDY SGN
+    CPY #16
+    BCS csg_r
+    LDA EXCL
+    STA SGXL,Y
+    LDA EXCH
+    STA SGXH,Y
+    LDA EYCL
+    STA SGYL,Y
+    LDA EYCH
+    STA SGYH,Y
+    LDA EFACE,X
+    STA SGD,Y
+    INC SGN
+csg_r:
+    RTS
+
+; ---- the sights (the motion phase, then their collision events): 10 along; meeting
+; the player, every caveman within 100 of it, not stunned, attacks; meeting a solid,
+; gone (push blocks: not yet) ----
+sg_step:
+    LDA SGN
+    BNE sgs_go
+    RTS
+sgs_go:
+    JSR ecl_pbox                ; the player's box (CP), and in OB, OC
+    LDA CPLL
+    STA OB0L
+    LDA CPLH
+    STA OB0H
+    LDA CPRL
+    STA OB1L
+    LDA CPRH
+    STA OB1H
+    LDA CPTL
+    STA OC0L
+    LDA CPTH
+    STA OC0H
+    LDA CPBL
+    STA OC1L
+    LDA CPBH
+    STA OC1H
+    LDX #0
+sgs_l:
+    CPX SGN
+    BCC sgs_one
+    RTS
+sgs_one:
+    STX CVK
+    LDA SGD,X
+    BEQ sgs_lf
+    LDA SGXL,X
+    CLC
+    ADC #10
+    STA SGXL,X
+    BCC sgs_t
+    INC SGXH,X
+    JMP sgs_t
+sgs_lf:
+    LDA SGXL,X
+    SEC
+    SBC #10
+    STA SGXL,X
+    BCS sgs_t
+    DEC SGXH,X
+sgs_t:
+    LDA SGXL,X                  ; its box: x .. x + 15, y .. y + 15
+    STA EXA0L
+    CLC
+    ADC #15
+    STA EXA1L
+    LDA SGXH,X
+    STA EXA0H
+    ADC #0
+    STA EXA1H
+    LDA SGYL,X
+    STA EYA0L
+    CLC
+    ADC #15
+    STA EYA1L
+    LDA SGYH,X
+    STA EYA0H
+    ADC #0
+    STA EYA1H
+    JSR ex_meet
+    BCC sgs_sol
+    JSR cv_alert
+sgs_sol:
+    JSR sg_solid
+    BEQ sgs_n
+    LDX CVK                     ; gone: the rest down one
+sgs_dl:
+    INX
+    CPX SGN
+    BCS sgs_dd
+    LDA SGXL,X
+    STA SGXL-1,X
+    LDA SGXH,X
+    STA SGXH-1,X
+    LDA SGYL,X
+    STA SGYL-1,X
+    LDA SGYH,X
+    STA SGYH-1,X
+    LDA SGD,X
+    STA SGD-1,X
+    JMP sgs_dl
+sgs_dd:
+    DEC SGN
+    LDX CVK
+    JMP sgs_l
+sgs_n:
+    LDX CVK
+    INX
+    JMP sgs_l
+
+sg_solid:                       ; a solid cell in the box EXA .. EYA: Z clear
+    LDA EXA0L
+    STA MT0
+    LDA EXA0H
+    STA MT1
+    JSR cell_of
+    STA SPC0
+    LDA EXA1L
+    STA MT0
+    LDA EXA1H
+    STA MT1
+    JSR cell_of
+    STA SPC1
+    LDA EYA0L
+    STA MT0
+    LDA EYA0H
+    STA MT1
+    JSR cell_of
+    STA SPR0
+    LDA EYA1L
+    STA MT0
+    LDA EYA1H
+    STA MT1
+    JSR cell_of
+    STA SPR1
+sgo_r:
+    LDX SPR0
+    CPX #LH
+    BCS sgo_no
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDY SPC0
+sgo_c:
+    CPY #LW
+    BCS sgo_nr
+    LDA (PTR3),Y
+    AND #1
+    BNE sgo_r1
+    CPY SPC1
+    BCS sgo_nr
+    INY
+    JMP sgo_c
+sgo_nr:
+    LDA SPR0
+    CMP SPR1
+    BCS sgo_no
+    INC SPR0
+    JMP sgo_r
+sgo_no:
+    LDA #0
+sgo_r1:
+    RTS
+
+cv_alert:                       ; every caveman, active, not stunned, its box within 100
+    LDX #0                      ;   of the player's (CP): attacks
+cva_l:
+    CPX NEN
+    BCC cva_one
+    RTS
+cva_one:
+    STX CVJ
+    LDA ETYP,X
+    CMP #ET_CAVE
+    BEQ mfb_018
+    JMP cva_n
+mfb_018:
+    LDA EACT,X
+    BNE mfb_019
+    JMP cva_n
+mfb_019:
+    LDA ESTAT,X
+    CMP #CV_STUN
+    BCC mfb_020
+    JMP cva_n
+mfb_020:
+    LDA EBOXB+ET_CAVE           ; its box
+    CLC
+    ADC ESPR,X
+    TAY
+    LDA EXL,X                   ; dx = max(pL - cR, cL - pR, 0)
+    CLC
+    ADC EBX1,Y
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    LDA CPLL
+    SEC
+    SBC MT0
+    STA MT2
+    LDA CPLH
+    SBC MT1
+    BPL cva_dx
+    LDA EXL,X
+    CLC
+    ADC EBX0,Y
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    LDA MT0
+    SEC
+    SBC CPRL
+    STA MT2
+    LDA MT1
+    SBC CPRH
+    BPL cva_dx
+    LDA #0
+    STA MT2
+cva_dx:
+    BEQ mfb_021                   ; (100 or more apart: no)
+    JMP cva_n
+mfb_021:
+    LDA MT2
+    CMP #100
+    BCS cva_n
+    STA CVS
+    LDA EYL,X                   ; dy the same way
+    CLC
+    ADC EBY1,Y
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    LDA CPTL
+    SEC
+    SBC MT0
+    STA MT2
+    LDA CPTH
+    SBC MT1
+    BPL cva_dy
+    LDA EYL,X
+    CLC
+    ADC EBY0,Y
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    LDA MT0
+    SEC
+    SBC CPBL
+    STA MT2
+    LDA MT1
+    SBC CPBH
+    BPL cva_dy
+    LDA #0
+    STA MT2
+cva_dy:
+    BNE cva_n
+    LDA MT2
+    CMP #100
+    BCS cva_n
+    TAY                         ; dx^2 + dy^2 < 10000
+    LDA SQL,Y
+    STA MT0
+    LDA SQH,Y
+    STA MT1
+    LDY CVS
+    LDA SQL,Y
+    CLC
+    ADC MT0
+    STA MT0
+    LDA SQH,Y
+    ADC MT1
+    STA MT1
+    LDA MT0
+    CMP #<10000
+    LDA MT1
+    SBC #>10000
+    BCS cva_n
+    LDX CVJ
+    LDA #2
+    STA ESTAT,X
+cva_n:
+    LDX CVJ
+    INX
+    JMP cva_l
+
+; ---- the caveman's own collision with the player (its boxes meet): within 8 of its
+; middle; jumped on (not dead, jumping or falling, above y + 5): if not stunned, the
+; player bounces (-6 - 0.2 yVel), hp - (fallTimer / 16 + 1), stunned for 200, yVel -6,
+; xVel 1 away; else, the player not invincible and it not stunned: the hurt (above
+; it: yVel -6) ----
+cv_col:
+    LDX EK
+    LDA EXL,X
+    CLC
+    ADC #8
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    LDA PXL
+    SEC
+    SBC MT0
+    STA MT0
+    LDA PXH
+    SBC MT1
+    STA MT1
+    JSR abs_mt
+    LDA MT1
+    BNE cvc_r
+    LDA MT0
+    CMP #9
+    BCC cvc_in
+cvc_r:
+    RTS
+cvc_in:
+    LDA DEAD
+    BEQ mfb_022
+    JMP cvc_hurt
+mfb_022:
+    LDA PST
+    CMP #ST_JUMP
+    BEQ cvc_j
+    CMP #ST_FALL
+    BEQ mfb_023
+    JMP cvc_hurt
+mfb_023:
+cvc_j:
+    LDX EK
+    LDA EYL,X
+    CLC
+    ADC #5
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    LDA PYL
+    CMP MT0
+    LDA PYH
+    SBC MT1
+    BCC mfb_024
+    JMP cvc_hurt
+mfb_024:
+    LDX EK                      ; jumped on: only while not stunned
+    LDA ESTAT,X
+    CMP #CV_STUN
+    BCS cvc_r
+    LDA #SN_HIT               ; (sound)
+    JSR sfx_req
+    LDX #2                      ; the player: yVel = -6 - 0.2 yVel
+    LDA #1
+    LDY #5
+    JSR vscale
+    LDA #0
+    SEC
+    SBC MP0
+    STA YVL
+    LDA #$FA
+    SBC MP1
+    STA YVH
+    LDA FALLT                   ; hp -= floor(fallTimer / 16) + 1; fallTimer = 0
+    LSR A
+    LSR A
+    LSR A
+    LSR A
     CLC
     ADC #1
-    STA BKL
-    LDA BKH
+    STA CVT
+    LDX EK
+    LDA EHP,X
+    SEC
+    SBC CVT
+    STA EHP,X
+    LDA #0
+    STA FALLT
+    LDA #CV_STUN                ; stunned for 200, yVel -6
+    STA ESTAT,X
+    LDA #200
+    STA ECNT,X
+    LDA #$FA
+    JSR cv_ysetx
+    LDA ECFL,X                  ; image_speed 0.5
+    AND #$FB
+    STA ECFL,X
+    LDA EXL,X                   ; the player left of its middle: xVel + 1, else - 1
+    CLC
+    ADC #8
+    STA MT0
+    LDA EXH,X
     ADC #0
-    LSR A
-    LDA BKL
-    ROR A
-bn_done:
+    STA MT1
+    LDA PXL
+    CMP MT0
+    LDA PXH
+    SBC MT1
+    LDA #1
+    LDY #10
+    BCC cvc_add
+    LDA #$FF
+    LDY #$F6
+cvc_add:
+    STY CVT
+    CLC
+    ADC EVXH,X
+    STA EVXH,X
+    LDA ECXS,X                  ; (its run: one more whole, if it is one)
+    CMP #$80
+    BEQ cvc_r2
+    CLC
+    ADC CVT
+    STA ECXS,X
+cvc_r2:
+    RTS
+cvc_hurt:
+    LDA INVINC
+    BNE cvc_r2
+    LDX EK
+    LDA ESTAT,X
+    CMP #CV_STUN
+    BCS cvc_r2
+    LDA #30
+    STA BLINK
+    STA INVINC
+    LDA PYL                     ; the player above its y: yVel -6
+    CMP EYL,X
+    LDA PYH
+    SBC EYH,X
+    BCS cvc_h1
+    LDA #0
+    STA YVL
+    LDA #$FA
+    STA YVH
+cvc_h1:
+    LDA PXL                     ; the player left of its x: xVel -6, else 6
+    CMP EXL,X
+    LDA PXH
+    SBC EXH,X
+    LDA #0
+    STA XVL
+    LDA #6
+    BCS cvc_h2
+    LDA #$FA
+cvc_h2:
+    STA XVH
+    LDA #SN_HURT               ; (sound)
+    JSR sfx_req
+    LDA PLIFE                   ; a life off, if any left
+    BEQ cvc_r2
+    BMI cvc_r2
+    DEC PLIFE
     RTS
 
+; ---- the whip (oWhip, oWhipPre: kind EWK) on a caveman not stunned: hp - 1, stunned
+; for 200, yVel -3, xVel 2 away from the whip's x (the player's + WOFF) ----
+cv_whip:
+    LDX EK
+    LDA ESTAT,X
+    CMP #CV_STUN
+    BCC cwh_go
+    RTS
+cwh_go:
+    LDA #SN_HIT               ; (sound)
+    JSR sfx_req
+    DEC EHP,X
+    LDA #CV_STUN
+    STA ESTAT,X
+    LDA #200
+    STA ECNT,X
+    LDA #$FD                    ; yVel -3
+    JSR cv_ysetx
+    LDA ECFL,X
+    AND #$FB
+    STA ECFL,X
+    LDY EWK                     ; the whip's x: x + WOFF (signed)
+    LDA WOFF,Y
+    LDX #0
+    CMP #$80
+    BCC cwh_p
+    DEX
+cwh_p:
+    CLC
+    ADC PXL
+    STA MT0
+    TXA
+    ADC PXH
+    STA MT1
+    LDX EK                      ; whip x < its x + 8: xVel 2, else -2
+    LDA EXL,X
+    CLC
+    ADC #8
+    STA MT2
+    LDA EXH,X
+    ADC #0
+    STA CVT
+    LDA MT0
+    CMP MT2
+    LDA MT1
+    SBC CVT
+    LDA #2
+    BCC cwh_x
+    LDA #$FE
+cwh_x:
+    JMP cv_xv
+
+; ---- a thrown thing hits it (oItem line 312, slot X): not stunned: hp - 1, stunned
+; for 200, yVel -6; its xVel the thing's * 0.3 ----
+cv_thrown:
+    STX CVJ
+    LDA ESTAT,X
+    CMP #CV_STUN
+    BEQ cvt_x
+    DEC EHP,X
+    LDA #CV_STUN
+    STA ESTAT,X
+    LDA #200
+    STA ECNT,X
+    LDA #$FA                    ; yVel -6
+    JSR cv_ysetx
+cvt_x:
+    LDX EK
+    LDA EVXL,X
+    STA MT0
+    LDA EVXH,X
+    STA MT1
+    LDA #3
+    LDY #10
+    JSR vscale_mt
+    LDX CVJ
+    LDA MP0
+    STA EVXL,X
+    LDA MP1
+    STA EVXH,X
+    LDA #$80
+    STA ECXS,X
+    RTS
+
+; ---- the animation (after the step): 0.5 a step (1 attacking), its sprite's frames; the
+; frame drawn (mirrored facing right) ----
+cv_anim:
+    STX CVJ
+    LDA ECFL,X
+    AND #4
+    BEQ cva_h
+    INC EANH,X
+    JMP cva_w
+cva_h:
+    LDA EANL,X
+    CLC
+    ADC #128
+    STA EANL,X
+    BCC cva_w
+    INC EANH,X
+cva_w:
+    LDY ESPR,X
+    LDA EANH,X
+cva_wl:
+    CMP CVNF,Y
+    BCC cva_f
+    SBC CVNF,Y
+    JMP cva_wl
+cva_f:
+    STA EANH,X
+    CLC
+    ADC CVFB,Y
+    LDY EFACE,X
+    BEQ cva_lf
+    CLC
+    ADC #17                     ; (17 frames: stbuild checks)
+cva_lf:
+    TAY
+    LDA CVGLO,Y
+    STA EN0GLO,X
+    LDA CVPW,Y
+    STA EN0PW,X
+    LDA CVPG,Y
+    STA EN0PG,X
+    LDX CVJ
+    RTS
+
+; ==========================================================================
+; Rocks, skulls and jars (slots 24-26, made by src/items.asm when they move; held ones
+; placed there too). The rock flies as oItem; the skull and the jar have their own step
+; (no view test) and break: the jar's contents, the skull's bones (numbers only).
+; ECNT the GOFF entry, EAL1 the last step's collisions (bit 0 left, 1 right, 2 top: the
+; destroy event's pieces read them).
+; ==========================================================================
+IMI        = $4E2A            ; (src/items.asm's: an entry's number)
+JBXL       = $4F0C            ; (the giant spider's temporaries: never at once) the broken
+JBXH       = $4F0D            ;   one's x, y, collisions, type, made among the steps
+JBYL       = $4F0E
+JBYH       = $4F0F
+JBF        = $4F10
+JBT        = $4F11
+JBNEW      = $4F12
+JBK        = $4F13
+
+it_org:                         ; slot EK's origin: A its x, Y its y
+    LDX EK
+    LDA ETYP,X
+    SEC
+    SBC #16
+    TAX
+    LDA ITOY,X
+    TAY
+    LDA ITOX,X
+    RTS
+
+; ---- oItem's step for the origin-8 things (crates, chests, keys, the bags): as the
+; rock's, the view test and the hits about x, y (EXC shifted by the origin less 4 for
+; them); new this step (made by the player): its own from the next ----
+hv_step:
+    LDX EK
+    LDA ESTAT,X
+    BPL hv_old
+    AND #$7F
+    STA ESTAT,X
+    RTS
+hv_old:
+    LDA #1
+    JSR hv_shift
+    JSR it_inview
+    PHP
+    LDA #$FF
+    JSR hv_shift
+    PLP
+    BCS hv_go
+    RTS
+hv_go:
+    JSR it_held
+    BCC hv_fly
+    LDA #SH_IMHOLD
+    JMP th_call
+hv_fly:
+    LDA #6
+    STA BGRT
+    LDA #154
+    STA BGRF
+    JSR bm_body
+    LDA #1
+    JSR hv_shift
+    JSR bomb_hits
+    PHP
+    LDA #$FF
+    JSR hv_shift
+    PLP
+    RTS
+hv_shift:                       ; A 1: EXC, EYC + (the origin - 4); $FF: back
+    STA MT3
+    JSR it_org
+    STY MT2                     ; (its y)
+    JSR hvs_n                   ; x: EXC + the signed amount
+    LDX #0
+    CMP #$80
+    BCC hvs_xp
+    DEX
+hvs_xp:
+    CLC
+    ADC EXCL
+    STA EXCL
+    TXA
+    ADC EXCH
+    STA EXCH
+    LDA MT2                     ; y alike
+    JSR hvs_n
+    LDX #0
+    CMP #$80
+    BCC hvs_yp
+    DEX
+hvs_yp:
+    CLC
+    ADC EYCL
+    STA EYCL
+    TXA
+    ADC EYCH
+    STA EYCH
+    RTS
+hvs_n:                          ; A - 4, negated when MT3 is $FF
+    SEC
+    SBC #4
+    BIT MT3
+    BPL hvs_r
+    EOR #$FF
+    CLC
+    ADC #1
+hvs_r:
+    RTS
+
+it_held:                        ; slot EK held: carry set
+    LDX EK
+    INX
+    CPX HOLD
+    BEQ ith_y
+    CLC
+    RTS
+ith_y:
+    SEC
+    RTS
+
+rock_step:
+    JSR it_inview
+    BCS rk_go
+    RTS
+rk_go:
+    JSR it_held
+    BCC rk_fly
+    LDA #SH_IMHOLD
+    JMP th_call
+rk_fly:
+    LDA #6                      ; myGrav 0.6
+    STA BGRT
+    LDA #154
+    STA BGRF
+    JSR bm_body
+    JMP bomb_hits
+
+; ---- the jar's and skull's step ----
+jar_step:
+    JSR it_held
+    BCC jr_free
+    LDA #SH_IMHOLD
+    JMP th_call
+jr_free:
+    LDA #0
+    STA JBST
+    JSR en_near                 ; (no view test: the push blocks about it found here)
+    JSR en_moveto
+    LDX EK                      ; yVel under 6: + 0.6
+    LDA EVYH,X
+    BMI jr_g
+    CMP #6
+    BCS jr_ng
+jr_g:
+    JSR jr_grav
+jr_ng:
+    JSR bm_flags
+    LDX EK                      ; the destroy event's collisions
+    LDA BFL
+    BEQ jr_f1
+    LDA #1
+jr_f1:
+    STA MT0
+    LDA BFR
+    BEQ jr_f2
+    LDA #2
+    ORA MT0
+    STA MT0
+jr_f2:
+    LDA BFT
+    BEQ jr_f3
+    LDA #4
+    ORA MT0
+    STA MT0
+jr_f3:
+    LDA MT0
+    STA EAL1,X
+    LDA BFT                     ; a ceiling, rising: the jar faster than 3 breaks (the
+    BEQ jr_w                    ;   skull always); yVel = -yVel * 0.8
+    LDA EVYH,X
+    BPL jr_w
+    LDA ETYP,X
+    CMP #ET_SKULL
+    BEQ jr_tb
+    LDA EVYH,X
+    CMP #$FD
+    BCS jr_tv
+jr_tb:
+    INC JBST
+jr_tv:
+    LDA #4
+    LDY #5
+    JSR jr_negscale_y
+jr_w:
+    LDA BFL                     ; a wall: faster than 3 (the skull 2) breaks; xVel =
+    ORA BFR                     ;   -xVel * 0.5
+    BEQ jr_in
+    LDX EK
+    LDA #3
+    LDY ETYP,X
+    CPY #ET_SKULL
+    BNE jr_w3
+    LDA #2
+jr_w3:
+    JSR jr_xover
+    BCC jr_wh
+    INC JBST
+jr_wh:
+    LDX EK
+    LDA EVXL,X
+    STA MT0
+    LDA EVXH,X
+    STA MT1
+    LDA #1
+    LDY #2
+    JSR vscale_mt
+    LDX EK
+    LDA #0
+    SEC
+    SBC MP0
+    STA EVXL,X
+    LDA #0
+    SBC MP1
+    STA EVXH,X
+jr_in:
+    LDX EK                      ; the jar in a solid at (x, y): breaks
+    LDA ETYP,X
+    CMP #ET_JAR
+    BNE jr_bot
+    LDA #8
+    LDY #8
+    JSR ept_solid
+    BEQ jr_bot
+    INC JBST
+jr_bot:
+    LDA BFB                     ; the floor: faster than 3 breaks; over 1 bounces (* -0.5),
+    BNE jr_b0                   ;   else 0; friction 0.3 (0 under 0.1)
+    JMP jr_side
+jr_b0:
+    LDX EK
+    LDA EVYH,X
+    BMI jr_b1
+    CMP #3
+    BCC jr_b1
+    BNE jr_bb
+    LDA EVYL,X
+    BEQ jr_b1
+jr_bb:
+    INC JBST
+jr_b1:
+    LDX EK
+    LDA EVYH,X
+    BMI jr_b0y
+    CMP #1
+    BCC jr_b0y
+    BNE jr_bbn
+    LDA EVYL,X
+    BEQ jr_b0y
+jr_bbn:
+    LDA #1
+    LDY #2
+    JSR jr_negscale_y
+    JMP jr_fr
+jr_b0y:
+    LDX EK
+    LDA #0
+    STA EVYL,X
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+jr_fr:
+    LDX EK
+    LDA EVXL,X
+    STA MT0
+    LDA EVXH,X
+    STA MT1
+    JSR abs_mt
+    LDA MT1
+    BNE jr_f03
+    LDA MT0
+    CMP #26
+    BCS jr_f03
+    LDX EK
+    LDA #0
+    STA EVXL,X
+    STA EVXH,X
+    JMP jr_side
+jr_f03:
+    LDX EK
+    LDA EVXL,X
+    STA MT0
+    LDA EVXH,X
+    STA MT1
+    LDA #3
+    LDY #10
+    JSR vscale_mt
+    LDX EK
+    LDA MP0
+    STA EVXL,X
+    LDA MP1
+    STA EVXH,X
+jr_side:
+    LDA BFL                     ; a wall on the left: right a pixel (not both), yVel 0; on
+    BEQ jr_sr                   ;   the right: left a pixel, yVel 0
+    LDA BFR
+    BNE jr_sy
+    INC EXCL
+    BNE jr_sy
+    INC EXCH
+    JMP jr_sy
+jr_sr:
+    LDA BFR
+    BEQ jr_up
+    LDA EXCL
+    BNE jr_s1
+    DEC EXCH
+jr_s1:
+    DEC EXCL
+jr_sy:
+    LDX EK
+    LDA #0
+    STA EVYL,X
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+jr_up:
+    LDA EBB                     ; isCollisionBottom(0) and |yVel| under 1: up a pixel, 0
+    SEC
+    SBC #1
+    JSR eline_h
+    BEQ jr_hit
+    LDX EK
+    LDA EVYH,X
+    BEQ jr_u1
+    CMP #$FF
+    BNE jr_hit
+    LDA EVYL,X
+    BEQ jr_hit
+jr_u1:
+    LDA EYCL
+    BNE jr_u2
+    DEC EYCH
+jr_u2:
+    DEC EYCL
+    LDX EK
+    LDA #0
+    STA EVYL,X
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+jr_hit:
+    LDX EK                      ; fast, its box (x - 3 .. x + 3) meeting an enemy: that
+    LDY EVXL,X                  ;   enemy hit, it breaks
+    LDA EVXH,X
+    JSR bh_fast
+    BCS jr_hgo
+    LDX EK
+    LDY EVYL,X
+    LDA EVYH,X
+    JSR bh_fast
+    BCC jr_end
+jr_hgo:
+    JSR jr_mid                  ; (x, y)
+    LDA JBXL
+    SEC
+    SBC #3
+    STA CPLL
+    LDA JBXH
+    SBC #0
+    STA CPLH
+    LDA JBXL
+    CLC
+    ADC #3
+    STA CPRL
+    LDA JBXH
+    ADC #0
+    STA CPRH
+    LDA JBYL
+    SEC
+    SBC #3
+    STA CPTL
+    LDA JBYH
+    SBC #0
+    STA CPTH
+    LDA JBYL
+    CLC
+    ADC #3
+    STA CPBL
+    LDA JBYH
+    ADC #0
+    STA CPBH
+    JSR bh_scan
+    BCC jr_end
+    INC JBST
+jr_end:
+    LDA JBST
+    BNE jr_brk
+    RTS
+jr_brk:
+    JSR jr_mid                  ; broken: its pieces, its contents, gone
+    LDX EK
+    LDA EAL1,X
+    STA JBF
+    LDA ETYP,X
+    STA JBT
+    LDA #1
+    STA JBNEW
+    JSR jar_break
+    LDX EK
+    JMP it_gone
+
+jr_mid:                         ; slot EK's x, y (its EXC, EYC + the origin): JBX, JBY
+    LDX EK
+    LDA #4
+    LDY ETYP,X
+    CPY #ET_JAR
+    BNE jrm_o
+    LDA #8
+jrm_o:
+    STA MT0
+    LDA EXCL
+    CLC
+    ADC MT0
+    STA JBXL
+    LDA EXCH
+    ADC #0
+    STA JBXH
+    LDA EYCL
+    CLC
+    ADC MT0
+    STA JBYL
+    LDA EYCH
+    ADC #0
+    STA JBYH
+    RTS
+
+jr_xover:                       ; |xVel| of slot EK over A (whole): carry set
+    STA MT2
+    LDX EK
+    LDA EVXL,X
+    STA MT0
+    LDA EVXH,X
+    STA MT1
+    JSR abs_mt
+    LDA MT1
+    CMP MT2
+    BCC jrx_no
+    BNE jrx_y
+    LDA MT0
+    BEQ jrx_no
+jrx_y:
+    SEC
+    RTS
+jrx_no:
+    CLC
+    RTS
+
+jr_negscale_y:                  ; yVel = -yVel * A / Y (a new run)
+    STA MT2
+    STY MT3
+    LDX EK
+    LDA EVYL,X
+    STA MT0
+    LDA EVYH,X
+    STA MT1
+    LDA MT2
+    LDY MT3
+    JSR vscale_mt
+    LDX EK
+    LDA #0
+    SEC
+    SBC MP0
+    STA EVYL,X
+    LDA #0
+    SBC MP1
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+    RTS
+
+jr_grav:                        ; yVel + 0.6: exact tenths (en_grav) if a sum of tenths
+    LDX EK
+    LDA EVYL,X
+    STA MT0
+    LDA EVYH,X
+    STA MT1
+    JSR abs_mt
+    LDA MT0
+    CMP #101
+    BEQ jrg_t
+    LDX #9
+jrg_l:
+    CMP TENFR,X
+    BEQ jrg_t
+    DEX
+    BPL jrg_l
+    LDX EK
+    LDA EVYL,X
+    CLC
+    ADC #154
+    STA EVYL,X
+    LDA EVYH,X
+    ADC #0
+    STA EVYH,X
+    LDA #$FE
+    STA ESTRT,X
+    RTS
+jrg_t:
+    LDA #6
+    JMP en_grav
+
+; ---- the whip's box (CPL .. CPB, set by en_whip) against each jar's (still or moved):
+; oJar's collision with oWhip: 3 rubble pieces (xVel rand(1,3) - rand(1,3): 6 numbers),
+; its contents; then its destroy event (any break's) ----
+jr_whip:
+    JSR ex_things
+    LDA EXN
+    BNE jw_l
+    RTS
+jw_l:
+    LDY #0
+    LDA (PTR2),Y
+    CMP #GO_JAR
+    BEQ jw_st
+    CMP #GO_JAR+$80
+    BEQ jw_mv
+    JMP jw_n
+jw_st:
+    JSR ex_thing_box
+    JSR jw_meet
+    BCS jw_st1
+    JMP jw_n
+jw_st1:
+    JSR ex_tplace
+    LDA #0
+    STA JBF
+    JSR jw_brk
+    JSR ex_hide_thing
+    JMP jw_n
+jw_mv:
+    LDY #1
+    LDA (PTR2),Y
+    TAX
+    STX ARI
+    LDY ETYP,X
+    JSR it_box
+    JSR jw_meet
+    BCC jw_n
+    LDX ARI
+    LDA EAL1,X
+    STA JBF
+    LDA EXL,X
+    STA EXCL
+    LDA EXH,X
+    STA EXCH
+    LDA EYL,X
+    STA EYCL
+    LDA EYH,X
+    STA EYCH
+    LDA EK
+    PHA
+    STX EK
+    JSR jr_mid
+    PLA
+    STA EK
+    JSR jw_brk
+    LDX ARI
+    JSR it_gone
+jw_n:
+    JSR ex_tnext
+    BEQ jw_r
+    JMP jw_l
+jw_r:
+    RTS
+jw_brk:                         ; the whip's event, then the destroy event
+    LDA #ET_JAR
+    STA JBT
+    LDA #0
+    STA JBNEW
+    LDA #6
+    STA JBK
+jwb_l:
+    LDA #3
+    JSR lr_rand
+    DEC JBK
+    BNE jwb_l
+    JSR jb_cont
+    JMP jar_break
+jw_meet:                        ; OB0 .. OB1, OC0 .. OC1 against CPL .. CPR, CPT .. CPB
+    LDA CPRL                    ;   (inclusive): carry set if they meet
+    CMP OB0L
+    LDA CPRH
+    SBC OB0H
+    BCC jwm_no
+    LDA OB1L
+    CMP CPLL
+    LDA OB1H
+    SBC CPLH
+    BCC jwm_no
+    LDA CPBL
+    CMP OC0L
+    LDA CPBH
+    SBC OC0H
+    BCC jwm_no
+    LDA OC1L
+    CMP CPTL
+    LDA OC1H
+    SBC CPTH
+    BCC jwm_no
+    SEC
+    RTS
+jwm_no:
+    CLC
+    RTS
+
+it_gone:                        ; item slot X gone: its GOFF entry (ECNT) too; not held
+    TXA
+    PHA
+    LDA ECNT,X
+    JSR it_goff
+    LDY #0
+    TYA
+    STA (PTR3),Y
+    PLA
+    TAX
+    LDA #ET_NONE
+    STA ETYP,X
+    DEC NITEM
+    INX
+    CPX HOLD
+    BNE itg_r
+    LDA #0
+    STA HOLD
+itg_r:
+    RTS
+it_goff:                        ; GOFF entry A: PTR3
+    STA MT0
+    LDA #0
+    STA MT1
+    ASL MT0                     ; * 6 = * 4 + * 2
+    ROL MT1
+    LDA MT0
+    STA MT2
+    LDA MT1
+    STA MT3
+    ASL MT0
+    ROL MT1
+    LDA MT0
+    CLC
+    ADC MT2
+    STA MT0
+    LDA MT1
+    ADC MT3
+    STA MT1
+    LDA MT0
+    CLC
+    ADC #<GOFF
+    STA PTR3
+    LDA MT1
+    ADC #>GOFF
+    STA PTR3+1
+    RTS
+
+; ---- broken (oJar's, oSkull's destroy event) at JBX, JBY with collisions JBF, type
+; JBT: the pieces' numbers (the jar 3 rubble, the skull rand(1,2) bones); the jar's
+; contents: rand(1,3) a gold chunk, rand(1,6) a nugget, rand(1,12) each big gem,
+; rand(1,6) a spider (x - 8, y - 8), rand(1,12) a snake ----
+jar_break:
+    LDA #SN_BREAK               ; (sound)
+    JSR sfx_req
+    LDA JBT
+    CMP #ET_SKULL
+    BEQ jb_skull
+    LDA #3
+    STA JBK
+jb_rub:
+    JSR jb_piece
+    DEC JBK
+    BNE jb_rub
+jb_cont:                        ; (the contents alone: the whip's event)
+    LDA #3                      ; rand(1,3) == 1: a gold chunk
+    JSR lr_rand
+    BNE jb_c2
+    LDA #TK_CHUNK
+    JMP jb_tr
+jb_c2:
+    LDA #6
+    JSR lr_rand
+    BNE jb_c3
+    LDA #TK_NUGGET
+    JMP jb_tr
+jb_c3:
+    LDA #12
+    JSR lr_rand
+    BNE jb_c4
+    LDA #4                      ; (a big emerald)
+    JMP jb_tr
+jb_c4:
+    LDA #12
+    JSR lr_rand
+    BNE jb_c5
+    LDA #3                      ; (a big sapphire)
+    JMP jb_tr
+jb_c5:
+    LDA #12
+    JSR lr_rand
+    BNE jb_c6
+    LDA #2                      ; (a big ruby)
+    JMP jb_tr
+jb_c6:
+    LDA #6
+    JSR lr_rand
+    BNE jb_c7
+    LDA #ET_SPIDER
+    LDY #$F8
+    JMP jb_en
+jb_c7:
+    LDA #12
+    JSR lr_rand
+    BNE jb_r
+    LDY #$F8                    ; a snake: x - 8; a wall left: x; right: x - 16
+    LDA JBF
+    LSR A
+    BCC jb_s1
+    LDY #0
+    JMP jb_s2
+jb_s1:
+    LSR A
+    BCC jb_s2
+    LDY #$F0
+jb_s2:
+    LDA #ET_SNAKE
+    JMP jb_en
+jb_r:
+    RTS
+jb_skull:
+    LDA #0                      ; for (i = 0; i < rand(1,2); i += 1): a bone each
+    STA JBK
+jbs_l:
+    LDA #2
+    JSR lr_rand
+    CLC
+    ADC #1
+    CMP JBK
+    BEQ jbs_r
+    BCC jbs_r
+    JSR jb_piece
+    INC JBK
+    JMP jbs_l
+jbs_r:
+    RTS
+jb_piece:                       ; a piece's numbers: xVel (a wall: 1, else 2), yVel (1)
+    LDA JBF
+    AND #3
+    BNE jbp_1
+    LDA #3
+    JSR lr_rand
+jbp_1:
+    LDA #3
+    JSR lr_rand
+    LDA #4
+    JMP lr_rand
+
+jb_tr:                          ; a treasure of kind A at (x, y), still
+    STA TRMK
+    LDA JBXL
+    STA TRMXL
+    LDA JBXH
+    STA TRMXH
+    LDA JBYL
+    STA TRMYL
+    LDA JBYH
+    STA TRMYH
+    LDA #0
+    STA TRMVX
+    STA TRMVY
+    LDA #SH_TRMAKE
+    JSR th_call
+    BCS jbt_r
+    LDA JBNEW                   ; (made among the steps: its own from the next)
+    BEQ jbt_r
+    LDA #$80
+    STA ESTAT,X
+jbt_r:
+    RTS
+
+jb_en:                          ; an enemy of type A at (x + Y, y - 8): its stream the
+    STA MT2                     ;   level stream's state now; not active till the next
+    STY MT3                     ;   step's activation (made among the steps)
+    JSR en_new
+    BCS jbe_r
+    LDA MT2
+    STA ETYP,X
+    LDA JBXL
+    CLC
+    ADC MT3
+    STA EXL,X
+    LDA JBXH
+    ADC #$FF
+    STA EXH,X
+    LDA MT3
+    BEQ jbe_x0
+    JMP jbe_y
+jbe_x0:
+    LDA JBXH                    ; (+ 0: no borrow)
+    STA EXH,X
+jbe_y:
+    LDA JBYL
+    SEC
+    SBC #8
+    STA EYL,X
+    LDA JBYH
+    SBC #0
+    STA EYH,X
+    LDA LRNL
+    STA ERNL,X
+    LDA LRNH
+    STA ERNH,X
+    LDA #1
+    STA EHP,X
+    LDA #$FF
+    STA ESTRT,X
+    LDY #0                      ; its look: the level's snake's or hanging spider's
+    LDA MT2
+    CMP #ET_SNAKE
+    BNE jbe_sp
+    LDA #$80                    ; a snake: xVel 2.5, facing right
+    STA EVXL,X
+    LDA #2
+    STA EVXH,X
+    LDA #1
+    STA EFACE,X
+    LDY #1
+    JMP jbe_look
+jbe_sp:
+    STA NSPID
+jbe_look:
+    LDA JSGLO,Y
+    STA EN0GLO,X
+    LDA JSPW,Y
+    STA EN0PW,X
+    LDA JSPG,Y
+    STA EN0PG,X
+jbe_r:
+    RTS
+
+; ==========================================================================
+; Webs (oWeb, on the grid: a GOFF thing GO_WEB with no offset; the logic map's bit 64
+; under it). Its life (12) is its entry's spare byte: the jumps out of it so far.
+; ==========================================================================
+WBR        = $4FB4            ; (wb_coll's)
+WBC0       = $4FB5
+WBC1       = $4FB6
+WBR0       = $4FB7
+WBR1       = $4FB8
+NWEB       = $4FBF            ; the webs the level was made with (none: no web pass)
+
+wb_init:                        ; every web on the grid: its cell's bit 64 (and its row
+    LDX #28                     ;   pair's WRP bit 0)
+    LDA #0
+wbi_z:
+    DEX
+    STA WRP,X
+    BNE wbi_z
+    STA NWEB
+    JSR wb_first
+    BEQ wbi_r
+wbi_l:
+    JSR wb_is
+    BNE wbi_n
+    INC NWEB
+    JSR wb_cell
+    TXA
+    LSR A
+    TAX
+    LDA WRP,X
+    ORA #1
+    STA WRP,X
+    LDA (PTR3),Y
+    ORA #64
+    STA (PTR3),Y
+wbi_n:
+    JSR wb_next
+    BNE wbi_l
+wbi_r:
+    RTS
+
+wb_first:                       ; PTR2 = the things (GOFF), EXN their count: Z set if none
+    LDA #<GOFF
+    STA PTR2
+    LDA #>GOFF
+    STA PTR2+1
+    LDA GNOFF
+    STA EXN
+    RTS
+wb_next:                        ; the next thing: Z set past the last
+    LDA PTR2
+    CLC
+    ADC #6
+    STA PTR2
+    BCC wbn_c
+    INC PTR2+1
+wbn_c:
+    DEC EXN
+    RTS
+wb_is:                          ; (PTR2) a web on the grid: Z set
+    LDY #0
+    LDA (PTR2),Y
+    CMP #GO_WEB
+    BNE wbs_r
+    LDY #4
+    LDA (PTR2),Y
+    INY
+    ORA (PTR2),Y
+    AND #15
+wbs_r:
+    RTS
+wb_cell:                        ; (PTR2)'s cell: PTR3 its logic map row, Y its column
+    LDY #3
+    LDA (PTR2),Y
+    TAX
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDY #2
+    LDA (PTR2),Y
+    TAY
+    RTS
+wb_clear:                       ; the web at (CFX, CFY) gone: its bit
+    LDX CFY
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDY CFX
+    LDA (PTR3),Y
+    AND #$BF
+    STA (PTR3),Y
+    RTS
+
+; ---- characterStepEvent line 294: the jump pressed with (x, y) in a web: the web's life
+; - 1 (gone at 1), yAcc + initialJumpAcc * 2, yVel - 3, xAcc + xVel / 2, jumping ----
+pl_webjump:
+    LDA #0
+    LDY #0
+    JSR pt_set
+    LDA #64
+    STA CMASK
+    JSR cell_at
+    BNE pwj_in
+    CLC
+    RTS
+pwj_in:
+    JSR wb_first                ; its entry: the web at (CCOL, CROW)
+    BEQ pwj_go
+pwj_l:
+    JSR wb_is
+    BNE pwj_n
+    LDY #2
+    LDA (PTR2),Y
+    CMP CCOL
+    BNE pwj_n
+    INY
+    LDA (PTR2),Y
+    CMP CROW
+    BNE pwj_n
+    LDY #1                      ; one jump more; 11 (life 1): gone
+    LDA (PTR2),Y
+    CLC
+    ADC #1
+    STA (PTR2),Y
+    CMP #11
+    BCC pwj_go
+    JSR wb_gone
+    JMP pwj_go
+pwj_n:
+    JSR wb_next
+    BNE pwj_l
+pwj_go:
+    LDA YAH                     ; yAcc += initialJumpAcc * 2 (-4)
+    SEC
+    SBC #4
+    STA YAH
+    LDA YVH                     ; yVel -= 3
+    SEC
+    SBC #3
+    STA YVH
+    LDA XVH                     ; xAcc += xVel / 2
+    CMP #$80
+    ROR A
+    STA MT1
+    LDA XVL
+    ROR A
+    CLC
+    ADC XAL
+    STA XAL
+    LDA MT1
+    ADC XAH
+    STA XAH
+    LDA #1                      ; grav = gravNorm; jumping
+    STA GRAVF
+    LDA #ST_JUMP
+    STA PST
+    LDA #0
+    STA JBREL
+    STA JTIME
+    SEC
+    RTS
+
+wb_gone:                        ; the web (PTR2) gone: the thing, its overlay, its bit,
+    LDY #0                      ;   its cell drawn again
+    LDA #0
+    STA (PTR2),Y
+    LDY #2
+    LDA (PTR2),Y
+    STA CFX
+    LDY #3
+    LDA (PTR2),Y
+    STA CFY
+    LDX NOV
+wbg_o:
+    DEX
+    CPX #$FF
+    BEQ wbg_fix
+    LDA OVX,X
+    CMP CFX
+    BNE wbg_o
+    LDA OVY,X
+    CMP CFY
+    BNE wbg_o
+    LDA OVL,X
+    CMP #WEBLY
+    BNE wbg_o
+    LDA #$FF
+    STA OVY,X
+wbg_fix:
+    JSR wb_clear
+    JMP cell_fix
+
+; ---- the webs' collision events: an enemy (not a spider) or a thing (not a rope; not
+; the explosion) whose box meets a web: stopped ----
+wb_coll:
+    LDA NWEB
+    BNE wbc_go
+    RTS
+wbc_go:
+    LDX #0
+wbc_l:
+    CPX NEN
+    BCC wbc_one
+    RTS
+wbc_one:
+    STX WBR
+    LDA EACT,X
+    BEQ wbc_n
+    JSR rp_flags                ; no web in its rows
+    AND #1
+    BEQ wbc_n
+    LDY ETYP,X
+    BEQ wbc_n
+    CPY #ET_SPIDER
+    BEQ wbc_n
+    CPY #ET_GSP
+    BEQ wbc_n
+    CPY #ET_ROPE
+    BEQ wbc_n
+    CPY #ET_EXPL
+    BEQ wbc_n
+    CPY #ET_OTHER
+    BEQ wbc_n
+    CPY #ET_TRS                 ; (treasure: not an item)
+    BCS wbc_n
+    CPY #ET_BOMB
+    BCS wbc_th
+    LDA EBOXB,Y                 ; an enemy's box
+    CLC
+    ADC ESPR,X
+    TAY
+    JSR exe_bx
+    JMP wbc_t
+wbc_th:
+    JSR it_box                  ; a thing's
+wbc_t:
+    JSR wb_box
+    BEQ wbc_n
+    LDX WBR                     ; stopped
+    LDA #0
+    STA EVXL,X
+    STA EVXH,X
+    STA ECXS,X
+    JSR cv_ysetx
+wbc_n:
+    LDX WBR
+    INX
+    JMP wbc_l
+
+rp_flags:                       ; slot X's rows (y / 16 - 1 .. + 2): their pairs' WRP
+    LDA EYH,X                   ;   bits (above the level: all); X kept, Y lost
+    BMI rpf_all
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    STA XNX
+    LDA EYL,X
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    ORA XNX
+    SEC
+    SBC #1
+    BCS rpf_1
+    LDA #0
+rpf_1:
+    LSR A
+    TAY
+    LDA WRP,Y
+    ORA WRP+1,Y
+    ORA WRP+2,Y
+    RTS
+rpf_all:
+    LDA #$FF
+    RTS
+
+wb_box:                         ; a web's bit in a cell the box OB .. OC meets: Z clear
+    LDA OB0L
+    STA MT0
+    LDA OB0H
+    STA MT1
+    JSR cell_of
+    STA WBC0
+    LDA OB1L
+    STA MT0
+    LDA OB1H
+    STA MT1
+    JSR cell_of
+    STA WBC1
+    LDA OC0L
+    STA MT0
+    LDA OC0H
+    STA MT1
+    JSR cell_of
+    STA WBR0
+    LDA OC1L
+    STA MT0
+    LDA OC1H
+    STA MT1
+    JSR cell_of
+    STA WBR1
+wbb_r:
+    LDX WBR0
+    CPX #LH
+    BCS wbb_no
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDY WBC0
+wbb_c:
+    CPY #LW
+    BCS wbb_nr
+    LDA (PTR3),Y
+    AND #64
+    BNE wbb_r1
+    CPY WBC1
+    BCS wbb_nr
+    INY
+    JMP wbb_c
+wbb_nr:
+    LDA WBR0
+    CMP WBR1
+    BCS wbb_no
+    INC WBR0
+    JMP wbb_r
+wbb_no:
+    LDA #0
+wbb_r1:
+    RTS
+
+; ==========================================================================
+; Spikes (oSpikes: the logic map's bit 16; bit 32 bloodied, sSpikesBlood). Their box:
+; the cell's x .. x + 15 by y + 3 .. y + 15 (y + 4 bloodied).
+; ==========================================================================
+SPXL       = $4E81            ; a point tested (spk_at)
+SPXH       = $4E82
+SPYL       = $4E83
+SPYH       = $4E84
+SPHR       = $4E85            ; the cell found: row, column
+SPHC       = $4E86
+SPR0       = $4E87            ; pl_spikes' rows and columns
+SPR1       = $4E88
+SPC0       = $4E89
+SPC1       = $4E8A
+SPRR       = $4E8B
+SPHIT      = $4E8C
+
+spk_at:                         ; (SPX, SPY) in a spike's box: carry set, SPHR/SPHC
+    LDA SPXL                    ;   the cell, PTR3 its row
+    STA MT0
+    LDA SPXH
+    STA MT1
+    JSR cell_of
+    STA SPHC
+    LDA SPYL
+    STA MT0
+    LDA SPYH
+    STA MT1
+    JSR cell_of
+    STA SPHR
+    TAX
+    CPX #LH
+    BCS ska_no
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDY SPHC
+    CPY #LW
+    BCS ska_no
+    LDA (PTR3),Y
+    AND #16
+    BEQ ska_no
+    JSR spk_top                 ; y within the cell from the box's top
+    LDA SPYL
+    AND #15
+    CMP MT2
+    RTS
+ska_no:
+    CLC
+    RTS
+
+spk_top:                        ; MT2 = the box's top in the cell (PTR3),Y: 3, or 4
+    LDA (PTR3),Y                ;   bloodied
+    AND #32
+    BEQ skt_3
+    LDA #4
+    STA MT2
+    RTS
+skt_3:
+    LDA #3
+    STA MT2
+    RTS
+
+spk_blood:                      ; the cell found bloodied (sSpikesBlood: not drawn yet)
+    LDX SPHR
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDY SPHC
+    LDA (PTR3),Y
+    ORA #32
+    STA (PTR3),Y
+    RTS
+
+; ---- oPlayer1 lines 1955-1985 (in the hazards' block): colSpikes, the box x - 4 ..
+; x + 4 by y - 4 .. y + 8 meeting a spike's. Dead on them, nothing solid at (x, y + 9):
+; y + 0.05 a step (SPKF). Falling (yVel > 0) with fallTimer over 4, or stunned: alive,
+; life - 99 and still; the spikes bloodied (the first met: the original takes
+; instance_place with the sprite's box) ----
+pl_spikes:
+    LDA PYL                     ; rows (y - 4) >> 4 .. (y + 8) >> 4
+    SEC
+    SBC #4
+    STA MT0
+    LDA PYH
+    SBC #0
+    STA MT1
+    JSR cell_of
+    STA SPR0
+    LDA PYL
+    CLC
+    ADC #8
+    STA MT0
+    LDA PYH
+    ADC #0
+    STA MT1
+    JSR cell_of
+    STA SPR1
+    LDA PXL                     ; columns (x - 4) >> 4 .. (x + 4) >> 4
+    SEC
+    SBC #4
+    STA MT0
+    LDA PXH
+    SBC #0
+    STA MT1
+    JSR cell_of
+    STA SPC0
+    LDA PXL
+    CLC
+    ADC #4
+    STA MT0
+    LDA PXH
+    ADC #0
+    STA MT1
+    JSR cell_of
+    STA SPC1
+    LDA #0
+    STA SPHIT
+    LDA SPR0
+    STA SPRR
+psk_r:
+    LDX SPRR
+    CPX #LH
+    BCS psk_end
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDY SPC0
+psk_c:
+    CPY #LW
+    BCS psk_nr
+    LDA (PTR3),Y
+    AND #16
+    BEQ psk_nc
+    CPX SPR1                    ; the lowest row: its box's top <= y + 8
+    BNE psk_hit
+    JSR spk_top
+    LDA PYL
+    CLC
+    ADC #8
+    AND #15
+    CMP MT2
+    BCC psk_nc
+psk_hit:
+    LDA SPHIT
+    BNE psk_nc
+    INC SPHIT
+    STX SPHR
+    STY SPHC
+psk_nc:
+    CPY SPC1
+    BCS psk_nr
+    INY
+    JMP psk_c
+psk_nr:
+    LDA SPRR
+    CMP SPR1
+    BCS psk_end
+    INC SPRR
+    JMP psk_r
+psk_end:
+    LDA SPHIT
+    BEQ psk_r0
+    LDA DEAD                    ; dead on them, in the air: y + 0.05
+    BEQ psk_fall
+    LDA #0
+    LDY #9
+    JSR pt_solid
+    BNE psk_fall
+    LDA SPKF
+    CLC
+    ADC #13
+    STA SPKF
+    BCC psk_fall
+    INC PYL
+    BNE psk_fall
+    INC PYH
+psk_fall:
+    LDA YVH                     ; yVel > 0
+    BMI psk_r0
+    ORA YVL
+    BEQ psk_r0
+    LDA FALLT                   ; fallTimer > 4, or stunned
+    CMP #5
+    BCS psk_kill
+    LDA STUNNED
+    BEQ psk_r0
+psk_kill:
+    LDA DEAD
+    BNE psk_bl
+    LDA PLIFE                   ; life - 99, still
+    SEC
+    SBC #99
+    STA PLIFE
+    LDA #0
+    STA XVL
+    STA XVH
+    STA YVL
+    STA YVH
+    LDA #$FF
+    STA PSTRT
+psk_bl:
+    JMP spk_blood
+psk_r0:
+    RTS
+
+; ---- line 2083 (dead or stunned): dead, yVel not 0, (x, y) in spikes: rand(1,8) for
+; its blood (the level stream's number; no blood drawn) ----
+pl_spkdead:
+    LDA DEAD
+    BEQ psd_r
+    LDA YVL
+    ORA YVH
+    BEQ psd_r
+    LDA PXL
+    STA SPXL
+    LDA PXH
+    STA SPXH
+    LDA PYL
+    STA SPYL
+    LDA PYH
+    STA SPYH
+    JSR spk_at
+    BCC psd_r
+    LDA #8
+    JMP lr_rand
+psd_r:
+    RTS
+
+; ---- oEnemy line 171 (the snake's and the spider's step first): (x + 8, y + 16) in
+; spikes and yVel > 2: hp 0, xVel 0, yVel 0.2 (it dies at the step's hp test); the
+; spikes bloodied (the cell of that point: the original's instance_place at y + 14) ----
+en_spikes:
+    LDX EK
+    LDA EVYH,X                  ; yVel > 2
+    BMI ens_r
+    CMP #2
+    BCC ens_r
+    BNE ens_go
+    LDA EVYL,X
+    BEQ ens_r
+ens_go:
+    LDA EXCL
+    CLC
+    ADC #8
+    STA SPXL
+    LDA EXCH
+    ADC #0
+    STA SPXH
+    LDA EYCL
+    CLC
+    ADC #16
+    STA SPYL
+    LDA EYCH
+    ADC #0
+    STA SPYH
+    JSR spk_at
+    BCC ens_r
+    JSR spk_blood
+    LDX EK
+    LDA #0
+    STA EHP,X
+    STA EVXL,X
+    STA EVXH,X
+    STA EVYH,X
+    LDA #51                     ; 0.2
+    STA EVYL,X
+    LDA #$FF
+    STA ESTRT,X
+    LDA ETYP,X                  ; a caveman: status 99, myGrav 0
+    CMP #ET_CAVE
+    BNE ens_r
+    LDA #99
+    STA ESTAT,X
+    LDA #64                     ; (yVel 0.2: 64/320)
+    STA ECYL,X
+    LDA #0
+    STA ECYH,X
+    LDA ECFL,X
+    AND #$DF
+    ORA #16+64
+    STA ECFL,X
+    LDA #0
+    STA ECXS,X
+ens_r:
+    RTS
+
+; the item's view test (oItem: x within the view -16 .. +336, y -16 .. +256): with
+; the slot's x - 4, y - 4, x - (VX - 19) in 0 .. 350 and y - (OVY - 19) in 0 .. 270
+it_inview:
+    LDA EXCL
+    SEC
+    SBC IVXL
+    STA ET0
+    LDA EXCH
+    SBC IVXH
+    BMI iiv_no
+    BEQ iiv_y
+    CMP #1
+    BNE iiv_no
+    LDA ET0
+    CMP #$5F
+    BCS iiv_no
+iiv_y:
+    LDA EYCL
+    SEC
+    SBC IVYL
+    STA ET0
+    LDA EYCH
+    SBC IVYH
+    BMI iiv_no
+    BEQ iiv_yes
+    CMP #1
+    BNE iiv_no
+    LDA ET0
+    CMP #$0F
+    BCS iiv_no
+iiv_yes:
+    JSR en_nearv
+    SEC
+    RTS
+iiv_no:
+    CLC
+    RTS
+
+bomb_alarms:                    ; slot X's alarms 0, 1, 2 in order
+    LDA EAL0,X
+    BEQ ba_1
+    DEC EAL0,X
+    BNE ba_1
+    LDA #1                      ; [0]: the fast fuse; [1] 40
+    STA ESPR,X
+    LDA #40
+    STA EAL1,X
+ba_1:
+    LDA EAL1,X
+    BEQ ba_2
+    DEC EAL1,X
+    BNE ba_2
+    JMP bomb_blow               ; [1]: the explosion; the bomb goes
+ba_2:
+    LDA ECNT,X
+    BEQ ba_r
+    DEC ECNT,X
+    BNE ba_r
+    LDA ESTAT,X                 ; [2]: no longer safe
+    AND #$FE
+    STA ESTAT,X
+ba_r:
+    RTS
+
+bomb_anim:                      ; slot X (kept): sBombArmed at 0.2, then 1 (its 2 frames)
+    LDA ESPR,X
+    BNE bn_1
+    LDA EANL,X
+    CLC
+    ADC #51
+    STA EANL,X
+    BCC bn_f
+    INC EANH,X
+    JMP bn_f
+bn_1:
+    INC EANH,X
+bn_f:
+    LDA EANH,X
+    AND #1
+    TAY
+    LDA BMGLO,Y
+    STA EN0GLO,X
+    LDA BMPW,Y
+    STA EN0PW,X
+    LDA BMPG,Y
+    STA EN0PG,X
+    RTS
+
+; ==========================================================================
+; The explosion (oExplosion): made where a bomb's alarm 1 goes off. The slot keeps
+; its sprite's corner (x - 24, y - 24); its box (sExplosion's, as the reference takes
+; it) is x - 24 .. x + 23 by y - 22 .. y + 21. It lasts while its image runs at 0.8
+; a step through 10 frames (13 steps), and in each step's collision phase, after the
+; older instances' (oExplosion's events in order):
+; - webs in it go (their cell drawn again);
+; - things (oItem) in it: a jar or a skull goes; another thing is thrown (a number
+;   from the level stream; the cart's things don't move yet); a bomb gets alarm 1
+;   rand(4,8) and is thrown (-rand(2,4) up if above, +-rand(2,4) away);
+; - enemies in it: hp - 30, thrown (a number); one not ported is gone;
+; - in view: solids in it, in the order made: the overhangs above and below go, and
+;   one not invincible is destroyed (its rubble's 12 numbers, a gold brick's gold
+;   21 or 28 more; spikes on it go), its cell drawn again; push blocks the same.
+; The player's part (line 1887) is ex_player, in the player's step.
+; ==========================================================================
+EXA0L      = $4E2B            ; the box: x0, x1, y0, y1 (inclusive)
+EXA0H      = $4E2C
+EXA1L      = $4E2D
+EXA1H      = $4E2E
+EYA0L      = $4E2F
+EYA0H      = $4E30
+EYA1L      = $4E31
+EYA1H      = $4E32
+EXCX0      = $4E33            ; its cells: columns, rows (inclusive)
+EXCX1      = $4E34
+EXCY0      = $4E35
+EXCY1      = $4E36
+EXT        = $4E37            ; a thing's offset in GOFF; the solids left
+EXN        = $4E38
+EXSL       = $4E39            ; GSOL's pointer
+EXSH       = $4E3A
+EXCHG      = $4E3B            ; the terrain changed
+OB0L       = $4E3C            ; another box (inclusive): x0, x1, y0, y1
+OB0H       = $4E3D
+OB1L       = $4E3E
+OB1H       = $4E3F
+OC0L       = $4E40
+OC0H       = $4E41
+OC1L       = $4E42
+OC1H       = $4E43
+EXQ        = $4E44            ; a cell's column, row
+EXR        = $4E45
+EXI        = $4E46            ; the slot looked at
+
+; ---- made from bomb slot X (its alarm 1): the bomb goes, the explosion is the newest
+bomb_blow:
+    LDA EXL,X                   ; the bomb's middle - 24 = its slot (x - 4) - 20
+    SEC
+    SBC #20
+    STA OB0L
+    LDA EXH,X
+    SBC #0
+    STA OB0H
+    LDA EYL,X
+    SEC
+    SBC #20
+    STA OC0L
+    LDA EYH,X
+    SBC #0
+    STA OC0H
+    LDA #ET_NONE
+    STA ETYP,X
+    STX EXI
+    JSR en_new
+    BCS bb_r
+    LDA #SN_EXPLOSION               ; (sound)
+    JSR sfx_req
+    LDA #ET_EXPL
+    STA ETYP,X
+    LDA #1                      ; active at once (a new instance is: the player's step
+    STA EACT,X                  ;   meets it before this step's activation pass)
+    LDA OB0L
+    STA EXL,X
+    LDA OB0H
+    STA EXH,X
+    LDA OC0L
+    STA EYL,X
+    LDA OC0H
+    STA EYH,X
+    LDX EXI
+    RTS
+bb_r:
+    DEC NITEM
+    LDX EXI
+    RTS
+
+; ---- the animation phase: 0.8 a step; past frame 10 it's gone (slot X, kept) ----
+expl_anim:
+    LDA EANL,X
+    CLC
+    ADC #205
+    STA EANL,X
+    LDA EANH,X
+    ADC #0
+    STA EANH,X
+    CMP #10
+    BCC ea_r
+    LDA #ET_NONE
+    STA ETYP,X
+    DEC NITEM
+ea_r:
+    RTS
+
+; ---- drawn: its frame's three 16-line parts (AREA_XDRAW, from en_draw: slot EK) ----
+ex_draw:
+    LDX EK
+    LDA EANH,X
+    CMP #10
+    BCC exd_f
+    LDA #9
+exd_f:
+    STA EXQ                     ; frame * 3
+    ASL A
+    CLC
+    ADC EXQ
+    STA EXQ
+    LDA #0
+    STA EXR
+exd_l:
+    LDX EK
+    LDA EXH,X
+    LSR A
+    STA SXH
+    LDA EXL,X
+    ROR A
+    STA SXL
+    LDA EXR                     ; y + 16 a part
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    CLC
+    ADC EYL,X
+    STA SYL
+    LDA EYH,X
+    ADC #0
+    STA SYH
+    LDA EXQ
+    CLC
+    ADC EXR
+    TAY
+    LDA EXGLO,Y
+    STA SGLO
+    LDA EXPW,Y
+    STA SPW
+    LDA EXPG,Y
+    STA SPG
+    JSR spr_emit
+    INC EXR
+    LDA EXR
+    CMP #3
+    BCC exd_l
+    RTS
+
+; ---- the collision phase's explosions (AREA_EXPL, after en_collide) ----
+ex_all:
+    LDA NITEM
+    BNE exa_go
+    RTS
+exa_go:
+    LDX #0
+exa_l:
+    CPX NEN
+    BCC exa_one
+    RTS
+exa_one:
+    STX EK
+    LDA ETYP,X
+    CMP #ET_EXPL
+    BNE exa_n
+    LDA EACT,X
+    BEQ exa_n
+    JSR ex_one
+exa_n:
+    LDX EK
+    INX
+    JMP exa_l
+
+ex_one:
+    LDX EK                      ; the box
+    LDA EXL,X
+    STA EXA0L
+    CLC
+    ADC #47
+    STA EXA1L
+    LDA EXH,X
+    STA EXA0H
+    ADC #0
+    STA EXA1H
+    LDA EYL,X
+    CLC
+    ADC #2
+    STA EYA0L
+    LDA EYH,X
+    ADC #0
+    STA EYA0H
+    LDA EYL,X
+    CLC
+    ADC #45
+    STA EYA1L
+    LDA EYH,X
+    ADC #0
+    STA EYA1H
+    LDA #0
+    STA EXCHG
+    LDA #30                     ; the things near it (bank 4)
+    JSR area2
+    LDA #83                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR ex_webs
+    LDA #84                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR ex_damsel
+    LDA #85                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR ex_items
+    LDA #86                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR ex_bombs
+    LDA #87                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR ex_enemies
+    LDA #88                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR ex_solids
+    LDA #89                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA EXCHG                   ; the terrain changed: the caches
+    BEQ exo_r
+    INC ENVG                    ; (things at rest step again)
+    LDA #$FF                    ; the enemies' cell cache
+    STA NBCX
+    LDX #15                     ; no block rests now
+    LDA #0
+exo_b:
+    STA BREST,X
+    DEX
+    BPL exo_b
+exo_r:
+    RTS
+
+; the box (OB0..OB1, OC0..OC1, inclusive) against the explosion's: carry set if they meet
+ex_meet:
+    LDA EXA1L                   ; ob0 <= ex1
+    CMP OB0L
+    LDA EXA1H
+    SBC OB0H
+    BMI exm_no
+    LDA OB1L                    ; ex0 <= ob1
+    CMP EXA0L
+    LDA OB1H
+    SBC EXA0H
+    BMI exm_no
+    LDA EYA1L
+    CMP OC0L
+    LDA EYA1H
+    SBC OC0H
+    BMI exm_no
+    LDA OC1L
+    CMP EYA0L
+    LDA OC1H
+    SBC EYA0H
+    BMI exm_no
+    SEC
+    RTS
+exm_no:
+    CLC
+    RTS
+
+; a thing's place (GOFF entry at EXSL/EXSH): OB0 = x + IBX0[kind] .. (and y), A = kind
+ex_thing_box:
+    LDY #2                      ; x = 16 cx + dx
+    LDA (PTR2),Y
+    JSR ex_m16
+    STA OB0L
+    STX OB0H
+    LDY #4
+    LDA (PTR2),Y
+    JSR ex_addsx
+    LDY #3
+    LDA (PTR2),Y
+    JSR ex_m16
+    STA OC0L
+    STX OC0H
+    LDY #5
+    LDA (PTR2),Y
+    JSR ex_addsy
+    LDA OB0L                    ; the box from the place
+    STA OB1L
+    LDA OB0H
+    STA OB1H
+    LDA OC0L
+    STA OC1L
+    LDA OC0H
+    STA OC1H
+    LDY #0
+    LDA (PTR2),Y
+    TAY
+    LDA IBX0,Y
+    JSR ex_ob0
+    LDA IBX1,Y
+    JSR ex_ob1
+    LDA IBY0,Y
+    JSR ex_oc0
+    LDA IBY1,Y
+    JMP ex_oc1
+ex_m16:                         ; A * 16: A low, X high
+    PHA
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    TAX
+    PLA
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    RTS
+ex_addsx:                       ; OB0 += A (signed)
+    LDX #0
+    CMP #$80
+    BCC exs_p
+    DEX
+exs_p:
+    CLC
+    ADC OB0L
+    STA OB0L
+    TXA
+    ADC OB0H
+    STA OB0H
+    RTS
+ex_addsy:
+    LDX #0
+    CMP #$80
+    BCC exy_p
+    DEX
+exy_p:
+    CLC
+    ADC OC0L
+    STA OC0L
+    TXA
+    ADC OC0H
+    STA OC0H
+    RTS
+ex_ob0:                         ; OB0 += A (signed)
+    JMP ex_addsx
+ex_ob1:
+    LDX #0
+    CMP #$80
+    BCC eo1_p
+    DEX
+eo1_p:
+    CLC
+    ADC OB1L
+    STA OB1L
+    TXA
+    ADC OB1H
+    STA OB1H
+    RTS
+ex_oc0:
+    JMP ex_addsy
+ex_oc1:
+    LDX #0
+    CMP #$80
+    BCC ec1_p
+    DEX
+ec1_p:
+    CLC
+    ADC OC1L
+    STA OC1L
+    TXA
+    ADC OC1H
+    STA OC1H
+    RTS
+
+ex_things:                      ; PTR2 to the first thing; EXN things
+    LDA #<GOFF
+    STA PTR2
+    LDA #>GOFF
+    STA PTR2+1
+    LDA GNOFF
+    STA EXN
+    RTS
+ex_tnext:                       ; PTR2 to the next; Z set at the end
+    LDA PTR2
+    CLC
+    ADC #6
+    STA PTR2
+    BCC ext_n
+    INC PTR2+1
+ext_n:
+    DEC EXN
+    RTS
+
+; ---- webs in it go ----
+; ---- the things near the explosion (ex_near's list; the whole list if it overflowed),
+; in their order: PTR2 to each, EXN left (Z set at the end), exn_idx its number ----
+exn_first:
+    LDA XNN
+    BPL exnf_l
+    JMP ex_things
+exnf_l:
+    STA EXN
+    LDA #0
+    STA XNI
+    LDA EXN
+    BNE exn_ptr
+    RTS
+exn_next:
+    LDA XNN
+    BPL exnn_l
+    JMP ex_tnext
+exnn_l:
+    INC XNI
+    DEC EXN
+    BEQ exnn_r
+    JSR exn_ptr
+    LDA #1
+exnn_r:
+    RTS
+exn_ptr:
+    STX XNX
+    LDX XNI
+    LDA XNLL,X
+    STA PTR2
+    LDA XNLH,X
+    STA PTR2+1
+    LDX XNX
+    RTS
+exn_idx:
+    LDA XNN
+    BPL exni_l
+    LDA GNOFF
+    SEC
+    SBC EXN
+    RTS
+exni_l:
+    STX XNX
+    LDX XNI
+    LDA XNLI,X
+    LDX XNX
+    RTS
+
+ex_webs:
+    JSR exn_first
+    LDA EXN
+    BEQ exw_r
+exw_l:
+    LDY #0
+    LDA (PTR2),Y
+    CMP #GO_WEB
+    BNE exw_n
+    LDY #4                      ; (on the grid: in a cell)
+    LDA (PTR2),Y
+    INY
+    ORA (PTR2),Y
+    AND #15
+    BNE exw_n
+    JSR ex_thing_box
+    JSR ex_meet
+    BCC exw_n
+    LDY #0                      ; gone: the thing, its overlay, its cell drawn again
+    LDA #0
+    STA (PTR2),Y
+    LDY #2
+    LDA (PTR2),Y
+    STA CFX
+    LDY #3
+    LDA (PTR2),Y
+    STA CFY
+    LDX NOV
+exw_o:
+    DEX
+    CPX #$FF
+    BEQ exw_fix
+    LDA OVX,X
+    CMP CFX
+    BNE exw_o
+    LDA OVY,X
+    CMP CFY
+    BNE exw_o
+    LDA OVL,X
+    CMP #WEBLY
+    BNE exw_o
+    LDA #$FF
+    STA OVY,X
+exw_fix:
+    JSR wb_clear
+    JSR cell_fix
+exw_n:
+    JSR exn_next
+    BNE exw_l
+exw_r:
+    RTS
+
+; ---- the damsel in it: thrown (a number; the cart's damsel stays) ----
+ex_damsel:
+    JSR exn_first
+    LDA EXN
+    BEQ exdm_r
+exdm_l:
+    LDY #0
+    LDA (PTR2),Y
+    TAY
+    LDA TITEM,Y
+    AND #4
+    BEQ exdm_n
+    JSR ex_thing_box
+    JSR ex_meet
+    BCC exdm_n
+    LDA #3
+    JSR lr_rand
+exdm_n:
+    JSR exn_next
+    BNE exdm_l
+exdm_r:
+    RTS
+
+; ---- things (oItem) in it: a jar or a skull goes, another is thrown (a number) ----
+ex_items:
+    JSR exn_first
+    LDA EXN
+    BNE mfb_026
+    JMP exi_r
+mfb_026:
+exi_l:
+    LDY #0
+    LDA (PTR2),Y
+    BNE exi_k
+    JMP exi_n
+exi_k:
+    BPL exi_st
+    JMP exi_mv
+exi_st:
+    TAY
+    LDA TITEM,Y
+    AND #3
+    BNE exi_s1
+    JMP exi_n
+exi_s1:
+    JSR ex_thing_box
+    JSR ex_meet
+    BCS exi_s2
+    JMP exi_n
+exi_s2:
+    LDY #0
+    LDA (PTR2),Y
+    CMP #GO_JAR                 ; a jar or a skull, still: broken there
+    BEQ exi_brk
+    CMP #GO_SKULL
+    BEQ exi_brk
+    CMP #GO_ROCK                ; a rock (a crate, a chest, a locked chest, a key): its
+    BEQ exi_rock                ;   slot made, thrown
+    CMP #GO_CRATE
+    BEQ exi_rock
+    CMP #GO_CHEST
+    BEQ exi_rock
+    CMP #GO_LOCKEDCHEST
+    BEQ exi_rock
+    CMP #GO_KEY
+    BEQ exi_rock
+    LDA #3                      ; (another item: its number; not yet a slot)
+    JSR lr_rand
+    JMP exi_n
+exi_rock:
+    JSR exn_idx                 ; (its entry's number)
+    STA IMI
+    LDA #SH_IMCVP
+    JSR th_call
+    BCC mfb_027
+    JMP exi_n
+mfb_027:
+    JSR ex_throw
+    JMP exi_n
+exi_brk:
+    PHA
+    JSR ex_tplace               ; (x, y) from the entry
+    PLA
+    LDY #ET_JAR
+    CMP #GO_JAR
+    BEQ exi_b1
+    LDY #ET_SKULL
+exi_b1:
+    STY JBT
+    LDA #0
+    STA JBF
+    STA JBNEW
+    JSR jar_break
+    JSR ex_hide_thing
+    JMP exi_n
+exi_mv:
+    LDY #1                      ; a moved one: its slot
+    LDA (PTR2),Y
+    TAX
+    STX ARI
+    LDY ETYP,X
+    JSR it_box
+    JSR ex_meet
+    BCC exi_n
+    LDX ARI
+    LDA ETYP,X
+    CMP #ET_SKULL               ; (a skull or a jar breaks; the rest are thrown)
+    BEQ exi_mb
+    CMP #ET_JAR
+    BEQ exi_mb
+    JSR ex_throw
+    JMP exi_n
+exi_mb:
+    STA JBT                     ; a jar or a skull: broken
+    LDA EAL1,X
+    STA JBF
+    LDA #0
+    STA JBNEW
+    LDA EXL,X
+    STA EXCL
+    LDA EXH,X
+    STA EXCH
+    LDA EYL,X
+    STA EYCL
+    LDA EYH,X
+    STA EYCH
+    LDA EK                      ; (EK is the blast's: kept)
+    PHA
+    STX EK
+    JSR jr_mid
+    JSR jar_break
+    PLA
+    STA EK
+    LDX ARI
+    JSR it_gone
+    LDX ARI
+exi_n:
+    JSR exn_next
+    BEQ mfb_028
+    JMP exi_l
+mfb_028:
+exi_r:
+    RTS
+
+ex_tplace:                      ; the entry at PTR2's x, y: JBX, JBY
+    LDY #2
+    LDA (PTR2),Y
+    JSR ex_m16
+    STA JBXL
+    STX JBXH
+    LDY #4
+    LDA (PTR2),Y
+    PHA
+    CLC
+    ADC JBXL
+    STA JBXL
+    PLA
+    BPL ext_px
+    LDA JBXH
+    ADC #$FF
+    STA JBXH
+    JMP ext_y
+ext_px:
+    LDA JBXH
+    ADC #0
+    STA JBXH
+ext_y:
+    LDY #3
+    LDA (PTR2),Y
+    JSR ex_m16
+    STA JBYL
+    STX JBYH
+    LDY #5
+    LDA (PTR2),Y
+    PHA
+    CLC
+    ADC JBYL
+    STA JBYL
+    PLA
+    BPL ext_py
+    LDA JBYH
+    ADC #$FF
+    STA JBYH
+    RTS
+ext_py:
+    LDA JBYH
+    ADC #0
+    STA JBYH
+    RTS
+
+; ---- an item slot X in the blast (oExplosion's collision with oItem, the rest): above
+; the blast's middle yVel - 6, else + 6; left of it xVel - rand(4,6), else +; no longer
+; held ----
+ex_throw:
+    STX ARI
+    LDA ETYP,X                  ; its x, y (the slot's + its origin)
+    SEC
+    SBC #16
+    TAY
+    LDA ITOY,Y
+    STA MT3
+    LDX EK                      ; the blast's middle: its slot + 24
+    LDA EYL,X
+    CLC
+    ADC #24
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    LDX ARI
+    LDA EYL,X
+    CLC
+    ADC MT3
+    STA MT2
+    LDA EYH,X
+    ADC #0
+    CMP MT1                     ; its y < the blast's: up
+    BCC ext_up
+    BNE ext_dn
+    LDA MT2
+    CMP MT0
+    BCC ext_up
+ext_dn:
+    LDA EVYH,X
+    CLC
+    ADC #6
+    JMP ext_ys
+ext_up:
+    LDA EVYH,X
+    SEC
+    SBC #6
+ext_ys:
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+    LDA #3                      ; rand(4,6)
+    JSR lr_rand
+    CLC
+    ADC #4
+    STA MT2
+    LDX EK                      ; the blast's x > its x: xVel - n
+    LDA EXL,X
+    CLC
+    ADC #24
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    LDX ARI
+    LDA ETYP,X
+    SEC
+    SBC #16
+    TAY
+    LDA ITOX,Y
+    CLC
+    ADC EXL,X
+    TAY
+    LDA EXH,X
+    ADC #0
+    CMP MT1
+    BCC ext_l
+    BNE ext_r
+    CPY MT0
+    BCS ext_r
+ext_l:
+    LDA EVXH,X
+    SEC
+    SBC MT2
+    JMP ext_xs
+ext_r:
+    LDA EVXH,X
+    CLC
+    ADC MT2
+ext_xs:
+    STA EVXH,X
+    INX
+    CPX HOLD
+    BNE ext_rt
+    LDA #0
+    STA HOLD
+ext_rt:
+    LDX ARI
+    RTS
+
+ex_hide_thing:                  ; the thing at PTR2 goes: kind 0, its sprite hidden
+    LDY #0
+    LDA (PTR2),Y
+    TAX
+    LDA #0
+    STA (PTR2),Y
+    LDA OB0L                    ; its table entry: x (x - ox) / 2, y - oy: the box's
+    SEC                         ;   corner less the box's offset gives x, y back
+    SBC IBX0,X
+    STA MT0
+    LDA OB0H
+    SBC #0
+    STA MT1
+    LDA IBX0,X
+    BPL ehx_p
+    INC MT1
+ehx_p:
+    LDA MT0
+    SEC
+    SBC IOX,X
+    STA MT0
+    LDA MT1
+    SBC #0
+    CMP #$80
+    ROR A
+    STA MT1
+    ROR MT0
+    LDA OC0L
+    SEC
+    SBC IBY0,X
+    STA MT2
+    LDA OC0H
+    SBC #0
+    STA MT3
+    LDA IBY0,X
+    BPL ehy_p
+    INC MT3
+ehy_p:
+    LDA MT2
+    SEC
+    SBC IOY,X
+    STA MT2
+    LDA MT3
+    SBC #0
+    STA MT3
+    JMP obj_hide
+
+; ---- bombs in it: alarm 1 rand(4,8), the fast fuse, thrown ----
+ex_bombs:
+    LDX #0
+exb_l:
+    CPX NEN
+    BCC exb_one
+    RTS
+exb_one:
+    STX EXI
+    LDA ETYP,X
+    CMP #ET_ARROW               ; an arrow: gone
+    BNE exb_nar
+    JSR ar_box
+    JSR ex_meet
+    BCC exb_nar0
+    LDX EXI
+    LDA #ET_NONE
+    STA ETYP,X
+    DEC NITEM
+exb_nar0:
+    LDX EXI
+    JMP exb_n
+exb_nar:
+    CMP #ET_BOMB
+    BEQ mfb_001
+    JMP exb_n
+mfb_001:
+    LDA EACT,X
+    BNE mfb_002
+    JMP exb_n
+mfb_002:
+    LDA EXL,X                   ; its box: x - 3 .. x + 3 (the slot's + 1 .. + 7)
+    CLC
+    ADC #1
+    STA OB0L
+    LDA EXH,X
+    ADC #0
+    STA OB0H
+    LDA EXL,X
+    CLC
+    ADC #7
+    STA OB1L
+    LDA EXH,X
+    ADC #0
+    STA OB1H
+    LDA EYL,X
+    CLC
+    ADC #1
+    STA OC0L
+    LDA EYH,X
+    ADC #0
+    STA OC0H
+    LDA EYL,X
+    CLC
+    ADC #7
+    STA OC1L
+    LDA EYH,X
+    ADC #0
+    STA OC1H
+    JSR ex_meet
+    BCS mfb_003
+    JMP exb_n
+mfb_003:
+    LDA #5                      ; alarm[1] = rand(4,8); the fast fuse
+    JSR lr_rand
+    LDX EXI
+    CLC
+    ADC #4
+    STA EAL1,X
+    LDA #1
+    STA ESPR,X
+    LDA EYA0L                   ; above it (its y < the explosion's: slot y + 4 <
+    CLC                         ;   EYA0 + 22): yVel = -rand(2,4)
+    ADC #18
+    STA MT1
+    LDA EYA0H
+    ADC #0
+    STA MT2
+    LDA EYL,X
+    CMP MT1
+    LDA EYH,X
+    SBC MT2
+    BPL exb_xs
+    LDA #3
+    JSR lr_rand
+    LDX EXI
+    CLC
+    ADC #2
+    STA MT0
+    LDA #0
+    SEC
+    SBC MT0
+    STA EVYH,X
+    LDA #0
+    STA EVYL,X
+    LDA #$FF
+    STA ESTRT,X
+exb_xs:
+    LDA #3                      ; xVel: -rand(2,4) left of it (slot x + 4 < EXA0 + 24),
+    JSR lr_rand                 ;   else rand(2,4)
+    LDX EXI
+    CLC
+    ADC #2
+    STA MT0
+    LDA #0
+    STA EVXL,X
+    LDA EXA0L
+    CLC
+    ADC #20
+    STA MT1
+    LDA EXA0H
+    ADC #0
+    STA MT2
+    LDA EXL,X
+    CMP MT1
+    LDA EXH,X
+    SBC MT2
+    BPL exb_right
+    LDA #0
+    SEC
+    SBC MT0
+    STA EVXH,X
+    JMP exb_n
+exb_right:
+    LDA MT0
+    STA EVXH,X
+exb_n:
+    LDX EXI
+    INX
+    JMP exb_l
+
+; ---- enemies in it: hp - 30, thrown (rand(4,6)); one not ported is gone ----
+ex_enemies:
+    LDX #0
+exe_l:
+    CPX NEN
+    BCC exe_one
+    RTS
+exe_one:
+    STX EXI
+    LDA ETYP,X
+    BNE mfb_004
+    JMP exe_n
+mfb_004:
+    CMP #ET_OTHER
+    BEQ exe_oth
+    CMP #ET_BOMB
+    BCC mfb_005
+    JMP exe_n
+mfb_005:
+    LDA EACT,X
+    BNE mfb_006
+    JMP exe_n
+mfb_006:
+    LDY ETYP,X                  ; its box (as en_collide's): EBOXB + its sprite
+    LDA EBOXB,Y
+    CLC
+    ADC ESPR,X
+    TAY
+    LDA EBX0,Y
+    JSR exe_bx
+    JMP exe_test
+exe_oth:
+    LDY #0                      ; not ported: a 16 x 16 box from its place
+exe_bx16:
+    LDA EXL,X
+    STA OB0L
+    STA OB1L
+    LDA EXH,X
+    STA OB0H
+    STA OB1H
+    LDA EYL,X
+    STA OC0L
+    STA OC1L
+    LDA EYH,X
+    STA OC0H
+    STA OC1H
+    LDA #15
+    JSR ex_ob1
+    LDA #15
+    JSR ex_oc1
+    JMP exe_meet
+exe_bx:                         ; the box from the slot: EBX0..EBX1, EBY0..EBY1 (Y)
+    LDA EXL,X
+    STA OB0L
+    STA OB1L
+    LDA EXH,X
+    STA OB0H
+    STA OB1H
+    LDA EYL,X
+    STA OC0L
+    STA OC1L
+    LDA EYH,X
+    STA OC0H
+    STA OC1H
+    LDA EBX0,Y
+    JSR ex_ob0
+    LDA EBX1,Y
+    JSR ex_ob1
+    LDA EBY0,Y
+    JSR ex_oc0
+    LDA EBY1,Y
+    JMP ex_oc1
+exe_test:
+exe_meet:
+    JSR ex_meet
+    BCC exe_n
+    LDA #3                      ; rand(4,6)
+    JSR lr_rand
+    LDX EXI
+    LDY ETYP,X
+    CPY #ET_OTHER
+    BNE exe_hit
+    LDA #ET_NONE                ; not ported: gone (its sprite stays: not yet)
+    STA ETYP,X
+    JMP exe_n
+exe_hit:
+    CLC
+    ADC #4
+    STA MT0
+    LDA EHP,X                   ; hp - 30
+    SEC
+    SBC #30
+    STA EHP,X
+    LDA #0
+    STA EVXL,X
+    LDA #$FA                    ; yVel -6 (and in 1/320ths, a caveman's)
+    JSR cv_ysetx
+    LDA EXA0L                   ; the explosion's x (EXA0 + 24) < its x: rand(4,6), else -
+    CLC
+    ADC #24
+    STA MT1
+    LDA EXA0H
+    ADC #0
+    STA MT2
+    LDA MT1
+    CMP EXL,X
+    LDA MT2
+    SBC EXH,X
+    BMI exe_pos
+    LDA #0
+    SEC
+    SBC MT0
+    STA EVXH,X
+    JMP exe_xs
+exe_pos:
+    LDA MT0
+    STA EVXH,X
+    JMP exe_xs
+exe_xs:
+    LDA MT0                     ; (xVel's tenths, for the caveman's friction: +-10 rand)
+    ASL A
+    STA MT1
+    ASL A
+    ASL A
+    CLC
+    ADC MT1
+    LDY EVXH,X
+    BPL exe_xp
+    EOR #$FF
+    CLC
+    ADC #1
+exe_xp:
+    STA ECXS,X
+exe_n:
+    LDX EXI
+    INX
+    JMP exe_l
+
+; ---- solids in it (anywhere in the level), in the order made ----
+ex_solids:
+    ; (anywhere: the original's test is isLevel("rTutorial") or in the view +-16, and
+    ;   isLevel takes no argument: true in every level)
+exs_go:
+    JSR ex_cells                ; its cells
+    LDX EK                      ; once a solid could be met: its first step, or one left
+    LDA ESTAT,X
+    AND #1
+    BEQ exs_scan
+    JSR ex_destroyable
+    BCC exs_blocks
+exs_scan:
+    LDX EK
+    LDA ESTAT,X
+    ORA #1
+    STA ESTAT,X
+    JSR ex_gsol
+exs_blocks:
+    LDA #95                    ;@PROF
+    STA MARK                  ;@PROF
+    JMP ex_pblocks
+exs_r:
+    RTS
+
+ex_cells:                       ; EXCX0..1, EXCY0..1 from the box (0 at least)
+    LDA EXA0H
+    BMI exc_x0
+    LDA EXA0L
+    STA MT0
+    LDA EXA0H
+    JSR ex_div16
+    JMP exc_x1
+exc_x0:
+    LDA #0
+exc_x1:
+    STA EXCX0
+    LDA EXA1L
+    STA MT0
+    LDA EXA1H
+    JSR ex_div16
+    STA EXCX1
+    LDA EYA0H
+    BMI exc_y0
+    LDA EYA0L
+    STA MT0
+    LDA EYA0H
+    JSR ex_div16
+    JMP exc_y1
+exc_y0:
+    LDA #0
+exc_y1:
+    STA EXCY0
+    LDA EYA1L
+    STA MT0
+    LDA EYA1H
+    JSR ex_div16
+    STA EXCY1
+    RTS
+ex_div16:                       ; (A:MT0) / 16
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    STA MT1
+    LDA MT0
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    ORA MT1
+    RTS
+
+ex_destroyable:                 ; carry set if a cell in range is solid and not invincible
+    LDA EXCY0
+    STA EXR
+exd_r:
+    LDA EXR
+    CMP #LH
+    BCS exd_no
+    TAX
+    LDA LMROWLO,X
+    STA PTR
+    LDA LMROWHI,X
+    STA PTR+1
+    LDA MGRL,X
+    STA PTR2
+    LDA MGRH,X
+    CLC
+    ADC #$0A
+    STA PTR2+1
+    LDY EXCX0
+exd_c:
+    CPY #LW
+    BCS exd_nr
+    LDA (PTR),Y
+    AND #1
+    BEQ exd_nc
+    LDA (PTR2),Y
+    AND #1
+    BEQ exd_yes
+exd_nc:
+    INY
+    CPY EXCX1
+    BEQ exd_c
+    BCC exd_c
+exd_nr:
+    INC EXR
+    LDA EXR
+    CMP EXCY1
+    BEQ exd_r
+    BCC exd_r
+exd_no:
+    CLC
+    RTS
+exd_yes:
+    SEC
+    RTS
+
+exg_r0:
+    RTS
+
+ex_gsol:                        ; GSOL in order: each solid in the box (not a push block);
+    LDA EXCY0                   ;   only the chunks with a solid in its rows and columns
+    CMP #LH
+    BCS exg_r0
+    LDA EXCX0
+    CMP #XGW
+    BCS exg_r0
+    LDA #0
+    STA XMKL
+    STA XMKH
+    STA XCOL
+    STA XCOH
+    LDA EXCY1
+    CMP #LH
+    BCC exg_y1
+    LDA #LH-1
+exg_y1:
+    LSR A
+    STA XMT
+    LDA EXCY0
+    LSR A
+    TAX
+exg_ry:
+    LDA XRML,X
+    ORA XMKL
+    STA XMKL
+    LDA XRMH,X
+    ORA XMKH
+    STA XMKH
+    CPX XMT
+    INX
+    BCC exg_ry
+    LDA EXCX1
+    CMP #XGW
+    BCC exg_x1
+    LDA #XGW-1
+exg_x1:
+    STA XMT
+    LDX EXCX0
+exg_rx:
+    LDA XCML,X
+    ORA XCOL
+    STA XCOL
+    LDA XCMH,X
+    ORA XCOH
+    STA XCOH
+    CPX XMT
+    INX
+    BCC exg_rx
+    LDA XMKL
+    AND XCOL
+    STA XMKL
+    LDA XMKH
+    AND XCOH
+    STA XMKH
+    LDA XMT                     ; the columns' width (their end, clamped, less EXCX0, + 1)
+    SEC
+    SBC EXCX0
+    CLC
+    ADC #1
+    STA XBH
+    LDA EXCY1                   ; the rows' height (the same)
+    CMP #LH
+    BCC exg_h1
+    LDA #LH-1
+exg_h1:
+    SEC
+    SBC EXCY0
+    CLC
+    ADC #1
+    STA XNX
+    LDA #0
+    STA XMC
+exg_ch:
+    LDA XMKL
+    ORA XMKH
+    BNE exg_ch1
+exg_r:
+    RTS
+exg_ch1:
+    LSR XMKH
+    ROR XMKL
+    BCC exg_chn
+    LDA XMC                     ; its first entry, e = 64 c: count = N - e, at most 64
+    LSR A
+    LSR A
+    STA MT3
+    LDA XMC
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    STA MT2
+    LDA GNSOL
+    SEC
+    SBC MT2
+    TAY
+    LDA GNSOLH
+    SBC MT3
+    BCC exg_r                   ; (past the last)
+    BNE exg_64
+    CPY #65
+    BCC exg_cn
+exg_64:
+    LDY #64
+exg_cn:
+    STY XMT                     ; (its entries)
+    TYA
+    BEQ exg_chn
+    ASL MT2                     ; GSOL + 2 e
+    ROL MT3
+    LDA MT2
+    CLC
+    ADC #<GSOL
+    STA XCOL
+    STA PTR2
+    LDA MT3
+    ADC #>GSOL
+    STA XCOH
+    STA PTR2+1
+    LDY #0
+exg_tl:                         ; in the box's columns ($FF, destroyed: no) and rows?
+    LDA (PTR2),Y
+    SEC
+    SBC EXCX0
+    CMP XBH
+    BCS exg_tn
+    INY
+    LDA (PTR2),Y
+    DEY
+    SEC
+    SBC EXCY0
+    CMP XNX
+    BCC exg_th
+exg_tn:
+    INY
+    INY
+    DEC XMT
+    BNE exg_tl
+exg_chn:
+    INC XMC
+    JMP exg_ch
+exg_th:                         ; the old code for this one entry
+    STY XBL
+    TYA
+    CLC
+    ADC XCOL
+    STA EXSL
+    LDA XCOH
+    ADC #0
+    STA EXSH
+    LDA #1
+    STA MT2
+    LDA #0
+    STA MT3
+    JSR exg_l
+    LDA XCOL
+    STA PTR2
+    LDA XCOH
+    STA PTR2+1
+    LDY XBL
+    JMP exg_tn
+
+exg_l:
+    LDA MT2
+    ORA MT3
+    BNE exg_one
+    RTS
+exg_one:
+    LDA EXSL
+    STA PTR2
+    LDA EXSH
+    STA PTR2+1
+    LDY #0
+    LDA (PTR2),Y
+    CMP #$FF
+    BEQ exg_n
+    CMP EXCX0                   ; its cell in the range
+    BCC exg_n
+    BEQ exg_x
+    CMP EXCX1
+    BEQ exg_x
+    BCS exg_n
+exg_x:
+    STA EXQ
+    INY
+    LDA (PTR2),Y
+    CMP EXCY0
+    BCC exg_n
+    BEQ exg_y
+    CMP EXCY1
+    BEQ exg_y
+    BCS exg_n
+exg_y:
+    STA EXR
+    TAX                         ; a push block's entry: theirs is the blocks' list
+    LDA MGRL,X
+    STA PTR
+    LDA MGRH,X
+    STA PTR+1
+    LDY EXQ
+    LDA (PTR),Y
+    AND #31
+    CMP #GK_PUSH
+    BEQ exg_n
+    JSR ex_solid
+exg_n:
+    LDA EXSL
+    CLC
+    ADC #2
+    STA EXSL
+    BCC exg_d
+    INC EXSH
+exg_d:
+    LDA MT2
+    BNE exg_d1
+    DEC MT3
+exg_d1:
+    DEC MT2
+    JMP exg_l
+
+; the solid at (EXQ, EXR), entry at PTR2: the overhangs above and below go; not
+; invincible: destroyed
+ex_solid:
+    LDA #90                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA MT2                     ; (the loop's count, kept)
+    PHA
+    LDA MT3
+    PHA
+    LDA EXR                     ; the cell above: its overhang
+    BEQ exs_nab
+    SEC
+    SBC #1
+    JSR ex_ovh
+exs_nab:
+    LDA EXR                     ; the cell below
+    CLC
+    ADC #1
+    CMP #LH
+    BCS exs_nbl
+    JSR ex_ovh
+exs_nbl:
+    LDX EXR                     ; invincible: stays
+    LDA MGRL,X
+    STA PTR
+    LDA MGRH,X
+    CLC
+    ADC #$0A
+    STA PTR+1
+    LDY EXQ
+    LDA (PTR),Y
+    AND #1
+    BEQ mfb_007
+    JMP exs_done
+mfb_007:
+    LDA EXSL                    ; destroyed: GSOL's x $FF
+    STA PTR2
+    LDA EXSH
+    STA PTR2+1
+    LDY #0
+    LDA #$FF
+    STA (PTR2),Y
+    LDX EXR                     ; its kind, then the grid's cell empty
+    LDA MGRL,X
+    STA PTR
+    LDA MGRH,X
+    STA PTR+1
+    LDY EXQ
+    LDA (PTR),Y
+    STA EXT
+    LDA #0
+    STA (PTR),Y
+    LDA #91                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA #12                     ; its rubble: 12 numbers (3 pieces, 4 rand(0,8) each)
+    JSR ex_burn
+    LDA #92                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA EXT                     ; an arrow trap: its arrow, if not fired
+    AND #31
+    CMP #GK_ARROWL
+    BEQ exs_trap
+    CMP #GK_ARROWR
+    BNE exs_ntrap
+exs_trap:
+    JSR tt_gone
+exs_ntrap:
+    LDA EXT                     ; a gold brick: 3 chunks (7 numbers each); a big one a
+    AND #31                     ;   nugget too
+    CMP #GK_BRICK
+    BNE exs_lm
+    LDA EXT
+    AND #$E0
+    CMP #GV_GOLD
+    BNE exs_gb
+    JSR ex_gold3
+    JMP exs_lm
+exs_gb:
+    CMP #GV_GOLDBIG
+    BNE exs_lm
+    JSR ex_gold3
+    LDA #TK_NUGGET
+    JSR ex_gold
+exs_lm:
+    LDA #93                    ;@PROF
+    STA MARK                  ;@PROF
+    LDX EXR                     ; the logic map: not solid
+    LDA LMROWLO,X
+    STA PTR
+    LDA LMROWHI,X
+    STA PTR+1
+    LDY EXQ
+    LDA (PTR),Y
+    AND #$FE
+    STA (PTR),Y
+    LDX EXQ                     ; (the loose checks' rectangle: bank 4)
+    LDY EXR
+    LDA #33
+    JSR area2
+    LDA EXQ
+    STA CFX
+    LDA EXR
+    STA CFY
+    JSR cell_fix
+    LDA #1
+    STA EXCHG
+    STA TRCHK                   ; (treasure it held, or stood on: loose now?)
+    LDA EXR                     ; spikes on it go
+    BEQ exs_done
+    SEC
+    SBC #1
+    TAX
+    LDA MGRL,X
+    STA PTR
+    LDA MGRH,X
+    STA PTR+1
+    LDY EXQ
+    LDA (PTR),Y
+    AND #31
+    CMP #GK_SPIKES
+    BNE exs_done
+    LDA #0
+    STA (PTR),Y
+    LDA LMROWLO,X               ; (the logic map: no spikes)
+    STA PTR
+    LDA LMROWHI,X
+    STA PTR+1
+    LDA (PTR),Y
+    AND #$CF
+    STA (PTR),Y
+    LDA EXQ
+    STA CFX
+    STX CFY
+    JSR cell_fix
+exs_done:
+    LDA #94                    ;@PROF
+    STA MARK                  ;@PROF
+    PLA
+    STA MT3
+    PLA
+    STA MT2
+    RTS
+
+ex_ovh:                         ; row A, column EXQ: its overhang goes (drawn again)
+    STA CFY
+    TAX
+    LDA MGRL,X
+    STA PTR
+    LDA MGRH,X
+    CLC
+    ADC #$0A
+    STA PTR+1
+    LDY EXQ
+    LDA (PTR),Y
+    AND #$60
+    BEQ exo_n
+    LDA (PTR),Y
+    AND #$9F
+    STA (PTR),Y
+    STY CFX
+    JSR cell_fix
+    LDA #1
+    STA EXCHG
+exo_n:
+    RTS
+
+; ---- a gold brick's gold (oBrick's destroy event): 3 chunks; each at (x + 8 + rand(0,4) -
+; rand(0,4), y + 8 + the same), xVel rand(0,3) - rand(0,3), yVel rand(2,4) ----
+ex_gold3:
+    LDA #3
+    STA EXN
+exg3_l:
+    LDA #TK_CHUNK
+    JSR ex_gold
+    DEC EXN
+    BNE exg3_l
+    RTS
+ex_gold:                        ; one piece of kind A at cell (EXQ, EXR)
+    STA TRMK
+    LDA #0
+    STA TRMXH
+    STA TRMYH
+    LDA EXQ                     ; x + 8
+    ASL A
+    ROL TRMXH
+    ASL A
+    ROL TRMXH
+    ASL A
+    ROL TRMXH
+    ASL A
+    ROL TRMXH
+    ORA #8
+    STA TRMXL
+    LDA EXR
+    ASL A
+    ROL TRMYH
+    ASL A
+    ROL TRMYH
+    ASL A
+    ROL TRMYH
+    ASL A
+    ROL TRMYH
+    ORA #8
+    STA TRMYL
+    JSR exg_d4                  ; + rand(0,4) - rand(0,4)
+    CLC
+    ADC TRMXL
+    STA TRMXL
+    TYA
+    ADC TRMXH
+    STA TRMXH
+    JSR exg_d4
+    CLC
+    ADC TRMYL
+    STA TRMYL
+    TYA
+    ADC TRMYH
+    STA TRMYH
+    LDA #4                      ; xVel rand(0,3) - rand(0,3)
+    JSR lr_rand
+    STA TRMVX
+    LDA #4
+    JSR lr_rand
+    STA MT2
+    LDA TRMVX
+    SEC
+    SBC MT2
+    STA TRMVX
+    LDA #3                      ; yVel rand(2,4)
+    JSR lr_rand
+    CLC
+    ADC #2
+    STA TRMVY
+    LDA #SH_TRMAKE
+    JMP th_call
+exg_d4:                         ; rand(0,4) - rand(0,4): A low, Y its sign ($00/$FF)
+    LDA #5
+    JSR lr_rand
+    STA MT2
+    LDA #5
+    JSR lr_rand
+    STA MT3
+    LDA MT2
+    SEC
+    SBC MT3
+    LDY #0
+    BCS exg_p
+    LDY #$FF
+exg_p:
+    RTS
+
+ex_burn:                        ; A numbers from the level stream (what the cart doesn't make):
+    STA EXN                     ;   the stream stepped for all but the last (lr_rand's
+    DEC EXN                     ;   range only for the last, as before)
+    BEQ exbn_last
+exbn_l:
+    LSR LRNH
+    ROR LRNL
+    BCC exbn_n
+    LDA LRNH
+    EOR #$B4
+    STA LRNH
+exbn_n:
+    DEC EXN
+    BNE exbn_l
+exbn_last:
+    LDA #9
+    JMP lr_rand
+
+; ---- push blocks in it: their rubble (12 numbers), gone ----
+ex_pblocks:
+    LDX #0
+epb_l:
+    CPX NBK
+    BCC epb_one
+    RTS
+epb_one:
+    STX EXI
+    LDA BKXL,X
+    STA OB0L
+    CLC
+    ADC #15
+    STA OB1L
+    LDA BKXH,X
+    STA OB0H
+    ADC #0
+    STA OB1H
+    LDA BKYL,X
+    STA OC0L
+    CLC
+    ADC #15
+    STA OC1L
+    LDA BKYH,X
+    STA OC0H
+    ADC #0
+    STA OC1H
+    JSR ex_meet
+    BCC epb_n
+    LDA #12
+    JSR ex_burn
+    LDX EXI                     ; gone: the ones after it down a place
+epb_sh:
+    INX
+    CPX NBK
+    BCS epb_cut
+    LDA BKXL,X
+    STA BKXL-1,X
+    LDA BKXH,X
+    STA BKXH-1,X
+    LDA BKYL,X
+    STA BKYL-1,X
+    LDA BKYH,X
+    STA BKYH-1,X
+    LDA BKV,X
+    STA BKV-1,X
+    JMP epb_sh
+epb_cut:
+    DEC NBK
+    LDA #1
+    STA EXCHG
+    LDX EXI
+    JMP epb_l
+epb_n:
+    LDX EXI
+    INX
+    JMP epb_l
+
+; ---- line 1887 (AREA_BLAST, from the player's step): in an explosion's box (the
+; player's x - 8 .. x + 8 by y - 8 .. y + 8): life - 10, thrown from the nearest
+; (rand(4,6) away, yVel -6), stunned for 100 ----
+ex_player:
+    LDA NITEM
+    BNE epl_go
+    RTS
+epl_go:
+    LDA PXL                     ; the player's box
+    SEC
+    SBC #8
+    STA OB0L
+    LDA PXH
+    SBC #0
+    STA OB0H
+    LDA PXL
+    CLC
+    ADC #8
+    STA OB1L
+    LDA PXH
+    ADC #0
+    STA OB1H
+    LDA PYL
+    SEC
+    SBC #8
+    STA OC0L
+    LDA PYH
+    SBC #0
+    STA OC0H
+    LDA PYL
+    CLC
+    ADC #8
+    STA OC1L
+    LDA PYH
+    ADC #0
+    STA OC1H
+    LDA #0
+    STA EXQ
+    LDA #$FF                    ; the nearest so far: none
+    STA EXI
+    STA TRDL
+    STA TRDH
+    LDX #0
+exl_l:
+    CPX NEN
+    BCC mfb_008
+    JMP exl_end
+mfb_008:
+    STX EK
+    LDA ETYP,X
+    CMP #ET_EXPL
+    BEQ mfb_009
+    JMP exl_n
+mfb_009:
+    LDA EACT,X
+    BNE mfb_010
+    JMP exl_n
+mfb_010:
+    JSR ex_one_box
+    JSR ex_meet
+    BCC exl_d
+    LDA #0                      ; met
+    STA EXQ
+    INC EXQ
+exl_d:
+    LDX EK                      ; its distance: dx, dy from its middle (to 159 each)
+    LDA EXL,X
+    CLC
+    ADC #24
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    LDA PXL
+    SEC
+    SBC MT0
+    STA MT0
+    LDA PXH
+    SBC MT1
+    JSR exl_abs
+    STA TRSL
+    TAY
+    LDA SQL,Y
+    STA TRDX
+    LDA SQH,Y
+    STA TRDY
+    LDA EYL,X
+    CLC
+    ADC #24
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    LDA PYL
+    SEC
+    SBC MT0
+    STA MT0
+    LDA PYH
+    SBC MT1
+    JSR exl_abs
+    TAY
+    LDA SQL,Y
+    CLC
+    ADC TRDX
+    STA TRDX
+    LDA SQH,Y
+    ADC TRDY
+    STA TRDY
+    LDA TRDX
+    CMP TRDL
+    LDA TRDY
+    SBC TRDH
+    BCS exl_n
+    LDA TRDX
+    STA TRDL
+    LDA TRDY
+    STA TRDH
+    STX EXI
+exl_n:
+    LDX EK
+    INX
+    JMP exl_l
+exl_end:
+    LDA EXQ                     ; none met
+    CMP #1
+    BNE exl_r
+    LDA #0
+    STA EXQ
+    LDA #SN_HURT               ; (sound)
+    JSR sfx_req
+    LDA PLIFE                   ; life - 10
+    SEC
+    SBC #10
+    STA PLIFE
+    LDA #3                      ; thrown: rand(4,6), away from the nearest
+    JSR lr_rand
+    CLC
+    ADC #4
+    STA MT0
+    LDA #0
+    STA XVL
+    LDX EXI                     ; its x (slot + 24) < the player's: right
+    LDA EXL,X
+    CLC
+    ADC #24
+    STA MT1
+    LDA EXH,X
+    ADC #0
+    STA MT2
+    LDA MT1
+    CMP PXL
+    LDA MT2
+    SBC PXH
+    BMI exl_right
+    LDA #0
+    SEC
+    SBC MT0
+    STA XVH
+    JMP exl_y
+exl_right:
+    LDA MT0
+    STA XVH
+exl_y:
+    LDA #0
+    STA YVL
+    LDA #$FA                    ; yVel -6
+    STA YVH
+    LDA #1
+    STA STUNNED
+    LDA #100
+    STA STUNT
+    LDA #50                     ; burning = 50
+    STA BURN
+exl_r:
+    LDA #0
+    STA EXQ
+    RTS
+exl_abs:                        ; |A:MT0| to 159
+    BPL exla_p
+    LDA #0
+    SEC
+    SBC MT0
+    STA MT0
+    LDA #0
+    SBC MT1
+exla_p:
+    BNE exla_big
+    LDA MT0
+    CMP #160
+    BCC exla_r
+exla_big:
+    LDA #159
+exla_r:
+    RTS
+
+ex_one_box:                     ; slot EK's box into EXA0..EYA1
+    LDX EK
+    LDA EXL,X
+    STA EXA0L
+    CLC
+    ADC #47
+    STA EXA1L
+    LDA EXH,X
+    STA EXA0H
+    ADC #0
+    STA EXA1H
+    LDA EYL,X
+    CLC
+    ADC #2
+    STA EYA0L
+    LDA EYH,X
+    ADC #0
+    STA EYA0H
+    LDA EYL,X
+    CLC
+    ADC #45
+    STA EYA1L
+    LDA EYH,X
+    ADC #0
+    STA EYA1H
+    RTS

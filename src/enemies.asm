@@ -15,6 +15,28 @@ ET_SNAKE   = 1
 ET_BAT     = 2
 ET_SPHANG  = 3
 ET_SPIDER  = 4
+ET_CAVE    = 5                ; a caveman (src/mines.asm)
+ET_GSPH    = 6                ; a giant spider hanging (src/mines.asm, src/mines2.asm)
+ET_GSP     = 7                ; a giant spider loose (src/mines2.asm)
+ET_SCAR    = 8                ; a scarab (src/mines2.asm)
+ET_BOMB    = 16               ; things, not enemies (from here on): a bomb (src/mines.asm)
+ET_EXPL    = 17               ; an explosion (src/mines.asm)
+ET_ROPE    = 18               ; a thrown rope (17 is the explosion, src/mines.asm)
+ET_ARROW   = 19               ; an arrow (an arrow trap's)
+ET_TRS     = 20               ; moving treasure (src/things.asm): small (origin 2),
+ET_TRB     = 21               ;   big (4), the gold bars (8), a gold bar (4)
+ET_TRG     = 22
+ET_TRBAR   = 23
+ET_ROCK    = 24               ; items (src/items.asm; their steps in the area's bank): a
+ET_SKULL   = 25               ;   rock, a skull, a jar
+ET_JAR     = 26
+ET_CRATE   = 27               ; (heavy: origin 8) a crate, a chest, a locked chest; a key;
+ET_CHEST   = 28               ;   from crates: a bomb bag, a rope pile, a bomb box
+ET_LOCKED  = 29
+ET_KEY     = 30
+ET_BBAG    = 31
+ET_RPILE   = 32
+ET_BBOX    = 33
 ET_OTHER   = $FF              ; an enemy not ported yet: in the static table, skipped here
 
 ; the area's bank (src/mines.asm for the Mines): in during play, selected at reset (a
@@ -25,6 +47,27 @@ AREA_STEP  = $8000
 AREA_ALARMS = $8003
 AREA_ANIM  = $8006
 CURBANK    = $4DDB            ; the bank in (the bank register can't be read back)
+NITEM      = $4E24            ; things (bombs, explosions) in the slots
+LRNL       = $4E47            ; the level stream (lr_rand): from LEVEL_SEED at a level's start
+LRNH       = $4E48
+CFX        = $7E35            ; cell_fix's cell (the builder's variables)
+CFY        = $7E36
+AREA_EXPL  = $8009            ; the area bank's explosions (the collision phase)
+AREA_XDRAW = $800C            ;   ... one drawn (slot EK)
+AREA_BLAST = $800F            ;   ... the player in one (the player's step)
+AREA_RDRAW = $8012            ; the ropes drawn
+AREA_SPIKE = $8015            ; the player on spikes (the hazards)
+AREA_SPKD  = $8018            ; the dead player on spikes (its blood's number)
+AREA_TRAPS = $801B            ; the arrow traps' trigger boxes (the collision phase)
+AREA_ARROW = $801E            ; the player hit by an arrow (the hazards)
+AREA_CVCOL = $8021            ; a caveman meets the player
+AREA_CVWHIP = $8024           ; a whip meets a caveman (EWK: the whip's kind)
+AREA_EINIT = $8027            ; the area's enemies' own state at a level's start
+AREA_WEBJ  = $802A            ; the jump in a web (carry set: done)
+AREA_JWHIP = $802D            ; the whip's box (CPL .. CPB) breaks the jars it meets
+EWK        = $4E9B            ; the whip being tested (its kind)
+EBIG       = $4FBC            ; the slot loaded is a big one (32 pixels): the slow tests
+ELT        = $4FBD            ; (a line's last cell)
 
 ETYP       = $4B00            ; 32 slots each
 EXL        = $4B20
@@ -66,7 +109,7 @@ ERY1       = $1FCF
 
 ; ---- the enemies at a level's start (stbuild: EN0* tables) ----
 en_init:
-    LDX #NEN0
+    LDX LVNEN
     STX NEN
     DEX
     BMI eni_done
@@ -116,7 +159,7 @@ eni_l:
     DEX
     BPL eni_l
 eni_done:
-    RTS
+    JMP AREA_EINIT
 
 ; ---- a step: oLevel's activation, then each active slot's own step ----
 en_step:
@@ -132,12 +175,12 @@ ens_one:
     STX EK
     LDA EACT,X
     BEQ ens_next
-    LDA ETYP,X                  ;@PROF  (32 + type: 33 snake, 34 bat, 35, 36 spiders)
-    CLC                         ;@PROF
-    ADC #32                     ;@PROF
-    STA MARK                    ;@PROF
     JSR en_load
     LDX EK
+    LDA ETYP,X                  ;@PROF  (100 + type: 101 snake, 102 bat, 103, 104 spiders,
+    CLC                         ;@PROF   105 caveman, 124-133 items)
+    ADC #100                    ;@PROF
+    STA MARK                    ;@PROF
     LDA ETYP,X
     JSR AREA_STEP               ; the area bank's step for this type
 ens_st:
@@ -165,6 +208,14 @@ en_load:                        ; slot EK's x, y to EXC/EYC; its type's bounds
     EOR #$FF
     STA ECKXL
     LDY ETYP,X
+    LDA #0                      ; (a giant spider: big)
+    CPY #ET_GSPH
+    BCC enl_b
+    CPY #ET_GSP+1
+    BCS enl_b
+    LDA #1
+enl_b:
+    STA EBIG
     LDA ETBL,Y
     STA EBL
     LDA ETBT,Y
@@ -190,18 +241,18 @@ en_store:
 ; the types' bounds (setCollisionBounds): snake (2,0,14,16), bat (2,2,14,14),
 ; hanging spider (4,0,12,12), spider (1,5,15,16)
 ETBL:
-    .byte 0,2,2,4,1
+    .byte 0,2,2,4,1,2,0,2,4,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,4,2,2,2,4,2,2,2
 ETBT:
-    .byte 0,0,2,0,5
+    .byte 0,0,2,0,5,0,0,16,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,8,8,6,4,4,0,6
 ETBR:
-    .byte 0,14,14,12,15
+    .byte 0,14,14,12,15,14,32,30,12,0,0,0,0,0,0,0,8,0,8,8,4,8,15,8,8,8,12,14,14,14,12,14,14,14
 ETBB:
-    .byte 0,16,14,12,16
+    .byte 0,16,14,12,16,16,16,32,12,0,0,0,0,0,0,0,8,0,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16
 ; the types' boxes for activation (their sprites' boxes): x0, y0 (to x+15, y+15)
 ETAX:
-    .byte 0,0,3,0,0
+    .byte 0,0,3,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,1,1,0,0,0,0,1,0,3,3,2,1,2,2,2,1
 ETAY:
-    .byte 0,3,0,0,5
+    .byte 0,3,0,0,5,0,0,0,2,0,0,0,0,0,0,0,1,0,1,1,0,0,6,3,1,1,5,6,8,6,4,0,1,5
 
 ; ---- oLevel: active if the box meets the view +-96 (VX-96 .. VX+416, OVY-96 ..
 ; OVY+336); the region in 16 pixels' steps is enough when the box is a 16 x 16 cell
@@ -249,6 +300,14 @@ ena_one:
     BEQ ena_next
     CPY #ET_OTHER
     BEQ ena_next
+    CPY #ET_SKULL               ; a skull or a jar on the level's first step: active
+    BCC ena_reg                 ;   wherever it is
+    CPY #ET_JAR+1
+    BCS ena_reg
+    LDA LSTEPL
+    ORA LSTEPH
+    BEQ ena_on
+ena_reg:
     LDA EXL,X                   ; x + the box's left - (VX - 112) in 0 .. $20F
     CLC
     ADC ETAX,Y
@@ -378,6 +437,36 @@ enc_c:
     RTS
 
 ; ---- the slot's random stream: rand(a, b) = a + (s * (b - a + 1)) >> 16 ----
+lr_rand:                        ; the level stream (the player, bombs, explosions,
+    STA ET0                     ;   solids; the reference's too): A = b - a + 1 -> 0 .. b-a
+    LSR LRNH
+    ROR LRNL
+    BCC lrr_m
+    LDA LRNH
+    EOR #$B4
+    STA LRNH
+lrr_m:
+    LDA LRNL
+    STA MT0
+    LDA LRNH
+    STA MT1
+    JMP enr_mul
+
+; the builder's lb_cellfix (bank 6) for cell (CFX, CFY), then the caller's bank (the
+; area's): MARIA's half of banks 0-6 is the same (zeros), so the switch mid-frame shows
+; nothing
+cell_fix:
+    LDA #58                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA #6
+    STA BANKSEL
+    JSR $8003
+    LDA CURBANK
+    STA BANKSEL
+    LDA #59                    ;@PROF
+    STA MARK                  ;@PROF
+    RTS
+
 en_rand:                        ; A = b - a + 1 -> A = 0 .. b-a (add a yourself)
     STA ET0
     LDX EK
@@ -392,6 +481,7 @@ enr_m:
     STA MT0                     ;   the range's leading zeros skipped, the first 1 is s
     LDA ERNH,X
     STA MT1
+enr_mul:
     LDY #8
 enr_z:
     ASL ET0
@@ -627,6 +717,16 @@ elv_slow:
     JSR cell_of
     CMP CROW
     BEQ elv_blk
+    STA ELT
+    SEC
+    SBC CROW
+    CMP #2
+    BCC elv_last
+    INC CROW                    ; (three cells: the middle one)
+    JSR cell_at
+    BNE elv_ret
+elv_last:
+    LDA ELT
     STA CROW
     JSR cell_at
     BNE elv_ret
@@ -670,6 +770,16 @@ elh_slow:
     JSR cell_of
     CMP CCOL
     BEQ elh_blk
+    STA ELT
+    SEC
+    SBC CCOL
+    CMP #2
+    BCC elh_last
+    INC CCOL                    ; (three cells: the middle one)
+    JSR cell_at
+    BNE elh_ret
+elh_last:
+    LDA ELT
     STA CCOL
     JSR cell_at
     BNE elh_ret
@@ -876,6 +986,10 @@ nb_fill:
 ept_solid:
     STA ELA
     STY ELY
+    LDX EBIG
+    BEQ ept_fast
+    JMP ept_slow
+ept_fast:
     LDA EXCL                    ; (the base unchanged: same low bytes, same slot)
     CMP ECKXL
     BNE eb1_c
@@ -913,6 +1027,10 @@ fps_ret:
 ; a vertical line: column EX + A, rows EY + ET0 .. EY + EBB - 1
 eline_v:
     STA ELA
+    LDX EBIG
+    BEQ elv_fast
+    JMP elv_slow
+elv_fast:
     LDA EXCL                    ; (the base unchanged: same low bytes, same slot)
     CMP ECKXL
     BNE eb2_c
@@ -961,6 +1079,10 @@ fv_ret:
 ; a horizontal line: row EY + A, columns EX + EBL .. EX + EBR - 1
 eline_h:
     STA ELA
+    LDX EBIG
+    BEQ elh_fast
+    JMP elh_slow
+elh_fast:
     LDA EXCL                    ; (the base unchanged: same low bytes, same slot)
     CMP ECKXL
     BNE eb3_c
@@ -1399,13 +1521,15 @@ eg_noise:                       ; A = 102, or 101 where the original's sum gives
     STY QX1H                    ;   (Y = the whole part; ET1 = the sign; ET0 = the step)
     LDX EK
     LDA VGS
-    CMP #17
+    CMP #18                     ; (17: an arrow's run, 0.2 then 0.6s from 0)
     BCS egn_no
     ASL A                       ; NOISE[S * 8 + (step 0.6) * 4 + neg * 2 + (Y >= 8)]
     ASL A
     ASL A
     STA QX1L
-    LDA ET0                     ; (the table: steps 0.2 and 0.6 only)
+    LDA ET0                     ; (the tables: steps 0.2 and 0.6; 0.3 in NOISE3)
+    CMP #3
+    BEQ egn_t3
     CMP #2
     BEQ egn_1
     CMP #6
@@ -1439,6 +1563,29 @@ egn_3:
 egn_no:
     LDY QX1H
     LDA #102
+    RTS
+egn_t3:
+    LDA QX1L                    ; NOISE3[S * 4 + neg * 2 + (Y >= 8)]
+    LSR A
+    STA QX1L
+    BIT ET1
+    BPL egn_t31
+    ORA #2
+    STA QX1L
+egn_t31:
+    TYA
+    CMP #8
+    BCC egn_t32
+    SBC #8
+    TAY
+    INC QX1L
+egn_t32:
+    LDX QX1L
+    LDA NOISE3,X
+    AND BIT8,Y
+    BEQ egn_no
+    LDY QX1H
+    LDA #101
     RTS
 
 ; ---- distance_to_object(oCharacter) < 90: the boxes' gaps (inclusive edges) ----
@@ -1636,7 +1783,8 @@ eds_no:
 ; against the player's sprite's (mirrored by its last draw). Within 12 of the
 ; middle: a stomp (jumping or falling, above y + 8), or the hurt. ----
 EBOXB:
-    .byte 0,0,1,3,4
+    .byte 0,0,1,3,4,7,17,18,23   ; (the caveman's: 7 on; the giant spider's 17, 18 on;
+                                 ;   the scarab's 23)
 
 en_collide:
     LDA #0                      ; (the player's box: when an enemy is near)
@@ -1645,15 +1793,17 @@ en_collide:
 ecl_l:
     CPX NEN
     BCC ecl_one
-    RTS
+    JMP en_whip
+ecl_skip:
+    JMP ecl_next
 ecl_one:
     STX EK
     LDA EACT,X
-    BEQ ecl_next
+    BEQ ecl_skip
     LDY ETYP,X
-    BEQ ecl_next
-    CPY #ET_OTHER
-    BEQ ecl_next
+    BEQ ecl_skip
+    CPY #ET_BOMB                ; (enemies only)
+    BCS ecl_skip
     LDA EXL,X                   ; far off (x or y beyond 40 of the player's): no meeting
     SEC                         ;   (the boxes are 16 across at most)
     SBC PXL
@@ -1667,10 +1817,10 @@ ecl_one:
     STA MT0
     LDA MT1
     ADC #0
-    BNE ecl_next
+    BNE ecl_skip
     LDA MT0
     CMP #80
-    BCS ecl_next
+    BCS ecl_skip
     LDA EYL,X
     SEC
     SBC PYL
@@ -1684,10 +1834,10 @@ ecl_one:
     STA MT0
     LDA MT1
     ADC #0
-    BNE ecl_next
+    BNE ecl_skip
     LDA MT0
     CMP #80
-    BCS ecl_next
+    BCS ecl_skip
     LDA CPV
     BNE ecl_pv
     JSR ecl_pbox
@@ -1701,11 +1851,171 @@ ecl_pv:
     TAY
     JSR ecl_box                 ; the boxes meet: carry set
     BCC ecl_next
+    LDX EK
+    LDA ETYP,X
+    CMP #ET_GSP
+    BNE ecl_nsc
+    LDA #6                      ; (the giant spider's own: bank 4)
+    BNE ecl_a2
+ecl_nsc:
+    CMP #ET_SCAR
+    BNE ecl_ncv
+    LDA #21                     ; (the scarab's: collected; bank 4)
+ecl_a2:
+    JSR area2
+    JMP ecl_next
+ecl_ncv:
+    CMP #ET_CAVE
+    BNE ecl_gen
+    JSR AREA_CVCOL              ; (the caveman's own)
+    JMP ecl_next
+ecl_gen:
     JSR ecl_event
 ecl_next:
     LDX EK
     INX
     JMP ecl_l
+
+; ---- the whips (oEnemy's collision events with oWhip, oWhipPre): each enemy whose box
+; meets one loses 1 hp. The whip's box (WBX0..WBY1 from the player) in CPL..CPB, as
+; ecl_box takes the player's ----
+en_whip:
+    LDA WFRONT
+    BEQ ew_pre
+    SEC
+    SBC #1
+    JSR ew_box
+    JSR ew_all
+    JSR AREA_JWHIP
+ew_pre:
+    LDA WPRE
+    BEQ ew_r
+    LDA WPK
+    JSR ew_box
+    JMP ew_all
+ew_r:
+    RTS
+ew_box:                         ; whip kind A: CPL, CPR from x, CPT, CPB from y
+    STA EWK
+    TAY
+    LDA WBX0,Y
+    JSR ew_x
+    STA CPLL
+    STX CPLH
+    LDA WBX1,Y
+    JSR ew_x
+    STA CPRL
+    STX CPRH
+    LDA WBY0,Y
+    JSR ew_y
+    STA CPTL
+    STX CPTH
+    LDA WBY1,Y
+    JSR ew_y
+    STA CPBL
+    STX CPBH
+    RTS
+ew_x:                           ; PX + A (signed): A low, X high
+    LDX PXH
+    CMP #$80
+    BCC ewx_p
+    DEX
+ewx_p:
+    CLC
+    ADC PXL
+    BCC ewx_r
+    INX
+ewx_r:
+    RTS
+ew_y:
+    LDX PYH
+    CMP #$80
+    BCC ewy_p
+    DEX
+ewy_p:
+    CLC
+    ADC PYL
+    BCC ewy_r
+    INX
+ewy_r:
+    RTS
+ew_all:
+    LDX #0
+ewa_l:
+    CPX NEN
+    BCS ewa_r
+    STX EK
+    LDA EACT,X
+    BEQ ewa_n
+    LDY ETYP,X
+    BEQ ewa_n
+    CPY #ET_BOMB                ; (enemies only)
+    BCS ewa_n
+    LDA EBOXB,Y
+    CLC
+    ADC ESPR,X
+    TAY
+    JSR ecl_box
+    BCC ewa_n
+    LDX EK
+    LDA ETYP,X
+    CMP #ET_GSP
+    BNE ewa_ncv
+    LDA #9                      ; (the giant spider's own: bank 4)
+    JSR area2
+    JMP ewa_n
+ewa_ncv:
+    CMP #ET_CAVE
+    BNE ewa_dec
+    JSR AREA_CVWHIP             ; (the caveman's own)
+    JMP ewa_n
+ewa_dec:
+    DEC EHP,X
+    LDA #SN_HIT               ; (sound)
+    JSR sfx_req
+ewa_n:
+    LDX EK
+    INX
+    JMP ewa_l
+ewa_r:
+    RTS
+
+; ---- a new slot (a thrown thing), after every slot in use (the original's newest
+; instance): X, carry clear; carry set if all 32 are taken. Empty slots at the end are
+; given back first ----
+en_new:
+    LDX NEN
+enn_t:
+    CPX #0
+    BEQ enn_go
+    LDA ETYP-1,X
+    BNE enn_go
+    DEX
+    JMP enn_t
+enn_go:
+    CPX #32
+    BCS enn_r
+    STX NEN
+    INC NEN
+    LDA #0
+    STA ETYP,X
+    STA EVXL,X
+    STA EVXH,X
+    STA EVYL,X
+    STA EVYH,X
+    STA ESTAT,X
+    STA ECNT,X
+    STA EFACE,X
+    STA EHP,X
+    STA EANL,X
+    STA EANH,X
+    STA EACT,X
+    STA EAL0,X
+    STA EAL1,X
+    STA ESPR,X
+    CLC
+enn_r:
+    RTS
 
 ecl_pbox:
     LDX PSPR                    ; the player's box: px + BXL .. px + BXR, py + PBT ..
@@ -1881,6 +2191,8 @@ ece_s1:
     SEC
     SBC T1
     STA EHP,X
+    LDA #SN_HIT               ; (sound)
+    JSR sfx_req
     LDA #0
     STA FALLT
     RTS
@@ -1902,6 +2214,8 @@ ece_hurt:
     LDA #$FA
 ece_xr:
     STA XVH
+    LDA #SN_HURT               ; (sound)
+    JSR sfx_req
     LDA PLIFE                   ; a life off, if any left
     BEQ ece_no
     BMI ece_no
@@ -1922,6 +2236,24 @@ end_l:
     BEQ end_next
     LDA EACT,X
     BEQ end_next
+    LDA ETYP,X
+    CMP #ET_EXPL                ; an explosion: its three parts (the area's bank)
+    BNE end_gs
+    JSR AREA_XDRAW
+    JMP end_next
+end_gs:
+    CMP #ET_GSP                 ; a giant spider: two parts (bank 4)
+    BNE end_one
+    LDA #15
+    JSR area2
+    JMP end_next
+end_one:
+    CMP #ET_BAT+1               ; a snake or a bat: its frame first (bank 4)
+    BCS end_o2
+    LDA #42
+    JSR area2
+end_o2:
+    LDX EK
     LDA EXH,X
     LSR A
     STA SXH

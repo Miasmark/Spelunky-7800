@@ -1,0 +1,2119 @@
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+; Items the player carries (bank 2, after src/things.asm; called through th_call).
+; docs/GAME.md "Rocks, jars and skulls".
+;
+; The level's rocks, skulls and jars are GOFF things, still, until they move: then a
+; slot (types 24 rock, 25 skull, 26 jar: x, y less the sprite's origin kept; ECNT the
+; GOFF entry's number), and the entry's kind gets bit 7 with the slot in its spare byte,
+; so the blast still meets it in the order made. Bombs and arrows (slots 16, 19) can be
+; picked up too (they are oItems). HOLD: the held slot + 1 (0: none); WHOAT whoaTimer.
+;
+; The port's controls (the user's): ducking + button 1 with an item in reach or held is
+; the original's attack (pick up, put down); up + button 2 holding (or on a chest) and
+; button 2 alone holding are too. im_keys turns those presses into K_I (KPRS bit 6) at
+; the step's start; im_use acts on it after the bomb (oPlayer1 line 1476 on).
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+IMQXL      = $4F0C            ; (the giant spider's temporaries: never at once) an item's
+IMQXH      = $4F0D            ;   x, y, kind
+IMQYL      = $4F0E
+IMQYH      = $4F0F
+IMQK       = $4F10
+IMBDL      = $4F11            ; the nearest: its distance squared, its number (GOFF entry,
+IMBDH      = $4F12            ;   or $80 + slot)
+IMBI       = $4F13
+IMN        = $4E29            ; (a loop's count)
+IMI        = $4E2A            ; (an entry's number)
+WHOAMAX    = 30               ; whoaTimerMax
+IKN        = 12               ; the item kinds (IK* tables)
+ECFL       = $4F20            ; (the caveman's flags, xVel's tenths, yVel's units: as in
+ECXS       = $4F40            ;   src/mines.asm)
+ECYL       = $4FC0
+ECYH       = $4FE0
+
+; ---- the step's start (pl_pad's end): the presses that are the original's attack ----
+im_keys:
+    LDA PSPR                  ; WHOA (line 425): teetering for whoaTimer steps drops it
+    CMP #SP_WHOA
+    BNE imk_w0
+    LDA WHOAT
+    BEQ imk_wd
+    DEC WHOAT
+    JMP imk_j
+imk_wd:
+    LDA HOLD
+    BEQ imk_j
+    TAX
+    DEX
+    JSR im_release
+    LDA #<512                 ; xVel 2 the way it faces
+    STA EVXL,X
+    LDA #2
+    LDY PFACE
+    BNE imk_wr
+    LDA #$FE
+imk_wr:
+    STA EVXH,X
+    LDA ETYP,X                ; (an enemy: its tenths)
+    CMP #ET_BOMB
+    BCS imk_j
+    JSR ien_xs
+    JMP imk_j
+imk_w0:
+    LDA #WHOAMAX
+    STA WHOAT
+imk_j:
+    LDA KPRS                  ; ducking + button 1, holding or an item in reach
+    AND #K_J
+    BEQ imk_a
+    LDA KRAW
+    AND #K_D
+    BEQ imk_a
+    LDA PST
+    CMP #ST_DUCK
+    BNE imk_a
+    LDA HOLD
+    BNE imk_jj
+    JSR im_reach
+    BCS imk_jj
+    JSR im_enlift             ; (an enemy to lift)
+    BCC imk_a
+imk_jj:
+    LDA KPRS
+    AND #$FF-K_J
+    ORA #K_I
+    STA KPRS
+imk_a:
+    LDA KPRS                  ; button 2: up with it holding; alone holding
+    AND #K_A
+    BEQ imk_r
+    LDA KRAW
+    AND #K_D
+    BNE imk_r                 ; (down: the bomb, held or not)
+    LDA HOLD
+    BNE imk_cv
+    LDA KRAW                  ; up, standing in a chest, a crate or a flare crate (oPlayer1
+    AND #K_U                  ;   line 834): opening it
+    BEQ imk_r
+    JSR im_onchest
+    BCC imk_r
+imk_cv:
+    LDA KPRS
+    AND #$FF-K_A
+    ORA #K_I
+    STA KPRS
+imk_r:
+    RTS
+
+; ---- after the bomb: dead or stunned, the held item falls; the attack holding uses it
+; (scrUseItem: thrown, or put down with down); not holding, with down: picked up ----
+im_use:
+    JSR imu_chain
+    JMP im_bags
+imu_chain:
+    LDA HOLD
+    BEQ imu_op
+    LDA DEAD
+    ORA STUNNED
+    BEQ imu_op
+    LDX HOLD
+    DEX
+    JMP im_release
+imu_op:
+    LDA KPRS                  ; up with it: a chest, a crate (lines 834-940)
+    AND #K_I
+    BEQ imu_hk
+    LDA KRAW
+    AND #K_U
+    BEQ imu_hk
+    JSR im_open
+imu_hk:
+    LDA HOLD
+    BEQ imu_free
+imu_k:
+    LDA KPRS
+    AND #K_I
+    BEQ imu_r
+    LDA KPRS                  ; (the bomb this step: the chain's earlier branch)
+    AND #K_A
+    BEQ imu_t
+    LDA KRAW
+    AND #K_D
+    BNE imu_r
+imu_t:
+    JSR im_throw
+    LDA #SN_THROW               ; (sound)
+    JSR sfx_req
+    LDX IMI                   ; (an enemy: its speeds in the caveman's units)
+    LDA ETYP,X
+    CMP #ET_BOMB
+    BCS imu_r
+    JMP im_enthr
+imu_free:
+    LDA KPRS
+    AND #K_I
+    BEQ imu_r
+    LDA KRAW
+    AND #K_D
+    BEQ imu_r
+    JSR im_reach              ; (line 1479: an item's box in x - 8 .. x + 8, y .. y + 8)
+    BCC imu_en
+    JSR im_nearest            ; the nearest item (instance_nearest), if it can be held
+    BCC imu_r
+    JSR im_qsolid             ; (not in a solid)
+    BCS imu_r
+    LDA IMBI
+    BMI imu_slot
+    STA IMI                   ; a level thing (entry IMBI): its slot now
+    JSR im_ptr
+    JSR im_load
+    BCC imu_r
+    JSR im_conv
+    BCS imu_r
+    JMP imu_hold
+imu_slot:
+    AND #$7F
+    TAX
+imu_hold:
+    INX
+    STX HOLD
+    DEX
+    LDA #0
+    STA EVXL,X
+    STA EVXH,X
+    STA EVYL,X
+    STA EVYH,X
+    LDA #WHOAMAX
+    STA WHOAT
+imu_r:
+    RTS
+imu_en:
+    JSR im_enlift             ; (line 1573: no item; an enemy, stunned or dead)
+    BCC imu_r
+    JMP imu_hold
+
+im_release:                   ; slot X no longer held
+    LDA #0
+    STA HOLD
+    RTS
+
+; ---- scrUseItem's last branch: the held item (slot HOLD - 1) thrown: 8 the way the
+; player faces (+ its xVel), -3; up -9; down on the ground put down (y - 2, xVel * 0.6,
+; yVel 0.5), in the air 3; a wall at head height by the throw: flat, 1 more along ----
+im_throw:
+    LDX HOLD
+    DEX
+    STX IMI
+    JSR im_release
+    JSR im_kind               ; heavy: 4 along, yVel -2, up -4; else 8, -3, -9
+    LDY IMQK
+    LDA #8
+    STA IMQXL
+    LDA #$FD
+    STA IMQXH
+    LDA #$F7
+    STA IMQYL
+    LDA IKHV,Y
+    BEQ imt_lt
+    LDA #4
+    STA IMQXL
+    LDA #$FE
+    STA IMQXH
+    LDA #$FC
+    STA IMQYL
+imt_lt:
+    LDX IMI
+    LDA PFACE
+    BNE imt_r
+    LDA XVL                   ; left: -8 + xVel; a wall at (x - 8, y): x + 8
+    STA EVXL,X
+    LDA XVH
+    SEC
+    SBC IMQXL
+    STA EVXH,X
+    LDA #$F8
+    LDY #0
+    JSR im_psolid
+    BCC imt_y
+    LDX IMI
+    LDA EXL,X
+    CLC
+    ADC #8
+    STA EXL,X
+    BCC imt_y
+    INC EXH,X
+    JMP imt_y
+imt_r:
+    LDA XVL                   ; right: 8 + xVel; a wall at (x + 8, y): x - 8
+    STA EVXL,X
+    LDA XVH
+    CLC
+    ADC IMQXL
+    STA EVXH,X
+    LDA #8
+    LDY #0
+    JSR im_psolid
+    BCC imt_y
+    LDX IMI
+    LDA EXL,X
+    SEC
+    SBC #8
+    STA EXL,X
+    BCS imt_y
+    DEC EXH,X
+imt_y:
+    LDX IMI
+    LDA #0                    ; yVel -3; up: -9
+    STA EVYL,X
+    LDA IMQXH
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+    LDA KRAW
+    AND #K_U
+    BEQ imt_d
+    LDA IMQYL
+    STA EVYH,X
+imt_d:
+    LDA KRAW
+    AND #K_D
+    BEQ imt_head
+    JSR on_ground
+    LDX IMI
+    BCC imt_air
+    LDA EYL,X                 ; put down: y - 2, xVel * 0.6, yVel 0.5
+    SEC
+    SBC #2
+    STA EYL,X
+    BCS imt_d1
+    DEC EYH,X
+imt_d1:
+    LDA EVXL,X
+    STA MT0
+    LDA EVXH,X
+    STA MT1
+    LDA #3
+    LDY #5
+    JSR vscale_mt
+    LDX IMI
+    LDA MP0
+    STA EVXL,X
+    LDA MP1
+    STA EVXH,X
+    LDA #128
+    STA EVYL,X
+    LDA #0
+    STA EVYH,X
+    RTS
+imt_air:
+    LDA #0                    ; in the air: yVel 3
+    STA EVYL,X
+    LDA #3
+    STA EVYH,X
+    RTS
+imt_head:
+    LDA PFACE                 ; a wall at (x -+ 8, y - 10): yVel 0, xVel 1 further
+    BNE imt_hr
+    LDA #$F8
+    LDY #$F6
+    JSR im_psolid
+    BCC imt_hx
+    LDX IMI
+    LDA #0
+    STA EVYL,X
+    STA EVYH,X
+    DEC EVXH,X
+    RTS
+imt_hr:
+    LDA #8
+    LDY #$F6
+    JSR im_psolid
+    BCC imt_hx
+    LDX IMI
+    LDA #0
+    STA EVYL,X
+    STA EVYH,X
+    INC EVXH,X
+imt_hx:
+    RTS
+
+; ---- oPlayer1 line 1573: an active enemy's box meets x - 8 .. x + 8, y .. y + 8, and the
+; nearest active enemy (instance_nearest: strictly nearer, the first found) is stunned
+; or dead (status 98 or 99: the caveman): carry set, X its slot. The box in CPL .. CPB
+; (en_collide makes the player's again) ----
+im_enlift:
+    LDA PXL
+    SEC
+    SBC #8
+    STA CPLL
+    LDA PXH
+    SBC #0
+    STA CPLH
+    LDA PXL
+    CLC
+    ADC #8
+    STA CPRL
+    LDA PXH
+    ADC #0
+    STA CPRH
+    LDA PYL
+    STA CPTL
+    CLC
+    ADC #8
+    STA CPBL
+    LDA PYH
+    STA CPTH
+    ADC #0
+    STA CPBH
+    LDX #0
+iel_l:
+    CPX NEN
+    BCS iel_no
+    LDA EACT,X
+    BEQ iel_n
+    LDY ETYP,X
+    BEQ iel_n
+    CPY #ET_BOMB
+    BCS iel_n
+    LDA EBOXB,Y
+    CLC
+    ADC ESPR,X
+    TAY
+    JSR ecl_box
+    BCS iel_near
+iel_n:
+    INX
+    JMP iel_l
+iel_no:
+    CLC
+    RTS
+iel_near:
+    LDA #$FF
+    STA IMBDL
+    STA IMBDH
+    STA IMBI
+    LDX #0
+ien_l:
+    CPX NEN
+    BCS ien_d
+    LDA EACT,X
+    BEQ ien_n
+    LDY ETYP,X
+    BEQ ien_n
+    CPY #ET_BOMB
+    BCS ien_n
+    LDA EXL,X
+    STA IMQXL
+    LDA EXH,X
+    STA IMQXH
+    LDA EYL,X
+    STA IMQYL
+    LDA EYH,X
+    STA IMQYH
+    TXA
+    PHA
+    JSR im_cand
+    PLA
+    TAX
+ien_n:
+    INX
+    JMP ien_l
+ien_d:
+    LDX IMBI
+    BMI iel_no
+    LDA ETYP,X
+    CMP #ET_CAVE
+    BNE iel_no
+    LDA ESTAT,X
+    CMP #98
+    BCC iel_no
+    RTS
+
+; ---- the exit (SH_IMEXIT; oPlayer1 line 1040): global.pickupItem the held item's kind
+; if it's light (it goes, no pieces: made again at the next level's start); heavy, or an
+; enemy: dropped ----
+im_exit:
+    LDA #0
+    STA CARRY
+    LDX HOLD
+    BEQ imx_r
+    DEX
+    JSR im_kind
+    LDY IMQK
+    LDA IKHV,Y
+    BNE imx_d
+    INY
+    STY CARRY
+    JMP im_gone
+imx_d:
+    LDA #0
+    STA HOLD
+imx_r:
+    RTS
+
+; ---- a level's start (SH_IMCARRY; oLevel's create, scrHoldItem): the carried item made at
+; the player's place, held; it steps from the first step (made before it) ----
+im_carry:
+    LDA CARRY
+    BEQ imy_r
+    LDA PXL
+    STA IMQXL
+    LDA PXH
+    STA IMQXH
+    LDA PYL
+    STA IMQYL
+    LDA PYH
+    STA IMQYH
+    LDA NITEM
+    STA IMT0
+    LDA CARRY
+    SEC
+    SBC #1
+    JSR im_make
+    LDA NITEM
+    CMP IMT0
+    BEQ imy_r                 ; (no slot left)
+    LDA #0
+    STA ESTAT,X
+    INX
+    STX HOLD
+    LDA #WHOAMAX
+    STA WHOAT
+imy_r:
+    RTS
+IMT0       = $4F14            ; (im_carry's: NITEM before)
+
+; ---- oEnemy's step, held (SH_ENHELD; slot EK, its EXC/EYC): x = px - 12 facing left
+; (its facing 0), px - 4 right (1); y = py - 10 ducking and |xVel| < 2, else py - 12 ----
+en_held:
+    LDX EK
+    LDA PFACE
+    BNE enh_r
+    LDA #0
+    STA EFACE,X
+    LDA #12
+    BNE enh_x
+enh_r:
+    LDA #1
+    STA EFACE,X
+    LDA #4
+enh_x:
+    STA MT0
+    LDA PXL
+    SEC
+    SBC MT0
+    STA EXCL
+    LDA PXH
+    SBC #0
+    STA EXCH
+    LDY #12
+    LDA PST
+    CMP #ST_DUCK
+    BNE enh_y
+    LDA XVH                   ; |xVel| < 2
+    BPL enh_p
+    CMP #$FF
+    BEQ enh_s
+    CMP #$FE
+    BNE enh_y
+    LDA XVL
+    BEQ enh_y
+    BNE enh_s
+enh_p:
+    CMP #2
+    BCS enh_y
+enh_s:
+    LDY #10
+enh_y:
+    STY MT0
+    LDA PYL
+    SEC
+    SBC MT0
+    STA EYCL
+    LDA PYH
+    SBC #0
+    STA EYCH
+    RTS
+
+; ---- an enemy (slot X) thrown, put down: its speeds in the caveman's units. yVel
+; (whole, or 0.5 put down) * 320, a new run (cv_ysetx's flags); xVel's tenths: the
+; player still, 10 x its whole part (24, -24 put down), else plain ($80) ----
+im_enthr:
+    LDA EVYH,X
+    STA MT0
+    LDA #0
+    BIT MT0
+    BPL iet_p
+    LDA #$FF
+iet_p:
+    STA MT1
+    LDY #6
+iet_s:
+    ASL MT0
+    ROL MT1
+    DEY
+    BNE iet_s
+    LDA MT1
+    CLC
+    ADC EVYH,X
+    STA MT1
+    LDA EVYL,X
+    BEQ iet_u
+    LDA MT0
+    CLC
+    ADC #160
+    STA MT0
+    LDA MT1
+    ADC #0
+    STA MT1
+iet_u:
+    LDA MT0
+    STA ECYL,X
+    LDA MT1
+    STA ECYH,X
+    LDA #$FF
+    STA ESTRT,X
+    LDA ECFL,X
+    AND #$DF
+    ORA #64
+    STA ECFL,X
+    LDA XVL
+    ORA XVH
+    BNE ien_pl
+    LDA EVXL,X
+    BEQ ien_xs
+    LDA EVXH,X
+    CMP #2
+    BNE iet_m
+    LDA #24
+    BNE ien_st
+iet_m:
+    CMP #$FD
+    BNE ien_pl
+    LDA #$E8
+    BNE ien_st
+ien_xs:                       ; xVel whole: 10 x it; else plain
+    LDA EVXL,X
+    BNE ien_pl
+    LDA EVXH,X
+    ASL A
+    STA MT0
+    ASL A
+    ASL A
+    CLC
+    ADC MT0
+    JMP ien_st
+ien_pl:
+    LDA #$80
+ien_st:
+    STA ECXS,X
+    RTS
+
+; ---- a held item's place (oItem line 92; the jar's and skull's own): x -+ 4 by the
+; player's facing; y + 4 ducking (and slower than 2), else + 2 (+ 0 a jar or a skull);
+; still. Slot EK, its EXC/EYC (en_store keeps them) ----
+im_hold:
+    LDX EK
+    JSR im_kind
+    LDA PXL
+    LDY PFACE
+    BNE imh_r
+    SEC
+    SBC #4
+    STA EXCL
+    LDA PXH
+    SBC #0
+    STA EXCH
+    JMP imh_y
+imh_r:
+    CLC
+    ADC #4
+    STA EXCL
+    LDA PXH
+    ADC #0
+    STA EXCH
+imh_y:
+    LDY IMQK
+    LDA IKHY,Y
+    STA MT0
+    LDA PST                   ; ducking and |xVel| under 2: + 4
+    CMP #ST_DUCK
+    BNE imh_y1
+    LDA XVH
+    BPL imh_xp
+    CMP #$FE
+    BCC imh_y1
+    BNE imh_d
+    LDA XVL
+    BEQ imh_y1
+    BNE imh_d
+imh_xp:
+    CMP #2
+    BCS imh_y1
+imh_d:
+    LDY IMQK                  ; (ducking: + 4; heavy - 2)
+    LDA IKHD,Y
+    STA MT0
+imh_y1:
+    LDX #0
+    LDA MT0
+    BPL imh_yp
+    DEX
+imh_yp:
+    CLC
+    ADC PYL
+    STA EYCL
+    TXA
+    ADC PYH
+    STA EYCH
+    LDY IMQK                  ; less the origin
+    LDA EXCL
+    SEC
+    SBC IKOX,Y
+    STA EXCL
+    BCS imh_o1
+    DEC EXCH
+imh_o1:
+    LDA EYCL
+    SEC
+    SBC IKOY,Y
+    STA EYCL
+    BCS imh_o2
+    DEC EYCH
+imh_o2:
+    LDX EK
+    LDA #0
+    STA EVXL,X
+    STA EVXH,X
+    STA EVYL,X
+    STA EVYH,X
+    RTS
+
+im_kind:                      ; slot X's item kind: IMQK (0 rock, 1 skull, 2 jar, 3 bomb,
+    LDA ETYP,X                ;   4 arrow, 5 crate, 6 chest, 7 locked chest, 8 key, 9 bomb
+    LDY #5                    ;   bag, 10 rope pile, 11 bomb box); an enemy: 5 (heavy)
+    CMP #ET_BOMB
+    BCC imkd_f
+    LDY #IKN-1
+imkd_l:
+    CMP IKT,Y
+    BEQ imkd_f
+    DEY
+    BPL imkd_l
+    LDY #0
+imkd_f:
+    STY IMQK
+    RTS
+
+; ---- an item's box (its sprite's) meets x - 8 .. x + 8, y .. y + 8: carry set. The
+; level's rocks, skulls and jars (still or moving), and bombs and arrows ----
+im_reach:
+    JSR im_first
+    BEQ imr_s
+imr_l:
+    JSR im_load
+    BCC imr_n
+    JSR im_inrect
+    BCS imr_yes
+imr_n:
+    JSR im_next
+    BNE imr_l
+imr_s:
+    LDX #0
+imr_sl:
+    CPX NEN
+    BCS imr_no
+    STX IMI
+    JSR im_sload
+    BCC imr_sn
+    JSR im_inrect
+    BCS imr_yes
+imr_sn:
+    LDX IMI
+    INX
+    JMP imr_sl
+imr_no:
+    CLC
+    RTS
+imr_yes:
+    SEC
+    RTS
+
+im_inrect:                    ; IMQ's box against px - 8 .. px + 8, py .. py + 8: carry
+    LDY IMQK                  ;   set if they meet (all within 64 of the player)
+    LDA IMQXL                 ; dx = x - px, within -64 .. 63
+    SEC
+    SBC PXL
+    STA MT0
+    LDA IMQXH
+    SBC PXH
+    JSR im_near64
+    BCS imi_no
+    LDA IMQYL
+    SEC
+    SBC PYL
+    STA MT1
+    LDA IMQYH
+    SBC PYH
+    LDY MT1
+    JSR im_near64y
+    BCS imi_no
+    LDY IMQK
+    LDA MT0                   ; x + x0 <= px + 8 and x + x1 >= px - 8 (dx + 128 form)
+    CLC
+    ADC IKX0,Y
+    EOR #$80
+    CMP #137
+    BCS imi_no
+    LDA MT0
+    CLC
+    ADC IKX1,Y
+    EOR #$80
+    CMP #120
+    BCC imi_no
+    LDA MT1                   ; y + y0 <= py + 8 and y + y1 >= py
+    CLC
+    ADC IKY0,Y
+    EOR #$80
+    CMP #137
+    BCS imi_no
+    LDA MT1
+    CLC
+    ADC IKY1,Y
+    EOR #$80
+    CMP #128
+    BCC imi_no
+    SEC
+    RTS
+imi_no:
+    CLC
+    RTS
+
+im_near64:                    ; A:MT0 a 16-bit difference: carry clear if -64 .. 63
+    LDY MT0
+im_near64y:                   ; (A high, Y low)
+    CMP #0
+    BEQ imn_p
+    CMP #$FF
+    BNE imn_far
+    CPY #$C0
+    BCC imn_far
+    CLC
+    RTS
+imn_p:
+    CPY #64
+    RTS
+imn_far:
+    SEC
+    RTS
+
+; ---- the nearest item (instance_nearest from x, y: the first made of equals): IMBI,
+; carry set if any within 31 (one in reach is within 13) ----
+im_nearest:
+    LDA #$FF
+    STA IMBDL
+    STA IMBDH
+    STA IMBI
+    JSR im_first
+    BEQ imnr_s
+imnr_l:
+    JSR im_load
+    BCC imnr_n
+    LDA IMI
+    JSR im_cand
+imnr_n:
+    JSR im_next
+    BNE imnr_l
+imnr_s:
+    LDX #0
+imnr_sl:
+    CPX NEN
+    BCS imnr_e
+    STX IMI
+    JSR im_sload
+    BCC imnr_sn
+    LDA IMI
+    ORA #$80
+    JSR im_cand
+imnr_sn:
+    LDX IMI
+    INX
+    JMP imnr_sl
+imnr_e:
+    LDA IMBI
+    CMP #$FF
+    BEQ imnr_no
+    SEC
+    RTS
+imnr_no:
+    CLC
+    RTS
+
+im_cand:                      ; IMQ (number A) nearer than the nearest so far?
+    PHA
+    LDA IMQXL
+    SEC
+    SBC PXL
+    STA MT0
+    LDA IMQXH
+    SBC PXH
+    LDY MT0
+    JSR tr_near
+    BCS imc_no
+    LDA IMQYL
+    SEC
+    SBC PYL
+    STA MT1
+    LDA IMQYH
+    SBC PYH
+    LDY MT1
+    JSR tr_near
+    BCS imc_no
+    LDA MT0
+    JSR tr_abs
+    TAY
+    LDA SQL,Y
+    STA MT2
+    LDA SQH,Y
+    STA MT3
+    LDA MT1
+    JSR tr_abs
+    TAY
+    LDA SQL,Y
+    CLC
+    ADC MT2
+    STA MT2
+    LDA SQH,Y
+    ADC MT3
+    STA MT3
+    LDA MT2                   ; strictly nearer (equals: the first, found first)
+    CMP IMBDL
+    LDA MT3
+    SBC IMBDH
+    BCS imc_no
+    LDA MT2
+    STA IMBDL
+    LDA MT3
+    STA IMBDH
+    PLA
+    STA IMBI
+    LDA IMQXL                 ; (its place, for the solid test)
+    STA IMTXL
+    LDA IMQXH
+    STA IMTXH
+    LDA IMQYL
+    STA IMTYL
+    LDA IMQYH
+    STA IMTYH
+    RTS
+imc_no:
+    PLA
+    RTS
+IMTXL      = $4F14            ; (the nearest's place: things.asm's TRM*, never at once)
+IMTXH      = $4F15
+IMTYL      = $4F16
+IMTYH      = $4F17
+
+im_qsolid:                    ; the nearest's place (IMT) in a solid: carry set
+    LDA IMTXL
+    STA MT0
+    LDA IMTXH
+    STA MT1
+    LDA IMTYL
+    STA MT2
+    LDA IMTYH
+    STA MT3
+    JMP im_solid
+im_psolid:                    ; (px + A, py + Y) in a solid (A, Y signed): carry set
+    STA MT0
+    STY MT2
+    LDX #0
+    TAY
+    BPL imp_x
+    DEX
+imp_x:
+    LDA MT0
+    CLC
+    ADC PXL
+    STA MT0
+    TXA
+    ADC PXH
+    STA MT1
+    LDX #0
+    LDA MT2
+    BPL imp_y
+    DEX
+imp_y:
+    CLC
+    ADC PYL
+    STA MT2
+    TXA
+    ADC PYH
+    STA MT3
+im_solid:                    ; (MT0/MT1, MT2/MT3) in a solid (the logic map's bit 0)
+    LDA MT1                   ; x / 16
+    BMI ims_no
+    LSR A
+    ROR MT0
+    LSR A
+    ROR MT0
+    LSR A
+    ROR MT0
+    LSR A
+    ROR MT0
+    CMP #0                    ; (the high byte's rest: none)
+    BNE ims_no
+    LDA MT0
+    CMP #LW
+    BCS ims_no
+    STA MT0
+    LDA MT3                   ; y / 16
+    BMI ims_no
+    LSR A
+    ROR MT2
+    LSR A
+    ROR MT2
+    LSR A
+    ROR MT2
+    LSR A
+    ROR MT2
+    CMP #0
+    BNE ims_no
+    LDX MT2
+    CPX #LH
+    BCS ims_no
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDY MT0
+    LDA (PTR3),Y
+    LSR A
+    RTS
+ims_no:
+    CLC
+    RTS
+
+; ---- the level's things: the rocks, skulls and jars (moved ones through their slot) ----
+im_first:                     ; PTR2 to the first thing, IMN their count, IMI 0: Z set if
+    LDA #<GOFF                ;   none
+    STA PTR2
+    LDA #>GOFF
+    STA PTR2+1
+    LDA #0
+    STA IMI
+    LDA GNOFF
+    STA IMN
+    RTS
+im_next:                      ; the next: Z set past the last
+    LDA PTR2
+    CLC
+    ADC #6
+    STA PTR2
+    BCC imx_c
+    INC PTR2+1
+imx_c:
+    INC IMI
+    DEC IMN
+    RTS
+im_load:                      ; (PTR2) a rock, skull or jar still in the list: IMQ, carry
+    LDY #0                    ;   set (a moved one is found among the slots)
+    LDA (PTR2),Y
+    LDX #IKN-1
+iml_k:
+    CMP IGO,X
+    BEQ iml_f
+    DEX
+    BPL iml_k
+    CLC
+    RTS
+iml_f:
+    STX IMQK
+    LDY #2                    ; x = 16 cx + dx, y = 16 cy + dy
+    LDA (PTR2),Y
+    JSR im_m16
+    STA IMQXL
+    STX IMQXH
+    LDY #4
+    LDA (PTR2),Y
+    JSR im_addx
+    LDY #3
+    LDA (PTR2),Y
+    JSR im_m16
+    STA IMQYL
+    STX IMQYH
+    LDY #5
+    LDA (PTR2),Y
+    JSR im_addy
+    SEC
+    RTS
+im_ptr:                       ; PTR2 to GOFF entry IMI (6 bytes each)
+    LDA #<GOFF
+    STA PTR2
+    LDA #>GOFF
+    STA PTR2+1
+    LDX IMI
+    BEQ imp_r
+imp_l:
+    LDA PTR2
+    CLC
+    ADC #6
+    STA PTR2
+    BCC imp_n
+    INC PTR2+1
+imp_n:
+    DEX
+    BNE imp_l
+imp_r:
+    RTS
+im_m16:                       ; A * 16: A low, X high
+    PHA
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    TAX
+    PLA
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    RTS
+im_addx:                      ; IMQX += A (signed)
+    PHA
+    CLC
+    ADC IMQXL
+    STA IMQXL
+    PLA
+    BPL imax_p
+    LDA IMQXH
+    ADC #$FF
+    STA IMQXH
+    RTS
+imax_p:
+    LDA IMQXH
+    ADC #0
+    STA IMQXH
+    RTS
+im_addy:
+    PHA
+    CLC
+    ADC IMQYL
+    STA IMQYL
+    PLA
+    BPL imay_p
+    LDA IMQYH
+    ADC #$FF
+    STA IMQYH
+    RTS
+imay_p:
+    LDA IMQYH
+    ADC #0
+    STA IMQYH
+    RTS
+
+im_sload:                     ; slot X an item (rock, skull, jar, bomb, arrow): IMQ,
+    LDA ETYP,X                ;   carry set
+    LDY #IKN-1
+ims_l:
+    CMP IKT,Y
+    BEQ ims_f
+    DEY
+    BPL ims_l
+    CLC
+    RTS
+ims_f:
+    STY IMQK
+    LDA EXL,X
+    CLC
+    ADC IKOX,Y
+    STA IMQXL
+    LDA EXH,X
+    ADC #0
+    STA IMQXH
+    LDA EYL,X
+    CLC
+    ADC IKOY,Y
+    STA IMQYL
+    LDA EYH,X
+    ADC #0
+    STA IMQYH
+    SEC
+    RTS
+
+; ---- the thing at (PTR2) (number IMI, IMQ loaded) made a slot (SH_IMCONV): x, y less
+; the origin, still, active; its entry kind + $80, the slot in its spare byte; its still
+; sprite hidden. X the slot, carry clear; carry set: no slot ----
+im_conv:
+    JSR en_new
+    BCS imcv_r
+    LDY IMQK
+    LDA IKT,Y
+    STA ETYP,X
+    LDA IMQXL
+    SEC
+    SBC IKOX,Y
+    STA EXL,X
+    STA MT0
+    LDA IMQXH
+    SBC #0
+    STA EXH,X
+    STA MT1
+    LDA IMQYL
+    SEC
+    SBC IKOY,Y
+    STA EYL,X
+    STA MT2
+    LDA IMQYH
+    SBC #0
+    STA EYH,X
+    STA MT3
+    LDA #$FF
+    STA ESTRT,X
+    LDA #1
+    STA EACT,X
+    STA EHP,X
+    LDA IMI
+    STA ECNT,X
+    LDA IKGLO,Y
+    STA EN0GLO,X
+    LDA IKPW,Y
+    STA EN0PW,X
+    LDA IKPG,Y
+    STA EN0PG,X
+    INC NITEM
+    TXA                       ; the entry: moved, its slot
+    LDY #1
+    STA (PTR2),Y
+    LDY #0
+    LDA (PTR2),Y
+    ORA #$80
+    STA (PTR2),Y
+    STX IMI
+    LSR MT1                   ; its still sprite: x / 2 (the table's), y
+    ROR MT0
+    JSR obj_hide
+    LDX IMI
+    CLC
+imcv_r:
+    RTS
+
+im_cvp:                       ; (SH_IMCVP) the thing at (PTR2) a slot: X, carry clear
+    JSR im_load
+    BCC imcp_no
+    JMP im_conv
+imcp_no:
+    SEC
+    RTS
+
+; ---- the loose ones (after a blast, at a level's start: TRCHK): a rock, skull or jar
+; with nothing under it moves (its slot made) ----
+im_check:
+    JSR im_first
+    BNE imck_l
+    RTS
+imck_l:
+    LDY #2                    ; outside the blast's cells: as it was
+    LDA (PTR2),Y
+    CMP BRX0
+    BCC imck_out
+    CMP BRX1
+    BEQ imck_y
+    BCS imck_out
+imck_y:
+    INY
+    LDA (PTR2),Y
+    CMP BRY0
+    BCC imck_out
+    CMP BRY1
+    BEQ imck_ld
+    BCC imck_ld
+imck_out:
+    JMP imck_n
+imck_ld:
+    JSR im_load
+    BCS imck_go
+    JMP imck_n
+imck_go:
+    LDY IMQK                  ; its bounds at x, y less the origin: isCollisionBottom(1)
+    LDA IMQXL
+    SEC
+    SBC IKOX,Y
+    STA EXCL
+    LDA IMQXH
+    SBC #0
+    STA EXCH
+    LDA IMQYL
+    SEC
+    SBC IKOY,Y
+    STA EYCL
+    LDA IMQYH
+    SBC #0
+    STA EYCH
+    LDA EXCL
+    EOR #$FF
+    STA ECKXL
+    LDA #0
+    STA EBIG
+    LDA IKT,Y
+    TAY
+    LDA ETBL,Y
+    STA EBL
+    LDA ETBT,Y
+    STA EBT
+    LDA ETBR,Y
+    STA EBR
+    LDA ETBB,Y
+    STA EBB
+    JSR en_near               ; (the push blocks about it: one may hold it up)
+    JSR ecol_bot              ; nothing under it: it falls
+    BEQ imck_cv
+    JSR ecol_left             ; a wall on one side only: pushed off it
+    STA MT3
+    JSR ecol_right
+    CMP MT3
+    BNE imck_cv
+    LDY IMQK                  ; (the jar's and skull's own step) a pixel sunk into the
+    LDA IKFL,Y                ;   floor (isCollisionBottom(0)): up
+    AND #1
+    BEQ imck_r0
+    LDA EBB
+    SEC
+    SBC #1
+    JSR eline_h
+    BNE imck_cv
+imck_r0:
+    LDY IMQK                  ; (oItem's: a rock, a crate ..; the jar's) its place in a
+    LDA IKFL,Y                ;   solid
+    AND #2
+    BEQ imck_n
+    LDA IKOY,Y
+    PHA
+    LDA IKOX,Y
+    TAX
+    PLA
+    TAY
+    TXA
+    JSR ept_solid
+    BEQ imck_n
+imck_cv:
+    LDA PTR2                  ; (im_conv keeps neither PTR2 nor IMI)
+    PHA
+    LDA PTR2+1
+    PHA
+    LDA IMI
+    PHA
+    JSR im_conv
+    PLA
+    STA IMI
+    PLA
+    STA PTR2+1
+    PLA
+    STA PTR2
+imck_n:
+    JSR im_next
+    BEQ imck_e
+    JMP imck_l
+imck_e:
+imck_r:
+    RTS
+
+; ==========================================================================
+; Chests, crates, the locked chest and its key; the bags from crates.
+; ==========================================================================
+FLX0       = $F9              ; (a flare crate's box from x, y: sFlareCrate)
+FLX1       = 6
+FLY0       = $FA
+FLY1       = 7
+
+; ---- (px, py) in a chest, a crate or a flare crate (collision_point): carry set ----
+im_onchest:
+    LDA #GO_CHEST
+    JSR im_findpt
+    BCS imo_r
+    LDA #GO_CRATE
+    JSR im_findpt
+    BCS imo_r
+    LDA #GO_FLARECRATE
+    JMP im_findpt
+imo_r:
+    RTS
+
+; ---- the first thing of GOFF code A (still, or moved: its slot) whose box holds the
+; player's point: carry set, PTR2 its entry, IMI its number, IMQ its place, X its slot
+; ($FF still) ----
+im_findpt:
+    STA IMQK
+    LDA #<GOFF
+    STA PTR2
+    LDA #>GOFF
+    STA PTR2+1
+    LDA #0
+    STA IMI
+    LDA GNOFF
+    STA IMN
+    BNE imf_l
+    CLC
+    RTS
+imf_l:
+    LDY #0
+    LDA (PTR2),Y
+    AND #$7F
+    CMP IMQK
+    BNE imf_n
+    LDA (PTR2),Y
+    BMI imf_mv
+    JSR im_tplace             ; still: its place from the entry
+    LDX #$FF
+    JMP imf_t
+imf_mv:
+    LDY #1
+    LDA (PTR2),Y
+    TAX
+    LDA EXL,X                 ; moved: the slot's + the origin
+    CLC
+    ADC #8
+    STA IMQXL
+    LDA EXH,X
+    ADC #0
+    STA IMQXH
+    LDA EYL,X
+    CLC
+    ADC #8
+    STA IMQYL
+    LDA EYH,X
+    ADC #0
+    STA IMQYH
+imf_t:
+    STX IMBI
+    JSR im_ptbox
+    BCC imf_n
+    LDX IMBI
+    SEC
+    RTS
+imf_n:
+    LDA PTR2
+    CLC
+    ADC #6
+    STA PTR2
+    BCC imf_c
+    INC PTR2+1
+imf_c:
+    INC IMI
+    DEC IMN
+    BNE imf_l
+    CLC
+    RTS
+
+im_tplace:                    ; the entry at PTR2's place: IMQ
+    LDY #2
+    LDA (PTR2),Y
+    JSR im_m16
+    STA IMQXL
+    STX IMQXH
+    LDY #4
+    LDA (PTR2),Y
+    JSR im_addx
+    LDY #3
+    LDA (PTR2),Y
+    JSR im_m16
+    STA IMQYL
+    STX IMQYH
+    LDY #5
+    LDA (PTR2),Y
+    JMP im_addy
+
+im_ptbox:                     ; the player's point in the box of the thing (code IMQK) at
+    LDA PXL                   ;   IMQ: carry set (x0 <= dx <= x1, y alike)
+    SEC
+    SBC IMQXL
+    STA MT0
+    LDA PXH
+    SBC IMQXH
+    LDY MT0
+    JSR im_near64y
+    BCS imp_no
+    LDA PYL
+    SEC
+    SBC IMQYL
+    STA MT1
+    LDA PYH
+    SBC IMQYH
+    LDY MT1
+    JSR im_near64y
+    BCS imp_no
+    LDA IMQK                  ; its box
+    LDX #6
+    CMP #GO_CHEST
+    BEQ imp_k
+    LDX #5
+    CMP #GO_CRATE
+    BEQ imp_k
+    LDA #FLX0
+    STA MT2
+    LDA #FLX1
+    STA MT3
+    LDA #FLY0
+    LDY #FLY1
+    JMP imp_b
+imp_k:
+    LDA IKX0,X
+    STA MT2
+    LDA IKX1,X
+    STA MT3
+    LDY IKY1,X
+    LDA IKY0,X
+imp_b:
+    STY IMBDH                 ; (y1)
+    STA IMBDL                 ; (y0)
+    LDA MT0                   ; x0 <= dx <= x1 (dx + 128 form)
+    EOR #$80
+    STA MT0
+    LDA MT2
+    EOR #$80
+    CMP MT0
+    BEQ imp_x1
+    BCS imp_no
+imp_x1:
+    LDA MT3
+    EOR #$80
+    CMP MT0
+    BCC imp_no
+    LDA MT1
+    EOR #$80
+    STA MT1
+    LDA IMBDL
+    EOR #$80
+    CMP MT1
+    BEQ imp_y1
+    BCS imp_no
+imp_y1:
+    LDA IMBDH
+    EOR #$80
+    CMP MT1
+    BCC imp_no
+    SEC
+    RTS
+imp_no:
+    CLC
+    RTS
+
+; ---- up with the attack (lines 834-940): a chest opened, else a crate, else a flare
+; crate; each takes the attack away (kAttackPressed = false) ----
+im_open:
+    LDA #GO_CHEST
+    JSR im_findpt
+    BCC imo_cr
+    CPX #$FF                  ; closed?
+    BEQ imo_cs
+    LDA EFACE,X
+    BNE imo_cr
+    LDA #1
+    STA EFACE,X
+    LDA CHOPEN                ; (its look: open)
+    STA EN0GLO,X
+    LDA CHOPEN+1
+    STA EN0PW,X
+    LDA CHOPEN+2
+    STA EN0PG,X
+    JMP imo_ch
+imo_cs:
+    LDY #1
+    LDA (PTR2),Y
+    CMP #$80
+    BEQ imo_cr
+    LDA #$80
+    STA (PTR2),Y
+    LDA #6
+    JSR im_reskin
+imo_ch:
+    JSR im_chest
+    JMP imo_take
+imo_cr:
+    LDA #GO_CRATE
+    JSR im_findpt
+    BCC imo_fl
+    JSR im_crate
+    JMP imo_take
+imo_fl:
+    LDA #GO_FLARECRATE
+    JSR im_findpt
+    BCC imo_rt
+    LDA #9                    ; 3 flares: xVel rand(0,3) - rand(0,3), yVel rand(1,3)
+    STA IMN
+imof_l:
+    LDA #3
+    JSR lr_rand
+    DEC IMN
+    BNE imof_l
+    LDY #0                    ; gone (its flares not made yet)
+    TYA
+    STA (PTR2),Y
+    LDA #$F8
+    STA MT2
+    STA MT3
+    JSR im_hidexy
+imo_take:
+    LDA KPRS
+    AND #$FF-K_I
+    STA KPRS
+imo_rt:
+    RTS
+
+; ---- a chest opened at IMQ: rand(1,12) a lit bomb (alarm[1] 40); else rand(3,4) small
+; gems and, rand(1,4), a big one; each xVel rand(0,3) - rand(0,3), yVel -2 ----
+im_chest:
+    LDA #SN_CHESTOPEN               ; (sound)
+    JSR sfx_req
+    LDA #12
+    JSR lr_rand
+    BNE imch_g
+    JSR im_rr                 ; (its xVel)
+    PHA
+    JSR en_new
+    PLA
+    BCS imch_r
+    STA EVXH,X
+    LDA #ET_BOMB
+    STA ETYP,X
+    LDA IMQXL
+    SEC
+    SBC #4
+    STA EXL,X
+    LDA IMQXH
+    SBC #0
+    STA EXH,X
+    LDA IMQYL
+    SEC
+    SBC #4
+    STA EYL,X
+    LDA IMQYH
+    SBC #0
+    STA EYH,X
+    LDA #$FE
+    STA EVYH,X
+    LDA #40                   ; alarm[1] 40; image_speed 1 (the fast fuse)
+    STA EAL1,X
+    LDA #1
+    STA ESPR,X
+    STA EACT,X
+    LDA #$FF
+    STA ESTRT,X
+    LDA #$80                  ; (made in the player's step: its own from the next)
+    STA ESTAT,X
+    LDA BMGLO
+    STA EN0GLO,X
+    LDA BMPW
+    STA EN0PW,X
+    LDA BMPG
+    STA EN0PG,X
+    INC NITEM
+imch_r:
+    RTS
+imch_g:
+    LDA #2                    ; rand(3,4) small gems: rand(1,3) an emerald (kind 7), a
+    JSR lr_rand               ;   sapphire, a ruby
+    CLC
+    ADC #3
+    STA IMN
+imch_l:
+    LDA #3
+    JSR lr_rand
+    CLC
+    ADC #7
+    JSR im_gem
+    DEC IMN
+    BNE imch_l
+    LDA #4                    ; rand(1,4) == 1: a big one (emerald 4, sapphire 3, ruby 2)
+    JSR lr_rand
+    BNE imch_r
+    LDA #3
+    JSR lr_rand
+    STA MT0
+    LDA #4
+    SEC
+    SBC MT0
+im_gem:                       ; a treasure of kind A at IMQ: xVel rand(0,3) - rand(0,3),
+    STA TRMK                  ;   yVel -2, new this step
+    JSR im_rr
+    STA TRMVX
+    LDA #$FE
+    STA TRMVY
+    LDA IMQXL
+    STA TRMXL
+    LDA IMQXH
+    STA TRMXH
+    LDA IMQYL
+    STA TRMYL
+    LDA IMQYH
+    STA TRMYH
+    JSR tr_make
+    BCS img_r
+    LDA #$80
+    STA ESTAT,X
+img_r:
+    RTS
+im_rr:                        ; rand(0,3) - rand(0,3)
+    LDA #4
+    JSR lr_rand
+    STA MT3
+    LDA #4
+    JSR lr_rand
+    STA MT2
+    LDA MT3
+    SEC
+    SBC MT2
+    RTS
+
+; ---- a crate opened at IMQ (its entry PTR2, its slot X or $FF): rand(1,N) == 1 in turn
+; (CRT: 18 items, then rand(1,2) a rope pile, else a bomb bag); the bomb box (the 15th),
+; the rope pile and the bomb bag made (the rest not yet); the crate gone ----
+im_crate:
+    LDA #SN_PICKUP               ; (sound)
+    JSR sfx_req
+    STX IMBI
+    LDA #0
+    STA IMN
+imcr_l:
+    LDA #1                    ; the level stream's next: s
+    JSR lr_rand
+    LDX IMN
+    LDA CRTH,X                ; s <= 65535 / N: a hit
+    CMP LRNH
+    BCC imcr_n
+    BNE imcr_hit
+    LDA LRNL
+    CMP CRTL,X
+    BEQ imcr_hit
+    BCC imcr_hit
+imcr_n:
+    INC IMN
+    LDA IMN
+    CMP #19
+    BCC imcr_l
+    LDA #9                    ; (the last: a bomb bag)
+    JMP imcr_mk
+imcr_hit:
+    LDA IMN
+    CMP #18
+    BNE imcr_bx
+    LDA #10                   ; rand(1,2) == 1: a rope pile
+    JMP imcr_mk
+imcr_bx:
+    CMP #14
+    BNE imcr_gone
+    LDA #11                   ; a bomb box
+imcr_mk:
+    JSR im_make
+imcr_gone:
+    LDX IMBI                  ; the crate gone (held: no longer)
+    CPX #$FF
+    BEQ imcr_st
+    JMP im_gone
+imcr_st:
+    LDY #0
+    TYA
+    STA (PTR2),Y
+    LDA #$F8
+    STA MT2
+    STA MT3
+    JMP im_hidexy
+
+im_make:                      ; an item of kind A at IMQ: its slot, still, new this step
+    STA IMQK
+    JSR en_new
+    BCS imk_rr
+    LDY IMQK
+    LDA IKT,Y
+    STA ETYP,X
+    LDA IMQXL
+    SEC
+    SBC IKOX,Y
+    STA EXL,X
+    LDA IMQXH
+    SBC #0
+    STA EXH,X
+    LDA IMQYL
+    SEC
+    SBC IKOY,Y
+    STA EYL,X
+    LDA IMQYH
+    SBC #0
+    STA EYH,X
+    LDA #$FF
+    STA ESTRT,X
+    STA ECNT,X                ; (no level entry)
+    LDA #1
+    STA EACT,X
+    STA EHP,X
+    LDA #$80
+    STA ESTAT,X
+    LDA IKGLO,Y
+    STA EN0GLO,X
+    LDA IKPW,Y
+    STA EN0PW,X
+    LDA IKPG,Y
+    STA EN0PG,X
+    INC NITEM
+imk_rr:
+    RTS
+
+im_gone:                      ; item slot X gone: its level entry (ECNT, unless $FF) too;
+    LDA ECNT,X                ;   no longer held
+    CMP #$FF
+    BEQ img_s
+    STX IMBI
+    STA IMI
+    JSR im_ptr
+    LDY #0
+    TYA
+    STA (PTR2),Y
+    LDX IMBI
+img_s:
+    LDA #ET_NONE
+    STA ETYP,X
+    DEC NITEM
+    INX
+    CPX HOLD
+    BNE img_rr
+    LDA #0
+    STA HOLD
+img_rr:
+    RTS
+
+im_hidexy:                    ; the still sprite at IMQ less (8 - MT2, 8 - MT3)... hidden:
+    LDA IMQXL                 ;   its table entry x (x - 8) / 2, y - 8
+    CLC
+    ADC MT2
+    STA MT0
+    LDA IMQXH
+    ADC #$FF
+    STA MT1
+    LSR MT1
+    ROR MT0
+    LDA IMQYL
+    CLC
+    ADC MT3
+    STA MT2
+    LDA IMQYH
+    ADC #$FF
+    STA MT3
+    JMP obj_hide
+
+im_reskin:                    ; the still sprite of kind A at IMQ (an origin of 8) takes
+    LDA IMQXL                 ;   the open chest's look
+    SEC
+    SBC #8
+    STA MT0
+    LDA IMQXH
+    SBC #0
+    LSR A
+    ROR MT0
+    STA MT1
+    LDA IMQYL
+    SEC
+    SBC #8
+    STA MT2
+    LDA IMQYH
+    SBC #0
+    STA MT3
+    LDX #0
+imrs_l:
+    CPX LVNOBJ
+    BEQ imrs_r
+    LDA OXL,X
+    CMP MT0
+    BNE imrs_n
+    LDA OXH,X
+    CMP MT1
+    BNE imrs_n
+    LDA OYL,X
+    CMP MT2
+    BNE imrs_n
+    LDA OYH,X
+    CMP MT3
+    BNE imrs_n
+    LDA CHOPEN
+    STA OGLO,X
+    LDA CHOPEN+1
+    STA OPW,X
+    LDA CHOPEN+2
+    STA OPG,X
+    RTS
+imrs_n:
+    INX
+    JMP imrs_l
+imrs_r:
+    RTS
+
+; ---- the touch pickups (oPlayer1 lines 2291-2335, not dead or stunned): the first bomb
+; bag (+3 bombs), bomb box (+12), rope pile (+3 ropes) whose box meets x - 8 .. x + 8 by
+; y - 8 .. y + 8, not held, its place not in a solid ----
+im_bags:
+    LDA DEAD
+    ORA STUNNED
+    BEQ imb_go
+    RTS
+imb_go:
+    LDA #ET_BBAG
+    LDY #3
+    JSR imb_one
+    LDA #ET_BBOX
+    LDY #$12
+    JSR imb_one
+    LDA #ET_RPILE
+    LDY #$83                  ; (bit 7: ropes)
+imb_one:
+    STA IMBDL                 ; (the type wanted: im_sload sets IMQK)
+    STY IMN
+    LDX #0
+imb_l:
+    CPX NEN
+    BCS imb_r
+    LDA ETYP,X
+    CMP IMBDL
+    BNE imb_n
+    STX IMBI
+    INX
+    CPX HOLD
+    BEQ imb_n1
+    DEX
+    JSR im_sload
+    JSR im_bagrect
+    BCC imb_n1
+    LDA IMQXL
+    STA MT0
+    LDA IMQXH
+    STA MT1
+    LDA IMQYL
+    STA MT2
+    LDA IMQYH
+    STA MT3
+    JSR im_solid
+    BCS imb_n1
+    LDA IMN                   ; its count, BCD
+    AND #$7F
+    SED
+    CLC
+    BIT IMN
+    BMI imb_rope
+    ADC BOMBS
+    STA BOMBS
+    CLD
+    JMP imb_got
+imb_rope:
+    ADC ROPES
+    STA ROPES
+    CLD
+imb_got:
+    LDA #SN_PICKUP               ; (sound)
+    JSR sfx_req
+    LDX IMBI
+    JMP im_gone
+imb_n1:
+    LDX IMBI
+imb_n:
+    INX
+    JMP imb_l
+imb_r:
+    RTS
+
+im_bagrect:                   ; IMQ's box meets x - 8 .. x + 8, y - 8 .. y + 8: carry set
+    LDY IMQK
+    JSR im_kind8
+    LDA IMQXL
+    SEC
+    SBC PXL
+    STA MT0
+    LDA IMQXH
+    SBC PXH
+    LDY MT0
+    JSR im_near64y
+    BCS imbr_no
+    LDA IMQYL
+    SEC
+    SBC PYL
+    STA MT1
+    LDA IMQYH
+    SBC PYH
+    LDY MT1
+    JSR im_near64y
+    BCS imbr_no
+    LDY IMQK
+    LDA MT0
+    CLC
+    ADC IKX0,Y
+    EOR #$80
+    CMP #137
+    BCS imbr_no
+    LDA MT0
+    CLC
+    ADC IKX1,Y
+    EOR #$80
+    CMP #120
+    BCC imbr_no
+    LDA MT1
+    CLC
+    ADC IKY0,Y
+    EOR #$80
+    CMP #137
+    BCS imbr_no
+    LDA MT1
+    CLC
+    ADC IKY1,Y
+    EOR #$80
+    CMP #120
+    BCC imbr_no
+    SEC
+    RTS
+imbr_no:
+    CLC
+    RTS
+im_kind8:                     ; (im_sload set IMQK to the kind)
+    RTS
+
+; ---- the collision phase (SH_IMLOCK): the held key meeting a locked chest (oLockedChest's
+; collision with oKey): the key gone, the Udjat eye's numbers (not made yet), the chest
+; gone ----
+im_lock:
+    LDX HOLD
+    BEQ iml_r
+    DEX
+    LDA ETYP,X
+    CMP #ET_KEY
+    BNE iml_r
+    STX IMBI
+    JSR im_sload              ; the key's box: KX0 .. KY1 (MT0 .. MT3 as low bytes; within
+    LDY IMQK                  ;   reach, 8-bit offsets from the key)
+    LDA IMQXL
+    STA IMTXL
+    LDA IMQXH
+    STA IMTXH
+    LDA IMQYL
+    STA IMTYL
+    LDA IMQYH
+    STA IMTYH
+    LDA #<GOFF
+    STA PTR2
+    LDA #>GOFF
+    STA PTR2+1
+    LDA #0
+    STA IMI
+    LDA GNOFF
+    STA IMN
+    BEQ iml_r
+imlk_l:
+    LDY #0
+    LDA (PTR2),Y
+    AND #$7F
+    CMP #GO_LOCKEDCHEST
+    BNE imlk_n
+    LDA (PTR2),Y
+    BMI imlk_mv
+    JSR im_tplace
+    LDX #$FF
+    JMP imlk_t
+imlk_mv:
+    LDY #1
+    LDA (PTR2),Y
+    TAX
+    JSR im_sload
+imlk_t:
+    STX IMN+0
+    JSR im_keymeet
+    BCS imlk_hit
+    LDX IMN
+imlk_n:
+    LDA PTR2
+    CLC
+    ADC #6
+    STA PTR2
+    BCC imlk_c
+    INC PTR2+1
+imlk_c:
+    INC IMI
+    LDA IMI
+    CMP GNOFF
+    BCC imlk_l
+iml_r:
+    RTS
+imlk_hit:
+    LDA PTR2                  ; the key gone (its entry's clearing moves PTR2: kept)
+    PHA
+    LDA PTR2+1
+    PHA
+    LDX IMBI
+    JSR im_gone
+    PLA
+    STA PTR2+1
+    PLA
+    STA PTR2
+    LDA #4                    ; the Udjat eye's xVel: rand(0,3) - rand(0,3)
+    JSR lr_rand
+    LDA #4
+    JSR lr_rand
+    LDX IMN                   ; the chest gone
+    CPX #$FF
+    BEQ imlk_st
+    JMP im_gone
+imlk_st:
+    LDY #0
+    TYA
+    STA (PTR2),Y
+    LDA #$F8
+    STA MT2
+    STA MT3
+    JMP im_hidexy
+
+im_keymeet:                   ; the key's box (at IMT) and the locked chest's (at IMQ) meet:
+    LDA IMQXL                 ;   carry set. dx = chest - key, |dx| < 64
+    SEC
+    SBC IMTXL
+    STA MT0
+    LDA IMQXH
+    SBC IMTXH
+    LDY MT0
+    JSR im_near64y
+    BCS imkm_no
+    LDA IMQYL
+    SEC
+    SBC IMTYL
+    STA MT1
+    LDA IMQYH
+    SBC IMTYH
+    LDY MT1
+    JSR im_near64y
+    BCS imkm_no
+    LDA MT0                   ; dx + chest.x0 <= key.x1 and dx + chest.x1 >= key.x0
+    CLC
+    ADC IKX0+7
+    SEC
+    SBC IKX1+8
+    BMI imkm_x1
+    BNE imkm_no
+imkm_x1:
+    LDA MT0
+    CLC
+    ADC IKX1+7
+    SEC
+    SBC IKX0+8
+    BMI imkm_no
+    LDA MT1
+    CLC
+    ADC IKY0+7
+    SEC
+    SBC IKY1+8
+    BMI imkm_y1
+    BNE imkm_no
+imkm_y1:
+    LDA MT1
+    CLC
+    ADC IKY1+7
+    SEC
+    SBC IKY0+8
+    BMI imkm_no
+    SEC
+    RTS
+imkm_no:
+    CLC
+    RTS

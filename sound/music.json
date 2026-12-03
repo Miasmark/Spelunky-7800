@@ -1,0 +1,170 @@
+{
+  "player": {
+    "prefix": "MU",
+    "zp": "$9D",
+    "ram": "$2100",
+    "pokey": "$2132",
+    "channels": [
+      1,
+      2,
+      3,
+      4
+    ]
+  },
+  "instruments": {
+    "lead": {
+      "dist": 5,
+      "volume": [
+        10,
+        9,
+        8,
+        7,
+        6,
+        6,
+        5
+      ]
+    },
+    "support": {
+      "dist": 5,
+      "volume": [
+        7,
+        6,
+        5,
+        5,
+        4
+      ]
+    },
+    "bass": {
+      "dist": 6,
+      "volume": [
+        10,
+        9,
+        8,
+        7
+      ]
+    },
+    "violin": {
+      "dist": 5,
+      "volume": [
+        7,
+        8,
+        8,
+        7,
+        7,
+        6,
+        6,
+        6,
+        5,
+        5,
+        5,
+        5
+      ]
+    },
+    "synth": {
+      "dist": 5,
+      "volume": [
+        6,
+        6,
+        5,
+        5,
+        5,
+        4,
+        4,
+        4,
+        3
+      ]
+    },
+    "strings": {
+      "dist": 5,
+      "volume": [
+        2,
+        3,
+        4,
+        5,
+        5,
+        6,
+        6,
+        6
+      ]
+    }
+  },
+  "songs": [
+    {
+      "name": "cave",
+      "root": "../build/source/music",
+      "voices": [
+        {
+          "channel": 1,
+          "file": "spelunky_cave.mid",
+          "track": 3,
+          "instrument": "lead"
+        },
+        {
+          "channel": 2,
+          "file": "spelunky_cave.mid",
+          "track": 2,
+          "instrument": "support"
+        },
+        {
+          "channel": 3,
+          "file": "spelunky_cave.mid",
+          "track": 4,
+          "instrument": "bass"
+        }
+      ],
+      "drums": {
+        "file": "spelunky_cave.mid",
+        "track": 5,
+        "map": {
+          "35": "kick",
+          "38": "snare",
+          "44": "hat",
+          "46": "ohat"
+        }
+      }
+    },
+    {
+      "name": "title",
+      "root": "../build/source/music",
+      "voices": [
+        {
+          "channel": 1,
+          "file": "title_arr4.mid",
+          "track": 1,
+          "instrument": "lead",
+          "bars": 24
+        },
+        {
+          "channel": 2,
+          "file": "title_arr4.mid",
+          "track": 2,
+          "instrument": "violin",
+          "bars": 24
+        },
+        {
+          "channel": 3,
+          "file": "title_arr4.mid",
+          "track": 3,
+          "instrument": "synth",
+          "bars": 24
+        },
+        {
+          "channel": 4,
+          "file": "title_arr4.mid",
+          "track": 4,
+          "instrument": "strings",
+          "bars": 24
+        }
+      ],
+      "drums": {
+        "file": "title_arr4.mid",
+        "track": 5,
+        "map": {
+          "35": "kick",
+          "38": "snare",
+          "40": "kicksnare"
+        }
+      }
+    }
+  ]
+}

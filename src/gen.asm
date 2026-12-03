@@ -9,7 +9,9 @@
 ; The work, in the CPU's bank RAM ($6000-$7FFF, free while a level loads):
 ;   GGRID  a byte a cell, 43 x the rows (column 42 holds the two border bricks the
 ;          original makes at x = 672): bits 0-4 the kind (GK_*), 5-7 the sprite
-;   GFLG   a byte a cell: bit 0 invincible
+;   GFLG   a byte a cell: bit 0 invincible, 1 a shop's wall, 2-4 the things' classes
+;          marked, 5-6 an overhang (bgCaveTop's first or second tile), 7 the dice
+;          sign's top-left (bgDiceSign, 48 x 32: a craps shop's "Q")
 ;   GSOL   the solids in creation order (GM's instance order, for `with oSolid`
 ;          and `with oBrick`): their cells, x and y ($FF x: destroyed)
 ;   GOFF   the objects off the grid (treasure, items...): kind, x, y (4 bytes)
@@ -1362,13 +1364,13 @@ rtl_go:
 
 TSYM:
     .byte $31,$32,$4C,$50,$37,$34,$39,$41,$78,$61,$49,$42,$71,$2B,$2E,$62
-    .byte $6C,$4B,$6B,$69,$64,$44,$73,$53,$54,$4D,0
+    .byte $6C,$4B,$6B,$69,$64,$44,$73,$53,$54,$4D,$51,0
 TJLO:
     .byte <t_1,<t_2,<t_L,<t_P,<t_7,<t_4,<t_9,<t_A,<t_x,<t_a,<t_I,<t_B,<t_q,<t_plus,<t_dot,<t_b
-    .byte <t_l,<t_K,<t_k,<t_i,<t_d,<t_D,<t_s,<t_S,<t_T,<t_M
+    .byte <t_l,<t_K,<t_k,<t_i,<t_d,<t_D,<t_s,<t_S,<t_T,<t_M,<t_Q
 TJHI:
     .byte >t_1,>t_2,>t_L,>t_P,>t_7,>t_4,>t_9,>t_A,>t_x,>t_a,>t_I,>t_B,>t_q,>t_plus,>t_dot,>t_b
-    .byte >t_l,>t_K,>t_k,>t_i,>t_d,>t_D,>t_s,>t_S,>t_T,>t_M
+    .byte >t_l,>t_K,>t_k,>t_i,>t_d,>t_D,>t_s,>t_S,>t_T,>t_M,>t_Q
 
 ; ---- helpers at (GCX, GCY) ----
 is_solid:                     ; a solid on the cell: Z clear
@@ -1616,14 +1618,42 @@ t_I:
     STA EIDY1H
     RTS
 t_B:
-    LDA #GO_TIKI              ; the tiki head, then its arms' two rand(0,2)
-    LDX #16
+    LDA #GO_TIKI              ; the tiki head, then its arms' two rand(0,2), kept in its
+    LDX #16                   ;   var (right | left << 4: the level's tiles)
     LDY #12
     JSR off_at
     LDA #3
     JSR rnd_a
+    PHA
     LDA #3
-    JMP rnd_a
+    JSR rnd_a
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    STA RT0
+    PLA
+    ORA RT0
+    TAX
+    LDA GOFFP                 ; the entry just made: its var
+    SEC
+    SBC #6
+    STA GPT2
+    LDA GOFFP+1
+    SBC #0
+    STA GPT2+1
+    TXA
+    LDY #1
+    STA (GPT2),Y
+    RTS
+t_Q:
+    LDA RSHOP                 ; a craps shop's dice sign (no roll): GFLG bit 7
+    CMP #5
+    BNE tq_r
+    LDA #$80
+    JMP gflag
+tq_r:
+    RTS
 t_q:
     LDA #6                    ; rand(1,6), then a high-end item
     JSR rnd_a

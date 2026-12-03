@@ -179,3 +179,165 @@ every bank that can be in while a level is shown (only the area's).
   frame (its median is about 11K cycles a frame now).
 - So 16-line zones stay; 8-line zones are the fallback if the RAM sprite set outgrows
   its block. Fewer frames, and the area half used fully, come first.
+
+## What the Mines still need (2026-12-02)
+
+After the player, whip, bombs, ropes, spikes, arrow traps, snakes, bats and spiders.
+CPU bytes are estimates: the ported enemies came to about 4-8 bytes of 6502 per line of
+the original's GML. MARIA columns are every frame of every sprite the objects' code
+sets, at the cart's scale, with a mirrored copy where the original has one facing
+(`build/harness/artneed.py`; frame 0 of the items, chests, crates and rocks is already
+placed).
+
+| thing | GML lines | CPU (est.) | MARIA columns |
+|---|---|---|---|
+| **the basic game's step 5** | | | |
+| caveman | 301 | 1.5-2K | 80 |
+| giant spider (hanging, then loose) | 281 | 1.3-1.8K | 214 |
+| scarab (built 2026-12-02: 2.2K in bank 4, its speeds in 8.16) | 95 | 0.5K | 6 |
+| rocks, jars, skulls, bones; carrying and throwing | 225+ | 2-3K | 24 |
+| crates, chests, the locked chest and key | 76 | 0.5-1K | 18 |
+| gold chunks and nuggets (bricks, chests) | 94 | 0.5K | 2 |
+| *step 5 in all* | | *6.5-9K* | *344* |
+| **later** | | | |
+| the damsel | 443 | 2.5-3.5K | 224 |
+| the shopkeeper and the shops | 678+ | 4-5K | 138 |
+| the idol trap and its boulder | 160 | 0.8-1K | 74 |
+| the ghost (the time limit) | 96 | 0.5K | 216 |
+| the items and their effects (26 kinds) | | 3-5K | 94 |
+| lamps (dark levels); blood, rubble, flames | | 1K | 27 |
+| Kali's altar | | 1-2K | |
+| *later in all* | | *13-18K* | *773* |
+
+**The room after the scarab** (build of 2026-12-02, late): the Mines' bank 1, 13,265 of
+16,384 (3.1K free); bank 4, 3,898 of its 12K from $9000 (8.4K free); the fixed bank's
+code to $FF06 (122 bytes before $FF80); the RAM sprite block 196 of 214 columns.
+
+**The room** (build of 2026-12-02, before the caveman): the Mines' bank 9,095 of 16,384 (7.3K free); the
+shell's bank 2, 871 (15.5K free); bank 3 free in the game (it holds the preloaded
+level's state only in test carts); bank 4 free; the builder's bank 6, 7,105 (9.3K
+free); the fixed bank about 520. MARIA: 58 columns in the fixed half, 512 in an area
+bank's half, about 214 in a RAM block at $6000 if the character map moves.
+
+- **CPU:** step 5 alone nearly fills the Mines' bank, and everything after it doesn't
+  fit in one bank. The Mines' play code will spill into a second bank (4), called
+  mid-frame through fixed-bank wrappers. Every bank in during play then needs the
+  same MARIA bytes as the Mines' bank: per-bank copies of the Mines' sprite blocks in
+  banks 1, 4 and 6. With those copies, cell_fix can stay in bank 6 (its data is the
+  Mines' own) and the 3.3K stays free in bank 1.
+- **MARIA:** about 1,100 columns asked for against about 780 to be had. Step 5's 344
+  fits. Later, the three big ones (the ghost, the damsel, the giant spider: over 200
+  each) need fewer frames.
+
+## The area's sprites in MARIA's RAM (2026-12-02, built)
+
+The user's choice among four ways to find sprite room (FINDINGS "cell_fix's bank 6
+visit, measured"): no bank holds MARIA bytes, so every mid-frame switch stays harmless.
+
+| MARIA's RAM | holds |
+|---|---|
+| $4000-$4FFF | the level's characters (the builder) |
+| $5000-$5FFF | zero, but the map's rows 0-15 in columns 214-255 |
+| $6000-$6FFF | the area's sprite block, columns 0-213; the map's rows 16-31 in 214-255 |
+| $7000-$7FFF | zero, but the map's rows 32-33 (up to 47) in columns 214-255 |
+
+- **The map:** row r at $50D6 + 256 r (the CPU writes $D0D6 + 256 r): 42 bytes that end
+  at a page's last byte, so a header's address never crosses a page (`ROWLO`/`ROWHI`,
+  the builder's `MAPW` stepping a page a row, `lb_cellfix`). 48 rows fit; Olmec's 55
+  will need its map to take more columns.
+- **The sprite block:** `area.Sprites` places the area's own frames there (`RAM_OBJS`:
+  the Mines' enemies; `RAM_NAMES`: the arrows) at page $60, the rest in the fixed half
+  as before. Its image (4K, `Sprites.ram`) is in bank 4's CPU half; the shell's clear
+  (every load, MARIA idle) zeroes $5000-$5FFF and $7000-$7FFF and copies it to $6000,
+  before the builder writes the map. A sprite straddling two zones reads up to 15
+  pages above and below its block, which is why those pages stay zero in columns
+  0-213.
+- **A preloaded level** (`--fixed`) copies its map to the CPU's $6000 first and then a
+  row at a time to MARIA's (the shell), before the generator's state fills $6000 again.
+- **Room after the move:** fixed half $C0 256 of 256, $E0 176 of 256 (80 free); the RAM
+  block 22 of 214 (192 free).
+
+## The room, measured and projected (2026-12-02, after moving treasure)
+
+`build/harness/bankuse.py` (each CPU bank to its last byte that isn't the $FF fill;
+the fixed bank from the build report, $FF80 on reserved):
+
+| bank | holds | used | free |
+|---|---|---|---|
+| 0 | reset data (tables copied to RAM) | 10,984 | 5,400 |
+| 1 | the Mines | 13,509 | 2,875 |
+| 2 | the shell, things (treasure) | 2,775 | 13,609 |
+| 3 | (test carts: the preloaded level) | 0 | 16,384 |
+| 4 | the RAM sprite image (4K), the Mines' second | 8,113 | 8,271 |
+| 5 | the generator (Mines templates raw, 6K) | 14,985 | 1,399 |
+| 6 | the builder | 7,085 | 9,299 |
+| 7 | fixed | to $FD14 | 619 |
+| | | | **about 57,850 (56.5K)** |
+
+**What step 5 has cost so far:** about 12.6K of code (hazards 2.3K, caveman 3.2K, webs
+and giant spider 2.3K, scarab 2.5K, moving treasure 1.7K net) and the 4K sprite image,
+against estimates of 4.5 bytes a GML line. The real rate has been 8-14 bytes a line
+(the scarab 26: its double-precision speeds), about twice the estimate.
+
+**What is left, at the measured rate** (GML lines from the table above, about 10 bytes a
+line; the generators and art from LEVELGEN.md):
+
+| part | about |
+|---|---|
+| the Mines' step 5 (rocks, jars, skulls, carrying; crates, chests, key) | 3-4K |
+| shared: shopkeeper and shops, damsel, Kali, skeleton, ghost | 14K |
+| the items (52 objects) | 15-20K |
+| the Jungle / the Ice Caves / the Temple / Olmec (objects) | 22K / 12K / 12K / 3.5K |
+| their generation (rules and packed templates; specials) | about 20K (packing the Mines' templates gives back 4K) |
+| their builder data and RAM sprite images | 12-15K |
+| sound (a POKEY driver and effects), transitions, the ending | 3-5K |
+| **in all** | **about 120-130K against 56K** |
+
+**MARIA is the harder limit:** the RAM sprite block has 18 of 214 columns left, and the
+Mines' later parts alone ask for about 770 (AREAS "What the Mines still need"). MARIA's
+ROM in banks 0-6 (about 112K) is unused since the area sprites moved to her RAM; using
+it means identical MARIA copies in every bank switched in mid-frame (1, 2, 4, 6).
+
+## Packing the CPU side (2026-12-02, measured)
+
+The user's point: unpacking is already in the plan (sprites into MARIA's RAM), so the
+CPU's data can be packed too. Only data: code can't run from cart RAM (the BankSet rule),
+and console RAM is the lists'. `build/harness/packscope.py` on the game build (zlib as
+the best a large unpacker reaches; "lz" a simple LZ4-like stream, about 150 bytes of
+6502):
+
+| block | raw | zlib | lz |
+|---|---|---|---|
+| bank 0: the preloaded level (test carts only) | 7,168 | 1,860 | 2,813 |
+| bank 0: the RAM tables | 3,816 | 1,533 | 1,961 |
+| bank 4: the RAM sprite image | 4,096 | 1,385 | 1,960 |
+| bank 5: the generator (its 6K templates packed: 2.0K, LEVELGEN.md) | 14,985 | 6,404 | 8,969 |
+| bank 6: the builder | 7,085 | 4,035 | 5,151 |
+| (code, for comparison: bank 1) | 13,509 | 8,099 | 11,513 |
+
+- **The preloaded level is dead weight in the game:** the generator makes every level;
+  only the comparison carts start in the original's. Packed into a test-only bank, or
+  dropped from the game build: 7K back in bank 0.
+- **What packing gives back now:** about 15K (the preloaded level 7K, the templates 4K,
+  the sprite image 2K, the RAM tables 2K), and about half of every later area's data
+  (templates, layers, sprite images: a third or more of an area's cost).
+- **The double-precision rule is dropped** (the user, 2026-12-02: overkill at this
+  resolution): 8.8 and the cheap tables; rare one-pixel differences from the original's
+  rounding noise are accepted and noted.
+- **Triangulum's packing, compared** (its FINDINGS "3a", "The title's pictures packed",
+  "13. Mask-per-cell", "Bank 2's text as tokens"): the same principle (data only,
+  unpacked by a small fixed-bank routine while nothing is shown), with a format fitted
+  to each kind of data: zero runs (`rle_pack` / `su_run`, about 40 bytes of 6502) for
+  pictures, rectangles of masked cells for the ship's patch lists, word tokens for text.
+  Its zero-run format on this cart's data:
+
+  | block | raw | zero runs | lz | zlib |
+  |---|---|---|---|---|
+  | the preloaded level | 7,168 | 3,292 | 2,813 | 1,860 |
+  | the RAM tables | 3,816 | 2,543 | 1,961 | 1,533 |
+  | the sprite image | 4,096 | 2,058 | 1,960 | 1,385 |
+
+  Zero runs come within 100 bytes of the LZ on the sprite image, the kind of data later
+  areas add most of; the LZ is clearly ahead only on the tables, several of which
+  (squares, RINV, NOISE) the reset could work out instead of storing.
+

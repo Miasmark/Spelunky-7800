@@ -264,6 +264,14 @@ Results are in `SCROLLTEST.md`; how it got there is here.
   tests were unchanged by it.
 - **In `moveTo` the player's pixel step happens even when the pushed block can't move:**
   the `break` leaves the `with`, not the `for`. Ported as written.
+  - **What that does in play (2026-12-03, the user's report):** pushing a block that
+    can't move walks the player into it, a pixel at a time, until the player's edge meets
+    the wall behind it. Nothing in the original stops this: the step's push branch
+    (`characterStepEvent` lines 140-167) adds to `xAcc` with no check of the block's way,
+    and no object pushes the player out of a push block. The fix would be one branch in
+    `move_x` (stop when `blk_push` leaves the block where it was), and the same one-line
+    change to `moveTo.gml` in the reference run, so the comparisons still hold.
+    **The user's decision: kept as the original does it.**
 - **The original's oldest-instance rule:** `getIdCollisionRight` returns the lowest id on
   the line. The map's cells are older than push blocks (`scrSetupWalls` makes the blocks
   late), so a wall beside a block stops the player rather than pushing.
@@ -434,3 +442,602 @@ Results are in `SCROLLTEST.md`; how it got there is here.
 - **The logic map could have run into the slots:** at $4000 it is W x H bytes, and Olmec's
   room (42 x 55) would have reached $4906, over the slots at $4700. They moved to $4B00,
   and the build now checks the map's size.
+
+## The level builder's cells from the generator's output (2026-12-01)
+
+- **The Kali head was drawn a cell off:** `budget.analyse` put a static sprite's 16 x 16
+  parts at its x, y without subtracting the sprite's origin. Only `sKaliHead1-3`
+  (32 x 32, origin 16, 16) has a non-zero origin among the grid's static sprites, so only
+  the Kali head moved (seven cells differed on each Kali level). Fixed in `analyse`.
+- **What the generator didn't keep:** the tiki's two arm rolls (rolled to keep the
+  random numbers in step, then dropped), and the craps shop's dice sign ("Q": no roll,
+  so no handler). The comparisons couldn't see either, as neither changes the random
+  numbers or the grid. The level builder's cells check (`cells: 0 cells differ` in
+  `gencmp.py`) now does.
+- **Every thing's look at the start follows from its kind:** over 40 levels each thing
+  is its object's own sprite at frame 0 (the Kali head's frame comes from its var). The
+  enemies' create events set constant states (the snake faces right, xVel 2.5; the
+  bat's xVel is set in its step), so the slots need no stored rolls.
+
+## The area's art fixed (2026-12-01)
+
+- **Composing the looks from layers costs almost nothing:** each layer quantized once in
+  its own palette, recoloured by a 3-entry table and laid far to near, comes within 0.4
+  of quantizing the original's composite directly (rms 30.6 against 30.2 a pixel). The
+  palette rule (most opaque pixels) costs more: 2-4 against each cell's best palette.
+- **Fixed palettes merge looks:** a level's 53-74 stacks make only 23-26 characters.
+  Stacks that differ only by the background's details (`bgExtras`) come out the same,
+  because those details are dark enough to quantize to the background's colour. They
+  were lost the same way in the per-level build.
+- **The player shares a sprite palette with the damsel** in the fixed grouping (six
+  palettes for the Mines' 50 sprite kinds).
+
+## The level builder (2026-12-01)
+
+- **Most of the background's art doesn't show:** in the Mines' two fixed palettes, 50 of
+  the 89 layers quantize entirely to the background's colour. That includes every
+  background detail (`bgExtras`) and the whole Kali body behind the sacrificial altar,
+  and it was so in the per-level build too. A darker colour in palette 1 (or a third
+  terrain palette) would bring them back, at the cost of more palette runs.
+- **No terrain layer is fully opaque** once halved and quantized (the bricks' edges
+  have clear pixels), so a nearer layer never hides a farther one completely.
+- **The test reads MARIA's RAM:** the fork keeps a bank-RAM cart's RAM in one save item,
+  `m_ram` (32K: the CPU's half at offsets 0-$3FFF, MARIA's at $4000-$7FFF), which Lua
+  reads with `emu.item(dev.items["0/m_ram"]):read(addr)`.
+- **The 16 push blocks are the game's cap, and one level in 100 reached it.** A level
+  with more would stop the builder (a BRK). Open: what to do with the rest (still
+  solids, or more slots).
+
+## The level loop (2026-12-01)
+
+- **The "false alarm" at $7EFF and $7E3F was the harness's own read, and it could spoil
+  a dump.** The fork's bank-RAM window (`a7800.cpp`, `bankram_window_r`) returns $FF, and
+  warns once, for any read made while the CPU's SYNC line is up. That is its test for an
+  opcode fetch, but a Lua read at a frame's end can meet the CPU mid-fetch too. One loop
+  test dumped the CPU's whole half as $FF that way. The harnesses (`gencmp.py`,
+  `lbcmp.py`, the loop test) now read the CPU's half from the cart's `m_ram` item
+  (offset = address - $4000), and their warning filters are gone. With them, a run that
+  never reads RAM gave no warnings either.
+- **The dark level's input is the seconds, not the time:** oTransition sets
+  `noDarkLevel` from floor(xtime / 1000) after taking whole minutes off, so a level left
+  at 1:10 (10 s) forbids a dark level as one left at 0:10 does. And `xtime` gains
+  room_speed (30) a step, so its "seconds" are 33.3 steps, not 30.
+
+## The DLL covers MARIA's whole DMA window, as retail games' do (2026-12-01)
+
+Asked whether the blank zones above and below the picture are needed: nine retail
+games' live DLLs (`build/harness/dllwalk.lua`: the address written to DPPH/DPPL, then
+the entries walked at frame 900, attract or title screens) all cover at least the 243
+lines from raster 16 to 258. Zones in lines, `b` an empty list, `i` a DLI:
+
+| game | DLL | lines in the entries walked |
+|---|---|---|
+| Ace of Aces | 16b 9b 16 8 x8 16 16 16b x5 16bi 10b | 243 |
+| Asteroids | 16b 8b 16 x12 2b 16bi 9b | 243 |
+| Centipede | 16b 8b 8 1b 8i 8 x21 8b 1b 15bi 8b 1bi 1b | 243 |
+| Choplifter | 9 8b 8b 8 x23 ... 8b 8b 8b 1bi 3 | 245 |
+| Commando | 16bi 16b 16b (8 5b) x8 8 16b x6 | 256 |
+| Desert Falcon | 16b 9b 8b 16b 8i ... 16b 16b 16bi | 257 |
+| Dig Dug | 8b 16b 12b 12i ... 12b 12b 13bi | 253 |
+| Donkey Kong | 8 x31 (all with lists, 8i last) | 248 |
+| Fatal Run | 8b 8b 8b 1b 16 x11 3b 8i 2b 8 16b 9b | 247 |
+
+- **Every game covers the window.** MARIA reads a DLL entry for every line she DMAs,
+  shown on a TV or not, and stops only at vertical blank. A DLL that ends early has her
+  read whatever bytes follow as entries: stray graphics, DMA time, and DLI bits (NMIs).
+- **Blank zones are the usual filler, not a rule.** Most games point the lines they
+  don't draw at an empty list; 16 + 9 (or 8) at the top is common (Ace of Aces,
+  Asteroids, Centipede, Desert Falcon, Planet Smashers). Donkey Kong fills the window
+  with 8-line zones that all have lists. Choplifter's first zone is a 9-line one with
+  a list.
+- Several run past 243 (Commando 256, Desert Falcon 257): entries past the window are
+  never read.
+- The game's and the title's 25 + ... + 26 match this. A blank line still costs MARIA's
+  per-line DMA (about 5.6 CPU cycles), drawn or not.
+
+## The whip (2026-12-01)
+
+- **Holding the attack is the run key:** characterStepEvent counts `runHeld` while the
+  attack is held and the player isn't whipping. With no run key on the pad, button 2
+  both whips and runs fast, as on the original's keyboard.
+- **"Image before the advance":** the original tests the attack's `image_index` in its
+  step before GameMaker advances it, while the port's engine has already added the
+  step's speed. The whips' frames are found from `ANIM` - 1.
+- **Budget:** the fixed bank has about 1.1K left, and the RAM tables 125 bytes. Code
+  that runs only at a load or on the title (`level_new`, `lv_copy`, `title`,
+  `hud_init`) could move to a bank of its own: MARIA reads only the fixed half and
+  console RAM on the title, and nothing during a load.
+
+## Bombs: what the explosion tests found (2026-12-01)
+
+- **The reference skipped GameMaker's "set variable" action.** gmrun ran code actions,
+  `action_kill_object` and `action_execute_script`, and only counted the rest. Fifteen
+  objects set `image_speed` that way in their create event (action 611), oExplosion's
+  0.8 among them, so the reference's explosions ran at 1 and lived 10 steps, not 13.
+  The cart had 0.8 from the start; a player caught in a blast showed it (the
+  reference's hits stopped three steps early). gmrun now runs action 611. Every use
+  sets `image_speed` to a number. The other actions in the dump are comments (605)
+  and two `action_if`s in objects the reference doesn't step (408).
+- **One level stream for the player, bombs, explosions and solids.** The reference
+  draws their `rand` calls from one LFSR (`gmrun.LEVEL_SEED`), as the cart does, so a
+  number drawn on one side and not the other shows at once. Enemies keep a stream
+  each; everything else (blood, flames, rubble) uses Python's, as their effects aren't
+  ported. A dropped bomb's knockback parted at step 146 because the original's
+  burning (line 462) draws 1-3 numbers a step for 50 steps. The cart now draws them
+  too (`pl_burn`), with no flame.
+- **Collisions in creation order.** GM8 runs an object's collision events against the
+  other instances in instance order; the reference sorts its targets by id.
+- **A life byte that could wrap.** The original stops hurting the player once life is
+  under -99 (the hazard block at line 1763 needs -99 or more, and the player shown).
+  The cart had no such gate: one blast took life from 0 to -120 (10 a step), and a
+  second (a chain) would pass -128, which a signed byte reads as positive. `pl_gib`
+  now hides the player and closes the block, so life stops at -109 at the lowest.
+- **Thrown things hurt enemies** (oItem line 312): a thrown bomb kills a snake before
+  it goes off. Any thrown item will need the same code (`bomb_hits` takes the slot).
+- **Room after part 2:** fixed bank code `$C000-$FADD` (15,070 bytes), the Mines' bank
+  6,289 bytes, the shell 856.
+
+## Ropes (2026-12-01)
+
+- **`move_snap(16, 1)` is not a 16 x 16 snap.** Its arguments are the grid's width and
+  height: the rope's x goes to the 16s, its y to whole pixels. Snapping y to 16 put
+  ropes up to 8 pixels off; the reference had it right.
+- **The original's view moves inside a step.** Looking up or down shifts `view_yview`
+  in the player's step, and GameMaker's follow (and the room's edges) put it back only
+  at the step's end, so instances stepping after the player test against the moved
+  view. At the room's top that view is at -4 for the rest of the step, so a snake at
+  the view's foot stops. The cart had no looking up or down at all, which no earlier
+  test met because none held up or down that long.
+- **Bombs and ropes need life above 0:** kBombPressed and kRopePressed are read only
+  while global.plife > 0 (oPlayer1 lines 676-680), so a dead player throws nothing.
+- **Logging ropes:** two ropes can share a column and overlap. The log gives each
+  rope's top and one count of all segments, which both sides can state exactly.
+- **Room after ropes:** fixed bank code `$C000-$FD59` (15,706 bytes): about 550 bytes
+  left before `$FF80`. The rope's tests (`rope_box`, 200 bytes) and its
+  throw live there because the player's code does; its step and its draw are in the
+  Mines' bank (6,864 bytes).
+
+## Hazards (2026-12-02)
+
+- **The view starts at the room's (0, 0).** GameMaker places the view from the room's
+  settings and the follow's borders move it; the cart centred it on the player, which
+  is 32 pixels off when the entrance is right of x 192. An enemy at the view's left
+  edge stepped in the cart and stood in the original.
+- **x.4 in doubles.** moveTo moves frac(|v|) as one pixel every round(1 / frac) steps.
+  For x.4 that fraction is 0.4 for 0.4, 0.3999999999999999 for 1.4 to 3.4 and
+  0.40000000000000036 from 4.4 up, so round(1 / frac) is 2, 3, then 2 again (2.5 and
+  halves to even, or just above or below it). A knockback of -8 slowed by 0.3 is -2.4
+  and moves on 3's steps. The cart already marks a gravity sum's x.4 by its side of
+  0.4 (fraction 101 below, 102 above, which RINV counts 3 and 2), so the fix is in the
+  multiply: `vscale` keeps a product's 1.4 .. 3.4 as 101. A first try changed
+  `steps_of` for every x.4 and broke the bombs and spiders, whose sums (0.2 * 7 =
+  1.4000000000000001) sit above 0.4. Products of other kinds (6 * 0.4 =
+  2.4000000000000004) would still round the other way; 0.4 is the only tenth this hits.
+- **Bats and hanging spiders replace oEnemy's step**; snakes and spiders inherit it,
+  so only those two die on spikes (and walk into the other oEnemy tests later: water,
+  lava).
+- **sSpikesBlood's box starts a pixel lower** (y + 4) than sSpikes' (y + 3), so the
+  blood is kept in the logic map (bit 32) though it isn't drawn yet.
+- **MARIA's sprite columns:** after the arrows, block $C0 has all 256 in use and $E0
+  198. The caveman, the giant spider and the scarab need room: a third block, or per-bank
+  copies in the Mines' MARIA half.
+
+## cell_fix's bank 6 visit, measured (2026-12-02)
+
+An explosion redraws each changed cell through `cell_fix`, which switches to bank 6
+(the builder: `lb_cellfix`, `lb_insert`, `lb_resolve`) in the middle of the step, so in
+the middle of a frame. It is harmless only while banks 0-6 have zeros in MARIA's half.
+Two ways to keep area sprites in the Mines' MARIA half, measured before choosing:
+
+- **The code and data it needs** (`build/harness/cfscope.py`: everything reachable
+  from `lb_cellfix`): 3,309 of bank 6's 7,105 bytes, 693 of code and 2,616 of tables.
+  The tables: the Mines' 40 terrain layers (32 bytes each, 1,280), KLAYER, X01, X10
+  and NMASK (256 each), the grid's and logic map's rows, the layers' homes, ranks and
+  pointers. The layers are the Mines' own, so bank 6 is already the Mines' builder.
+- **Its time** (profiling marks 58/59 in `cell_fix`, `build/harness/mkcf.py` ->
+  `cf.lua`, `--prof` carts, the explosion tests):
+
+| run | step | visits | cycles (DMA on) | cycles (CPU only) |
+|---|---|---|---|---|
+| a thrown bomb | 140 | 11 | 4,629 | 2,662 |
+| two bombs, chained | 146 | 11 | 9,749 | 7,304 |
+| | 161 | 7 | 3,219 | 1,879 |
+
+  A visit is 242 cycles when the cell's stack already has a character, up to 4,884
+  (CPU) when `lb_resolve` composes a new one. A blast makes up to 11 visits in one
+  step (the destroyed blocks, the overhangs above and below, spikes on them).
+- **The windows where a switch is safe:** MARIA fetches graphics only in the lines
+  with lists (41-232), so the blank lines below and above and vblank (about 70 lines,
+  near 7,900 cycles a frame, less what already runs there) could take queued visits.
+  The chained step's 7,304 cycles would fill one window or spread over two frames.
+- A write tap on the bank register (`$8000`) stops firing after the first switch to
+  bank 6: MAME drops it when the window's handlers change. Time bank visits with marks.
+
+## The caveman (2026-12-02)
+
+- **`isLevel()` takes no argument.** The explosion's solids test is `isLevel("rTutorial")
+  or (in the view +-16)`, and isLevel ignores the room it's given, so in any level
+  it's true: a blast destroys solids anywhere. The cart tested the view and kept
+  blocks a blast one pixel out of view should have broken; the test is gone.
+- **The reference lacked `sprite_width` and `sprite_height`** (gmrun's missing
+  variables counted them). The caveman sets its collision bounds from them, so the
+  reference's caveman had an empty box and sank through the floor. gmrun now has them
+  (and `sprite_xoffset`, `sprite_yoffset`). oEnemy's water and lava tests read them
+  too (none in the Mines).
+- **The reference had no motion phase.** GameMaker moves instances with a `speed`
+  between the step and the collision events; the caveman's sight is the only thing in
+  the Mines that uses it (the hawkman's and the yeti's are elsewhere).
+- **Sums of 0.6 in 8.8 drift from twentieths.** A bounce halves a speed, and every
+  +0.6 after it adds 0.4/256 of error: three steps on, 0.15 is 0.156, which moveTo
+  takes every 6 steps, not 7. Kept in 1/320ths, exact (for the caveman for now; the
+  player's dead bounces have the same drift).
+
+## Webs and the giant spider (2026-12-02)
+
+- **x.4 products depend on the factor.** 8 * 0.3 is 2.3999999999999999 (moveTo: 3
+  steps), 7 * 0.2 is 1.4000000000000001 and 3 * 0.8 is 2.4000000000000004 (2 steps).
+  vscale's "101" rule now applies to * 0.3 only, and the friction multiply takes 0.2
+  exactly (1/5); 51/256 for 0.2 had made 1.3945.
+- **The enemies' fast collision tests reach 3 x 3 cells** around a corner: enough for
+  16-pixel enemies, not for the giant spider's x + 30 or y + 32 (it fell through the
+  floor). Big enemies take the slow tests.
+- **The fixed bank is nearly full:** code to `$FEFD` (16,126 bytes), 130 bytes before
+  `$FF80`. What runs only in play and is area-specific should move to the area's banks;
+  the next fixed-bank addition needs room found first.
+
+## The scarab and free-flying arrows (2026-12-02)
+
+- **The scarab's speeds need 16 fraction bits.** It flies at 4 cos(dir), -4 sin(dir),
+  then 0.5 slower each step; moveTo moves floor(|v|) and one pixel more every
+  round(1 / frac(|v|)) steps. In 8.8, 59 of the 722 integer-angle speeds and 2,224 of
+  25,696 flee speeds move differently (`build/harness/scarabmath.py`); in 8.16 with n
+  worked out exactly, none of the angles and only cases whose n is 10 or more (a pixel
+  at rare times) differ, apart from the doubles' own noise below.
+- **The doubles' noise decides ties.** 4 cos(60) is 2.0000000000000004 but 4 sin(30)
+  is 1.9999999999999998, which stops a step sooner (under 1 after two halves). A flee
+  along a 3-4-5 triangle is 2.4 exactly in reals, where round(1 / 0.4) = round(2.5)
+  ties: the double came out above for 72 of the 96 such (dx, dy) and below for 24
+  (`tools/scarab.py` lists them). The cart adds 2^-16 to every square-s flee and keeps a
+  list of the 24.
+- **A scarab's create event draws its counter from the generator's random numbers**,
+  which the cart doesn't have at play; it draws from the slot's stream at the level's
+  start, and the twin does the same.
+- **Arrows had never been seen flying free:** every trap test's arrow hit the player at
+  once. Seed 99's scarabs set one off (a moving enemy in the trigger box) and three
+  things were wrong:
+  - a trap's arrow skipped its first step (`ar_new`'s "new this step" is for arrows made
+    among the steps: a blast's; a trap fires in the collision phase, after them);
+  - an arrow's myGrav is 0.2 only for one step: oItem's step sets it to 0.6 each step
+    out of lava. So its yVel goes 0.2, 0.8, 1.4 and that 1.4 is 1.3999999999999999
+    (round(1 / frac) = 3), not a 0.6 run's (`NOISE` row 17);
+  - `stuck`: the arrow branch sets it every step an arrow flies over 6, and only a step
+    with no wall clears it, so at a wall it gets no gravity and no pixel's push off.
+
+## Moving treasure, and two things the regression hid (2026-12-02)
+
+- **Every treasure runs oTreasure's step in the view**, the level's too, so one with
+  nothing under it falls, and one with a wall on one side only would be pushed a pixel a
+  step. A gem inside a brick has walls both sides and a floor: it stays, and its ceiling
+  test (y + 1) and floor test (y - 1) cancel. The cart keeps the level's treasures as a
+  still list and makes a slot only of the ones that would move.
+- **Instances made during the step phase don't step that step** (the twin takes the step
+  order at the phase's start, as GameMaker does): the giant spider's gems stood still at
+  first in the original and moved at once on the cart, whose loop reached their new
+  slots. Arrows from a blast had the same rule already.
+- **`fullreg.sh` hid the player's position line:** its filter dropped every line starting
+  with a digit, which included "N steps compared; states differ ...". With the filter
+  fixed, the drop test shows a pixel at step 162; the checkpoint before today's changes
+  shows the same, the player dead and bouncing (the known dead-body bounce precision).
+- **A RAM overlap:** area2's jump (`A2V`, two bytes from `$4FB9`) and the scarab count
+  (`NSCAR`, put at `$4FBA`) shared a byte. The calls wrote the jump before using it, so
+  play wasn't affected, but the count was garbage. NSCAR is at `$4DDC` now, the treasure's
+  TRNR/TRCHK/TRNL at `$4DDD-$4DDF` (still free: `$4DFD-$4DFF`, `$4E29-$4E2A`, `$4FBF`).
+- **With the filter fixed, three more lines show,** all older than today's work: the
+  spike and spkspd runs' dead body sinks 0.05 a step into the spikes in the original
+  (y 493.05, 494.1, ...) where the cart keeps whole pixels; the whole pixels match in
+  both runs (the most it reached was 0.65). The default run's pixel at 98 and sphit's
+  spider at 131 are the known ones.
+- **The log's `t` field first missed the gold bar** (slot type 23, origin 4): webbomb
+  showed it gone on the cart while it fell in the original. A logger fix; the cart was
+  right.
+
+## Items: what the regression found (2026-12-02)
+
+- **Still items aren't still in the original.** A skull touching a wall on one side is
+  pushed a pixel off it on its first step; a jar on a push block stays only because the
+  block holds it (the cart's first check looked at the logic map alone and let it fall);
+  a jar sunk into the floor goes up a pixel; a jar in a solid breaks.
+- **The level's things step once before oLevel deactivates the far ones:** the generator
+  makes every thing before oLevel (seed 39: ids up to 100,738, oLevel 100,767), and in
+  the first step's step event each runs before oLevel's deactivation. Things with a view
+  test of their own (enemies, treasure, rocks as oItems) do nothing far off; skulls and
+  jars have none, so their first step happens wherever they are.
+- **A whipped jar rolls its contents twice:** its collision with oWhip makes its pieces
+  and contents, then instance_destroy runs its destroy event, which (breakPieces still
+  true) makes them again.
+- **A 6502 slip:** `ROR MT0` sets Z from the shifted low byte, so a `BNE` meant for what is
+  left of the high byte read the cell instead (`im_solid`).
+
+
+## The headroom readout lied about late steps (2026-12-02)
+
+- **The idle count measures time to the next blank, not time to the deadline.** A step
+  that finishes inside the vertical blank counts 2 loops; one that runs past it counts
+  until the following blank, nearly a full frame, and reads as lots spare. Every old run's
+  worst was "28 cycles", which looked like a tight step, and was often a late one.
+- **The fix is to time the step itself:** `steps.txt` (real time from the step's start to
+  `frame_done`, and the gap to the next start). Measured that way, 34% of the comparison
+  runs' steps took 3 or more frames (GAME.md "Headroom, measured").
+- **DMA and interrupts cost about 35% of a step** on the default run (28.7K CPU cycles
+  became 44.4K of real time), so the CPU's budget is about 38K a step, not 60K.
+- **Two passes did work nothing needed:**
+  - The arrow traps' boxes each re-walked every slot.
+  - The web pass ran four cell divisions a slot in levels with no webs.
+- **A blast's cost is mostly bookkeeping, not drawing:** keeping the original's solid
+  order means walking every solid the level made, about 700. The 11 cells' rebuilds
+  were only 7,300 of a 139,000-cycle step.
+
+## A blast's cost was bookkeeping, and most of it could go (2026-12-02)
+
+- **The solids list is borders first** (two entries a row down the whole level), then room
+  by room, so a row range doesn't narrow it: a blast's three rows spanned nearly the
+  whole list. Masks of 64-entry chunks by row pair and by column, ANDed, do narrow it
+  (192 of 707 in the drop test). The two masks combine loosely, so one chunk in three held
+  the blast's solids. The rest are walked at about 30 cycles an entry.
+- **After a blast, re-checking every treasure and item for "loose" cost 54K**, more than the
+  blast itself. Only things near the destroyed cells can change.
+- **Three of the explosion's passes walked all ~100 things** every step it lasts, about 45
+  cycles an entry before testing anything. A list of the things near the explosion, made
+  once, keeps their order.
+- **A thing at rest is a fixed point**: if a step changes nothing and nothing around it
+  changes, the next step changes nothing either. A counter of "things around changed"
+  (blocks moving, terrain) is enough to know when to step it again.
+- **The per-type profiling marks were in the wrong place:** set before `en_load`, which set
+  its own, so every unmarked type's step was counted as `en_load`.
+
+## Where MARIA's time goes, and what could come off it (2026-12-02)
+
+- **The background is most of it.** A playfield line costs about 213 colour clocks of
+  background (`build/harness/gapscope.py`, 16 generated Mines levels, every camera
+  column): a 5-byte header per palette run and 9 clocks per two-byte character, empty or
+  not. That's about 9,400 CPU cycles a frame of the roughly 12,400 measured
+  (SCROLLTEST.md). Sprites average about 18 clocks a line, and the HUD about 700 cycles a
+  frame.
+- **Empty characters cost as much as drawn ones.** The fork charges every character in a
+  header 9 clocks. Only graphics in a DMA hole are cheap: 9 (or 3 for a direct object) once
+  per object, then nothing. Characters in MARIA's RAM at `$4000` can never be in a hole.
+- **Leaving out empty stretches of 2+ cells would cut the background by 30%:** 213 to 149
+  clocks a line, about 5,600 CPU cycles a 30 Hz step. But the builder's bookkeeping
+  (`edge_r`, `edge_l`, `bs_h`, the row shift) assumes one header per run in view.
+- **The same stretches as headers into the hole cut it by 20%,** with the bookkeeping as
+  it is: 170 clocks a line, about 3,800 a step (stretches of 3+). A 5-byte direct header
+  at `$90xx` in a holey-16 zone costs 10 + 3 clocks whatever its width, and draws nothing.
+  Banks 0-6's MARIA halves are zero there, so a player that doesn't skip holes draws
+  nothing either; only the saving differs.
+- **Run bytes:** 368 now (largest of the 16 levels); 486 with gaps of 3+. `RUNMAX` is
+  576.
+- **Built (GAME.md "Background gaps"):** over 100 levels the largest run table with gaps
+  is 662 bytes, so `RUNMAX` went to 768 with a per-row fallback to plain runs. Measured
+  with DMA on, late steps fell from 30.6% to 23.9%. Screenshots must be compared by step,
+  not by frame: a faster cart is on a different step at the same frame.
+
+## The fork's Souper mapper and AstroCart math unit, for this game (2026-12-02)
+
+The MAME fork gained both (atari-0.289 be9e051b78d; the local build rebuilt; the full
+regression and the default run's step times are identical on it).
+
+- **Souper** (Rikki & Vikki's board) banks MARIA apart from the CPU, but gives her less
+  than BankSet does here:
+  - Souper: 8K fixed (the last bank's first half), two 2K character windows anywhere in
+    512K, and the cart RAM, which is the CPU's own.
+  - BankSet: 16K fixed, a 16K window, and 16K of RAM only she reads; the CPU keeps its
+    own 16K.
+  - The windows are 128 bytes of each of 16 lines of a 4K block, picked by writes to
+    `$8001`/`$8002`. Changing them per zone would cost DLI work.
+  - The fork's Souper board has no POKEY (other type bits are ignored), and the game
+    needs one.
+  - Not a fit as it stands; BankSet with one shared MARIA window image stays the plan.
+- **The AstroCart math unit** (header bytes 59-61 "ACM", any board) would take the
+  slow math off the CPU:
+  - the scarab's flee (about 9K cycles a flee, a square root);
+  - the bat's direction (up to 2K);
+  - moveTo's divisors;
+  - the range multiply in every random number;
+  - the generator's ~5-6K random numbers a level.
+  It isn't where the crowded scenes spend their time (the snakes' collision tests), so
+  it wouldn't fix them. It also ties the game to hardware that has the unit: the
+  AstroCart branch of MiSTer's core; the Pocket core and the flash cart would need it
+  added. Worth an optional build only if the cores get it.
+
+## The original's audio (2026-12-02)
+
+- **Where it is:** not in `spelunky.gmk` (the game played it through a library, tsg1zzn's
+  Super Sound System, from files beside the game). The game's own zip
+  (`spelunky_1_1.zip`, the user's download) has a `sound` folder, unpacked to
+  `build/source/game_1_1/sound` (git-ignored: under the "converted music only" rule the
+  repo carries POKEY conversions only).
+- **Music** (by George Buzinkai and Jonathan Perry): eight OGG Vorbis tracks at 44.1 kHz,
+  stereo:
+
+| track | seconds |
+|---|---|
+| cave (the Mines) | 96.0 |
+| ice | 96.0 |
+| temple | 56.7 |
+| boss | 45.0 |
+| title | 41.1 |
+| credits | 36.1 |
+| lush (the Jungle) | 17.5 |
+| victory | 10.6 |
+
+- **Effects:** 59 WAV files, made in SFXR (the readme). An SFXR effect is one oscillator
+  (square, saw, sine or noise) with pitch slides, vibrato and a volume envelope, so it can
+  be measured into POKEY frequency and volume steps instead of designed by ear. The
+  Mines play about 25 of the 58 effects the code names (`playSound(global.snd...)`:
+  sndHit 73 times, sndPickup 32, sndHurt 22, ...).
+- **The licence:** the zip's COPYING.txt is the same Spelunky User License as the source
+  zip's. The CREDITS file will name the composers and SFXR when converted audio goes in.
+
+## The title song's online MIDI conversions miss the drums (2026-12-02)
+
+The user tried online OGG-to-MIDI tools on the title song (`title.midi`,
+`title_converted.midi`, copies in `build/source/music`) and heard a part missing.
+
+- **What the conversions are:** one track each of overlapping notes (717 notes up to 13 at
+  once; 2,449 up to 17), at the converters' default 120 bpm.
+- **What they cover** (`build/harness/midicheck.py`: the audio's semitones every 23 ms
+  against the notes, a note covering its own pitch, the next either side and its
+  overtones): mid and high registers 83-90% of the sounding cells, the low register only
+  52-58%. The pitches most often left unexplained are low: B2, C2, D2.
+- **The missing part is a kick drum.** The low register has short hits that drop in pitch
+  from about 139 Hz to 70-90 Hz within 0.1 s (a synth kick). They come in a pattern that
+  repeats every 3.431 s. Audio-to-MIDI converters drop drums.
+  - There's no noise percussion (snare, hi-hat): spectral flatness above 2 kHz never
+    passes 0.3.
+  - The steady bass (A1 under the A sections) is mostly in the conversions.
+- **The tempo is 140 bpm,** not 120: the flux's autocorrelation peaks at 70/140, and the
+  pattern is two 4/4 bars at 140 (3.429 s). The kicks fall on its sixteenths (beats 1.5,
+  2, 4, then the next bar), so they can be taken from the audio onto a 140-bpm grid.
+- **Using the conversions** would also need their notes requantised to 140 bpm and the
+  overlapping notes split into three voices. The cave MIDI (by opaopa) has its drums as
+  a separate track; the arrangement leaves them out for want of a channel.
+
+## The title song's parts, from the audio (2026-12-02)
+
+The user hears four parts: a keyboard melody, a violin and a synth in harmony, and drums
+with a kick and a snare. The first arrangement lacked the violin and the snare, and its
+harmony sounded noisy.
+
+- **No note-exact source:** Spelunky Classic's music was made in PxTone. A fan's
+  recreations (toastghostzone.neocities.org, `scmrecreations`) are offered as audio
+  only. The PxTone archive they point to (Modland, George Buzinkai's folder) holds four
+  other songs, not Spelunky's.
+- **The snare:** at rows 8 and 24 of the 2-bar pattern (beat 3 of each bar) the 2-11 kHz
+  band rises 2-3 dB in most patterns, and row 8 also around 120-250 Hz. It's a soft
+  half-time snare under the sustained parts. Row 28 rises in about half the patterns
+  (a fill, or the kick's).
+- **The violin:** the conversions chop long notes (median 0.1-0.27 s).
+  `build/harness/sustained.py` finds the audio's held pitches (a semitone staying a
+  spectral peak 0.6 s or more):
+  - a held chord a bar (1.71 s), mostly C# minor (C#4, G#4, C#5) alternating with A
+    (A3, E4);
+  - the melody's short notes D#5-G#5 above it.
+- **The noise:** the first version's bass was POKEY distortion 6, period 5, a
+  polynomial buzz.
+- **Second arrangement** (`build/harness/titlearr2.py`, `title_arr2.mid`):
+  - keyboard: the conversion's notes from C5;
+  - violin: the held lines C4-B4 (the top of each held chord there), with a swelling
+    envelope;
+  - synth: the conversion's C3-B3 notes at velocity 55+, a pure tone;
+  - no bass;
+  - drums: the kick plus snares on beat 3.
+  - It's for the user's ears: `build/sound/title_cart2.wav`.
+
+## The title song's violin and synth, from the audio (2026-12-03)
+
+The user, listening to the OGG again: there are two string parts. The violin plays eighth
+notes; a second string part holds much longer notes; the background synth plays ascending
+scales. **Correction to the section above:** its "violin" (the held chords from
+`sustained.py`) is the long-note string part, not the violin. The eighth-note violin is
+the more noticeable one.
+
+- **The harmony, a bar each** (`build/harness/chroma.py`: energy per pitch class over a
+  bar): intro C#m A C#m A (bars 1-4); a section C#m A C#m A F#m7 B C# C# (bars 5-12),
+  played twice (13-20); an ending F#m7 B C# C# (21-24). 24 bars at 140 bpm (41.1 s, the
+  OGG's length), then it loops. Bars 1-2 measure the same as 3-4, and 10 as 18 and 22, to
+  the decibel: the song is built of repeated patterns.
+- **The violin:** the chord's root on every eighth, low: C#4 over C#m and C#, A3 over A
+  and F#m7, B3 over B. Seen two ways:
+  - the online conversion (`title.midi`) has the root restarting on every eighth, under
+    the synth's notes;
+  - in the audio the root's octave pulses at the eighth rate (`build/harness/rate8.py`:
+    each semitone's envelope over a bar, Fourier bin 8 = 8 eighths a bar, which needs no
+    phase): A4 in the A bars and B4 in the B bars, the bar's loudest pitch both times.
+    Over C#m, G#6 pulses with C#6, and G#6 is C#5's third harmonic, not C#6's.
+- **The synth:** the chord's root, second, third and fifth on eighths, twice a bar
+  (C#4 D#4 E4 G#4; A3 B3 C#4 E4; B3 C#4 D#4 F#4; C#4 D#4 E#4 G#4). It shows in the
+  conversion and as the strongest onsets on the eighths (`build/harness/eighths.py`,
+  +15-18 dB on the second note). v2's synth took the conversion's C3-B3 notes, which cut
+  the figure's top off.
+- **Not kept:** a faint pulse on the eighths across 1-3 kHz at one phase in most bars
+  (-20 dB), likely a quiet shaker or the bow's noise.
+- **Dead ends, measured:**
+  - The 126 KB conversion (`title_converted.midi`) chops 73% of its notes to 0.1 s.
+  - Onset maps of the raw mix are too busy to read.
+  - The fan's recreation pages now return 404.
+  - Attack-against-tail per eighth (`build/harness/pulse.py`) misses legato restrikes.
+    Its first runs used 2048- and 4096-sample windows, 93 and 186 ms at the OGG's
+    22,050 Hz, which smear eighths. Below about C4 a 1024-sample window has semitones
+    with no FFT bin at all (B3 among them), so rows there in `fold.py`'s pictures are
+    artifacts.
+- **Third arrangement** (`build/harness/titlearr3.py`, `title_arr3.mid`): keyboard as v2
+  (ch1), violin the roots in eighths with a bowed attack, envelope 6,8,8,7,7,6... (ch2),
+  synth the four-note figure, softer (ch3), drums as v2. The held strings are left out:
+  three POKEY voices. Every voice is pinned at 24 bars (`"bars": 24`). The music data
+  shrank to 72 patterns (99 for v2), since the figures repeat. Bank 2 is 15,308 bytes. The
+  6502 player matches the model on all 8,001 frames, and the cart's cave music on 714 of
+  714. For the user's ears: `build/sound/title_cart3.wav`.
+- **Tools:** `build/harness/specimg.py` (a semitone spectrogram, or `--onsets`, as a PNG
+  with the grid), `envplot.py` (chosen semitones' envelopes) and `fold.py` (median over
+  2-bar cycles, so the repeating parts stay and the melody washes out).
+
+## The title song from an orchestral score (2026-12-03)
+
+The user found a MIDI of the title "for concert orchestra"
+(`spelunky-classic-title-theme-for-concert-orchestra.mid`, kept as
+`build/source/music/title_orch.mid`): 39 tracks, a hand-made score.
+`build/harness/orchbars.py` prints any of its tracks bar by bar on a sixteenth grid.
+
+- **Its layout:**
+  - tempo 60 bpm to tick 9,600 (a lead-in), 140 bpm from there, 76 bpm from tick 53,760
+    (the ending);
+  - bar 6 is a drum pickup; bars 7-30 are the original's 24 bars, chord for chord. The
+    user's "start at about 22 seconds" is bar 7 (21.7 s).
+- **The parts** (GM programs; the tracks have no names):
+  - **Melody:** trumpet 1 (track 12) and violins 1 (34) at G#4-C#6, the register of the
+    conversion's melody; flute 1 (0) an octave up. Dotted quarter, dotted quarter,
+    quarter.
+  - **The eighth notes** (the user's violin): oboes, clarinets and violas, 192 notes each,
+    two notes alternating a bar: B4 C#5 over A, D#5 E5 over C#m. **Correction** to "The
+    title song's violin and synth": the violin isn't the chord's root. The root's
+    repeats in the conversion were the arpeggio's and the bass's notes.
+  - **The arpeggio** (the synth): harp and marimba (tracks 25, 27; the piano, 33, both
+    octaves) climb in eighths from the second eighth: D#3 E3 G#3 C#4 D#4 E4 G#4 over C#m,
+    B2 C#3 E3 A3 B3 C#4 E4 over A. The original's strongest onsets were B3 and D#4, an
+    octave up. The harp's B2 is also below an 8-bit POKEY channel at 64 kHz (AUDF 258).
+  - **The held notes** (the long strings): horns, a note a bar (horn 1 C#4 or E4), and
+    bassoons, cellos and basses under them.
+  - **Drums:** the kit (track 23, channel 10) uses notes 65 and 72 (a high timbale and the
+    long whistle on a GM kit: the user's "whistle") in most bars, and 36, 43 and 54 in
+    four. The same pattern is also written as single-pitch parts: the bass drum (track 21,
+    F5 on a melodic channel, heard as a pitched note), the snare (track 20, 77 on the kit)
+    and a shaker in sixteenths (track 22, from bar 16).
+  - The pattern repeats in two-bar pairs: kick on rows 0 6 8 14, then 0 6 7 8 12; snare
+    on 8 14, then 8 12. Every fourth bar the snare fills rows 8, 9, 12, 13, 14 and 15.
+    The audio's half-time snare (row 8) was the first of these.
+- **The ending:** bars 29-30 hold C# at a slower tempo. The original's 23-24 repeat 11-12
+  (they measure the same) before the loop, so the arrangement uses the score's 17-18
+  there.
+- **Fourth arrangement** (`build/harness/titlearr4.py`, `title_arr4.mid`):
+  - parts: violins 1 (ch1); oboe 1 (ch2); the harp up an octave (ch3); horn 1 (ch4);
+  - drums: track 21 as the kick, track 20 as the snare. Where both fall on a row, a new
+    drum, `kicksnare` (`tools/sfxconv.py` `DRUMS`: the kick's two thump frames, then the
+    snare's noise), since TIA 1 plays one at a time: 60 kicks, 24 snares, 48 both.
+  - `kicksnare` is TIA 1's id 36, so the thump, the caveman's death and the explosion
+    became 37-39 (`src/sfxids.asm`, by name everywhere).
+- **The sequencer's rule changed:** a drum used to start only if no higher id played on
+  TIA 1, so a snare after a kick-snare a sixteenth earlier (8 frames against 6.4) was
+  dropped, in every fill. Now a drum cuts the drum before it and only an effect (id 37+)
+  keeps it out (`dr_row`).
+- **`drumcheck.py`** now recognises a drum by its first two frames (the kick and the
+  kick-snare share the first; so did the hi-hats).
+- **Checked on the cart:**
+  - the title: 1,179 of 1,179 frames on all four channels the model's; 60 of 60 drum hits
+    on their frames;
+  - play: the cave's music the model's except one held frame, a step more than four
+    frames late (the ring ran dry: everything after matches a frame later). It's a
+    different level from earlier runs: the title's code changed, so RANDOM is read at
+    another moment.
+
+The user approved this arrangement the same day ("much better, that works about right"). The
+shaker (track 22) stays out.

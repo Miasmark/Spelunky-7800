@@ -376,6 +376,173 @@ DMA off, three seeds on level 3, every call's range still matching:
 - **The battery's own test was wrong:** "overhangs: 0 cells differ" contains "differ",
   so every seed was counted bad. It reads the counts now.
 
+### 4. Into the game, first part: each cell's layers from the generator's output (2026-12-01)
+
+The game is to be built from what the cart's generator leaves in RAM, not from the
+original's level. The first piece is a model of the cart's level builder,
+`tools/levelbuild.py`:
+- **One structure for the generator's output** (`Gen`): the grid (kind and sprite a
+  cell), its flags, the things in creation order, the 20 extras. `from_ram` reads it from
+  the cart's bank RAM; `from_twin` cuts the original's level down to the same facts.
+- **`cells(G)`** turns it into each cell's stack of layers (far first), with the keys
+  `budget.analyse` uses. The rules:
+  - far first;
+  - at equal depth, tiles before instances, each in the order made;
+  - a sprite is drawn at its position less its origin.
+- **Checks:**
+  - `python -I tools/levelbuild.py --seeds 25`: 100 of 100 Mines levels, every cell's
+    stack the same as `budget.analyse`'s on the original's level;
+  - `gencmp.py` now also builds the cells from the cart's RAM and compares them
+    (`cells: 0 cells differ`): level 1 x 20 (most have a tiki), level 3 x 20 dark,
+    level 2's dice sign and Kali seeds.
+
+**What the generator had to keep for this** (the room tiles: bgKaliBody, bgTiki,
+bgTikiArms, bgDiceSign):
+- **The Kali body:** nothing. It sits at a fixed place from the Kali head (64 above the
+  sacrificial altar), and is drawn from it.
+- **The tiki:** its arms' two `rand(0,2)` were rolled and thrown away. They are now kept
+  in the tiki head's var byte (right | left << 4).
+- **The dice sign:** the craps shop's "Q" symbol had no handler (it makes no roll), so
+  the sign was lost. It now sets GFLG bit 7 on the sign's top-left cell.
+- **bgWanted** ("W") is drawn only for a murderer or a thief, which the port doesn't have
+  at the start; left out.
+- Bank 5 is 14,986 bytes with these.
+
+**Found on the way:** `budget.analyse` placed a static sprite without its origin, so the
+Kali head (32 x 32, origin 16, 16) was a cell right and down of where the original draws
+it. Fixed; the game's build uses `analyse` too.
+
+### 5. Into the game, second part: the area's art fixed, the level's tables built (2026-12-01)
+
+The level's tables now come from the builder's model, and the game is built from it
+(`stbuild.py`, the game and the scroll test alike).
+
+**The area's fixed art** (`tools/area.py`, the Mines), made once at build time:
+- **The layer library:** 89 layers, every 16 x 16 part `levelbuild.cells` can name
+  (terrain sprites, the Kali head, webs, the overhangs, the background's details, the
+  Kali body, the tiki, its arms, the dice sign).
+- **Two fixed palettes:**
+  - palette 0 as before, from the bricks and the veins: $12, $23, $1A;
+  - palette 1 from the stone layers, each pixel weighted by how often its layer shows in
+    40 levels (a census kept in `build/area/`): $04, $06, $0A.
+- **Each layer quantized once, in its home palette:** palette 1 only if its error there
+  is under 0.85 x palette 0's; ladders always palette 0. 20 of the 89 layers are
+  palette 1.
+- **A cell's look, as the cart will make it:**
+  - its palette: the one whose layers have the most opaque pixels (a ladder forces 0);
+  - its layers, far to near: each colour moved into that palette by a 3-entry table
+    (`XLAT`), opaque pixels over what is below.
+- **What it costs in looks:** almost nothing. Against the original's composite (rms
+  colour error a pixel, two levels):
+
+  | | level 1 | level 3 |
+  |---|---|---|
+  | layered (the cart's way) | 30.6 | 33.0 |
+  | the composite quantized in the same palette | 30.2 | 32.6 |
+  | the composite in its best palette | 28.4 | 28.4 |
+
+- **The sprites:** fixed for the area too. 99 frames (the player's 48, every thing's own
+  sprite, the push block) take 206 of the 512 columns of MARIA's fixed half (block $C0),
+  in six palettes shared by kind.
+
+**The level's tables** (`levelbuild.level`), from the generator's output and the area:
+- **The characters:**
+  - the HUD's digits are characters 1-16 (`DIGBASE` 2), the level's looks follow, in the
+    order a row-by-row scan meets them;
+  - identical looks are one character. Many stacks differ only in the background's dark
+    details, which quantize to the background's colour.
+  - at most 56 of 128 characters over 100 levels.
+- **The map, the palette runs, the logic map, the still sprites' table** (by y, ties in
+  the order made), **the push blocks** (in the order made: from `GSOL` on the cart),
+  **the enemies' slots** (each type's start state, `ENEMY_START`) and **the start**.
+- **Check:** `python -I tools/levelbuild.py --seeds 25`: 100 of 100 levels, every cell's
+  stack and every table the same as the per-level build took them from the original's
+  level.
+- **The game's comparisons** (`build/harness/playbattery.sh`, the eight runs in
+  GAME.md): unchanged. Only the two known differences remain (the default run's
+  mid-jump pixel at step 98, the spider run's double noise at step 22).
+
+### 6. The level builder on the cart: bank 6, the same as its model byte for byte (2026-12-01)
+
+**First, the game's level data at fixed places,** so a builder can write them:
+- MARIA's RAM: the characters, 16 whole pages at $4000; the map at $6000, zero-padded
+  to six pages.
+- The CPU's: the logic map at $4000, zero-padded to six pages; at $5000 **the level's
+  block** (`levelbuild.LEVEL_LAYOUT`), with the constant tables after it:
+  - the start and the counts (`LVPX0`, `LVPY0`, `LVNPB`, `LVNEN`, `LVNOBJ`), which were
+    build-time equates;
+  - each level table at its largest: 128 still sprite parts (60 seen in 100 levels), 768
+    run bytes (388), 32 enemies (17), 16 push blocks (16, the game's cap, reached).
+  - 2,311 bytes, and the constants 1,356: 3,667 of the 4,096.
+- The game and the eight comparisons unchanged.
+
+**One character for each distinct stack of visible layers.** The model merged
+identical looks by their bytes, which the cart can't do: it can't read MARIA's RAM back,
+and keeping 111 looks' bytes in its own RAM is 3.5K. Instead:
+- **50 of the 89 layers show nothing:** every pixel comes out the background's colour in
+  the fixed palettes. These are every background detail (`bgExtras`), the whole Kali
+  body, and others too dark. They are left out of the stacks.
+- **No layer is fully opaque,** so none hides what is under it.
+- With the clear layers gone, the stacks and the looks are the same thing: at most 35
+  of each in a level (40 levels), no cell with more than 2 visible layers, at most 14
+  distinct two-layer stacks.
+- The model follows the same rule (`Terrain.visible`); a level has at most 49
+  characters with the digits.
+
+**The builder** (`src/levelbuild.asm`, bank 6: 2.3K of code, 6.7K with its tables):
+- clears what it fills (the level's block, the logic map, MARIA's characters and map),
+  then writes the digits;
+- **the overlays:** a list of (row, column, layer) from templates, in the order the
+  original adds them: the Kali's body and head, the tiki's body and arms (from its
+  var), webs on the grid, the dice sign (GFLG bit 7), the 20 extras;
+- **row by row:** each cell's grid layer (a 256-entry table by the grid's byte) and
+  overhang, then the row's overlays, each put after every layer as far or farther (a
+  depth rank a layer), so equal depths keep their order. Then each cell's character:
+  - a one-layer stack from a table by its layer;
+  - a deeper one from a short list of those seen;
+  - a new one is composed straight into MARIA's pages: its palette by the pull sums,
+    each layer's bytes recoloured by a 256-entry table (palette 0 to 1 or 1 to 0) and
+    laid over the byte so far through a mask table.
+  - then the map's row, the logic map's row (a table by the grid's byte) and the row's
+    palette runs;
+- **the things:** logic bits for those on the grid, the enemies' slots (from a table by
+  kind), the still sprites' parts put into the table by y as they come;
+- the table's slices (`YSTART`, `YEND`), the push blocks (from the solids' list, in the
+  order made), the start (the first entrance).
+
+**The check:** `python -I tools/lbcmp.py --level 1 --seeds 10 [--dark]`. A test cart
+(`src/lbtest.asm`) runs the generator and then the builder. The Lua reads both chips'
+bank RAM, MARIA's through the cart's save item `m_ram` (her half at $4000-$7FFF). The
+model builds the same level from the cart's own generator output (`from_ram`):
+- levels 1-4 x 10 seeds, dark levels allowed, and the dice-sign and Kali-and-tiki
+  seeds: the characters, the map, the logic map and the level's block **the same, byte
+  for byte**, on the first run.
+- **Time:** 350-484 ms after the generator, against its 1.5-1.7 s. Not tuned yet: the
+  clears (about 9.5K bytes) and the cells' stacks are most of it.
+
+### 7. The game boots into its own levels (2026-12-01)
+
+`stbuild.py --game` now builds a cart that makes its level itself: the generator in
+bank 5, the builder in bank 6, both run by the reset with MARIA's DMA off.
+- **The seed:** POKEY's `RANDOM` read at the button's press. Its counters start from the
+  same state whenever `SKCTL` leaves its reset, so a read a fixed time after the boot
+  gives the same seed every time, in MAME and on a console alike. Only a person's timing
+  varies it. Presses at frames 100, 101 and 250 made three different levels. (17 bits of
+  state: 131,072 levels.)
+- **Until there's a title screen,** the cart shows a black screen until the button is
+  pressed, then about 2 s more (the generator 1.5-1.7 s, the builder 0.35-0.48 s).
+- **`--genseed 0x...`** sets the generator's seed instead (a test: no wait).
+  - With 0x12345678: the level was ready at frame 141, and after 400 frames of play the
+    characters, map, logic map and level block were still the model's, byte for byte.
+  - No rules warnings, once the Lua stopped reading the cart's RAM. A read of `$7E3F`
+    while the CPU runs trips the fork's fetch check. (Corrected 2026-12-01: not a
+    harmless false alarm. Such a read returns $FF, so the harnesses now read the CPU's
+    RAM from the cart's `m_ram` item; FINDINGS "The level loop".)
+- **`--fixed`** keeps the original's level (`--level`, `--seed`) preloaded from bank 0,
+  as before. `playercmp.py` always builds its own cart this way, as the original's
+  levels come from its random numbers, not the cart's. The eight comparisons are
+  unchanged.
+
 ### Next
 
 1. **Speed:** about 1.5 s now. More is there if wanted: `sol_get`'s 16-bit address per

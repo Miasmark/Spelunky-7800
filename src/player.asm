@@ -21,11 +21,13 @@ ST_FALL    = 16
 ST_HANG    = 23
 ST_DTH     = 24               ; DUCKTOHANG: the ledge-flip
 
+K_A        = $20              ; the attack (button 2)
 K_L        = $01              ; KEYS bits
 K_R        = $02
 K_U        = $04
 K_D        = $08
 K_J        = $10
+K_I        = $40              ; (KPRS) the original's attack on an item: src/items.asm
 
 ; the player's other variables, in RAM
 HANGC      = $1F00            ; hangCount
@@ -87,6 +89,38 @@ SP_DIEB    = 15
 SP_DIEF    = 16
 SP_DIELL   = 17
 SP_DIELR   = 18
+SP_ATTACK  = 19               ; sAttackLeft: whipping (its 11 frames from ANIM)
+WHIP       = $4E1A            ; whipping (oPlayer1)
+RUNH       = $4E1B            ; runHeld (to 255)
+RUNK       = $4E1C            ; runKey
+WFRONT     = $4E1D            ; oWhip: 0 none, else its kind + 1 (0 right, 1 left)
+WPRE       = $4E1E            ; oWhipPre: the steps left of its alarm (0 none)
+WPK        = $4E1F            ; ... its kind (2 behind facing right, 3 facing left)
+DOWNT      = $4E22            ; steps down has been held (to 255)
+BDT        = $4E23            ; (pl_bomb's)
+BURN       = $4E4A            ; burning (steps left)
+PHIDE      = $4E4B            ; the player hidden (visible = false: life under -99)
+RCNT       = $4E4C            ; the ropes made this level (at most RPMAX)
+VIEWC      = $4E4F            ; viewCount (looking up or down)
+SPKF       = $4E80            ; y's fraction (a dead body sinking into spikes)
+TTN        = $4E8D            ; the arrow traps' trigger boxes (src/mines.asm)
+TTINIT     = $4E8E            ; ... made (the level's first step)
+RDI        = $4E4D            ; (rope_draw's rope and segment)
+RDJ        = $4E4E
+RPMAX      = 8
+RPXL       = $4E50            ; each rope: its x (oRope's: the top's - 8), the top's y,
+RPXH       = $4E58            ;   its segments (y + 8i, i = 1 .. n)
+RPYL       = $4E60
+RPYH       = $4E68
+RPN        = $4E70
+RBX0L      = $4E78            ; rope_box's box (inclusive)
+RBX0H      = $4E79
+RBX1L      = $4E7A
+RBX1H      = $4E7B
+RBY0L      = $4E7C
+RBY0H      = $4E7D
+RBY1L      = $4E7E
+RBY1H      = $4E7F
 
 ; the player's life and hurt (CPU bank RAM: reset sets them)
 PLIFE      = $4DE0            ; global.plife, signed
@@ -111,7 +145,13 @@ pl_step:
     BNE ps_t
     INC TIMEH
 ps_t:
+    LDA WPRE                    ; oWhipPre's alarm[0] (the alarm phase): gone at 0
+    BEQ ps_t1
+    DEC WPRE
+ps_t1:
     JSR pl_pad                  ; the gamepad (oGamepad, every step): pressed, released
+    JSR pl_hidden               ; line 337: dead and hidden: still (it sinks a pixel a step)
+    JSR pl_burn                 ; line 462: burning (its flames' numbers)
     JSR pl_active               ; oPlayer1's lines 515-571: the stun's timer, the fall's
     LDA STUNNED                 ;   timer, the long drop
     ORA DEAD
@@ -135,7 +175,31 @@ ps_live:
 ps_eng:
     JSR ps_engine
 pl_after:
+    LDA #73                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA STUNNED                 ; line 658: not stunned or dead: looking up and down
+    ORA DEAD
+    BNE pa_nolook
+    JSR pl_look
+pa_nolook:
+    JSR pl_whips                ; lines 688-811: the whip, its back swing
+    JSR pl_rope                 ; line 1318: a rope
+    JSR pl_bomb                 ; line 1410: a bomb
+    LDA #74                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA #SH_IMUSE               ; line 1476: an item picked up, thrown, put down
+    JSR th_call
+    LDA #75                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR pl_attack               ; line 1450: the attack; its Animation End
+    JSR pl_gib                  ; lines 1757-1763: life under -99 hides the player;
+    BNE pa_nohaz                ;   the hazards only while shown
+    JSR AREA_ARROW              ; line 1786: an arrow
+    JSR AREA_BLAST              ; line 1887: in an explosion
+    JSR AREA_SPIKE              ; line 1955: spikes
+pa_nohaz:
     JSR pl_hurtspr              ; lines 2010-2079: the stun's and death's sprites
+    JSR AREA_SPKD               ; line 2083: dead on spikes
     JSR pl_died                 ; line 2124: no life left
     JMP pl_count                ; line 2201: invincibility and blink
 ps_engine:
@@ -181,6 +245,31 @@ ps_r1:
     LDA #12                    ;@PROF
     STA MARK                  ;@PROF
     JSR pl_flags                ; colLeft, colRight, colTop, colBot, the ledges
+; ---- the run key (lines 117-129): the attack held while not whipping (no run key on the
+; pad: checkRun is never true) ----
+    LDA #0
+    STA RUNK
+    LDA KEYS
+    AND #K_A
+    BEQ rk_n
+    LDA WHIP
+    BNE rk_n
+    INC RUNH
+    BNE rk_1
+    DEC RUNH
+rk_1:
+    LDA #1
+    STA RUNK
+rk_n:
+    LDA RUNK
+    BEQ rk_0
+    LDA KEYS
+    AND #K_L+K_R
+    BNE rk_d
+rk_0:
+    LDA #0
+    STA RUNH
+rk_d:
 
 ; ---- running (lines 131-177), not climbing or hanging ----
     LDA #13                    ;@PROF
@@ -361,6 +450,8 @@ ps_cjump:
     LDA KPRS                    ; jump off: +-departLadderXVel (4), departLadderYVel (-4)
     AND #K_J
     BEQ ps_grav
+    LDA WHIP                    ; (not while whipping)
+    BNE ps_grav
     LDA #0
     STA XVL
     STA XVH
@@ -483,6 +574,12 @@ ps_wstop:
 ps_jump:
     LDA #17                    ;@PROF
     STA MARK                  ;@PROF
+    LDA KPRS                    ; the jump pressed in a web (line 294): its own jump
+    AND #K_J
+    BEQ ps_jn
+    JSR AREA_WEBJ
+    BCS ps_jt
+ps_jn:
     JSR on_ground
     BCC ps_jt
     LDA KPRS
@@ -492,6 +589,8 @@ ps_jump:
     SEC
     SBC #4
     STA YAH
+    LDA #SN_JUMP               ; (sound)
+    JSR sfx_req
     LDA XVL                     ; xAcc += xVel * 2 if |xVel| > 3, else xVel / 2
     STA MT0
     LDA XVH
@@ -727,6 +826,10 @@ ps_duck:
     LDA KEYS
     AND #K_D
     BEQ ps_ndk
+    LDA WHIP                    ; (not while whipping: nor the un-duck below, down held)
+    BEQ ps_dk0
+    JMP ps_states
+ps_dk0:
     JSR on_ground
     BCC ps_states
     LDA CB
@@ -889,6 +992,40 @@ ps_fric:
     STA YFRIC
     JMP ps_frun
 ps_f0:
+    LDA RUNK                    ; the run key held 10 steps on the ground: xVel -/+ 0.1,
+    BEQ ps_f0n                  ;   xVelLimit 6, frictionRunningFastX 0.98 (lines 685-697)
+    JSR on_ground
+    BCC ps_f0n
+    LDA RUNH
+    CMP #10
+    BCC ps_f0n
+    LDA KEYS
+    AND #K_L
+    BEQ ps_rfr
+    LDA XVL
+    SEC
+    SBC #26
+    STA XVL
+    LDA XVH
+    SBC #0
+    STA XVH
+    JMP ps_rfl
+ps_rfr:
+    LDA XVL
+    CLC
+    ADC #26
+    STA XVL
+    LDA XVH
+    ADC #0
+    STA XVH
+ps_rfl:
+    LDA #6
+    STA XVLIM
+    LDA #251
+    STA XFRIC
+    JMP ps_frun
+ps_f0n:
+    LDA PST
     CMP #ST_DUCK
     BNE ps_fair
     LDA XVL                     ; ducking, |xVel| < 2: friction 0.2
@@ -932,8 +1069,26 @@ ps_fair:
     LDA #154
     STA XFRIC
 
-; ---- running on the ground, the ledge-flip (lines 780-866) ----
+; ---- line 744 (not climbing): in a web, friction 0.2 each way and fallTimer 0 ----
 ps_frun:
+    LDA PST
+    CMP #ST_CLIMB
+    BEQ ps_frun1
+    LDA #0
+    LDY #0
+    JSR pt_set
+    LDA #64
+    STA CMASK
+    JSR cell_at
+    BEQ ps_frun1
+    LDA #51
+    STA XFRIC
+    STA YFRIC
+    LDA #0
+    STA FALLT
+
+; ---- running on the ground, the ledge-flip (lines 780-866) ----
+ps_frun1:
     LDA #24                    ;@PROF
     STA MARK                  ;@PROF
     JSR on_ground
@@ -969,8 +1124,10 @@ ps_pt0:
     LDA #0
     STA PUSHT
 ps_ptd:
-    LDA KEYS
+    LDA KEYS                    ; (line 797: not jumping, ducking or running)
     AND #K_J+K_D
+    BNE ps_fr2
+    LDA RUNK
     BNE ps_fr2
     LDA #3
     STA XVLIM
@@ -1046,7 +1203,7 @@ ps_limits:
     STA MT1
     LDA YFRIC
     BEQ ps_y1
-    JSR mul88
+    JSR fric_mul
 ps_y1:
     LDA MT0
     STA YVL
@@ -1060,7 +1217,7 @@ ps_y1:
     ADC XAH
     STA MT1
     LDA XFRIC
-    JSR mul88
+    JSR fric_mul
     LDA MT0
     STA XVL
     LDA MT1
@@ -1094,6 +1251,14 @@ ps_y1:
 ; ---- the animation (lines 1011-1029) ----
     LDA #27                    ;@PROF
     STA MARK                  ;@PROF
+    LDA WHIP                    ; whipping: image_speed 1, whatever the state
+    BEQ ps_anw
+    LDA #0
+    STA MT0
+    LDA #1
+    STA MT1
+    JMP ps_aadd
+ps_anw:
     LDA PST
     CMP #ST_RUN
     BEQ ps_arun
@@ -1149,6 +1314,10 @@ ps_adone:
 ; characterSprite (the player's branch): the sprite the original shows. Falling keeps
 ; the last one until three falling steps; pushTimer over 20 shows pushing.
 pl_sprite:
+    LDA WHIP                    ; whipping: the attack's sprite stays (line 133)
+    BEQ sp_go
+    RTS
+sp_go:
     LDA PST
     CMP #ST_STAND
     BNE sp_1
@@ -1939,7 +2108,31 @@ c2_no:
 c2_ret:
     RTS
 
-col_ladder:                     ; isCollisionLadder: x-3..x+3 on row y meets a ladder top,
+col_ladder:                     ; isCollisionLadder: the cells, then the ropes
+    JSR col_lcell
+    BNE clr_r
+    LDA RCNT
+    BEQ clr_r
+    LDA #$FD                    ; x-3 .. x+3 on row y
+    JSR ew_x
+    STA RBX0L
+    STX RBX0H
+    LDA #3
+    JSR ew_x
+    STA RBX1L
+    STX RBX1H
+    LDA PYL
+    STA RBY0L
+    STA RBY1L
+    LDA PYH
+    STA RBY0H
+    STA RBY1H
+    JSR rope_box
+    LDA #0
+    ROL A
+clr_r:
+    RTS
+col_lcell:                      ; x-3..x+3 on row y meets a ladder top,
     LDA PYL                     ;   or a ladder's box (x 1..14 in its cell)
     STA MT0
     LDA PYH
@@ -2216,11 +2409,19 @@ pl_lad:
     LDA #2
     STA CMASK
     JSR cell_at
-    BEQ pl_no
+    BEQ plr_rope
     LDA PINX
-    BEQ pl_no
+    BEQ plr_rope
     CMP #15
-    BCS pl_no
+    BCS plr_rope
+    LDA #1
+    RTS
+plr_rope:
+    LDA RCNT                    ; a rope's box there
+    BEQ pl_no
+    JSR rb_point
+    JSR rope_box
+    BCC pl_no
     LDA #1
     RTS
 pl_no:
@@ -2384,6 +2585,32 @@ ln_nrow:
     INC CROW
     JMP ln_row
 ln_none:
+    LDA RCNT                    ; no ladder cell: a rope? (made after the level's
+    BEQ ln_no                   ;   ladders: found only if none is)
+    LDA BXL                     ; the box: x + BXL .. x + BXR, y + Y + top .. bottom
+    JSR ew_x
+    STA RBX0L
+    STX RBX0H
+    LDA BXR
+    JSR ew_x
+    STA RBX1L
+    STX RBX1H
+    LDX PSPR
+    LDA PBT,X
+    CLC
+    ADC T1
+    JSR ew_y
+    STA RBY0L
+    STX RBY0H
+    LDX PSPR
+    LDA PBB,X
+    CLC
+    ADC T1
+    JSR ew_y
+    STA RBY1L
+    STX RBY1H
+    JMP rope_box
+ln_no:
     CLC
     RTS
 
@@ -2618,6 +2845,17 @@ pf_r:
     ADC #2
     JMP pf_set
 pf_1:
+    CMP #24                     ; the attack's eleven frames
+    BNE pf_1c
+    LDA ANIMH
+    CMP #11
+    BCC pf_a
+    LDA #10
+pf_a:
+    CLC
+    ADC #24
+    JMP pf_set
+pf_1c:
     CMP #12                     ; the climb's six frames
     BNE pf_set
     LDA ANIMH
@@ -2630,10 +2868,10 @@ pf_c:
     CLC
     ADC #12
 pf_set:
-    LDX PFACE                   ; right-facing frames follow the 24 left ones
+    LDX PFACE                   ; right-facing frames follow the 35 left ones
     BEQ pf_done
     CLC
-    ADC #24
+    ADC #35
 pf_done:
     STA PFR
     RTS
@@ -2641,6 +2879,473 @@ pf_done:
 ; ==========================================================================
 ; The player's hurt and life (oPlayer1's step around characterStepEvent)
 ; ==========================================================================
+
+; ---- line 1450: the attack pressed (not ducking or in the ledge-flip, not whipping;
+; up or down with it are the rope and the bomb): sAttackLeft from frame 0 at 0.6 (this
+; step's advance), whipping. Stunned or dead (line 2019): whipping stops. Then the
+; step's Animation End (other 7): past frame 11, whipping stops ----
+pl_attack:
+    LDA KPRS
+    AND #K_A
+    BEQ pk_end
+    LDA KEYS
+    AND #K_U+K_D
+    BNE pk_end
+    LDA WHIP
+    BNE pk_end
+    LDA PST
+    CMP #ST_DUCK
+    BEQ pk_end
+    CMP #ST_DTH
+    BEQ pk_end
+    LDA #154                    ; image_index 0, + image_speed 0.6
+    STA ANIML
+    LDA #0
+    STA ANIMH
+    LDA #SP_ATTACK
+    STA PSPR
+    LDA #1
+    STA WHIP
+    LDA #SN_WHIP               ; (sound)
+    JSR sfx_req
+pk_end:
+    LDA STUNNED
+    ORA DEAD
+    BEQ pk_e1
+    LDA #0                      ; (line 2019: and the whip goes)
+    STA WHIP
+    STA WFRONT
+pk_e1:
+    LDA WHIP
+    BEQ pk_r
+    LDA ANIMH                   ; the animation's end: image_index past 11 wraps
+    CMP #11
+    BCC pk_r
+    SBC #11
+    STA ANIMH
+    LDA #0
+    STA WHIP
+pk_r:
+    RTS
+
+; ---- lines 688-811: the attack's sprite showing, its image (before this step's
+; advance: ANIM - 1, ANIM having had 1 added) past 4 makes the whip in front (none yet),
+; under 2 the back swing (none yet: 3 steps). Not whipping: neither ----
+pl_whips:
+    LDA PSPR
+    CMP #SP_ATTACK
+    BNE pw_kill
+    LDA ANIMH                   ; image > 4: ANIM > 5.0
+    CMP #5
+    BCC pw_pre
+    BNE pw_front
+    LDA ANIML
+    BEQ pw_pre
+pw_front:
+    LDA WFRONT
+    BNE pw_pre
+    LDA #2                      ; facing left: sWhipLeft (kind 1); right: sWhipRight (0)
+    LDX PFACE
+    BEQ pw_fs
+    LDA #1
+pw_fs:
+    STA WFRONT
+pw_pre:
+    LDA ANIMH                   ; image < 2: ANIM < 3.0
+    CMP #3
+    BCS pw_kill
+    LDA WPRE
+    BNE pw_kill
+    LDA #3
+    STA WPRE
+    LDA #3                      ; facing left: sWhipPreL (3, x + 16); right: sWhipPreR
+    LDX PFACE                   ;   (2, x - 16)
+    BEQ pw_ps
+    LDA #2
+pw_ps:
+    STA WPK
+pw_kill:
+    LDA WHIP
+    BNE pw_r
+    LDA #0
+    STA WFRONT
+    STA WPRE
+pw_r:
+    RTS
+
+; ---- line 1410: down + button 2 pressed (the user's controls), a bomb left, not
+; whipping: a bomb at the player, armed (alarms 80 and 10: src/mines.asm), xVel +-8 +
+; xVel, yVel -3. Down held 4 steps or more before the press is the original's down +
+; bomb: on the ground xVel * 0.1, and yVel 3 ----
+pl_bomb:
+    LDA DOWNT                   ; down's steps before this one
+    STA BDT
+    LDA KEYS
+    AND #K_D
+    BEQ pbm_d0
+    INC DOWNT
+    BNE pbm_d1
+    DEC DOWNT
+    JMP pbm_d1
+pbm_d0:
+    STA DOWNT
+pbm_d1:
+    LDA PLIFE                   ; (kBombPressed only while life is above 0)
+    BEQ pbm_r
+    BMI pbm_r
+    LDA KPRS
+    AND #K_A
+    BEQ pbm_r
+    LDA KEYS
+    AND #K_D
+    BEQ pbm_r
+    LDA BOMBS
+    BEQ pbm_r
+    LDA WHIP
+    BNE pbm_r
+    JSR en_new
+    BCC pbm_go
+pbm_r:
+    RTS
+pbm_go:
+    LDA #ET_BOMB
+    STA ETYP,X
+    LDA PXL                     ; at the player: the slot keeps x - 4, y - 4
+    SEC
+    SBC #4
+    STA EXL,X
+    LDA PXH
+    SBC #0
+    STA EXH,X
+    LDA PYL
+    SEC
+    SBC #4
+    STA EYL,X
+    LDA PYH
+    SBC #0
+    STA EYH,X
+    LDA XVL                     ; xVel: +-8 + the player's
+    STA MT0
+    LDA XVH
+    CLC
+    ADC #8
+    LDY PFACE
+    BNE pbm_x
+    SEC
+    SBC #16
+pbm_x:
+    STA MT1
+    LDA #$FD                    ; yVel -3
+    STA EVYH,X
+    LDA BDT
+    CMP #4
+    BCC pbm_set
+    LDA #3                      ; dropped: yVel 3; on the ground xVel * 0.1
+    STA EVYH,X
+    JSR on_ground
+    BCC pbm_set
+    STX BDT
+    LDA #1
+    LDY #10
+    JSR vscale_mt
+    LDX BDT
+    LDA MP0
+    STA MT0
+    LDA MP1
+    STA MT1
+pbm_set:
+    LDA MT0
+    STA EVXL,X
+    LDA MT1
+    STA EVXH,X
+    LDA #0
+    STA EVYL,X
+    STA EANL,X
+    STA EANH,X
+    STA ESPR,X                  ; (the fuse's speed: 0 slow, 1 fast)
+    STA EAL1,X
+    LDA #$FF
+    STA ESTRT,X
+    LDA #80                     ; alarm[0] 80, alarm[2] 10 (safe till then)
+    STA EAL0,X
+    LDA #10
+    STA ECNT,X
+    LDA #$81                    ; new this step (its first step is the next), safe
+    STA ESTAT,X
+    LDA BMGLO
+    STA EN0GLO,X
+    LDA BMPW
+    STA EN0PW,X
+    LDA BMPG
+    STA EN0PG,X
+    INC NITEM
+    DEC BOMBS
+    LDA #SN_THROW               ; (sound)
+    JSR sfx_req
+    RTS
+
+; ---- line 658: down or up held (on the ground or hanging, neither left nor right):
+; after 30 steps the view moves 4 a step (OVY, the original's; the screen's CY with
+; it). The camera's follow and the room's edges take it back at the step's end, so
+; the things stepping later see it moved, as in the original. ----
+pl_look:
+    LDA KEYS
+    AND #K_L+K_R
+    BNE plk_0
+    LDA KEYS
+    AND #K_D+K_U
+    BEQ plk_0
+    JSR on_ground
+    BCS plk_ok
+    LDA PST
+    CMP #ST_HANG
+    BNE plk_0
+plk_ok:
+    LDA VIEWC
+    CMP #31
+    BCS plk_mv
+    INC VIEWC
+    RTS
+plk_mv:
+    LDA KEYS                    ; down (first in the original): + 4, else up: - 4
+    AND #K_D
+    BEQ plk_up
+    LDA OVYL
+    CLC
+    ADC #4
+    STA OVYL
+    BCC plk_c1
+    INC OVYH
+plk_c1:
+    LDA CYL
+    CLC
+    ADC #4
+    STA CYL
+    BCC plk_r
+    INC CYH
+    RTS
+plk_up:
+    LDA OVYL
+    SEC
+    SBC #4
+    STA OVYL
+    BCS plk_c2
+    DEC OVYH
+plk_c2:
+    LDA CYL
+    SEC
+    SBC #4
+    STA CYL
+    BCS plk_r
+    DEC CYH
+    RTS
+plk_0:
+    LDA #0
+    STA VIEWC
+plk_r:
+    RTS
+
+; ---- line 1318: a rope (up + button 2, a rope left, not whipping; nothing with a
+; ceiling right above): thrown straight up from the player (oRopeThrow, armed, yVel
+; -12). The cart keeps RPMAX ropes a level: no throw past them. ----
+pl_rope:
+    LDA PLIFE                   ; (kRopePressed only while life is above 0)
+    BEQ prp_r
+    BMI prp_r
+    LDA KPRS
+    AND #K_A
+    BEQ prp_r
+    LDA KEYS
+    AND #K_U
+    BEQ prp_r
+    LDA ROPES
+    BEQ prp_r
+    LDA WHIP
+    BNE prp_r
+    LDA CT                      ; not kDown and colTop: nothing
+    BNE prp_r
+    LDA RCNT
+    CMP #RPMAX
+    BCS prp_r
+    JSR en_new
+    BCC prp_go
+prp_r:
+    RTS
+prp_go:
+    LDA #ET_ROPE
+    STA ETYP,X
+    LDA PXL                     ; at the player: the slot keeps x - 4, y - 4
+    STA EAL0,X                  ; (px)
+    SEC
+    SBC #4
+    STA EXL,X
+    LDA PXH
+    STA EAL1,X
+    SBC #0
+    STA EXH,X
+    LDA PYL
+    SEC
+    SBC #4
+    STA EYL,X
+    LDA PYH
+    SBC #0
+    STA EYH,X
+    LDA #$F4                    ; yVel -12
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+    LDA #1                      ; armed
+    STA EFACE,X
+    LDA #$80                    ; new this step (its first step is the next)
+    STA ESTAT,X
+    LDA REGLO
+    STA EN0GLO,X
+    LDA REPW
+    STA EN0PW,X
+    LDA REPG
+    STA EN0PG,X
+    INC NITEM
+    DEC ROPES
+    LDA #SN_THROW               ; (sound)
+    JSR sfx_req
+    RTS
+
+; ---- the ropes as ladders (oRope's box: x + 6 .. x + 9, y - 4 .. y + 3 a segment): the
+; box RB against each rope's (x + 6 .. x + 9, y + 4 .. y + 8n + 3). Carry set if one
+; meets it: LADX = its x, LADY = the first segment met (instance_place: the oldest) ----
+rope_box:
+    LDX #0
+rb_l:
+    CPX RCNT
+    BCC rb_one
+    CLC
+    RTS
+rb_one:
+    LDA RPN,X
+    BNE rb_go
+rb_t:
+    JMP rb_n
+rb_go:
+    LDA RPXL,X                  ; x + 6 <= RB's right
+    CLC
+    ADC #6
+    STA MT0
+    LDA RPXH,X
+    ADC #0
+    STA MT1
+    LDA RBX1L
+    SEC
+    SBC MT0
+    LDA RBX1H
+    SBC MT1
+    BMI rb_t
+    LDA MT0                     ; RB's left <= x + 9
+    CLC
+    ADC #3
+    STA MT0
+    BCC rb_x1
+    INC MT1
+rb_x1:
+    LDA MT0
+    SEC
+    SBC RBX0L
+    LDA MT1
+    SBC RBX0H
+    BMI rb_t
+    LDA RPYL,X                  ; y + 4 <= RB's bottom
+    CLC
+    ADC #4
+    STA MT0
+    LDA RPYH,X
+    ADC #0
+    STA MT1
+    LDA RBY1L
+    SEC
+    SBC MT0
+    LDA RBY1H
+    SBC MT1
+    BMI rb_t
+    LDA RBY0L                   ; d = RB's top - y - 3: the first segment met is
+    SEC                         ;   i = max(1, ceil(d / 8)), if i <= n
+    SBC RPYL,X
+    STA MT0
+    LDA RBY0H
+    SBC RPYH,X
+    STA MT1
+    LDA MT0
+    SEC
+    SBC #3
+    STA MT0
+    LDA MT1
+    SBC #0
+    BMI rb_i1
+    BNE rb_t
+    LDA MT0
+    BEQ rb_i1
+    CLC
+    ADC #7
+    ROR A
+    LSR A
+    LSR A
+    CMP RPN,X
+    BCC rb_hit
+    BEQ rb_hit
+    JMP rb_n
+rb_i1:
+    LDA #1
+rb_hit:
+    ASL A                       ; LADY = y + 8i, LADX = x
+    ASL A
+    ASL A
+    CLC
+    ADC RPYL,X
+    STA LADYL
+    LDA RPYH,X
+    ADC #0
+    STA LADYH
+    LDA RPXL,X
+    STA LADXL
+    LDA RPXH,X
+    STA LADXH
+    SEC
+    RTS
+rb_n:
+    INX
+    JMP rb_l
+
+rb_point:                       ; RB = the point tested (PTX, PTY)
+    LDA PTXL
+    STA RBX0L
+    STA RBX1L
+    LDA PTXH
+    STA RBX0H
+    STA RBX1H
+    LDA PTYL
+    STA RBY0L
+    STA RBY1L
+    LDA PTYH
+    STA RBY0H
+    STA RBY1H
+    RTS
+
+; ---- line 462: burning (50 steps after an explosion): rand(1,5) == 1 makes a flame at
+; rand(4,12), rand(4,12). The cart makes no flame, but draws its numbers (the level
+; stream's, as the reference's) ----
+pl_burn:
+    LDA BURN
+    BEQ pbu_r
+    LDA #5
+    JSR lr_rand
+    CMP #0
+    BNE pbu_d
+    LDA #9
+    JSR lr_rand
+    LDA #9
+    JSR lr_rand
+pbu_d:
+    DEC BURN
+pbu_r:
+    RTS
 
 ; ---- the gamepad: this step's stick and button, pressed and released ----
 pl_pad:
@@ -2677,10 +3382,16 @@ ps_k3:
     ORA #K_U
     STA T0
 ps_k4:
-    LDA INPT4                   ; the button: jump
-    BMI ps_k5
+    LDA INPT1                   ; button 1 (two-button mode: bit 7 set while held): jump
+    BPL ps_k4b
     LDA T0
     ORA #K_J
+    STA T0
+ps_k4b:
+    LDA INPT0                   ; button 2: the attack
+    BPL ps_k5
+    LDA T0
+    ORA #K_A
     STA T0
 ps_k5:
     LDA KPREV                   ; pressed and released, from the step before
@@ -2694,7 +3405,10 @@ ps_k5:
     LDA T0
     STA KRAW
     STA KPREV
-    RTS
+    LDA #76                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA #SH_IMKEYS            ; (the items' presses: src/items.asm)
+    JMP th_call
 
 ; ---- lines 515-571: the stun's timer (while its sprite shows), the fall's timer, the
 ; long drop: more than 16 falling steps, then on the ground (running, standing, ducking,
@@ -2911,6 +3625,25 @@ pst_lim:
 
 ; MP = v * N / D (X: 0 xVel, 2 yVel; A = N, Y = D), its size rounded to the nearest
 ; 1/256, its sign v's
+fric_mul:                       ; MT *= A (8.8): 0.2 (51) exactly, as 1 / 5 (webs, ducking),
+    CMP #51                     ;   else mul88
+    BNE fm_88
+    LDA #1
+    LDY #5
+    JSR vscale_mt
+    LDA MP0
+    STA MT0
+    LDA MP1
+    STA MT1
+    RTS
+fm_88:
+    JMP mul88
+
+vscale_mt:                      ; the same with v in MT0/MT1
+    STA VN
+    STY VD
+    LDA MT1
+    JMP vs_mt
 vscale:
     STA VN
     STY VD
@@ -2918,6 +3651,7 @@ vscale:
     STA MT0
     LDA XVH,X
     STA MT1
+vs_mt:
     STA VSG
     JSR abs_mt
     LDA #0
@@ -2959,6 +3693,21 @@ vs_s:
 vs_n:
     DEY
     BNE vs_l
+    LDA VN                      ; (* 0.3 only: 7 * 0.2 is 1.4000000000000001, above)
+    CMP #3
+    BNE vs_sg
+    LDA VD
+    CMP #10
+    BNE vs_sg
+    LDA MP0                     ; x.4 as a double product (8 * 0.3 = 2.4): frac(1.4 ..
+    CMP #102                    ;   3.4) is 0.3999999999999999, so moveTo's round(1 /
+    BNE vs_sg                   ;   frac) is 3: kept as 101 (RINV 3; 102 gives 2, as
+    LDA MP1                     ;   0.4 and 4.4 up)
+    BEQ vs_sg
+    CMP #4
+    BCS vs_sg
+    DEC MP0
+vs_sg:
     LDA VSG
     BPL vs_p
     LDA #0
@@ -3017,6 +3766,41 @@ phs_set:
 phs_done:
     RTS
 
+; ---- line 337: dead and hidden: xVel, yVel 0, bounced (the bounce then adds 1) ----
+pl_hidden:
+    LDA DEAD
+    BEQ phd_r
+    LDA PHIDE
+    BEQ phd_r
+    LDA #0
+    STA XVL
+    STA XVH
+    STA YVL
+    STA YVH
+    LDA #1
+    STA BOUNCED
+    LDA #$FF                    ; (vgrav: no run)
+    STA PSTRT
+phd_r:
+    RTS
+
+; ---- line 1757: life under -99 (-128..-100), shown: hidden (and blood: not yet).
+; Returns Z clear when hidden (line 1763's test: the hazards skipped) ----
+pl_gib:
+    LDA PHIDE
+    BNE pg_r
+    LDA PLIFE
+    BPL pg_shown
+    CMP #$9D                    ; -100 and below: $80..$9C
+    BCS pg_shown
+    LDA #1
+    STA PHIDE
+pg_r:
+    RTS
+pg_shown:
+    LDA #0
+    RTS
+
 ; ---- line 2124: no life left: dead ----
 pl_died:
     LDA DEAD
@@ -3029,6 +3813,8 @@ pd_dead:
     STA PLIFE
     LDA #1
     STA DEAD
+    LDA #SN_DIE               ; (sound)
+    JSR sfx_req
 pd_done:
     RTS
 
@@ -3159,4 +3945,4 @@ ps_cdone:
     RTS
 
 SPFRAME:                        ; SP_* -> the first frame drawn for it
-    .byte 0,0,2,2,1,1,10,8,9,11,0,12,1,18,19,20,21,22,23
+    .byte 0,0,2,2,1,1,10,8,9,11,0,12,1,18,19,20,21,22,23,24

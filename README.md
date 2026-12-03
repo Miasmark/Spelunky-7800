@@ -15,8 +15,8 @@ kept in this repository.
 
 | folder | what |
 |---|---|
-| `src/` | the cartridge's 6502 code: the frame builder and scrolling (`game.asm`), the player (`player.asm`), push blocks (`blocks.asm`), the enemies' shared code (`enemies.asm`), the Mines' enemies (`mines.asm`, bank 1), the level generator (`gen.asm`, bank 5) and its test cart (`gentest.asm`) |
-| `tools/` | Python tools: the original's project read and run (`gmk_dump.py`, `gml.py`, `gmrun.py`, `levelgen.py`), the cartridge's builder (`stbuild.py`), and the checks against the original (`playertwin.py`/`playercmp.py`, `gentwin.py`/`gencmp.py`) |
+| `src/` | the cartridge's 6502 code: the frame builder and scrolling (`game.asm`), the player (`player.asm`), push blocks (`blocks.asm`), the enemies' shared code (`enemies.asm`), the Mines' enemies (`mines.asm`, `mines2.asm`), the title and a level's start (`shell.asm`), things, items and treasure (`things.asm`, `items.asm`, `treasure.asm`), sound (`sound.asm`, with the converted `music.asm`, `drums.asm`, `sfx.asm`), the level generator (`gen.asm`) and the level builder (`levelbuild.asm`), with their test carts (`gentest.asm`, `lbtest.asm`) |
+| `tools/` | Python tools: the original's project read and run (`gmk_dump.py`, `gml.py`, `gmrun.py`, `levelgen.py`), the cartridge's builder (`stbuild.py`), the level builder's model (`levelbuild.py`), an area's fixed art (`area.py`), the sound's converters (`sfxconv.py`, `drumconv.py`), and the checks against the original (`playertwin.py`/`playercmp.py`, `gentwin.py`/`gencmp.py`) |
 | `docs/` | the design and the findings, as they were made: `FEASIBILITY.md`, `BUDGET.md`, `SCROLLTEST.md`, `GAME.md`, `AREAS.md`, `LEVELGEN.md`, `FINDINGS.md` |
 
 How it is checked: the original's GML runs in a Python model of GameMaker 8
@@ -24,14 +24,21 @@ How it is checked: the original's GML runs in a Python model of GameMaker 8
 (the player and the enemies) and call by call (the level generator, on a shared random
 generator).
 
-Where it stands:
-- the scrolling cave and the player match the original step for step;
-- push blocks, the snake, the spiders and the bat match, as do the stomp, the hurt,
-  the stun and death;
+Where it stands (the Mines, levels 1-4):
+- the scrolling cave and the player match the original step for step: running, jumping,
+  ladders, the whip, bombs, ropes, carrying and throwing items;
+- push blocks, the snake, the spiders, the giant spider, the bat, the caveman, the
+  scarab, spikes, arrow traps and webs match, as do the stomp, the hurt, the stun and
+  death;
+- treasure, crates, chests, the locked chest and its key;
 - the level generator builds whole Mines levels on the cartridge exactly as the
-  original's generator does, in about 1.5 seconds.
+  original's generator does, in about 1.5 seconds, and the cartridge's level builder
+  turns them into the game's level in about 0.45 seconds more: the game starts in a
+  new level each time;
+- sound: the Mines' music and the title theme on POKEY, drums and effects on the TIA.
 
-The rest of the game, sound, and the title with the notice above are still to come.
+The game opens on a title with the notice above, and runs from level to level. Still to
+come in the Mines: the damsel, the idol, Kali's altar and the shop; then the other areas.
 
 ## Building
 
@@ -48,9 +55,16 @@ You need:
 
 Then:
 - `python -I tools/stbuild.py --game` builds `build/game.a78` (`Play Game.bat` builds
-  and runs it);
+  and runs it). It opens on a title with the notice above; press a button to start:
+  the cart makes its level from that moment, in about 2 seconds of black screen. Button
+  1 jumps, button 2 whips (`Play Game.bat` lists the rest). Take the exit (up at the
+  door) for the next level; after dying, a button goes back to the title. `--measure` shows the spare CPU cycles in the HUD instead (hex);
 - `python -I tools/gencmp.py --level 1 --seeds 20` checks the level generator against
-  the original's.
+  the original's, and `python -I tools/lbcmp.py --level 1 --seeds 10` the level builder
+  against its model;
+- `python -I tools/levelbuild.py` checks the level builder's model against the original's
+  levels, and `tools/playercmp.py` the game against the original, step by step (on the
+  original's levels: `stbuild.py --game --fixed`).
 
 ## Licence
 

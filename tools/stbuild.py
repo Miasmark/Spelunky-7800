@@ -3,14 +3,16 @@
 
     python -I tools/stbuild.py [--level 1] [--seed 79191] [-o build/scrolltest.a78] [--preview]
 
-One Mines level made by the original generator (tools/levelgen.py), full detail:
-- each distinct 16 x 16 cell -> one 8 x 16 double-wide 160A character, palette 0 (terrain:
-  two browns and gold) or palette 1 (ladders, webs, blocks: the stone colours), whichever
-  draws it closer, with a bias to palette 0 so rows split into fewer runs;
-- each sprite object -> 160A frames in MARIA's fixed half (block $C000, then $E000), six
-  palettes (2-7) shared by kind;
-- the character map, the characters and the HUD's hex digits are copied into MARIA's RAM at
-  reset (map $6000, characters $4000) from bank 0 of the CPU's half.
+One Mines level made by the original generator (tools/levelgen.py), cut down to what the
+cart's generator keeps and built into the level's tables by the cart builder's model
+(tools/levelbuild.py) from the area's fixed art (tools/area.py):
+- each distinct 16 x 16 cell -> one 8 x 16 double-wide 160A character, composed from the
+  area's layers in palette 0 (terrain: two browns and gold) or palette 1 (the stone
+  colours); the HUD's hex digits are characters 1-16;
+- the area's sprite frames in MARIA's fixed half (block $C000, then $E000), six palettes
+  (2-7) shared by kind;
+- the character map and the characters are copied into MARIA's RAM at reset (map $6000,
+  characters $4000) from bank 0 of the CPU's half.
 
 Cart: BankSet $E002 (2 x 128K, bank RAM, POKEY at $0800), as Triangulum.
 """
@@ -30,15 +32,14 @@ TOOLKIT = Path(os.environ.get("ST_TOOLKIT") or ROOT.parent / "a7800-toolkit" / "
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(TOOLKIT))
 import asm  # noqa: E402
-import budget  # noqa: E402
-import cellcolours  # noqa: E402
 import levelgen  # noqa: E402
 import palette  # noqa: E402
 
 CART_TYPE = 0xE002
 BANK = 0x4000
 DUMP = ROOT / "build" / "gmk"
-MAP_MARIA = 0x6000          # MARIA's RAM: the character map
+MAP_MARIA = 0x50D6          # MARIA's RAM: the character map, row r at $50D6 + 256 r
+                            #   (the area's sprite block at $6000, columns 0-213)
 CHR_PAGE = 0x40             # MARIA's RAM: the characters, pages $40-$4F
 SPR_BLOCKS = [0xC0, 0xE0]   # MARIA's fixed half: 16-line sprite blocks (holes $B0, $D0, $F0)
 
@@ -106,6 +107,35 @@ def quantize(px8, pal_rgb, bg_rgb):
     return idx, err
 
 
+def solid_inside(px8, idx, pal_rgb):
+    """idx (quantize's) with the visible pixels that came out as the background but don't
+    touch the sprite's outside (transparent pixels reached from its border) given their
+    nearest palette colour instead: a dark pixel inside the body no longer shows what's
+    behind it (a ladder through the climbing player: the user, 2026-12-03). Its outline,
+    on the outside, stays the background."""
+    h, w = idx.shape
+    op = px8[:, :, 3] > 0
+    ext = np.zeros((h + 2, w + 2), bool)
+    ext[0, 0] = True
+    st = [(0, 0)]
+    while st:
+        y, x = st.pop()
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            yy, xx = y + dy, x + dx
+            if 0 <= yy < h + 2 and 0 <= xx < w + 2 and not ext[yy, xx]:
+                if not (1 <= yy <= h and 1 <= xx <= w) or not op[yy - 1, xx - 1]:
+                    ext[yy, xx] = True
+                    st.append((yy, xx))
+    out = idx.copy()
+    cols = np.asarray(pal_rgb, dtype=float)
+    for y in range(h):
+        for x in range(w):
+            if op[y, x] and idx[y, x] == 0 and not any(
+                    ext[y + 1 + dy, x + 1 + dx] for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                out[y, x] = 1 + int(((cols - px8[y, x, :3]) ** 2).sum(1).argmin())
+    return out
+
+
 def pack160a(idx_row):
     """Indices for one row (multiple of 4 wide) -> 160A bytes, leftmost pixel in bits 7-6."""
     out = []
@@ -132,274 +162,104 @@ def noise_table():
     the sum sits below x.4, 2 if above (or exact: halves to even). A bit for each 3, at
     [(S + 6) * 8 + (step 0.6) * 4 + neg * 2 + (x >= 8)], bit x & 7."""
     import math
-    out = [0] * (17 * 8)
+    out = [0] * (18 * 8)
+    # row 17: an arrow's run (0.2 its first step, its create event's myGrav; then 0.6)
+    runs = [(si, sel, float(s), d) for si, s in enumerate(range(-6, 11))
+            for sel, d in ((0, 0.2), (1, 0.6))] + [(17, 1, 0.0 + 0.2, 0.6)]
+    for si, sel, v, d in runs:
+        for _ in range(200):
+            v = v + d
+            if v > 10:
+                v = 10.0
+            a = abs(v)
+            t = round(a * 10)
+            if t % 10 == 4 and round(1 / (a - math.floor(a))) == 3:
+                w = t // 10
+                out[si * 8 + sel * 4 + (v < 0) * 2 + (w >= 8)] |= 1 << (w & 7)
+            if v == 10:
+                break
+    return out
+
+
+def noise_table3():
+    """The same for steps of 0.3 (the giant spider's gravity): [(S + 6) * 4 + neg * 2 +
+    (x >= 8)], bit x & 7."""
+    import math
+    out = [0] * (17 * 4)
     for si, s in enumerate(range(-6, 11)):
-        for sel, d in ((0, 0.2), (1, 0.6)):
-            v = float(s)
-            for _ in range(200):
-                v = v + d
-                if v > 10:
-                    v = 10.0
-                a = abs(v)
-                t = round(a * 10)
-                if t % 10 == 4 and round(1 / (a - math.floor(a))) == 3:
-                    w = t // 10
-                    out[si * 8 + sel * 4 + (v < 0) * 2 + (w >= 8)] |= 1 << (w & 7)
-                if v == 10:
-                    break
+        v = float(s)
+        for _ in range(200):
+            v = v + 0.3
+            if v > 10:
+                v = 10.0
+            a = abs(v)
+            t = round(a * 10)
+            if t % 10 == 4 and round(1 / (a - math.floor(a))) == 3:
+                w = t // 10
+                out[si * 4 + (v < 0) * 2 + (w >= 8)] |= 1 << (w & 7)
+            if v == 10:
+                break
     return out
 
 
 def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=False,
-          start=None, verify=False, prof=False):
+          start=None, verify=False, prof=False, fixed=False, genseed=None, measure=False,
+          genlevel=1, gendark=False):
+    """The game (game=True) boots into a level its own generator makes (banks 5 and 6),
+    seeded from POKEY at the button's press, or from genseed (a test: no wait); with
+    fixed=True it starts in the original's level (level, seed), preloaded, as the
+    comparisons need. The scroll test is always preloaded."""
+    lvgen = game and not fixed
+    import area
+    import levelbuild
     R = levelgen.generate(str(DUMP), level, seed)
-    cells, sprites, kinds, (W, H) = budget.analyse(R)
-    cache = {}
-
-    # ---- colours: the cave's background, then the two terrain palettes ----
-    bgimg = np.asarray(Image.open(DUMP / "backgrounds" / "bgCave.png").convert("RGB"), float)
-    bg_c = nearest7800(bgimg.reshape(-1, 3).mean(axis=0))
-    bg_rgb = NTSC[bg_c]
-    stacks = sorted(set(cells.values()))
-    cell8 = {}
-    for st in stacks:
-        img = Image.new("RGBA", (16, 16))
-        for k in st:
-            img.alpha_composite(cellcolours.load(DUMP, cache, k))
-        cell8[st] = halve(img)
-
-    def opaque_far(arr):
-        p = arr[arr[:, :, 3] > 0][:, :3]
-        if len(p) == 0:
-            return p
-        return p[((p - bg_rgb) ** 2).sum(axis=1) > 30 ** 2]
-
-    stone = [opaque_far(cell8[st]) for st in stacks if any(s in "".join(st) for s in STONE)]
-    # palette 0: two browns from the plain bricks, and the gold of the veins
-    brick = np.vstack([opaque_far(halve(cellcolours.load(DUMP, cache, k)))
-                       for k in ("sBrick#0@0,0", "sBrick2#0@0,0")])
-    browns = [nearest7800(c, avoid=[bg_c]) for c in kmeans(brick, 2)]
-    gpx = opaque_far(halve(cellcolours.load(DUMP, cache, "sBrickGold#0@0,0")))
-    yellow = gpx[:, 0] + gpx[:, 1] - 2 * gpx[:, 2]          # red + green over blue
-    gold = nearest7800(gpx[yellow >= np.percentile(yellow, 80)].mean(axis=0),
-                       avoid=[bg_c] + browns)
-    pal0 = browns + [gold]
-    pal1 = [nearest7800(c, avoid=[bg_c]) for c in kmeans(np.vstack(stone), 3)] if stone else pal0
-    # order each palette dark to light (colour 3 the brightest: the HUD's digits use it)
-    pal0.sort(key=lambda c: NTSC[c].sum())
-    pal1.sort(key=lambda c: NTSC[c].sum())
-
-    # ---- characters ----
-    chars = {}          # stack -> (char index, palette, 16 x 8 indices)
-    nxt = 1
-    for st in stacks:
-        i0, e0 = quantize(cell8[st], NTSC[pal0], bg_rgb)
-        i1, e1 = quantize(cell8[st], NTSC[pal1], bg_rgb)
-        if e0 <= e1 / bias or any(k in "".join(st) for k in p0):
-            chars[st] = (2 * nxt, 0, i0)
-        else:
-            chars[st] = (2 * nxt, 1, i1)
-        nxt += 1
-    dig_base = 2 * nxt
-    ntotal = nxt + 16
-    assert ntotal <= 128, f"{ntotal} characters: more than one set holds"
-    nbytes = 2 * ntotal                       # bytes used in each of the 16 pages
-    pages = [[0] * nbytes for _ in range(16)]  # page k holds glyph row 15-k
-    for st, (ci, _p, idx) in chars.items():
-        for row in range(16):
-            pages[15 - row][ci:ci + 2] = pack160a(idx[row])
-    for d, bits in enumerate(DIGITS):
-        ci = dig_base + 2 * d
-        for row in range(16):
-            r5 = (row - 3) // 2 if 3 <= row < 13 else -1
-            idx = [0] * 8
-            if r5 >= 0:
-                for x in range(3):
-                    if bits[r5 * 3 + x] == "1":
-                        idx[2 + x] = 3
-            pages[15 - row][ci:ci + 2] = pack160a(idx)
-
-    # ---- the map and the palette runs ----
-    grid = [[0] * W for _ in range(H)]
-    gpal = [[None] * W for _ in range(H)]
-    for (cx, cy), st in cells.items():
-        ci, p, _ = chars[st]
-        grid[cy][cx] = ci
-        gpal[cy][cx] = p
-    runs = []
-    for y in range(H):
-        rl = []
-        cur = None
-        for x in range(W):
-            p = gpal[y][x]
-            if p is None:
-                p = cur if cur is not None else 0
-            if p != cur:
-                rl.append((x, p))
-                cur = p
-        runs.append(rl)
+    G = levelbuild.from_twin(R)
+    A = area.Area(bias, p0, measure or not game)
+    T, S = A.terrain, A.sprites
+    LV = levelbuild.level(G, A)
+    W, H = levelbuild.W, levelbuild.H
+    bg_c = T.bg
+    pal0, pal1 = T.pals
+    spr_pals = S.pals
+    pages = LV.pages
+    nbytes = 2 * LV.nchars                       # bytes used in each of the 16 pages
+    dig_base = 2
+    grid = LV.map
+    runs = LV.runs
     run_counts = [len(r) for r in runs]
-
-    # ---- sprites ----
-    kinds_px = {}
-    objs = [dict(name="oPlayer1", spr="sStandLeft", frame=0, x=0, y=0, w=16, h=16,
-                 flip=False, player=True)] + sprites
-    frames = {}
-    for o in objs:
-        key = (o["spr"], o["frame"] % max(1, R.spr[R.res[o["spr"]]]["frames"]))
-        if key not in frames:
-            img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
-            frames[key] = halve(img)
-        o["key"] = key
-        kinds_px.setdefault(key[0], []).append(opaque_far(frames[key]))
-    # the game's player: PFR 0 stand, 1 duck, 2-7 run, 8 jump, 9 fall, 10 look up,
-    # 11 hang, 12-17 climb; 18-35 the same facing right (mirrored). All in the stand
-    # frame's palette.
-    PLAYER = [("sStandLeft", 0), ("sDuckLeft", 0)] + [("sRunLeft", k) for k in range(6)] \
-        + [("sJumpLeft", 0), ("sFallLeft", 0), ("sLookLeft", 0), ("sHangLeft", 0)] \
-        + [("sClimbUp", k) for k in range(6)] \
-        + [("sStunL", 0), ("sDieL", 0), ("sDieLBounce", 0), ("sDieLFall", 0), ("sDieLL", 0),
-           ("sDieLR", 0)]
-    player_keys = []
-    if game:
-        for flip in (False, True):
-            for name, k in PLAYER:
-                key = (name, k, "R") if flip else (name, k)
-                if key not in frames:
-                    img = Image.open(DUMP / "sprites" / f"{name}_{k}.png").convert("RGBA")
-                    if flip:
-                        img = img.transpose(Image.FLIP_LEFT_RIGHT)
-                    frames[key] = halve(img)
-                kinds_px.setdefault("sStandLeft", []).append(opaque_far(frames[key]))
-                player_keys.append(key)
-
-    def kind_of(key):
-        return "sStandLeft" if game and key in player_keys else key[0]
-    # a 3-colour set per sprite, then merged into six palettes (2-7)
-    kind_names = sorted(kinds_px)
-    kpix = {k: np.vstack(v) if sum(len(a) for a in v) else np.zeros((1, 3))
-            for k, v in kinds_px.items()}
-    groups = [[k] for k in kind_names]
-
-    def group_err(g):
-        px = np.vstack([kpix[k] for k in g])
-        c = kmeans(px, 3)
-        d = ((px[:, None, :] - c[None]) ** 2).sum(axis=2).min(axis=1)
-        return d.sum()
-
-    errs = {tuple(g): group_err(g) for g in groups}
-    while len(groups) > 6:
-        best = None
-        for a in range(len(groups)):
-            for b in range(a + 1, len(groups)):
-                m = groups[a] + groups[b]
-                e = group_err(m) - errs[tuple(groups[a])] - errs[tuple(groups[b])]
-                if best is None or e < best[0]:
-                    best = (e, a, b, m)
-        _, a, b, m = best
-        errs[tuple(m)] = group_err(m)
-        groups = [g for i, g in enumerate(groups) if i not in (a, b)] + [m]
-    spr_pals = []
-    kind_pal = {}
-    for gi, g in enumerate(groups):
-        c = kmeans(np.vstack([kpix[k] for k in g]), 3)
-        pal = sorted((nearest7800(v, avoid=[bg_c]) for v in c), key=lambda q: NTSC[q].sum())
-        spr_pals.append(pal)
-        for k in g:
-            kind_pal[k] = gi + 2
-    while len(spr_pals) < 6:
-        spr_pals.append([0x0F, 0x0F, 0x0F])
-
-    # frames -> MARIA's fixed half, 16-line parts packed into the blocks
-    maria = bytearray(8 * BANK)               # MARIA's half, bank 7 at offset 7*BANK
-    col = {b: 0 for b in SPR_BLOCKS}
-    placed = {}
-    for key, px in frames.items():
-        pal = kind_pal[kind_of(key)]
-        idx, _ = quantize(px, NTSC[spr_pals[pal - 2]], bg_rgb)
-        h, w = idx.shape
-        wb = (w + 3) // 4
-        wide = np.zeros((h, wb * 4), dtype=int)
-        wide[:, :w] = idx
-        parts = []
-        for p0 in range(0, h, 16):
-            blk = next(b for b in SPR_BLOCKS if col[b] + wb <= 256)
-            c0 = col[blk]
-            col[blk] += wb
-            for r in range(16):
-                if p0 + r >= h:
-                    break
-                bs = pack160a(wide[p0 + r])
-                addr = ((blk + 15 - r) << 8) + c0
-                off = 7 * BANK + addr - 0xC000
-                maria[off:off + wb] = bytes(bs)
-            parts.append((blk, c0))
-        placed[key] = (pal, wb, parts)
-
-    table = []   # (ox, oy, glo, pw, page) per 16-line part; the player first
-    pblocks = []  # the game's push blocks: in RAM, not the static table
-    ENEMY_TYPES = {"oSnake": 1, "oBat": 2, "oSpiderHang": 3}   # ported (src/enemies.asm ET_*)
-    enemy_frame = {}                          # object name -> its frame's (glo, pw, page)
-    for o in objs:
-        pal, wb, parts = placed[o["key"]]
-        if game and o.get("name") in ENEMY_TYPES:
-            enemy_frame[o["name"]] = (parts[0][1], (pal << 5) | ((32 - wb) & 31), parts[0][0])
-            continue
-        if game and o.get("name") == "oPushBlock":
-            pblocks.append((int(o["x"]), int(o["y"]), parts[0][1],
-                            (pal << 5) | ((32 - wb) & 31), parts[0][0]))
-            continue
-        pw = (pal << 5) | ((32 - wb) & 31)
-        for pi, (blk, c0) in enumerate(parts):
-            if o.get("player"):
-                table.append(("player", 0, c0, pw, blk))
-                break
-            table.append((int(math.floor(o["x"] / 2)), int(o["y"]) + 16 * pi, c0, pw, blk))
-    player = table[0]
-    table = sorted(table[1:], key=lambda t: t[1])   # by y: the cart walks a slice
-    assert len(table) <= 255
+    player = ("player", 0) + S.header(S.player_keys[0])
+    table = LV.table
+    import bisect
     # the slice that can be in view from camera row r (the view's first tile row): a
     # part is placed when D = y - 16r + 16 is 1..207 (zones 0-12)
-    import bisect
     ys = [t[1] for t in table]
     ystart = [bisect.bisect_left(ys, 16 * r - 15) for r in range(24)]
     yend = [bisect.bisect_left(ys, 16 * r + 192) for r in range(24)]
-
-    # ---- start: the entrance ----
-    ent = [i for i in R.inst.values() if R.objs[i.object_index]["name"] == "oEntrance"]
-    ex, ey = (ent[0].x, ent[0].y) if ent else (16, 16)
-    cx0 = max(0, min(176, int(ex // 2) - 76))
-    cy0 = max(0, min(368, int(ey) - 80))
+    maria = bytearray(8 * BANK)               # MARIA's half, bank 7 at offset 7*BANK
+    maria[7 * BANK:] = S.maria
+    px0, py0, cx0, cy0 = LV.start
 
     # ---- bank 0 (CPU): what reset copies to MARIA's RAM ----
     bank0 = bytearray()
+    lvgen = game and not fixed
     for k in range(16):
-        bank0 += bytes(pages[k])
+        bank0 += bytes(pages[k]) + (bytes(256 - len(pages[k])) if game else b"")
     map_src = 0x8000 + len(bank0)
     for y in range(H):
         bank0 += bytes(grid[y])
+    if game:
+        bank0 += bytes(6 * 256 - W * H)   # the map: six pages, zero-padded
     lm_src = 0x8000 + len(bank0)
     if game:
         # the logic map: bit 0 solid (oSolid: bricks, blocks, push blocks, traps, altars),
         # bit 1 ladder (oLadder), bit 2 a ladder's top (oPlatform). One byte a cell.
-        lmap = [[0] * W for _ in range(H)]
-        for i in R.inst.values():
-            if i.x % 16 or i.y % 16:
-                continue
-            cx, cy = int(i.x) // 16, int(i.y) // 16
-            if not (0 <= cx < W and 0 <= cy < H):
-                continue
-            anc = R.anc[i.object_index]
-            if R.res["oSolid"] in anc and R.res["oMoveableSolid"] not in anc:
-                lmap[cy][cx] |= 1                       # (push blocks move: RAM)
-            if R.res["oLadder"] in anc:
-                lmap[cy][cx] |= 2
-            if R.res["oPlatform"] in anc:
-                lmap[cy][cx] |= 4
+        lmap = LV.lmap
         for y in range(H):
             bank0 += bytes(lmap[y])
         bank0 += bytes(6 * 256 - W * H)   # reset copies six pages
     assert len(bank0) <= BANK
+    if lvgen:                                 # the game: every level generated, so no
+        bank0 = bytearray()                   #   preloaded one (its names stay, unused)
 
     # ---- the fixed bank's tables ----
     L = []
@@ -411,16 +271,23 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
 
     run_bytes = []
     run_ptr = []
+    lruns = levelbuild.level_runs(LV) if game else None
     for y in range(H):
         run_ptr.append(len(run_bytes))
-        for x, p in runs[y]:
-            run_bytes += [x, p << 5]
+        if game:                      # (empty stretches: runs of their own, src/game.asm)
+            for x, c in lruns[y]:
+                run_bytes += [x, c]
+        else:
+            for x, p in runs[y]:
+                run_bytes += [x, p << 5]
         run_bytes += [W, 0]
     eq = [
         f"NCHB       = ${nbytes:02X}",
         f"CHRSRC     = $8000",
         f"MAPSRC     = ${map_src:04X}",
         f"MAPLEN     = ${W * H:04X}",
+        f"MAPCOLS    = ${W:02X}",
+        f"MAPROWS    = ${H:02X}",
         f"DIGBASE    = ${dig_base:02X}",
         f"NOBJ       = ${len(table):02X}",
         f"CX0        = ${cx0:02X}",
@@ -430,13 +297,88 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         f"CTRLON     = ${0x60 if nodma else 0x50:02X}",
         f"VERIFY     = ${1 if verify else 0:02X}",
         f"LMSRC      = ${lm_src:04X}",
+        f"LVGEN      = ${1 if lvgen else 0:02X}",
+        f"GSFIX      = ${1 if genseed is not None else 0:02X}",
+        f"GSLV       = ${genlevel:02X}",           # a new game's level (tests: --genlevel)
+        f"GSND       = ${0 if gendark else 1:02X}",  # its noDarkLevel (tests: --gendark)
+        f"GSTART     = ${1 if (start and game and not fixed) else 0:02X}",  # a test's start
+        f"SKCTL      = $080F",
+        f"RANDOM     = $080A",
         f"PL_GLO     = ${player[2]:02X}",
         f"PL_PW      = ${player[3]:02X}",
         f"PL_PG      = ${player[4]:02X}",
     ]
-    tab("PALS", pal0 + [0] + pal1 + [0] + sum(([p[0], p[1], p[2], 0] for p in spr_pals), []))
-    tab("ROWLO", [(MAP_MARIA + y * W) & 0xFF for y in range(H)])
-    tab("ROWHI", [(MAP_MARIA + y * W) >> 8 for y in range(H)])
+    SH = []                                   # the shell's tables (bank 2, game only)
+
+    def stab(name, vals):
+        if not game:
+            return tab(name, vals)
+        SH.append(f"{name}:")
+        for i in range(0, len(vals), 16):
+            SH.append("    .byte " + ",".join(f"${v & 0xFF:02X}" for v in vals[i:i + 16]))
+    stab("PALS", pal0 + [0] + pal1 + [0] + sum(([p[0], p[1], p[2], 0] for p in spr_pals), []))
+    if game:
+        # the HUD's headers (zone 0 of each set, written once a level): one a group, at the
+        # original's x (half: 160 pixels), in its icon's palette; --measure: one of 20
+        HUDMAP = 0x1890
+        if A.hud.measure:
+            hh = [HUDMAP & 0xFF, 0x60, HUDMAP >> 8, 0x2C, 0]
+        else:
+            hh = []
+            for (off, w), x, pal in zip(((0, 3), (3, 3), (6, 3), (9, 7)), area.HUD_X, A.hud.pal):
+                hh += [(HUDMAP + off) & 0xFF, 0x60, (HUDMAP + off) >> 8,
+                       (pal << 5) | ((32 - w) & 31), x // 2]
+        stab("HUDHDR", hh)
+        # the treasures' kinds (levelbuild.TREASURES; src/treasure.asm): value (BCD, the
+        # Mines: levelType 0 adds nothing), box from the origin, origin, a 20-step wait
+        # (kinds 0-4 the level's, 5-9 made in play; in bank 2 with src/things.asm): also
+        # the slot type (20 small, 21 big, 22 the gold bars) and the sprite's header
+        tv = {"oGoldBar": 500, "oGoldBars": 1000, "oRubyBig": 1600, "oSapphireBig": 1200,
+              "oEmeraldBig": 800, "oGoldChunk": 100, "oGoldNugget": 500, "oEmerald": 200,
+              "oSapphire": 400, "oRuby": 400}
+        twait = {"oRubyBig", "oSapphireBig", "oEmeraldBig", "oEmerald", "oSapphire", "oRuby"}
+        made = dict((k[0], k) for k, _ in area.TR_MADE_KEYS)
+        sinfo = R.idx["sprite_info"]
+        tk = []
+        for n in levelbuild.TREASURES + levelbuild.TREASURES_MADE:
+            key = A.sprites.thing_key[n] if n in A.sprites.thing_key else made["s" + n[1:]]
+            spr = key[0]
+            (ox, oy), (l, r, b, t) = sinfo[spr]["origin"], sinfo[spr]["bbox_lrbt"]
+            bcd = int(str(tv[n]), 16)
+            ty = 23 if n == "oGoldBar" else {2: 20, 4: 21, 8: 22}[ox]
+            h = A.sprites.header(key)
+            tk.append((bcd & 0xFF, bcd >> 8, l - ox, r - ox, t - oy, b - oy, ox, oy,
+                       int(n in twait), ty, h[0], h[1], h[2]))
+        for k, nm in enumerate(("TKVL", "TKVH", "TKX0", "TKX1", "TKY0", "TKY1", "TKOX",
+                                "TKOY", "TKW", "TKT", "TKGLO", "TKPW", "TKPG")):
+            stab(nm, [v[k] for v in tk])
+        # the whips (src/player.asm pl_whips; enemies.asm en_whip): kind 0 sWhipRight at
+        # x + 16, 1 sWhipLeft at x - 16, 2 sWhipPreR at x - 16, 3 sWhipPreL at x + 16
+        wb = []
+        for (spr, fr), off in zip(A.sprites.whip_keys, (16, -16, -16, 16)):
+            (ox, oy), (l, r, b, t) = sinfo[spr]["origin"], sinfo[spr]["bbox_lrbt"]
+            wb.append((off + l - ox, off + r - ox, t - oy, b - oy, off)
+                      + A.sprites.header((spr, fr)))
+        for k, nm in enumerate(("WBX0", "WBX1", "WBY0", "WBY1", "WOFF", "WGLO", "WPW", "WPG")):
+            tab(nm, [v[k] for v in wb])
+        # the bomb's two frames (sBombArmed): their headers (src/mines.asm)
+        bh = [A.sprites.header(("sBombArmed", k)) for k in range(2)]
+        tab("BMGLO", [v[0] for v in bh])
+        tab("BMPW", [v[1] for v in bh])
+        tab("BMPG", [v[2] for v in bh])
+        # the thrown rope's frame (sRopeEnd): its header (pl_rope)
+        rh = A.sprites.header(("sRopeEnd", 0))
+        tab("REGLO", [rh[0]])
+        tab("REPW", [rh[1]])
+        tab("REPG", [rh[2]])
+        eq.append(f"HUDLEN     = ${len(hh):02X}")
+        eq.append(f"HUDDBG     = ${1 if A.hud.measure else 0:02X}")
+        timg = title(maria)
+        stab("TITLEIMG", timg)
+        eq.append(f"TITLELEN   = ${len(timg):02X}")
+    # the character map's rows: columns 214-255 of pages $50.. (MAP_MARIA)
+    tab("ROWLO", [(MAP_MARIA + 256 * y) & 0xFF for y in range(H)])
+    tab("ROWHI", [(MAP_MARIA + 256 * y) >> 8 for y in range(H)])
     L.append("RUNPTRS:")  # filled in after the code is placed (needs RUNS' address)
     tab("OXL", [t[0] & 0xFF for t in table])
     tab("OXH", [(t[0] >> 8) & 0xFF for t in table])
@@ -446,7 +388,6 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     tab("OPW", [t[3] for t in table])
     tab("OPG", [t[4] for t in table])
     if game:
-        px0, py0 = int(ex) + 8, int(ey) + 8          # scrInitLevel: the entrance + 8
         if start:                                     # a test's own start
             px0, py0 = start
         eq.append(f"PX0        = ${px0:04X}")
@@ -481,51 +422,44 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         spnames = ["sStandLeft", "sWhoaLeft", "sRunLeft", "sLookRunL", "sDuckLeft",
                    "sCrawlLeft", "sLookLeft", "sJumpLeft", "sFallLeft", "sHangLeft",
                    "sPushLeft", "sClimbUp", "sDuckToHangL", "sStunL", "sDieL",
-                   "sDieLBounce", "sDieLFall", "sDieLL", "sDieLR"]
+                   # (SP_ATTACK, 19, follows the five death sprites below)
+                   "sDieLBounce", "sDieLFall", "sDieLL", "sDieLR", "sAttackLeft"]
         sinfo = R.idx["sprite_info"]
         boxes = []
         for n in spnames:
             (ox, oy), (l, r, b, tp) = sinfo[n]["origin"], sinfo[n]["bbox_lrbt"]
             boxes.append((l - ox, r - ox, tp - oy, b - oy))
-        assert len(pblocks) <= 16
+        pblocks = LV.pblocks
         eq.append(f"NPB        = ${len(pblocks):02X}")
-        if pblocks:
-            eq.append(f"PB_GLO     = ${pblocks[0][2]:02X}")
-            eq.append(f"PB_PW      = ${pblocks[0][3]:02X}")
-            eq.append(f"PB_PG      = ${pblocks[0][4]:02X}")
-        else:
-            eq += ["PB_GLO     = $00", "PB_PW      = $00", "PB_PG      = $C0"]
+        pbh = S.header(S.thing_key["oPushBlock"])
+        eq.append(f"PB_GLO     = ${pbh[0]:02X}")
+        eq.append(f"PB_PW      = ${pbh[1]:02X}")
+        eq.append(f"PB_PG      = ${pbh[2]:02X}")
         tab("PB0XL", [b[0] & 0xFF for b in pblocks] or [0])
         tab("PB0XH", [b[0] >> 8 for b in pblocks] or [0])
         tab("PB0YL", [b[1] & 0xFF for b in pblocks] or [0])
         tab("PB0YH", [b[1] >> 8 for b in pblocks] or [0])
-        # the enemies: every oEnemy in creation order (the test harness's slots); the
-        # ones not ported yet are $FF (drawn from the static table)
-        import gmrun as _g
-        ens = [i for i in sorted(R.inst.values(), key=lambda i: i.id)
-               if R.res["oEnemy"] in R.anc[i.object_index]]
-        assert len(ens) <= 32
-        et, exs, eys, evx, ef, er, eg = [], [], [], [], [], [], []
-        for k, i in enumerate(ens):
-            name = R.objs[i.object_index]["name"]
-            et.append(ENEMY_TYPES.get(name, 0xFF))
-            exs.append(int(i.x))
-            eys.append(int(i.y))
-            evx.append(int(round(getattr(i, "xVel", 0) * 256)) & 0xFFFF)
-            ef.append(int(getattr(i, "facing", 0)))
-            er.append(_g.lfsr_seed(k))
-            eg.append(enemy_frame.get(name, (0, 0, 0xC0)))
+        # the enemies: every oEnemy in creation order; the ones not ported yet are $FF
+        # (drawn from the still sprites' table)
+        ens = LV.enemies
         eq.append(f"NEN0       = ${len(ens):02X}")
-        for nm, vals in (("EN0T", et), ("EN0XL", [v & 0xFF for v in exs]),
-                         ("EN0XH", [v >> 8 for v in exs]), ("EN0YL", [v & 0xFF for v in eys]),
-                         ("EN0YH", [v >> 8 for v in eys]), ("EN0VXL", [v & 0xFF for v in evx]),
-                         ("EN0VXH", [v >> 8 for v in evx]), ("EN0F", ef),
-                         ("EN0RL", [v & 0xFF for v in er]), ("EN0RH", [v >> 8 for v in er]),
-                         ("EN0GLO", [g[0] for g in eg]), ("EN0PW", [g[1] for g in eg]),
-                         ("EN0PG", [g[2] for g in eg])):
+        for nm, vals in (("EN0T", [e["t"] for e in ens]),
+                         ("EN0XL", [e["x"] & 0xFF for e in ens]),
+                         ("EN0XH", [e["x"] >> 8 for e in ens]),
+                         ("EN0YL", [e["y"] & 0xFF for e in ens]),
+                         ("EN0YH", [e["y"] >> 8 for e in ens]),
+                         ("EN0VXL", [e["vx"] & 0xFF for e in ens]),
+                         ("EN0VXH", [e["vx"] >> 8 for e in ens]),
+                         ("EN0F", [e["f"] for e in ens]),
+                         ("EN0RL", [e["r"] & 0xFF for e in ens]),
+                         ("EN0RH", [e["r"] >> 8 for e in ens]),
+                         ("EN0GLO", [e["frame"][0] for e in ens]),
+                         ("EN0PW", [e["frame"][1] for e in ens]),
+                         ("EN0PG", [e["frame"][2] for e in ens])):
             tab(nm, vals or [0])
         tab("TENFR", [round(k * 25.6) for k in range(10)])   # tenths' fractions (en_grav)
         tab("NOISE", noise_table())                           # en_grav's x.4 points
+        tab("NOISE3", noise_table3())                         #   (steps of 0.3)
         tab("BIT8", [1 << k for k in range(8)])
         dn = [min(2, max(0, (i - 32) // 16 + 1)) for i in range(96)]
         tab("DN", dn)                                 # the enemy tests' NB column
@@ -542,11 +476,23 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             (ox, oy), (l, r, b, tp) = sinfo[n]["origin"], sinfo[n]["bbox_lrbt"]
             eb.append((l - ox, r - ox, tp - oy, b - oy))
         assert sinfo["sBatLeft"]["bbox_lrbt"] == sinfo["sBatRight"]["bbox_lrbt"]
+        eb.append((0, 15, 0, 15))             # 6: an enemy not ported (16 x 16 from x, y)
+        for n in ["sCavemanLeft", "sCavemanRunLeft", "sCavemanStunL", "sCavemanBounceL",
+                  "sCavemanFallL", "sCavemanDieLL", "sCavemanDieLR", "sCavemanDeadL",
+                  "sCavemanHeldL", "sCavemanDHeldL"]:
+            (ox, oy), (l, r, b, tp) = sinfo[n]["origin"], sinfo[n]["bbox_lrbt"]
+            eb.append((l - ox, r - ox, tp - oy, b - oy))   # 7-16: the caveman's
+        for n in ["sGiantSpiderHang", "sGiantSpiderFlip", "sGiantSpider", "sGiantSpiderJump",
+                  "sGiantSpiderCrawl", "sGiantSpiderSquirt"]:
+            (ox, oy), (l, r, b, tp) = sinfo[n]["origin"], sinfo[n]["bbox_lrbt"]
+            eb.append((l - ox, r - ox, tp - oy, b - oy))   # 17-22: the giant spider's
+        (ox, oy), (l, r, b, tp) = sinfo["sScarab"]["origin"], sinfo["sScarab"]["bbox_lrbt"]
+        eb.append((l - ox, r - ox, tp - oy, b - oy))       # 23: the scarab's
         tab("EBX0", [v[0] & 0xFF for v in eb])
         tab("EBX1", [v[1] & 0xFF for v in eb])
         tab("EBY0", [v[2] & 0xFF for v in eb])
         tab("EBY1", [v[3] & 0xFF for v in eb])
-        pf = [placed[k] for k in player_keys]
+        pf = [S.placed[k] for k in S.player_keys]
         tab("PFGLO", [q[2][0][1] for q in pf])
         tab("PFPW", [(q[0] << 5) | ((32 - q[1]) & 31) for q in pf])
         tab("PFPG", [q[2][0][0] for q in pf])
@@ -569,30 +515,67 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     TABRAM = 0x5000
     ram_eq = []
     if game:
-        img, offs = bytearray(), {}
+        tabs, cur = {}, None
         for t in L:
             if t == "RUNPTRS:":
-                offs["RUNLO"] = len(img)
-                img += bytes(H)
-                offs["RUNHI"] = len(img)
-                img += bytes(H)
+                tabs["RUNLO"] = bytearray(H)
+                tabs["RUNHI"] = bytearray(H)
+                cur = None
             elif t.endswith(":"):
-                offs[t[:-1]] = len(img)
+                cur = t[:-1]
+                tabs[cur] = bytearray()
             else:
-                img += bytes(int(v.strip()[1:], 16) for v in t.split(".byte", 1)[1].split(","))
-        runs_ram = TABRAM + offs["RUNS"]
-        for k, pp in enumerate(run_ptr):
-            img[offs["RUNLO"] + k] = (runs_ram + pp) & 0xFF
-            img[offs["RUNHI"] + k] = (runs_ram + pp) >> 8
+                tabs[cur] += bytes(int(v.strip()[1:], 16)
+                                   for v in t.split(".byte", 1)[1].split(","))
+        # the level's block (levelbuild: what the builder writes), then the constants;
+        # this build's own copies of the level's tables must be the block's
+        img = bytearray(levelbuild.block(LV, (px0, py0)))
+        offs, lvl_len = levelbuild.layout()
+        size = dict(levelbuild.LEVEL_LAYOUT)
+        for name in size:
+            if name in tabs and name not in ("RUNLO", "RUNHI"):
+                v = tabs[name]
+                assert v == img[offs[name]:offs[name] + len(v)], f"{name} differs"
+                assert not any(img[offs[name] + len(v):offs[name] + size[name]]), name
+            tabs.pop(name, None)
+        assert TABRAM == levelbuild.TABRAM
+        for name, v in tabs.items():          # the constants after it
+            offs[name] = len(img)
+            img += v
         assert len(img) <= 0x1000, f"the RAM tables are {len(img)} bytes"
         assert W * H <= 0xB00, "the logic map reaches the slots at $4B00"
         tab_src = 0x8000 + len(bank0)
-        bank0 += img
+        if game:                              # packed (lz) in bank 2, unpacked by sh_copy
+            import pack
+            tpk = pack.pack_lz(bytes(img))
+            SH.append("TABPK:")
+            for i in range(0, len(tpk), 16):
+                SH.append("    .byte " + ",".join(f"${v:02X}" for v in tpk[i:i + 16]))
+            print(f"the RAM tables packed: {len(img)} -> {len(tpk)} bytes (lz, bank 2)")
+        else:
+            bank0 += img
         assert len(bank0) <= BANK
         ram_eq = [f"{n:10s} = ${TABRAM + o:04X}" for n, o in offs.items()] + [
             f"TABSRC     = ${tab_src:04X}", f"TABPG      = ${(len(img) + 255) // 256:02X}",
-            f"TABRAM     = ${TABRAM:04X}"]
-        print(f"tables in RAM: {len(img)} bytes at ${TABRAM:04X} (from bank 0 at ${tab_src:04X})")
+            f"TABRAM     = ${TABRAM:04X}", f"LVLEN      = ${lvl_len:04X}"]
+        print(f"tables in RAM: {len(img)} bytes at ${TABRAM:04X} (the level's block "
+              f"{lvl_len}, the constants {len(img) - lvl_len}; from bank 0 at ${tab_src:04X})")
+
+    if lvgen:
+        import gencmp
+        gen, gsym = gencmp.assemble_gen()
+        geq = gencmp.equates(ROOT / "src" / "gen.asm")
+        lbc, lsym = levelbuild.assemble_builder(A, geq)
+        assert lsym["LVLEN"] == lvl_len and lsym["RUNS"] == TABRAM + offs["RUNS"]
+        eq += [ln for ln in geq if ln.split("=")[0].strip() in
+               ("XS0", "XS1", "XS2", "XS3", "GLEVEL", "GNODARK")]
+        gs = genseed or 0
+        eq += [f"GSEED{k}     = ${(gs >> (8 * k)) & 0xFF:02X}" for k in range(4)]
+        print(f"bank 5 (the generator) {len(gen)} bytes; bank 6 (the builder) {len(lbc)} bytes")
+    else:
+        eq += [f"GSEED{k}     = $00" for k in range(4)] + [
+            "XS0        = $7E40", "XS1        = $7E41", "XS2        = $7E42",
+            "XS3        = $7E43", "GLEVEL     = $7E44", "GNODARK    = $7E45"]
 
     def assemble(runlo, runhi):
         lines = []
@@ -623,6 +606,22 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     end = a.sym["code_end"]
     assert end <= 0xFF80, f"code runs to ${end:04X}: $FF80-$FFF7 stay free"
 
+    # ---- the area's second code bank (4, at $9000, after the RAM sprite block's image):
+    # the fixed bank's symbols, its own tables; it may not redefine a fixed name ----
+    area2 = b""
+    if game:
+        m2src = (mines_equates(A) + (ROOT / "src" / "mines2.asm").read_text().splitlines()
+                 + mines2_tables(A, R))
+        if not prof:
+            m2src = [ln for ln in m2src if ";@PROF" not in ln]
+        am2 = asm.Assembler()
+        am2.sym.update(a.sym)
+        area2 = bytes(am2.assemble(m2src))
+        shadow = [n for n, v in a.sym.items() if am2.sym.get(n) != v]
+        assert not shadow, f"mines2.asm redefines fixed-bank names: {shadow[:8]}"
+        assert len(area2) <= BANK, f"the Mines' second bank is {len(area2)} bytes"
+        assert area2[0] == area2[3] == 0x4C
+
     # ---- the area bank (1, the Mines; the game only): assembled at $8000 with the fixed
     # bank's symbols. It may not redefine any of them (a label of its own named like a
     # fixed-bank routine would quietly take its calls). ----
@@ -630,6 +629,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     if game:
         msrc = [ln for ln in (ROOT / "src" / "mines.asm").read_text().splitlines()
                 if prof or ";@PROF" not in ln]
+        msrc = mines_equates(A) + msrc + mines_tables(A, R)
         am = asm.Assembler()
         am.sym.update(a.sym)
         area = bytes(am.assemble(msrc))
@@ -643,8 +643,77 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     for k in range(1, 7):
         assert maria[k * BANK:(k + 1) * BANK] == maria[0:BANK], f"MARIA's bank {k} differs"
 
+    # ---- the shell (bank 2; the game only): assembled at $8000 with the fixed bank's
+    # symbols, none redefined ----
+    shell = b""
+    if game:
+        sa = asm.Assembler()
+        sa.sym.update(a.sym)
+        import pack                           # the area's sprite image, packed (zero runs)
+        spk = pack.pack_runs(bytes(A.sprites.ram))
+        print(f"the RAM sprite image packed: {len(A.sprites.ram)} -> {len(spk)} bytes (runs, bank 2)")
+        SH.append("SPRPK:")
+        for i in range(0, len(spk), 16):
+            SH.append("    .byte " + ",".join(f"${v:02X}" for v in spk[i:i + 16]))
+        # the items' tables (src/items.asm): by kind (0 rock, 1 skull, 2 jar, 3 bomb, 4
+        # arrow): origin, sprite box from x, y, slot type, held y, header; the GO codes
+        import levelbuild as _lb
+        sinfo2 = R.idx["sprite_info"]
+        # (sprite, slot type, held y, ducking, heavy, flags: bit 0 its own step (the jar's,
+        # the skull's: sunk into the floor), bit 1 its place in a solid moves it; object)
+        ik = [("sRock", 24, 2, 4, 0, 2, "oRock"), ("sSkull", 25, 0, 4, 0, 1, "oSkull"),
+              ("sJar", 26, 0, 4, 0, 3, "oJar"), ("sBombArmed", 16, 2, 4, 0, 0, None),
+              ("sArrowRight", 19, 2, 4, 0, 0, None), ("sCrate", 27, -4, -2, 1, 2, "oCrate"),
+              ("sChest", 28, -4, -2, 1, 2, "oChest"),
+              ("sLockedChest", 29, -4, -2, 1, 2, "oLockedChest"),
+              ("sKeyRight", 30, 2, 4, 0, 2, "oKey"), ("sBombBag", 31, 2, 4, 0, 2, "oBombBag"),
+              ("sRopePile", 32, 2, 4, 0, 2, "oRopePile"), ("sBombBox", 33, -4, -2, 1, 2, "oBombBox")]
+        rows = []
+        for spr, ty, hy, hd, hv, fl, obj in ik:
+            (ox, oy), (l, r, b, t) = sinfo2[spr]["origin"], sinfo2[spr]["bbox_lrbt"]
+            h = A.sprites.header(A.sprites.thing_key[obj]) if obj else (0, 0, 0)
+            rows.append((ox, oy, l - ox, r - ox, t - oy, b - oy, ty, hy, hd, hv, fl,
+                         h[0], h[1], h[2]))
+        for k, nm in enumerate(("IKOX", "IKOY", "IKX0", "IKX1", "IKY0", "IKY1", "IKT", "IKHY",
+                                "IKHD", "IKHV", "IKFL", "IKGLO", "IKPW", "IKPG")):
+            stab(nm, [v[k] for v in rows])
+        # the level's things each kind is (none: $FF; the bags in a level are a shop's)
+        stab("IGO", [_lb.THING_CODE[n] for n in ("oRock", "oSkull", "oJar")] + [255, 255]
+             + [_lb.THING_CODE[n] for n in ("oCrate", "oChest", "oLockedChest", "oKey")]
+             + [255, 255, 255])
+        oh = A.sprites.header(("sChestOpen", 0))             # an open chest's look
+        stab("CHOPEN", list(oh))
+        # a crate's roll (oPlayer1 line 885): rand(1,N) == 1 in turn: s <= 65535 // N
+        crn = [500, 200, 100, 100, 100, 90, 90, 80, 80, 80, 60, 60, 60, 60, 40, 40, 20, 10, 2]
+        stab("CRTL", [(65535 // n) & 0xFF for n in crn])
+        stab("CRTH", [(65535 // n) >> 8 for n in crn])
+        shell = bytes(sa.assemble(mines_equates(A)
+                                  + (ROOT / "src" / "shell.asm").read_text().splitlines()
+                                  + (ROOT / "src" / "things.asm").read_text().splitlines()
+                                  + (ROOT / "src" / "items.asm").read_text().splitlines()
+                                  + (ROOT / "src" / "sound.asm").read_text().splitlines()
+                                  + (ROOT / "src" / "music.asm").read_text().splitlines()
+                                  + (ROOT / "src" / "sfx.asm").read_text().splitlines()
+                                  + (ROOT / "src" / "drums.asm").read_text().splitlines()
+                                  + pack.UNPACKER["runs"].splitlines()
+                                  + pack.UNPACKER["lz"].splitlines() + SH))
+        shadow = [n for n, v in a.sym.items() if sa.sym.get(n) != v]
+        assert not shadow, f"shell.asm redefines fixed-bank names: {shadow[:8]}"
+        assert len(shell) <= BANK and shell[0] == 0x4C
     cpu = bytearray(b"\xFF" * (8 * BANK))
     cpu[0:len(bank0)] = bank0
+    cpu[2 * BANK:2 * BANK + len(shell)] = shell
+    if game:                                  # the area's second code bank (its sprite
+        cpu[4 * BANK:4 * BANK + len(area2)] = area2   # image is packed in bank 2)
+    if game and not lvgen:                    # a preloaded level's play state: bank 3
+        gimg, oimg, dimg = levelbuild.runtime_image(G, LV, A)
+        cpu[3 * BANK:3 * BANK + 0x2400] = gimg + oimg + dimg
+    if lvgen:
+        cpu[5 * BANK:5 * BANK + len(gen)] = gen
+    if game:                                  # the builder: the loads, and cells in play
+        import gencmp
+        lbc, _ = levelbuild.assemble_builder(A, gencmp.equates(ROOT / "src" / "gen.asm"))
+        cpu[6 * BANK:6 * BANK + len(lbc)] = lbc
     cpu[7 * BANK:8 * BANK] = code
     cpu[BANK:BANK + len(area)] = area
 
@@ -669,47 +738,291 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     sout = str(out).replace(".a78", "-signed.a78")
     write(sout, signed)
     sym_path = Path(out).with_suffix(".sym")
-    sym_path.write_text("\n".join(f"{k} ${v:04X}" for k, v in sorted(a.sym.items(), key=lambda kv: kv[1])))
+    sym_lines = [f"{k} ${v:04X}" for k, v in sorted(a.sym.items(), key=lambda kv: kv[1])]
+    if game:                                  # bank 2's own names, "b2." before them
+        sym_lines += [f"b2.{k} ${v:04X}" for k, v in sorted(sa.sym.items(), key=lambda kv: kv[1])
+                      if k not in a.sym]
+    sym_path.write_text("\n".join(sym_lines))
 
-    print(f"level {level} seed {seed}: {len(stacks)} cells + 16 digits = {ntotal} characters "
-          f"({sum(1 for v in chars.values() if v[1] == 1)} in palette 1)")
+    print(f"level {level} seed {seed}: {LV.nchars - 17} looks + 16 digits = {LV.nchars} characters")
     print(f"palette runs a row: max {max(run_counts)}, mean {sum(run_counts) / H:.2f}")
-    print(f"sprite objects {len(table)} parts, {len(frames)} frames, "
-          f"columns used {col}")
+    print(f"sprite objects {len(table)} parts, {len(S.frames)} frames, columns used {S.col}")
     print(f"BACKGRND ${bg_c:02X}  P0 {[f'${c:02X}' for c in pal0]}  P1 {[f'${c:02X}' for c in pal1]}")
     print(f"sprite palettes {[[f'${c:02X}' for c in p] for p in spr_pals]}")
-    print(f"groups {groups}")
+    print(f"groups {S.groups}")
     print(f"code $C000-${end - 1:04X} ({end - 0xC000} bytes); bank 0 {len(bank0)} bytes"
-          + (f"; bank 1 (the Mines) {len(area)} bytes" if game else ""))
+          + (f"; bank 1 (the Mines) {len(area)} bytes; bank 4 (the Mines' second) "
+             f"{len(area2)} bytes; bank 2 (the shell) {len(shell)} bytes"
+             if game else ""))
     print(f"wrote {out} (sha256 {sha[:16]}) and {sout}")
 
     if preview:
-        prev = Image.new("RGB", (W * 8 * 2, H * 16), tuple(int(v) for v in bg_rgb))
+        prev = Image.new("RGB", (W * 8 * 2, H * 16), tuple(int(v) for v in NTSC[bg_c]))
         allpal = {0: pal0, 1: pal1}
-        for (cx, cy), st in cells.items():
-            ci, p, idx = chars[st]
-            for yy in range(16):
-                for xx in range(8):
-                    if idx[yy, xx]:
-                        c = tuple(int(v) for v in NTSC[allpal[p][idx[yy, xx] - 1]])
-                        prev.putpixel((cx * 16 + xx * 2, cy * 16 + yy), c)
-                        prev.putpixel((cx * 16 + xx * 2 + 1, cy * 16 + yy), c)
-        # in the cart's order (sorted by y; MARIA draws a later header on top)
-        for o in sorted(objs[1:], key=lambda o: int(o["y"])):
-            pal, wb, parts = placed[o["key"]]
-            idx, _ = quantize(frames[o["key"]], NTSC[spr_pals[pal - 2]], bg_rgb)
-            for yy in range(idx.shape[0]):
-                for xx in range(idx.shape[1]):
-                    if idx[yy, xx]:
-                        c = tuple(int(v) for v in NTSC[spr_pals[pal - 2][idx[yy, xx] - 1]])
-                        X = (int(o["x"] // 2) + xx) * 2
-                        Y = int(o["y"]) + yy
-                        if 0 <= X < prev.size[0] - 1 and 0 <= Y < prev.size[1]:
+        for cy in range(H):
+            for cx in range(W):
+                ci = grid[cy][cx]
+                if not ci:
+                    continue
+                p = next(q for x0, q in reversed(runs[cy]) if x0 <= cx)
+                for yy in range(16):
+                    row = pages[15 - yy][ci:ci + 2]
+                    for xx in range(8):
+                        v = (row[xx // 4] >> (6 - 2 * (xx % 4))) & 3
+                        if v:
+                            c = tuple(int(u) for u in NTSC[allpal[p][v - 1]])
+                            prev.putpixel((cx * 16 + xx * 2, cy * 16 + yy), c)
+                            prev.putpixel((cx * 16 + xx * 2 + 1, cy * 16 + yy), c)
+        # the still sprites in the cart's order (by y; a later header draws on top)
+        for x, y, glo, pw, pg in table:
+            pal, wb = pw >> 5, 32 - (pw & 31)
+            for r in range(16):
+                for b in range(wb):
+                    v8 = maria[7 * BANK + ((pg + 15 - r) << 8) + glo + b - 0xC000]
+                    for xx in range(4):
+                        v = (v8 >> (6 - 2 * xx)) & 3
+                        X, Y = 2 * (x + 4 * b + xx), y + r
+                        if v and 0 <= X < prev.size[0] - 1 and 0 <= Y < prev.size[1]:
+                            c = tuple(int(u) for u in NTSC[spr_pals[pal - 2][v - 1]])
                             prev.putpixel((X, Y), c)
                             prev.putpixel((X + 1, Y), c)
         pp = Path(out).with_name(Path(out).stem + "-preview.png")
         prev.save(pp)
         print("preview", pp)
+
+
+# The title (src/game.asm, `title`): row (of 24 eight-line rows), palette, text
+TITLE_LINES = [(3, 1, "SPELUNKY 7800"),
+               (6, 0, "AN UNOFFICIAL MOD OF"),
+               (7, 0, "SPELUNKY CLASSIC"),
+               (10, 0, "SPELUNKY (C) 2008, 2009"),
+               (11, 0, "DEREK YU AND MOSSMOUTH, LLC"),
+               (13, 0, "USED UNDER THE SPELUNKY"),
+               (14, 0, "USER LICENSE V1.1B."),
+               (15, 0, "NOT FOR SALE."),
+               (20, 1, "PRESS THE BUTTON")]
+TITLE_DLL = 0x1800            # the title's list, in the game's list RAM
+TITLE_BLANK = 0x1880
+TITLE_DL = 0x1890
+
+
+def title(maria):
+    """The original's small font (sFontSmall, ' ' to 'Z') into MARIA's fixed half as
+    320A characters (CHARBASE $D0: glyph row r on page $D7 - r), the lines' codes at
+    $D800, and the title's display list image (DLL at $1800, an empty list, a list a
+    line) for the CPU to copy."""
+    for code in range(59):
+        img = Image.open(DUMP / "sprites" / f"sFontSmall_{code}.png").convert("RGBA")
+        for r in range(8):
+            v = 0
+            for x in range(8):
+                p = img.getpixel((x, r))
+                v = (v << 1) | (1 if p[3] and sum(p[:3]) > 384 else 0)
+            maria[7 * BANK + (0xD7 - r - 0xC0) * 256 + code] = v
+    at = 0xD800
+    dls = {}
+    for row, pal, text in TITLE_LINES:
+        assert len(text) <= 31 and all(32 <= ord(c) <= 90 for c in text), text
+        codes = [ord(c) - 32 for c in text]
+        maria[7 * BANK + at - 0xC000:7 * BANK + at - 0xC000 + len(codes)] = bytes(codes)
+        dls[row] = (at, pal, len(codes))
+        at += len(codes)
+    assert at <= 0xD900
+    img = bytearray(TITLE_DL + 7 * len(TITLE_LINES) - TITLE_DLL)
+    dll = [(0x0F, TITLE_BLANK), (0x08, TITLE_BLANK)]          # 25 blank lines
+    dl = TITLE_DL
+    for row in range(24):                                      # 24 rows of 8
+        if row in dls:
+            a, pal, n = dls[row]
+            o = dl - TITLE_DLL
+            img[o:o + 7] = bytes([a & 0xFF, 0x60, a >> 8, (pal << 5) | ((32 - n) & 31),
+                                  (160 - 4 * n) // 2, 0, 0])
+            dll.append((0x07, dl))
+            dl += 7
+        else:
+            dll.append((0x07, TITLE_BLANK))
+    dll += [(0x0F, TITLE_BLANK), (0x09, TITLE_BLANK)]         # 26 blank lines
+    assert 25 + 24 * 8 + 26 == 243 and 3 * len(dll) <= TITLE_BLANK - TITLE_DLL
+    for k, (f, a) in enumerate(dll):
+        img[3 * k:3 * k + 3] = bytes([f, a >> 8, a & 0xFF])
+    return list(img)
+
+
+def mines_equates(A):
+    """The generator's names the Mines' bank uses (the explosion), the level's size, the
+    web's layer."""
+    import gencmp
+    import levelbuild
+    want = ("GO_WEB", "GK_BRICK", "GK_PUSH", "GK_SPIKES", "GV_GOLD", "GV_GOLDBIG", "GOFF",
+            "GNOFF", "GSOL", "GNSOL", "GNSOLH", "GK_ARROWL", "GK_ARROWR", "GO_ROCK", "GO_JAR",
+            "GO_SKULL", "GO_CRATE", "GO_CHEST", "GO_LOCKEDCHEST", "GO_KEY", "GO_FLARECRATE")
+    eq = [ln for ln in gencmp.equates(ROOT / "src" / "gen.asm") if ln.split("=")[0].strip() in want]
+    assert len(eq) == len(want)
+    vis = [k for k in A.terrain.keys if k not in A.terrain.empty]
+    web = vis.index("sWeb#0@0,0") + 1 if "sWeb#0@0,0" in vis else 0
+    return eq + [f"LW         = {levelbuild.W}", f"LH         = {levelbuild.H}",
+                 f"WEBLY      = {web}",
+                 # the explosion's tables and lists (banks 1, 2, 4: src/mines.asm,
+                 # mines2.asm, things.asm, items.asm): GSOL's chunks by row pair and
+                 # column; the blast's cells for the loose checks; the things near it
+                 "XGW        = 43", "XRML       = $7340", "XRMH       = $735C",
+                 "XCML       = $7378", "XCMH       = $73A3", "XMKL       = $73CE",
+                 "XMKH       = $73CF", "XCOL       = $73D0", "XCOH       = $73D1",
+                 "XMT        = $73D2", "XMC        = $73D3", "XBL        = $73D4",
+                 "XBH        = $73D5", "BRX0       = $73D6", "BRX1       = $73D7",
+                 "BRY0       = $73D8", "BRY1       = $73D9", "XNLL       = $7FA0",
+                 "XNLH       = $7FB0", "XNLI       = $7FC0", "XNN        = $7FD0",
+                 "XNI        = $7FD1", "XNX        = $7FD2", "WRP        = $7FD3",
+                 # the builder's overlays (src/levelbuild.asm), kept through play
+                 "NOV        = $7E00", "OVY        = $4600", "OVX        = $4700",
+                 "OVL        = $4800"]
+
+
+def cave_fric_table():
+    """The caveman's friction in doubles: xVel steps 0.1 toward 0 from a start S tenths
+    (-60..60, index S + 60), and is 0 below 0.5. A byte each: bit 0 set if the step that
+    gives 0.5 gives just under it (zeroed); bit k set if at k.4 (k 1-7) round(1 / frac)
+    is 3 (moveTo every 3 steps, not 2)."""
+    import math
+    out = []
+    for s in range(-60, 61):
+        b, v = 0, s / 10
+        for _ in range(200):
+            if v > 0:
+                v -= 0.1
+            elif v < 0:
+                v += 0.1
+            a = abs(v)
+            t = round(a * 10)
+            if t == 5 and a < 0.5:
+                b |= 1
+            if a < 0.5:
+                break
+            if t % 10 == 4 and 1 <= t // 10 <= 7 and round(1 / (a - math.floor(a))) == 3:
+                b |= 1 << (t // 10)
+        out.append(b)
+    return out
+
+
+def mines2_tables(A, R):
+    """The second Mines bank's tables: the giant spider's frames (two parts each), its
+    sprites' first frames and lengths in tenths."""
+    import area
+    L = []
+
+    def tab(name, vals):
+        L.append(f"{name}:")
+        for i in range(0, len(vals), 16):
+            L.append("    .byte " + ",".join(f"${v & 0xFF:02X}" for v in vals[i:i + 16]))
+    h0 = [A.sprites.header(k, 0) for k in area.GSP_KEYS]
+    h1 = [A.sprites.header(k, 1) for k in area.GSP_KEYS]
+    tab("GSG0", [v[0] for v in h0])
+    tab("GSG1", [v[0] for v in h1])
+    tab("GSPW", [v[1] for v in h0])
+    tab("GSP0", [v[2] for v in h0])
+    tab("GSP1", [v[2] for v in h1])
+    tab("GSFB", [0, 5, 9, 10, 5])            # Flip, sGiantSpider, Jump, Crawl, Squirt
+    tab("GSNT", [90, 40, 10, 40, 80])        # their frames, in tenths
+    # the ropes' parts (rope_draw, in this bank): the top, one segment, two segments
+    rh = [A.sprites.header((n, 0)) for n in ("sRopeTop", "sRope", "sRope2")]
+    tab("RPGLO", [v[0] for v in rh])
+    tab("RPPW", [v[1] for v in rh])
+    tab("RPPG", [v[2] for v in rh])
+    # the scarab (tools/scarab.py): its three frames; 4 cos(r) for r = 0..90 in 8.16;
+    # the flee's cases with no + 1 (x's, y's: dx, dy)
+    import scarab
+    sh = [A.sprites.header(k) for k in [("sScarab", 0)] + area.SCARAB_KEYS]
+    tab("SCGLO", [v[0] for v in sh])
+    tab("SCPW", [v[1] for v in sh])
+    tab("SCPG", [v[2] for v in sh])
+    # the snake's and the bat's frames (an_look): snake 0-3 left, 4-7 right; bat 8-10
+    # left, 11-13 right; 14 hanging
+    ah = [A.sprites.header(k) for k, _ in area.ANIM_KEYS] + [A.sprites.header(("sBatHang", 0))]
+    tab("ANGLO", [v[0] for v in ah])
+    tab("ANPW", [v[1] for v in ah])
+    tab("ANPG", [v[2] for v in ah])
+    tab("SCC0", [v & 0xFF for v in scarab.COS4])
+    tab("SCC1", [(v >> 8) & 0xFF for v in scarab.COS4])
+    tab("SCC2", [v >> 16 for v in scarab.COS4])
+    down = scarab.flee_down()
+    for ax, nm in ((0, "SCFX"), (1, "SCFY")):
+        cs = [(dx, dy) for dx, dy, a in down if a == ax]
+        tab(nm + "X", [dx for dx, dy in cs])
+        tab(nm + "Y", [dy for dx, dy in cs])
+        L.append(f"{nm}N = {len(cs)}")
+    return L
+
+
+def mines_tables(A, R):
+    """The Mines' bank's tables for the explosion: the grid's rows, each thing's part
+    (TITEM: bit 0 a thing thrown, bit 1 one that breaks (jar, skull), bit 2 the damsel),
+    box from its place (inclusive) and sprite origin; the explosion's frames."""
+    import levelbuild
+    anc = levelbuild.ancestry()
+    sinfo = R.idx["sprite_info"]
+    L = []
+
+    def tab(name, vals):
+        L.append(f"{name}:")
+        for i in range(0, len(vals), 16):
+            L.append("    .byte " + ",".join(f"${v & 0xFF:02X}" for v in vals[i:i + 16]))
+    tab("MGRL", [(0x6000 + levelbuild.GW * y) & 0xFF for y in range(levelbuild.H)])
+    # a jar's spider and snake: the level's hanging spider's and snake's looks
+    js = [A.sprites.header(A.sprites.thing_key[n]) for n in ("oSpiderHang", "oSnake")]
+    tab("JSGLO", [v[0] for v in js])
+    tab("JSPW", [v[1] for v in js])
+    tab("JSPG", [v[2] for v in js])
+    tab("MGRH", [(0x6000 + levelbuild.GW * y) >> 8 for y in range(levelbuild.H)])
+    ti, b, o = [], [], []
+    for code, n in enumerate(levelbuild.THINGS):
+        if not n:
+            ti.append(0)
+            b.append((0, 0, 0, 0))
+            o.append((0, 0))
+            continue
+        a = anc[n]
+        v = 0
+        if "oItem" in a:
+            v |= 2 if n in ("oJar", "oSkull") else 1
+        if n == "oDamsel":
+            v |= 4
+        ti.append(v)
+        spr = A.sprites.thing_key[n][0]
+        (ox, oy), (l, r, bt, t) = sinfo[spr]["origin"], sinfo[spr]["bbox_lrbt"]
+        b.append((l - ox, r - ox, t - oy, bt - oy))
+        o.append((ox, oy))
+    tab("TITEM", ti)
+    for k, nm in enumerate(("IBX0", "IBX1", "IBY0", "IBY1")):
+        tab(nm, [v[k] for v in b])
+    tab("IOX", [v[0] for v in o])
+    tab("IOY", [v[1] for v in o])
+    eh = [A.sprites.header(("sExplosion", f), p) for f in range(10) for p in range(3)]
+    tab("EXGLO", [v[0] for v in eh])
+    tab("EXPW", [v[1] for v in eh])
+    tab("EXPG", [v[2] for v in eh])
+    # the caveman's frames: its sprites' first frame and count, then every frame (left,
+    # then the mirrored ones, + 15)
+    import area
+    cvk, fb, nf = [], [], []
+    for name, n in area.CAVE_SPRITES:
+        fb.append(len(cvk))
+        nf.append(n)
+        cvk += [(name, f) for f in range(n)]
+    assert len(cvk) == 17, "cv_anim's mirrored frames are + 17"
+    cvk += [k + ("R",) for k in cvk]
+    ch = [A.sprites.header(k) for k in cvk]
+    tab("CVFB", fb)
+    tab("CVNF", nf)
+    tab("CVGLO", [v[0] for v in ch])
+    tab("CVPW", [v[1] for v in ch])
+    tab("CVPG", [v[2] for v in ch])
+    tab("CXT", cave_fric_table())
+    # the arrow's eight directions (arrow_step: 0 right, 2 up, 4 left, 6 down)
+    ah = [A.sprites.header(("sArrowRot", k)) for k in range(8)]
+    tab("ARGLO", [v[0] for v in ah])
+    tab("ARPW", [v[1] for v in ah])
+    tab("ARPG", [v[2] for v in ah])
+    return L
 
 
 def main():
@@ -732,13 +1045,26 @@ def main():
                          "counts differences ($1F98)")
     ap.add_argument("--game", action="store_true",
                     help="the game (src/game.asm) instead of the scroll test")
+    ap.add_argument("--fixed", action="store_true",
+                    help="the game in the original's level (--level, --seed), preloaded (the "
+                         "comparisons), not one its own generator makes")
+    ap.add_argument("--measure", action="store_true",
+                    help="the HUD shows the spare cycles (hex) instead of the game's")
+    ap.add_argument("--genseed", type=lambda v: int(v, 0), default=None,
+                    help="the cart's generator's seed (a test: no wait for the button)")
+    ap.add_argument("--genlevel", type=int, default=1,
+                    help="with --genseed: the level the game starts at")
+    ap.add_argument("--gendark", action="store_true",
+                    help="with --genseed: a dark level allowed (noDarkLevel 0)")
     a = ap.parse_args()
     out = a.out
     if a.game and out == str(ROOT / "build" / "scrolltest.a78"):
         out = str(ROOT / "build" / "game.a78")
     start = tuple(int(v) for v in a.start.split(",")) if a.start else None
     build(a.level, a.seed, out, a.preview, a.bias, a.nodma,
-          tuple(k for k in a.p0.split(",") if k), a.game, start, a.verify, a.prof)
+          tuple(k for k in a.p0.split(",") if k), a.game, start, a.verify, a.prof,
+          a.fixed or (bool(start) and a.genseed is None), a.genseed, a.measure,
+          a.genlevel, a.gendark)
 
 
 if __name__ == "__main__":

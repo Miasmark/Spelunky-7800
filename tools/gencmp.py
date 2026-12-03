@@ -71,7 +71,7 @@ def gen_tables():
                                for i in range(0, len(vals), 16)]
     th = [0, 0] + [-(-65536 // n) for n in range(2, 256)]    # ceil(65536 / n)
     tsym = [0x31, 0x32, 0x4C, 0x50, 0x37, 0x34, 0x39, 0x41, 0x78, 0x61, 0x49, 0x42, 0x71, 0x2B,
-            0x2E, 0x62, 0x6C, 0x4B, 0x6B, 0x69, 0x64, 0x44, 0x73, 0x53, 0x54, 0x4D]
+            0x2E, 0x62, 0x6C, 0x4B, 0x6B, 0x69, 0x64, 0x44, 0x73, 0x53, 0x54, 0x4D, 0x51]
     symix = [0] * 128
     for k, c in enumerate(tsym):
         symix[c] = k + 1
@@ -87,6 +87,14 @@ BRICK_SPR = {"sBrick": 0, "sBrick2": 1, "sBrickGold": 2, "sBrickGoldBig": 3, "sC
 LUA = r"""
 local M = manager.machine
 local mem = M.devices[":maincpu"].spaces["program"]
+local cart
+for tag, dev in pairs(M.devices) do
+  if tag:find("^:cartslot:") and dev.items and dev.items["0/m_ram"] then cart = dev end
+end
+-- the CPU's bank RAM from the cart's item (offset = address - $4000): a read through the
+-- window while the CPU's SYNC is up gets $FF (the fork's fetch check)
+local ram = emu.item(cart.items["0/m_ram"])
+local function cpu(a) return ram:read(a - 0x4000) end
 local n = 0
 local tr = io.open(os.getenv("O") .. ".trace", "w")
 local mk = io.open(os.getenv("O") .. ".marks", "w")
@@ -97,10 +105,10 @@ TAP = mem:install_write_tap(0x7FF0, 0x7FF1, "trace", function(a, d)
 end)
 FD = emu.register_frame_done(function()
   n = n + 1
-  local d = mem:read_u8(0x7EFF)
+  local d = cpu(0x7EFF)
   if d == 0xA5 or d == 0xEE or n > 3000 then
     local f = io.open(os.getenv("O"), "wb")
-    for a = 0x6000, 0x7FFF do f:write(string.char(mem:read_u8(a))) end
+    for a = 0x6000, 0x7FFF do f:write(string.char(cpu(a))) end
     f:close()
     tr:close()
     mk:close()
@@ -121,27 +129,21 @@ def equates(path):
     return out
 
 
-def build(level, seed, out, no_dark=True):
-    gen_src = (ROOT / "src" / "gen.asm").read_text().splitlines()
-    rows = ([f"GROWL:"] + [f"    .byte ${(0x6000 + y * GW) & 0xFF:02X}" for y in range(56)]
-            + [f"GROWH:"] + [f"    .byte ${(0x6000 + y * GW) >> 8:02X}" for y in range(56)])
-    import roomdata
-    rooms = roomdata.asm_tables(roomdata.roomdata(ROOT / "build" / "gmk" / "scripts" / "scrRoomGen.gml"))
-    lines = []
-    for ln in gen_src:
-        lines += rows + rooms + gen_tables() if ln.strip() == ";@GENTABLES" else [ln]
-    ag = asm.Assembler()
-    gen = bytes(ag.assemble(lines))
-    assert len(gen) <= BANK, f"the generator's bank is {len(gen)} bytes"
+def build(level, seed, out, no_dark=True, fixed_src="gentest.asm", banks=None):
+    """A test cart: the generator in bank 5, `fixed_src` in the fixed bank (with the
+    generator's equates and the seed), and `banks` ({bank: bytes}) besides."""
+    gen, gsym = assemble_gen()
     fx = equates(ROOT / "src" / "gen.asm") + [
         f"GSEED{k} = ${(seed >> (8 * k)) & 0xFF:02X}" for k in range(4)] + [
         f"GLEV = ${level:02X}", f"GNOD = ${1 if no_dark else 0:02X}"]
-    fx += (ROOT / "src" / "gentest.asm").read_text().splitlines()
+    fx += (ROOT / "src" / fixed_src).read_text().splitlines()
     af = asm.Assembler()
     fixed = bytes(af.assemble(fx))
     assert len(fixed) == BANK
     cpu = bytearray(b"\xFF" * (8 * BANK))
     cpu[5 * BANK:5 * BANK + len(gen)] = gen
+    for k, b in (banks or {}).items():
+        cpu[k * BANK:k * BANK + len(b)] = b
     cpu[7 * BANK:8 * BANK] = fixed
     body = bytes(cpu) + bytes(8 * BANK)
     h = bytearray(128)
@@ -153,7 +155,23 @@ def build(level, seed, out, no_dark=True):
     h[55] = 1
     h[100:128] = b"ACTUAL CART DATA STARTS HERE"
     out.write_bytes(bytes(h) + body)
-    return ag.sym, len(gen)
+    return gsym, len(gen)
+
+
+def assemble_gen():
+    """src/gen.asm with its tables: (bank 5's bytes, symbols)."""
+    gen_src = (ROOT / "src" / "gen.asm").read_text().splitlines()
+    rows = ([f"GROWL:"] + [f"    .byte ${(0x6000 + y * GW) & 0xFF:02X}" for y in range(56)]
+            + [f"GROWH:"] + [f"    .byte ${(0x6000 + y * GW) >> 8:02X}" for y in range(56)])
+    import roomdata
+    rooms = roomdata.asm_tables(roomdata.roomdata(ROOT / "build" / "gmk" / "scripts" / "scrRoomGen.gml"))
+    lines = []
+    for ln in gen_src:
+        lines += rows + rooms + gen_tables() if ln.strip() == ";@GENTABLES" else [ln]
+    ag = asm.Assembler()
+    gen = bytes(ag.assemble(lines))
+    assert len(gen) <= BANK, f"the generator's bank is {len(gen)} bytes"
+    return gen, ag.sym
 
 
 def run_cart(cart, rd):
@@ -165,10 +183,7 @@ def run_cart(cart, rd):
                         "-cfg_directory", "cfg", "-nvram_directory", "nv",
                         "-autoboot_script", str(rd / "gendump.lua")],
                        cwd=rd, env=env, capture_output=True, text=True, timeout=600)
-    # the Lua's own read of GDONE ($7EFF) while the CPU fetches its wait loop trips the
-    # fork's cart-RAM fetch check (the known false alarm: get_sync() is up); others count
-    warn = [ln for ln in (r.stdout + r.stderr).splitlines() if "bankset" in ln.lower()
-            and "($7EFF)" not in ln]
+    warn = [ln for ln in (r.stdout + r.stderr).splitlines() if "bankset" in ln.lower()]
     return (rd / "ram.bin").read_bytes(), warn
 
 
@@ -283,6 +298,13 @@ def compare(level, seed, rd, quiet=False, no_dark=True):
     first = next((k for k in range(min(len(cs), len(ts))) if cs[k] != ts[k]), None)
     out.append(f"solids: cart {len(cs)} original {len(ts)}"
                + ("" if first is None and len(cs) == len(ts) else f"; first difference at {first}"))
+    # the level's cells built from the cart's output (levelbuild) against the original's
+    if last == "end":
+        import levelbuild
+        cart = levelbuild.cells(levelbuild.from_ram(ram, sym))
+        orig = levelbuild.cells(levelbuild.from_twin(snaps["_R"]))
+        nd = sum(1 for c in set(cart) | set(orig) if cart.get(c) != orig.get(c))
+        out.append(f"cells: {nd} cells differ")
     if not quiet:
         print(f"level {level} seed {seed:#010x} (bank 5: {size} bytes)")
         for ln in out:
@@ -304,8 +326,8 @@ def main():
                       no_dark=not a.dark)
         if any("DIFFER" in ln or "BRK" in ln or "not finish" in ln or "first difference" in ln
                or "rules warnings" in ln
-               or (re.match(r"^(grid|overhangs): \d+ cells differ", ln)
-                   and not re.match(r"^(grid|overhangs): 0 cells", ln)) for ln in out):
+               or (re.match(r"^(grid|overhangs|cells): \d+ cells differ", ln)
+                   and not re.match(r"^(grid|overhangs|cells): 0 cells", ln)) for ln in out):
             bad += 1
             if a.seeds > 1:
                 print(f"seed {seed:#010x}:")

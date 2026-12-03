@@ -1,0 +1,541 @@
+"""An area's fixed art, made once at build time: what the cart's level builder composes a
+level's characters from.
+
+  python -I tools/area.py [--levels 1-4] [--seeds 10] [--preview build/area]
+
+The terrain (the Mines):
+- **the layer library:** every 16 x 16 layer a Mines cell can stack (each sprite part
+  and background tile part `levelbuild.cells` can name), halved to 8 x 16;
+- **two fixed palettes:** palette 0 the bricks' two browns and the veins' gold (as the
+  per-level build chose them), palette 1 three colours from the stone layers, each
+  layer's pixels weighted by how often the layer shows in levels (a census);
+- **each layer quantized once, in its home palette:** the one that draws it closer
+  (palette 1 only if its error is under `bias` x palette 0's; ladders always 0);
+- **a stack's palette:** the one whose layers have the most opaque pixels (a ladder's
+  forces palette 0);
+- **composing:** far to near, each layer's colours moved into the stack's palette by a
+  3-entry table (`XLAT`: the nearest of the other palette's colours), its opaque pixels
+  over what is below. Colour 0 is clear.
+
+What the cart keeps per layer: 16 rows x 2 bytes (160A), its home palette and its pull
+(opaque pixels, 255 for a ladder). The rest of a character's making is table work.
+"""
+import argparse
+import os
+import json
+import sys
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).parent))
+
+ROOT = Path(__file__).resolve().parent.parent
+DUMP = ROOT / "build" / "gmk"
+CENSUS = ROOT / "build" / "area" / "mines_census.json"
+BIAS = 0.85
+FORCE_P0 = ("sLadder",)          # a layer whose stack always takes palette 0
+STONE = ("Ladder", "Web", "Spike", "Block", "Exit", "Entrance", "Altar", "Arrow",
+         "Tiki", "Sign", "Push", "Smooth", "Ice", "Kali", "Dice")
+
+
+def library():
+    """Every layer key a Mines cell can stack, in a fixed order."""
+    import levelbuild
+    info = json.load(open(DUMP / "index.json"))["sprite_info"]
+    oi = levelbuild.objinfo()
+    sprites = []
+    for k, name in levelbuild.KIND_OBJ.items():
+        if name == "oPushBlock":
+            continue
+        if name == "oBrick":
+            sprites += levelbuild.BRICK_SPR
+        elif name == "oSign":
+            sprites += levelbuild.SIGN_SPR
+        elif name == "oSolid":
+            sprites.append("sIceBlock")
+        else:
+            sprites.append(oi[name][0])
+            if name.startswith("oArrowTrap"):
+                sprites.append(oi[name + "Lit"][0])
+    sprites += ["sWeb", "sKaliHead1", "sKaliHead2", "sKaliHead3"]
+    keys = []
+    for s in sprites:
+        w, h = info[s]["size"]
+        keys += [f"{s}#0@{ox},{oy}" for oy in range(0, h, 16) for ox in range(0, w, 16)]
+    for bg, w, h in (("bgCaveTop", 32, 16), ("bgExtras", 64, 32), ("bgKaliBody", 64, 64),
+                     ("bgTiki", 32, 64), ("bgTikiArms", 48, 32), ("bgDiceSign", 48, 32)):
+        keys += [f"{bg}@{ox},{oy}" for oy in range(0, h, 16) for ox in range(0, w, 16)]
+    return keys
+
+
+def census(levels=(1, 2, 3, 4), seeds=10, refresh=False):
+    """How many cells show each layer, over levels made on the cart's random numbers."""
+    if CENSUS.exists() and not refresh:
+        return Counter(json.loads(CENSUS.read_text()))
+    import levelbuild
+    import levelgen
+    info = levelbuild.objinfo()
+    n = Counter()
+    for lv in levels:
+        for k in range(seeds):
+            seed = (0x12345678 + k * 0x9E3779B9) & 0xFFFFFFFF or 1
+            R = levelgen.generate(str(DUMP), lv, 0, cart_seed=seed, no_dark=(k % 2 == 0))
+            for st in levelbuild.cells(levelbuild.from_twin(R), info).values():
+                n.update(st)
+    CENSUS.parent.mkdir(parents=True, exist_ok=True)
+    CENSUS.write_text(json.dumps(n))
+    return n
+
+
+def wkmeans(pixels, weights, k, iters=30, seed=1):
+    """k-means with a weight per pixel."""
+    pixels = np.asarray(pixels, dtype=float)
+    w = np.asarray(weights, dtype=float)
+    rng = np.random.default_rng(seed)
+    cent = pixels[rng.choice(len(pixels), size=k, replace=False, p=w / w.sum())]
+    for _ in range(iters):
+        lab = ((pixels[:, None, :] - cent[None]) ** 2).sum(axis=2).argmin(axis=1)
+        for j in range(k):
+            m = lab == j
+            if m.any():
+                cent[j] = (pixels[m] * w[m, None]).sum(axis=0) / w[m].sum()
+    return cent
+
+
+class Terrain:
+    """The area's terrain art: palettes, the layers in their home palettes, XLAT."""
+
+    def __init__(self, bias=BIAS, force=FORCE_P0):
+        import cellcolours
+        from stbuild import NTSC, halve, kmeans, nearest7800, quantize
+        self.keys = library()
+        cache = {}
+        self.rgba = {k: halve(cellcolours.load(DUMP, cache, k)) for k in self.keys}
+        bgimg = np.asarray(Image.open(DUMP / "backgrounds" / "bgCave.png").convert("RGB"), float)
+        self.bg = nearest7800(bgimg.reshape(-1, 3).mean(axis=0))
+        bg_rgb = NTSC[self.bg]
+        self.bg_rgb = bg_rgb
+
+        def opaque_far(arr):
+            p = arr[arr[:, :, 3] > 0][:, :3]
+            return p[((p - bg_rgb) ** 2).sum(axis=1) > 30 ** 2] if len(p) else p
+        # palette 0: as the per-level build made it (the bricks and the veins: no level in it)
+        brick = np.vstack([opaque_far(self.rgba[k]) for k in ("sBrick#0@0,0", "sBrick2#0@0,0")])
+        browns = [nearest7800(c, avoid=[self.bg]) for c in kmeans(brick, 2)]
+        gpx = opaque_far(self.rgba["sBrickGold#0@0,0"])
+        yellow = gpx[:, 0] + gpx[:, 1] - 2 * gpx[:, 2]
+        gold = nearest7800(gpx[yellow >= np.percentile(yellow, 80)].mean(axis=0),
+                           avoid=[self.bg] + browns)
+        pal0 = sorted(browns + [gold], key=lambda c: NTSC[c].sum())
+        # palette 1: the stone layers, each pixel weighted by how often its layer shows
+        cn = census()
+        px, wt = [], []
+        for k in self.keys:
+            if any(s in k for s in STONE) and cn.get(k, 0):
+                p = opaque_far(self.rgba[k])
+                px.append(p)
+                wt.append(np.full(len(p), float(cn[k])))
+        pal1 = sorted((nearest7800(c, avoid=[self.bg]) for c in wkmeans(np.vstack(px),
+                                                                          np.concatenate(wt), 3)),
+                      key=lambda c: NTSC[c].sum())
+        self.pals = [pal0, pal1]
+        prgb = [NTSC[p] for p in self.pals]
+        # XLAT[a][b][i]: palette a's colour i as palette b's nearest (1-3; 0 stays clear)
+        self.xlat = [[[0] + [1 + int(((prgb[b] - prgb[a][i - 1]) ** 2).sum(axis=1).argmin())
+                             for i in (1, 2, 3)] for b in (0, 1)] for a in (0, 1)]
+        self.home, self.idx, self.pull = {}, {}, {}
+        for k in self.keys:
+            i0, e0 = quantize(self.rgba[k], prgb[0], bg_rgb)
+            i1, e1 = quantize(self.rgba[k], prgb[1], bg_rgb)
+            h = 0 if (e0 <= e1 / bias or any(f in k for f in force)) else 1
+            self.home[k] = h
+            self.idx[k] = i0 if h == 0 else i1
+            self.pull[k] = 255 if any(f in k for f in force) else int((self.idx[k] > 0).sum())
+        # layers that show nothing: every pixel the background's once quantized
+        self.empty = {k for k in self.keys if not (self.idx[k] > 0).any()}
+
+    def visible(self, stack):
+        """A stack less its clear layers (what the cart keeps of a cell)."""
+        return tuple(k for k in stack if k not in self.empty)
+
+    def palette_of(self, stack):
+        if any(self.pull[k] == 255 for k in stack):
+            return 0
+        s = [0, 0]
+        for k in stack:
+            s[self.home[k]] += self.pull[k]
+        return 0 if s[0] >= s[1] else 1
+
+    def compose(self, stack):
+        """A stack -> (palette, 16 x 8 indices), as the cart makes it."""
+        p = self.palette_of(stack)
+        out = np.zeros((16, 8), dtype=int)
+        for k in stack:
+            t = np.array(self.xlat[self.home[k]][p])[self.idx[k]]
+            out[t > 0] = t[t > 0]
+        return p, out
+
+    def error(self, stack, p, idx):
+        """Squared colour error of a made character against the original's composite."""
+        import cellcolours
+        from stbuild import NTSC, halve
+        img = Image.new("RGBA", (16, 16))
+        cache = {}
+        for k in stack:
+            img.alpha_composite(cellcolours.load(DUMP, cache, k))
+        ref = halve(img)
+        cols = np.vstack([self.bg_rgb[None], NTSC[self.pals[p]]])
+        got = cols[idx]
+        want = np.where(ref[:, :, 3:4] > 0, ref[:, :, :3], self.bg_rgb)
+        return float(((got - want) ** 2).sum())
+
+
+# the game's player: PFR 0 stand, 1 duck, 2-7 run, 8 jump, 9 fall, 10 look up, 11 hang,
+# 12-17 climb, 18-23 stun and death; then the same facing right (mirrored). All in the
+# stand frame's palette.
+PLAYER = [("sStandLeft", 0), ("sDuckLeft", 0)] + [("sRunLeft", k) for k in range(6)] \
+    + [("sJumpLeft", 0), ("sFallLeft", 0), ("sLookLeft", 0), ("sHangLeft", 0)] \
+    + [("sClimbUp", k) for k in range(6)] \
+    + [("sStunL", 0), ("sDieL", 0), ("sDieLBounce", 0), ("sDieLFall", 0), ("sDieLL", 0),
+       ("sDieLR", 0)] + [("sAttackLeft", k) for k in range(11)]
+SPR_BLOCKS = [0xC0, 0xE0]        # MARIA's fixed half: 16-line sprite blocks (holes $B0, $D0, $F0)
+RAM_BLOCK = 0x60                 # MARIA's RAM: the area's block (copied from bank 4 at a load)
+RAM_COLS = 214                   #   columns 0-213 (214-255: the character map's rows)
+# the area's own: in the RAM block (the Mines' enemies, the arrows)
+RAM_OBJS = ("oSnake", "oBat", "oSpiderHang", "oGiantSpiderHang", "oScarab", "oCaveman")
+RAM_NAMES = {"sArrowRot"}
+# the caveman's sprites (src/mines.asm's sprite ids 0-7) and their frames
+CAVE_SPRITES = [("sCavemanLeft", 1), ("sCavemanRunLeft", 4), ("sCavemanStunL", 5),
+                ("sCavemanBounceL", 1), ("sCavemanFallL", 1), ("sCavemanDieLL", 1),
+                ("sCavemanDieLR", 1), ("sCavemanDeadL", 1),
+                ("sCavemanHeldL", 1), ("sCavemanDHeldL", 1)]   # (held: one frame each)
+# the loose giant spider's frames (src/mines2.asm's GSF*): every other one of its flip,
+# its walk, its jump, its crawl (its squirt drawn with its walk's); it never faces right
+GSP_KEYS = ([("sGiantSpiderFlip", f) for f in (0, 2, 4, 6, 8)]
+            + [("sGiantSpider", f) for f in range(4)] + [("sGiantSpiderJump", 0)]
+            + [("sGiantSpiderCrawl", f) for f in range(4)])
+# the treasure made in play (kinds 5-9: src/things.asm), each in a level treasure's palette
+TR_MADE_KEYS = [(("sGoldChunk", 0), "sGoldBar"), (("sGoldNugget", 0), "sGoldBar"),
+                (("sEmerald", 0), "sEmeraldBig"), (("sSapphire", 0), "sSapphireBig"),
+                (("sRuby", 0), "sRubyBig")]
+# an open chest (oPlayer1 line 834), in the chest's palette
+CHEST_KEYS = [(("sChestOpen", 0), "sChest")]
+# the scarab's other frames (its frame 0 is its thing's)
+SCARAB_KEYS = [("sScarab", 1), ("sScarab", 2)]
+# the snake's walk (sSnakeWalkL, 4 frames; mirrored facing right, as oEnemy draws it) and
+# the bat's flight (sBatLeft, sBatRight: 3 each), in their things' palettes, in the fixed
+# half's blocks (the user's choice, 2026-12-03: the RAM block has no room); src/mines2.asm
+# an_look picks them (ANGLO: snake 0-7, bat 8-13, then the hanging bat's frame, 14)
+ANIM_KEYS = ([(("sSnakeWalkL", f), "sSnakeLeft") for f in range(4)]
+             + [(("sSnakeWalkL", f, "R"), "sSnakeLeft") for f in range(4)]
+             + [(("sBatLeft", f), "sBatHang") for f in range(3)]
+             + [(("sBatRight", f), "sBatHang") for f in range(3)])
+BANK = 0x4000
+
+
+class Sprites:
+    """The area's sprite frames, fixed for every level: the player's, each thing's own
+    sprite at frame 0 and the push block's. Six palettes (2-7) shared by kind, then
+    every frame placed in MARIA's fixed half ($C000-$FFFF), 16-line parts in the blocks.
+
+    keys: (sprite, frame) or (sprite, frame, "R") mirrored; placed[key] = (palette,
+    width in bytes, [(block, column)] a part each 16 lines)."""
+
+    def __init__(self, bg, bg_rgb):
+        import levelbuild
+        from stbuild import NTSC, halve, kmeans, nearest7800, pack160a, quantize, solid_inside
+        oi = levelbuild.objinfo()
+        self.frames = {}
+        kinds_px = {}
+
+        def opaque_far(arr):
+            p = arr[arr[:, :, 3] > 0][:, :3]
+            return p[((p - bg_rgb) ** 2).sum(axis=1) > 30 ** 2] if len(p) else p
+
+        def add(key, kind):
+            name, k = key[0], key[1]
+            img = Image.open(DUMP / "sprites" / f"{name}_{k}.png").convert("RGBA")
+            if len(key) > 2:
+                img = img.transpose(Image.FLIP_LEFT_RIGHT)
+            self.frames[key] = halve(img)
+            kinds_px.setdefault(kind, []).append(opaque_far(self.frames[key]))
+        self.player_keys = []
+        for flip in (False, True):
+            for name, k in PLAYER:
+                key = (name, k, "R") if flip else (name, k)
+                add(key, "sStandLeft")
+                self.player_keys.append(key)
+        self.thing_key = {}
+        for code, n in enumerate(levelbuild.THINGS):
+            if n:
+                key = (oi[n][0], 0)
+                if key not in self.frames:
+                    add(key, key[0])
+                self.thing_key[n] = key
+        self.thing_key["oPushBlock"] = ("sBlock", 0)
+        add(("sBlock", 0), "sBlock")
+        # an animated enemy's frames, each facing (the original mirrors facing right):
+        # in its static frame's palette, out of the grouping
+        self.kin_keys = {}
+        for flip in (False, True):
+            for name, n in CAVE_SPRITES:
+                for f in range(n):
+                    key = (name, f, "R") if flip else (name, f)
+                    if key in self.frames:
+                        continue
+                    img = Image.open(DUMP / "sprites" / f"{name}_{f}.png").convert("RGBA")
+                    if flip:
+                        img = img.transpose(Image.FLIP_LEFT_RIGHT)
+                    self.frames[key] = halve(img)
+                    self.kin_keys[key] = "sCavemanLeft"
+        for key in GSP_KEYS:
+            img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
+            self.frames[key] = halve(img)
+            self.kin_keys[key] = "sGiantSpiderHang"
+        for key, kin in TR_MADE_KEYS + CHEST_KEYS:
+            img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
+            self.frames[key] = halve(img)
+            self.kin_keys[key] = kin
+        for key in SCARAB_KEYS:
+            img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
+            self.frames[key] = halve(img)
+            self.kin_keys[key] = "sScarab"
+        for key, kin in ANIM_KEYS:              # the snake's walk and the bat's flight
+            img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
+            if len(key) > 2:
+                img = img.transpose(Image.FLIP_LEFT_RIGHT)
+            self.frames[key] = halve(img)
+            self.kin_keys[key] = kin
+        # the whip: front right, front left, back (facing right), back (facing left); in
+        # the player's palette, its pixels left out of the grouping
+        self.whip_keys = [("sWhipRight", 0), ("sWhipLeft", 0), ("sWhipPreR", 0),
+                          ("sWhipPreL", 0)]
+        # frames added after the palettes are made, each in the closest (the grouping
+        # stays as it was)
+        # the rope: the thrown end, the top, a segment, and two segments stacked (one
+        # 16-line part: "sRope2" is made here)
+        self.late_keys = [("sBombArmed", 0), ("sBombArmed", 1)] + [
+            ("sExplosion", k) for k in range(10)] + [
+            ("sRopeEnd", 0), ("sRopeTop", 0), ("sRope", 0), ("sRope2", 0)] + [
+            ("sArrowRot", k) for k in range(8)]
+        for key in self.late_keys:
+            if key[0] == "sArrowRot":           # sArrowRight turned 45 * k degrees (image_angle)
+                img = Image.open(DUMP / "sprites" / "sArrowRight_0.png").convert("RGBA")
+                img = img.rotate(45 * key[1], resample=Image.NEAREST)
+            elif key[0] == "sRope2":
+                seg = Image.open(DUMP / "sprites" / "sRope_0.png").convert("RGBA")
+                img = Image.new("RGBA", (seg.width, 2 * seg.height))
+                img.paste(seg, (0, 0))
+                img.paste(seg, (0, seg.height))
+            else:
+                img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
+            self.frames[key] = halve(img)
+        for key in self.whip_keys:
+            self.frames[key] = halve(Image.open(DUMP / "sprites" / f"{key[0]}_0.png").convert("RGBA"))
+        # a 3-colour set per kind, merged two at a time (the least added error) into six
+        kpix = {k: np.vstack(v) if sum(len(a) for a in v) else np.zeros((1, 3))
+                for k, v in kinds_px.items()}
+        errc = {}
+
+        def gerr(g):
+            g = tuple(sorted(g))
+            if g not in errc:
+                px = np.vstack([kpix[k] for k in g])
+                c = kmeans(px, 3)
+                errc[g] = ((px[:, None, :] - c[None]) ** 2).sum(axis=2).min(axis=1).sum()
+            return errc[g]
+        groups = [[k] for k in sorted(kpix)]
+        while len(groups) > 6:
+            best = None
+            for a in range(len(groups)):
+                for b in range(a + 1, len(groups)):
+                    e = gerr(groups[a] + groups[b]) - gerr(groups[a]) - gerr(groups[b])
+                    if best is None or e < best[0]:
+                        best = (e, a, b)
+            _, a, b = best
+            m = groups[a] + groups[b]
+            groups = [g for i, g in enumerate(groups) if i not in (a, b)] + [m]
+        self.groups = groups
+        self.pals = []
+        kind_pal = {}
+        for gi, g in enumerate(groups):
+            c = kmeans(np.vstack([kpix[k] for k in g]), 3)
+            self.pals.append(sorted((nearest7800(v, avoid=[bg]) for v in c),
+                                    key=lambda q: NTSC[q].sum()))
+            for k in g:
+                kind_pal[k] = gi + 2
+        while len(self.pals) < 6:
+            self.pals.append([0x0F, 0x0F, 0x0F])
+        # every frame into MARIA's fixed half (16K: $C000-$FFFF), or the area's into her
+        # RAM block (self.ram: pages $60-$6F, for bank 4)
+        self.maria = bytearray(BANK)
+        self.ram = bytearray(0x1000)
+        self.col = {b: 0 for b in SPR_BLOCKS}
+        self.col[RAM_BLOCK] = 0
+        ram_names = set(RAM_NAMES) | {self.thing_key[n][0] for n in RAM_OBJS if n in self.thing_key}
+        ram_names |= {n for n, _ in CAVE_SPRITES} | {k[0] for k in GSP_KEYS}
+        self.placed = {}
+        for key in self.late_keys:
+            px = self.frames[key]
+            errs = [quantize(px, NTSC[self.pals[p]], bg_rgb)[1] for p in range(6)]
+            kind_pal[key] = 2 + int(np.argmin(errs))
+        for key, px in self.frames.items():
+            if key in self.late_keys:
+                pal = kind_pal[key]
+            elif key in self.kin_keys:
+                pal = kind_pal[self.kin_keys[key]]
+            else:
+                pal = kind_pal["sStandLeft" if key in self.player_keys or key in self.whip_keys
+                               else key[0]]
+            idx, _ = quantize(px, NTSC[self.pals[pal - 2]], bg_rgb)
+            if key in self.player_keys and not os.environ.get("SPL_SEETHRU"):
+                # (its body solid: see stbuild.solid_inside; SPL_SEETHRU=1: as before)
+                idx = solid_inside(px, idx, NTSC[self.pals[pal - 2]])
+            h, w = idx.shape
+            wb = (w + 3) // 4
+            wide = np.zeros((h, wb * 4), dtype=int)
+            wide[:, :w] = idx
+            parts = []
+            for p0 in range(0, h, 16):
+                if key[0] in ram_names:
+                    blk = RAM_BLOCK
+                    assert self.col[blk] + wb <= RAM_COLS, "the RAM block is full"
+                else:
+                    blk = next(b for b in SPR_BLOCKS if self.col[b] + wb <= 256)
+                c0 = self.col[blk]
+                self.col[blk] += wb
+                for r in range(min(16, h - p0)):
+                    row = bytes(pack160a(wide[p0 + r]))
+                    if blk == RAM_BLOCK:
+                        off = ((15 - r) << 8) + c0
+                        self.ram[off:off + wb] = row
+                    else:
+                        off = ((blk + 15 - r) << 8) + c0 - 0xC000
+                        self.maria[off:off + wb] = row
+                parts.append((blk, c0))
+            self.placed[key] = (pal, wb, parts)
+
+    def header(self, key, part=0):
+        """(graphics low byte, palette | width, page) of a frame's part."""
+        pal, wb, parts = self.placed[key]
+        return parts[part][1], (pal << 5) | ((32 - wb) & 31), parts[part][0]
+
+
+HEX = ["111101101101111", "010110010010111", "111001111100111", "111001111001111",
+       "101101111001001", "111100111001111", "111100111101111", "111001001010010",
+       "111101111101111", "111101111001111", "010101111101101", "110101110101110",
+       "111100100100111", "110101101101110", "111100110100111", "111100110100100"]
+HUD_ICONS = ["sHeart", "sBombIcon", "sRopeIcon", "sDollarSign"]
+HUD_X = [8, 64, 120, 176]         # the original's x of each group (scrDrawHUD)
+
+
+class Hud:
+    """The HUD's 16 characters (1-16 of every level's set) and the palette of each of its
+    four groups (life, bombs, ropes, money: an icon, then the number).
+    - the digits 0-9: the original's big font (sFont), halved, its white as colour 3
+      (each palette's brightest), the black outline left clear;
+    - the icons: sHeart, sBombIcon, sRopeIcon, sDollarSign, their black outline left
+      clear, each in whichever of the eight palettes draws the rest closest, colourful
+      pixels weighted up (no palette changes for the HUD).
+    measure=True: the hex digits 0-F instead (the spare-cycles readout, --measure)."""
+
+    def __init__(self, pals, bg_rgb, measure=False):
+        from stbuild import NTSC, halve, quantize
+        self.measure = measure
+        g = []
+        if measure:
+            for bits in HEX:
+                idx = np.zeros((16, 8), dtype=int)
+                for row in range(16):
+                    r5 = (row - 3) // 2 if 3 <= row < 13 else -1
+                    if r5 >= 0:
+                        for x in range(3):
+                            if bits[r5 * 3 + x] == "1":
+                                idx[row, 2 + x] = 3
+                g.append(idx)
+            self.glyphs, self.pal = g, [1, 1, 1, 1]
+            return
+        for d in range(10):
+            img = Image.open(DUMP / "sprites" / f"sFont_{ord('0') + d - 32}.png").convert("RGBA")
+            h = halve(img)
+            g.append(((h[:, :, 3] > 0) & (h[:, :, :3].sum(axis=2) > 384)).astype(int) * 3)
+        self.pal = []
+        for name in HUD_ICONS:
+            h = halve(Image.open(DUMP / "sprites" / f"{name}_0.png").convert("RGBA"))
+            h[h[:, :, :3].max(axis=2) < 8, 3] = 0     # the black outline: clear
+            op = h[:, :, 3] > 0               # colourful pixels count more (the heart's red
+            rgb = h[op][:, :, ] [:, :3]       #   against its white rim)
+            w = 1 + 4 * (rgb.max(axis=1) - rgb.min(axis=1)) / 255
+            best = None
+            for p, pal in enumerate(pals):
+                cols = NTSC[pal]              # every pixel left a colour of the palette (a
+                d = ((rgb[:, None, :] - cols[None]) ** 2).sum(axis=2)   # dark one too: the
+                k = d.argmin(axis=1)          #   bomb's body is near the background's)
+                idx = np.zeros((16, 8), dtype=int)
+                idx[op] = k + 1
+                e = float((w * d[np.arange(len(k)), k]).sum())
+                # the digits are drawn in colour 3: as far from the original's white, for
+                # about two digits' pixels (80)
+                e += 80 * float(((cols[2] - 255) ** 2).sum())
+                if best is None or e < best[0]:
+                    best = (e, p, idx)
+            g.append(best[2])
+            self.pal.append(best[1])
+        g += [np.zeros((16, 8), dtype=int)] * 2
+        self.glyphs = g
+
+
+class Area:
+    """An area's fixed art: the terrain, the sprites and the HUD."""
+
+    def __init__(self, bias=BIAS, force=FORCE_P0, measure=False):
+        self.terrain = Terrain(bias, force)
+        self.sprites = Sprites(self.terrain.bg, self.terrain.bg_rgb)
+        self.hud = Hud(self.terrain.pals + self.sprites.pals, self.terrain.bg_rgb, measure)
+
+
+def main():
+    import levelbuild
+    import levelgen
+    from stbuild import NTSC, quantize
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--levels", default="1-4")
+    ap.add_argument("--seeds", type=int, default=3)
+    ap.add_argument("--preview", default="", help="a folder: each level's cells, old and new")
+    a = ap.parse_args()
+    T = Terrain()
+    print(f"layers {len(T.keys)} (palette 1: {sum(T.home.values())}); BACKGRND ${T.bg:02X} "
+          f"P0 {[f'${c:02X}' for c in T.pals[0]]} P1 {[f'${c:02X}' for c in T.pals[1]]}")
+    print(f"XLAT 0->1 {T.xlat[0][1]} 1->0 {T.xlat[1][0]}")
+    lo, hi = (int(v) for v in a.levels.split("-")) if "-" in a.levels else (int(a.levels),) * 2
+    info = levelbuild.objinfo()
+    for lv in range(lo, hi + 1):
+        for k in range(a.seeds):
+            seed = (0x2468ACE1 + k * 0x9E3779B9) & 0xFFFFFFFF
+            R = levelgen.generate(str(DUMP), lv, 0, cart_seed=seed, no_dark=(k % 2 == 0))
+            cells = levelbuild.cells(levelbuild.from_twin(R), info)
+            stacks = sorted(set(cells.values()))
+            made = {st: T.compose(st) for st in stacks}
+            chars = {(p, i.tobytes()) for p, i in made.values()}
+            e = sum(T.error(st, *made[st]) for st in cells.values())
+            px = 16 * 8 * len(cells)
+            print(f"level {lv} seed {seed:#010x}: {len(stacks)} stacks, {len(chars)} characters "
+                  f"(palette 1: {sum(1 for p, _ in chars if p)}); rms error "
+                  f"{(e / px) ** .5:.1f} a pixel")
+            if a.preview:
+                out = Path(a.preview)
+                out.mkdir(parents=True, exist_ok=True)
+                im = Image.new("RGB", (42 * 16, 34 * 16), tuple(int(v) for v in T.bg_rgb))
+                for (cx, cy), st in cells.items():
+                    p, idx = made[st]
+                    cols = np.vstack([T.bg_rgb[None], NTSC[T.pals[p]]])
+                    rgb = np.repeat(cols[idx], 2, axis=1).astype(np.uint8)
+                    im.paste(Image.fromarray(rgb), (cx * 16, cy * 16))
+                im.save(out / f"l{lv}_{seed:08x}.png")
+
+
+if __name__ == "__main__":
+    main()

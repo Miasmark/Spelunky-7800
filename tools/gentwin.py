@@ -84,6 +84,7 @@ def run(dump, level, seed, no_dark=None):
         gmrun.Runtime.b_random = _random
     snaps["end"] = snapshot(R)
     snaps["calls"] = calls
+    snaps["_R"] = R                       # the level itself (not written to the json)
     return snaps
 
 
@@ -95,10 +96,11 @@ def main():
     ap.add_argument("-o", "--out", default="build/gen/twin.json")
     a = ap.parse_args()
     snaps = run(a.dump, a.level, a.seed)
+    snaps.pop("_R")
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(snaps))
     for k, v in snaps.items():
-        if k == "calls":
+        if k in ("calls", "_R"):
             continue
         print(f"{k:9s} calls {v['calls']:5d} state {v['state']:08X} grid {len(v['grid']):4d} "
               f"off {len(v['off']):3d}")

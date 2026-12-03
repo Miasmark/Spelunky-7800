@@ -29,8 +29,15 @@ def load(path):
         blocks = next((w[1:] for w in v[6:] if w.startswith("b")), "")
         enemies = next((w[1:] for w in v[6:] if w.startswith("e")), "")
         pfield = next((w[1:] for w in v[6:] if w.startswith("p") and "," in w), "")
+        mfield = next((w[1:] for w in v[6:] if w.startswith("m") and "," in w), "")
+        ifield = next((w[1:] for w in v[6:] if w.startswith("i")), "")
+        kfield = next((w[1:] for w in v[6:] if w.startswith("k")), "")
+        qfield = next((w[1:] for w in v[6:] if w.startswith("q")), "")
+        tfield = next((w[1:] for w in v[6:] if w.startswith("t")), "")
+        ofield = next((w[1:] for w in v[6:] if w.startswith("o")), "")
         rows[int(v[0])] = (float(v[1]), float(v[2]), float(v[3]), float(v[4]), int(float(v[5])),
-                           blocks, enemies, pfield)
+                           blocks, enemies, pfield, mfield, ifield, kfield, qfield, tfield,
+                           ofield)
     return rows
 
 
@@ -44,19 +51,30 @@ def main():
     ap.add_argument("--level", type=int, default=1)
     ap.add_argument("--nodma", action="store_true", help="a --nodma --prof cart: the CPU's own phase times")
     ap.add_argument("--seed", type=int, default=79191, help="another seed builds a test cart")
+    ap.add_argument("--dark", action="store_true", help="a dark level allowed (noDarkLevel 0)")
+    ap.add_argument("--cartseed", type=lambda v: int(v, 0), default=None,
+                    help="the level the cart's generator makes from this seed (the game cart, "
+                         "no preloaded level)")
     ap.add_argument("--verify", action="store_true",
                     help="build the cart with --verify and report its count of wrong run bytes")
     a = ap.parse_args()
+    if a.dark:                     # the generator's noDarkLevel, for the twin and the build
+        os.environ["SPL_DARK"] = "1"
     rd = ROOT / "build" / "runs" / ("pl_" + a.tag)
     shutil.rmtree(rd, ignore_errors=True)
     rd.mkdir(parents=True)
     twin = [sys.executable, "-I", str(ROOT / "tools" / "playertwin.py"),
             "--script", a.script, "-o", str(rd / "twin.log"),
             "--level", str(a.level), "--seed", str(a.seed)]
-    if a.start or a.verify or a.seed != 79191 or a.level != 1 or a.nodma:
+    if True:                       # its own cart: the original's level, preloaded
         a.cart = str(rd / "game_test.a78")
-        cmd = [sys.executable, "-I", str(ROOT / "tools" / "stbuild.py"), "--game", "-o", a.cart,
-               "--level", str(a.level), "--seed", str(a.seed)]
+        cmd = [sys.executable, "-I", str(ROOT / "tools" / "stbuild.py"), "--game", "--fixed",
+               "-o", a.cart, "--level", str(a.level), "--seed", str(a.seed)]
+        if a.cartseed is not None:     # the game cart on a seed: generated, as the twin's
+            cmd = [sys.executable, "-I", str(ROOT / "tools" / "stbuild.py"), "--game",
+                   "-o", a.cart, "--genseed", str(a.cartseed), "--genlevel", str(a.level)]
+            cmd += ["--gendark"] if a.dark else []
+            twin += ["--cartseed", str(a.cartseed)]
         if a.start:
             twin += ["--start", a.start]
             cmd += ["--start", a.start]
@@ -113,6 +131,47 @@ def main():
               f"original {t[pdiff[0]][7]} cart {c[pdiff[0]][7]}")
     else:
         print("life and hurt (plife, invincible, stunned, dead, fallTimer) match every step")
+    mdiff = [s for s in steps if t[s][8] != c[s][8]]
+    mseen = sorted({t[s][8] for s in steps})
+    if mdiff:
+        print(f"money differs on {len(mdiff)} steps; first at step {mdiff[0]}: original "
+              f"{t[mdiff[0]][8]} cart {c[mdiff[0]][8]}")
+    else:
+        print(f"money and collected match every step ({len(mseen)} values, the last "
+              f"{t[steps[-1]][8]})")
+    kdiff = [s for s in steps if t[s][10] != c[s][10]]
+    if kdiff:
+        print(f"solids differ on {len(kdiff)} steps; first at step {kdiff[0]}: original "
+              f"{t[kdiff[0]][10]} cart {c[kdiff[0]][10]}")
+    elif steps and t[steps[0]][10] != t[steps[-1]][10]:
+        print(f"solids match every step ({t[steps[0]][10]} -> {t[steps[-1]][10]})")
+    idiff = [s for s in steps if t[s][9] != c[s][9]]
+    iseen = sum(1 for s in steps if t[s][9])
+    if idiff:
+        print(f"bombs differ on {len(idiff)} steps; first at step {idiff[0]}: original "
+              f"{t[idiff[0]][9]} cart {c[idiff[0]][9]}")
+    elif iseen:
+        print(f"bombs match every step ({iseen} steps with one)")
+    qdiff = [s for s in steps if t[s][11] != c[s][11]]
+    qseen = sum(1 for s in steps if t[s][11] and not t[s][11].startswith("/"))
+    if qdiff:
+        print(f"ropes differ on {len(qdiff)} steps; first at step {qdiff[0]}: original "
+              f"{t[qdiff[0]][11]} cart {c[qdiff[0]][11]}")
+    elif qseen:
+        print(f"ropes match every step ({qseen} steps with one; the last {t[steps[-1]][11]})")
+    odiff = [s for s in steps if t[s][13] != c[s][13]]
+    if odiff:
+        print(f"items differ on {len(odiff)} steps; first at step {odiff[0]}: original "
+              f"{t[odiff[0]][13]} cart {c[odiff[0]][13]}")
+    elif steps and t[steps[0]][13] != t[steps[-1]][13]:
+        print(f"items match every step ({t[steps[-1]][13]})")
+    tdiff = [s for s in steps if t[s][12] != c[s][12]]
+    if tdiff:
+        print(f"treasure differs on {len(tdiff)} steps; first at step {tdiff[0]}: original "
+              f"{t[tdiff[0]][12]} cart {c[tdiff[0]][12]}")
+    elif steps and t[steps[0]][12] != t[steps[-1]][12]:
+        print(f"treasure matches every step ({t[steps[0]][12].count(';') + 1 if t[steps[0]][12] else 0}"
+              f" -> {t[steps[-1]][12].count(';') + 1 if t[steps[-1]][12] else 0} pieces)")
     bdiff = [s for s in steps if t[s][5] != c[s][5]]
     print(f"push blocks differ on {len(bdiff)} steps" + (f", first at {bdiff[0]}: original "
           f"{t[bdiff[0]][5]} cart {c[bdiff[0]][5]}" if bdiff else ""))

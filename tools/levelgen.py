@@ -6,6 +6,7 @@
 A run: scrClearGlobals, then room rLevel as GM builds it (its instances' create events in
 placement order, then each one's room-start event; oGame's calls scrInitLevel).
 """
+import os
 import argparse
 import sys
 from collections import Counter
@@ -28,6 +29,8 @@ def generate(dump, level, seed, quiet=True, graphics_high=True, cart_seed=None, 
     G.currLevel = level
     G.graphicsHigh = 1 if graphics_high else 0
     G.cleanSolids = 1  # left set by the previous level's exit (oPlayer1); scrEntityGen clears it
+    if no_dark is None and os.environ.get("SPL_DARK"):   # (tests: playercmp --dark)
+        no_dark = False
     if no_dark is not None:              # noDarkLevel (the last level's time decides it)
         G.noDarkLevel = 1 if no_dark else 0
     room = R.rooms["rLevel"]

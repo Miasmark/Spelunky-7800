@@ -53,6 +53,21 @@ class Inst(Bag):
                  speed=0, direction=0, hspeed=0, vspeed=0, gravity=0,
                  gravity_direction=270, friction=0, alarm={})
 
+    def __getattr__(self, n):
+        # GM8's built-ins from the sprite: its size times the scale (the caveman's
+        # collision bounds come from them)
+        if n in ("sprite_width", "sprite_height", "sprite_xoffset", "sprite_yoffset"):
+            d = self.__dict__
+            sp = d["_R"].spr.get(d["sprite_index"]) if d["sprite_index"] >= 0 else None
+            if sp is None:
+                return 0
+            if n == "sprite_width":
+                return sp["size"][0] * d["image_xscale"]
+            if n == "sprite_height":
+                return sp["size"][1] * d["image_yscale"]
+            return sp["origin"][0 if n == "sprite_xoffset" else 1]
+        return Bag.__getattr__(self, n)
+
     def __setattr__(self, n, v):
         self.__dict__[n] = v
         if n in GEOM and self.__dict__["_alive"]:
@@ -103,6 +118,9 @@ class Lfsr:
 def lfsr_seed(k):
     """Enemy k's stream (the k-th oEnemy made, in creation order)."""
     return ((k + 1) * 0x9E37) & 0xFFFF or 1
+
+
+LEVEL_SEED = 0xACE1           # the level stream's seed (each level's start)
 
 
 class Runtime:
@@ -237,6 +255,11 @@ class Runtime:
             i.__dict__["_k"] = creator.__dict__["_k"]
             if "_rng" in creator.__dict__:
                 i.__dict__["_rng"] = creator.__dict__["_rng"]
+        elif self.res.get("oEnemy") in self.anc[obj] and \
+                self.__dict__.get("level_rng") is not None:
+            # an enemy made in play by something else (a jar's spider or snake): its own
+            # stream, from the level stream's state then (the cart's en_new does the same)
+            i.__dict__["_rng"] = Lfsr(self.level_rng.s)
         self.event(i, 0, 0, other=creator if creator is not None else i)
         return iid
 
@@ -284,6 +307,9 @@ class Runtime:
                     self.actions[a[3] or f"lib{a[1]}:{a[2]}"] += 1
                     if a[3] == "action_kill_object":
                         self.destroy(i)
+                    elif a[2] == 611:          # set variable (every use: image_speed, a
+                        n, v = a[4][0], float(a[4][1])          # number; arg 3 relative)
+                        setattr(i, n, getattr(i, n) + v if a[4][2] == "1" else v)
                     elif a[3] == "action_execute_script":
                         args = [float(v) if v.lstrip("-").replace(".", "", 1).isdigit()
                                 else v for v in a[4][1:6]]
@@ -426,6 +452,9 @@ class Runtime:
         st = S.__dict__.get("_rng") if isinstance(S, Inst) else None
         if st is not None:
             return st.next() / 65536 * n
+        lv = self.__dict__.get("level_rng")
+        if lv is not None and isinstance(S, Inst) and S.object_index in self.level_objs:
+            return lv.next() / 65536 * n
         return self.rng.random() * n
 
     # ---- activation: deactivated instances leave inst and the grid ----

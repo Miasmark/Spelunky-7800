@@ -83,11 +83,14 @@ def analyse(R):
             continue
         sp = R.spr[i.sprite_index]
         if is_static(R, i) and i.x % 16 == 0 and i.y % 16 == 0:
-            # a static thing on the grid: part of the cell(s) it covers
+            # a static thing on the grid: part of the cell(s) it covers, drawn at its
+            # position less its origin (the Kali head's is 16, 16)
             w, h = sp["size"]
+            gx, gy = sp["origin"]
             for oy in range(0, h, 16):
                 for ox in range(0, w, 16):
-                    layers[(int(i.x // 16) + ox // 16, int(i.y // 16) + oy // 16)].append(
+                    layers[(int((i.x - gx) // 16) + ox // 16,
+                            int((i.y - gy) // 16) + oy // 16)].append(
                         (i.depth, f"{sp['name']}#{int(i.image_index)}@{ox},{oy}"))
         elif k in ("oRubblePiece", "oDetritus"):
             continue  # level-start rubble (blocks made push blocks) falls and fades

@@ -26,6 +26,10 @@ CTRL       = $3C
 ; ---- TIA, RIOT ----
 INPTCTRL   = $01
 INPT4      = $0C
+INPT0      = $08              ; two-button mode: button 2 (bit 7 set while held)
+INPT1      = $09              ;   button 1
+SWCHB      = $0282
+CTLSWB     = $0283
 SWCHA      = $0280
 ; ---- the cart ----
 BANKSEL    = $8000
@@ -191,6 +195,60 @@ BFI        = $9A          ; per set: the FINE its DLL was built for ($FF: none y
 ZRUNA      = $A0          ; per zone (1-12): where set A's runs end
 ZRUNB      = $B0          ;   ... set B's
 
+GLV        = $4E00            ; the level (1 on; the generator takes 1-4)
+NDARK      = $4E01            ; noDarkLevel for the next level
+LSTEPL     = $4E02            ; the level's living steps, mod 2000 (its time)
+LSTEPH     = $4E03
+DTIME      = $4E04            ; steps since death (to 50)
+PEXIT      = $4E05            ; steps of the exit's animation left (0: not leaving)
+SHV        = $4E20            ; sh_go's jump (2)
+BCB        = $4E49            ; bank_copy's bank
+A2V        = $4FB9            ; area2's jump (2)
+AREA2_BANK = 4                ; the area's second code bank (src/mines2.asm)
+SHELL      = 2                ; the shell's bank (src/shell.asm): its entries
+SH_BOOT    = $00
+SH_TITLE   = $03
+SH_CLEAR   = $06
+SH_COPY    = $09
+SH_START   = $0C
+SH_TRSTEP  = $0F               ; (play time, through th_call: src/things.asm)
+SH_TRBODY  = $12               ;   a moving treasure's step (slot EK)
+SH_TRMAKE  = $15               ;   a treasure made (TRM*)
+SH_IMKEYS  = $18               ;   the items' presses (src/items.asm)
+SH_IMUSE   = $1B               ;   picked up, thrown, put down
+SH_IMHOLD  = $1E               ;   a held item's place (slot EK)
+SH_IMCVP   = $21               ;   the thing at (PTR2) made a slot (X)
+SH_IMLOCK  = $24               ;   the held key meets a locked chest (the collision phase)
+SH_ENHELD  = $27               ;   a held enemy's place (slot EK)
+SH_IMEXIT  = $2A               ;   the exit: the held item carried (or dropped)
+SH_IMCARRY = $2D               ;   a level's start: the carried item made, held
+SH_SNDFILL = $30               ;   sound: the ring filled to three frames (src/sound.asm)
+SH_SNDSTART = $33              ;   sound: a level's start, the song from the top
+SNBUF      = $2000            ; sound: the ring, eight frames of POKEY's AUDF1, AUDC1 ..
+SNWR       = $213B            ;   AUDC4 (src/sound.asm fills it, the HUD's DLI plays it;
+SNRD       = $213C            ;   $2000-$203F is real RAM a load's clear skips; the
+SNCNT      = $213D            ;   player's state $2100-$2131, its shadow $2132-$2139)
+SFXRQ      = $27E0            ; each effect voice's request this step (the highest id; 3)
+SFXID      = $27E3            ; ... the effect playing (0: none)
+TBUF       = $27B0            ; the TIA's ring: eight frames of AUDC0, AUDC1, AUDF0, AUDF1,
+TSH        = $27F0            ;   AUDV0, AUDV1 (after list set B's last zone; a load clears
+NMIT       = $27FB            ;   it); its shadow; the NMI's own byte
+SFXSX      = $27FA            ; (sfx_req's X)
+TIAAUD     = $15              ; the TIA's AUDC0 .. AUDV1 ($15-$1A)
+AUDF1      = $0800            ; POKEY
+AUDCTL     = $0808
+CARRY      = $213A            ; global.pickupItem: 0 none, else the item's kind + 1 (RAM a
+                              ;   load's clear skips: $2100-$213F isn't a mirror)
+CVHELD     = $7FF4            ; (cave_step: the caveman is held this step)
+HOLD       = $4DFD            ; the held item's slot + 1 (0: none)
+WHOAT      = $4DFE            ; whoaTimer
+JBST       = $4DFF            ; (the jar's step: destroy)
+BOMBS      = $4E06            ; global.bombs
+ROPES      = $4E07            ; global.rope
+MONEY0     = $4E08            ; global.money: six BCD digits, low byte first
+MONEY1     = $4E09
+MONEY2     = $4E0A
+
 ;@EQUATES
 
     .org $C000
@@ -207,192 +265,88 @@ reset:
     STA CTRL
     LDA #$00
     STA OFFSET
-    STA BANKSEL
-    LDX #$40
-clz:
-    STA $00,X
-    INX
-    BNE clz
-    LDA #$18                  ; $1800-$1FFF and $2200-$27FF ($2000-$21FF holds
-    STA PTR+1                 ;   the zero page and stack mirrors)
-    LDY #0
-    STY PTR
-clr:
-    LDA #0
-clr1:
-    STA (PTR),Y
-    INY
-    BNE clr1
-    INC PTR+1
-    LDA PTR+1
-    CMP #$20
-    BNE clr_n
-    LDA #$22
-    STA PTR+1
-clr_n:
-    CMP #$28
-    BNE clr
-; MARIA's RAM, all zero (the CPU writes it through $C000-$FFFF)
-    LDA #$C0
-    STA PTR+1
-    LDA #0
-    STA PTR
-    TAY
-clm:
-    STA (PTR),Y
-    INY
-    BNE clm
-    INC PTR+1
-    BNE clm
-; the characters: 16 pages of NCHB bytes to MARIA's $4000-$4F00
-    LDA #<CHRSRC
-    STA PTR2
-    LDA #>CHRSRC
-    STA PTR2+1
-    LDA #$C0
-    STA PTR+1
-cpc:
-    LDY #0
-cpc1:
-    LDA (PTR2),Y
-    STA (PTR),Y
-    INY
-    CPY #NCHB
-    BNE cpc1
-    LDA PTR2
-    CLC
-    ADC #NCHB
-    STA PTR2
-    LDA PTR2+1
-    ADC #0
-    STA PTR2+1
-    INC PTR+1
-    LDA PTR+1
-    CMP #$D0
-    BNE cpc
-; the map: six pages to MARIA's $6000
-    LDA #<MAPSRC
-    STA PTR2
-    LDA #>MAPSRC
-    STA PTR2+1
-    LDA #$E0
-    STA PTR+1
-    LDY #0
-    LDX #6
-cpm:
-    LDA (PTR2),Y
-    STA (PTR),Y
-    INY
-    BNE cpm
-    INC PTR2+1
-    INC PTR+1
-    DEX
-    BNE cpm
-; the logic map: six pages to the CPU's RAM at $4000
-    LDA #<LMSRC
-    STA PTR2
-    LDA #>LMSRC
-    STA PTR2+1
-    LDA #$40
-    STA PTR+1
-    LDA #0
-    STA PTR
-    LDY #0
-    LDX #6
-cpl:
-    LDA (PTR2),Y
-    STA (PTR),Y
-    INY
-    BNE cpl
-    INC PTR2+1
-    INC PTR+1
-    DEX
-    BNE cpl
-; the build's tables into the CPU's bank RAM (from bank 0, as the maps)
-    LDA #<TABSRC
-    STA PTR2
-    LDA #>TABSRC
-    STA PTR2+1
-    LDA #<TABRAM
-    STA PTR
-    LDA #>TABRAM
-    STA PTR+1
-    LDY #0
-    LDX #TABPG
-ctb:
-    LDA (PTR2),Y
-    STA (PTR),Y
-    INY
-    BNE ctb
-    INC PTR2+1
-    INC PTR+1
-    DEX
-    BNE ctb
-; colours
-    LDX #0
-pal:
-    LDA PALS,X
-    STA $21,X
-    LDA PALS+1,X
-    STA $22,X
-    LDA PALS+2,X
-    STA $23,X
-    INX
-    INX
-    INX
-    INX
-    CPX #32
-    BNE pal
-    LDA #BGCOL
-    STA BACKGRND
-; the start: the player at the entrance, falling (characterCreateEvent)
-    LDA #<PX0
-    STA PXL
-    LDA #>PX0
-    STA PXH
-    LDA #<PY0
-    STA PYL
-    LDA #>PY0
-    STA PYH
-    LDA #ST_FALL
-    STA PST
-    STA PST1
-    STA PST2
-    LDA #4                    ; global.plife: 4 at the start; no hurt yet
+    LDA #SH_BOOT              ; the shell (bank 2): the clears, the buttons, the tables,
+    JSR sh_go                 ;   POKEY; A = 1: the title
+    BEQ game_new
+; ---- the title (the shell's), then a new game ----
+title:
+    JSR snd_quiet             ; (the title has no DLIs: no sound yet)
+    LDX #$FF
+    TXS
+    LDA #SH_TITLE
+    JSR sh_go
+; ==========================================================================
+; A new game: level 1, four lives, no dark level (scrClearGlobals). Then each
+; level's start: MARIA idle (DMA off) while the level is made (LVGEN: the
+; generator, bank 5, and the builder, bank 6) or the preloaded one copied again;
+; the zero page and the lists' RAM cleared; the level's state set; DMA on.
+; ==========================================================================
+game_new:
+    LDA #GSLV                 ; (1; a test cart's own)
+    STA GLV
+    LDA #GSND
+    STA NDARK
+    LDA #4                    ; global.plife, bombs, rope: 4 at a game's start; no money
     STA PLIFE
+    STA BOMBS
+    STA ROPES
     LDA #0
-    STA INVINC
-    STA BLINK
-    STA STUNNED
-    STA DEAD
-    STA STUNT
-    STA FALLT
-    STA BOUNCED
-    STA BLTOG
-    STA KRAW
-    LDA #$FF                  ; (vgrav: no run yet)
-    STA PSTRT
-    LDA #$80
-    STA PVGH
-    LDA #1
-    STA PFACE
-    LDA #16
-    STA XVLIM
-    LDA #10
-    STA JTIME
-    LDA #8
-    STA TBOFF
-    LDA #1                    ; gravityIntensity = grav = 1
-    STA GINH
-    STA TIMEL                 ; oGame.time starts at 1 (oGame's create event)
-    STA GRAVF                 ; grav = 1 (src/player.asm)
-    LDA #$FF                  ; the push blocks (src/blocks.asm)
-    STA BSKIP
-    JSR blk_init
+    STA MONEY0
+    STA MONEY1
+    STA MONEY2
+    STA COLL0
+    STA COLL1
+    STA COLL2
+    STA CCNT
+    STA CARRY                 ; (global.pickupItem "")
+level_new:
+    LDX #$FF
+    TXS
+    LDA #$60                  ; DMA off: no lists, no DLIs while the level loads
+    STA CTRL
+    JSR snd_quiet             ; (no DLI plays the ring now: POKEY quiet)
+    LDA #SH_CLEAR             ; the zero page and the lists' RAM
+    JSR sh_go
+    LDA #LVGEN
+    BEQ lvn_pre
+    LDA XS0                   ; (xorshift's state can't be zero)
+    ORA XS1
+    ORA XS2
+    ORA XS3
+    BNE lvn_nz
+    INC XS0
+lvn_nz:
+    LDA GLV                   ; the generator: the Mines' levels 1-4 (later ones as 4
+    CMP #5                    ;   until there is a Jungle)
+    BCC lvn_l
+    LDA #4
+lvn_l:
+    STA GLEVEL
+    LDA NDARK
+    STA GNODARK
+    LDA #5
+    STA CURBANK
+    STA BANKSEL
+    JSR $8000
+    LDA #6
+    STA CURBANK
+    STA BANKSEL
+    JSR $8000
+    JMP lvn_go
+lvn_pre:
+    LDA #SH_COPY              ; the preloaded level, again
+    JSR sh_go
+lvn_go:
+    LDA #SH_START             ; the level's state (the shell)
+    JSR sh_go
     LDA #AREA_BANK            ; the area's bank, in all through play (bank 0's copies
     STA CURBANK               ;   are done)
     STA BANKSEL
     JSR en_init               ; the enemies (src/enemies.asm)
+    LDA #SH_IMCARRY           ; oLevel's create: the item carried in, held
+    JSR th_call
+    LDA #SH_SNDSTART          ; the Mines' song from the top
+    JSR th_call
     JSR camera_snap
     LDA #$FF
     STA MNLO
@@ -434,16 +388,33 @@ main:
     JSR blk_gravity           ; gameStepEvent first: the push blocks fall
     LDA #8
     STA MARK
+    LDA PEXIT                 ; leaving by the exit: the player still
+    BNE mn_nopl
     JSR pl_step
+    LDA #72                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA #SH_TRSTEP            ; the money counting, the treasure (src/things.asm)
+    JSR th_call
+mn_nopl:
     LDA #30                   ; (phase 30: the enemies)
     STA MARK
     JSR en_step               ; the enemies, with the view the step began with
     LDA #47                    ;@PROF
     STA MARK                  ;@PROF
+    LDA PEXIT
+    BNE mn_nocol
     JSR en_collide            ; the collision events: an enemy and the player
+mn_nocol:
+    LDA #70                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR AREA_TRAPS            ; the arrow traps' trigger boxes (made at the level's start)
+    LDA #71                    ;@PROF
+    STA MARK                  ;@PROF
+    JSR AREA_EXPL             ; the explosions' collision events (the newest instances)
     LDA #37                    ;@PROF
     STA MARK                  ;@PROF
     JSR AREA_ANIM             ; the animations (a spider's flip)
+    JSR lv_after              ; the exit, the level's time, a new game after death
     LDA PFACE                 ; the draw: the player's image_xscale from its facing (its
     STA FDRAW                 ;   box mirrored for the next step's tests)
     STA PDONE
@@ -462,6 +433,8 @@ main:
     BNE fd_nohud
     JSR hud
 fd_nohud:
+    LDA #SH_SNDFILL           ; sound: the next frames into the ring (src/sound.asm)
+    JSR th_call
 frame_done:
     LDA #0
     STA DONEF
@@ -703,24 +676,7 @@ fb_zp:
     STA DROPS
     STA NHDR
     STA NRUN
-    LDX #0
-    JSR zptr
-    LDY #0
-    LDA #<HUDMAP
-    STA (PTR),Y
-    INY
-    LDA #$60
-    STA (PTR),Y
-    INY
-    LDA #>HUDMAP
-    STA (PTR),Y
-    INY
-    LDA #$2C                  ; palette 1, 20 characters
-    STA (PTR),Y
-    INY
-    LDA #0
-    STA (PTR),Y
-    LDA #5
+    LDA #HUDLEN               ; the HUD's headers (hud_init, once a level)
     STA ZFILL
     LDA #3
     STA MARK
@@ -1008,6 +964,32 @@ bs_more:
 bs_end:
     RTS
 
+; a run's code A: PAL (palette << 5), HMODE ($60: characters; $40 for a gap, code 1: a
+; direct header into the DMA hole at $90xx, nothing drawn), GAPF (bit 7: a gap); C kept
+HMODE      = $7FF2
+GAPF       = $7FF3
+run_pal:
+    PHP
+    LSR A
+    BCS rpl_g
+    ASL A
+    STA PAL
+    LDA #$60
+    STA HMODE
+    LDA #0
+    STA GAPF
+    PLP
+    RTS
+rpl_g:
+    ASL A
+    STA PAL
+    LDA #$40
+    STA HMODE
+    LDA #$80
+    STA GAPF
+    PLP
+    RTS
+
 ptr3:                         ; PTR3 = PTR + 5, for moving headers
     LDA PTR
     CLC
@@ -1077,6 +1059,8 @@ er_right:
     STY LRN                   ; a new run starts there: its header appended
     INY
     LDA (PTR2),Y
+    JSR run_pal
+    LDA PAL
     ORA #$1F
     STA PAL
     LDX ROWZ
@@ -1086,11 +1070,15 @@ er_right:
     ADC E
     STA (PTR),Y
     INY
-    LDA #$60
+    LDA HMODE
     STA (PTR),Y
     INY
     LDA ROWHI,X
     ADC #0
+    BIT GAPF
+    BPL er_pg
+    LDA #$90
+er_pg:
     STA (PTR),Y
     INY
     LDA PAL
@@ -1133,6 +1121,8 @@ el_up:
     TAY
     INY
     LDA (PTR2),Y
+    JSR run_pal
+    LDA PAL
     ORA #$1F
     STA PAL
     LDX ROWZ                  ; its map address: the row's + CC - 1, 16 bits
@@ -1152,10 +1142,14 @@ el_up:
     SBC #0
     STA TMP
     INY
-    LDA #$60
+    LDA HMODE
     STA (PTR),Y
     INY
     LDA TMP
+    BIT GAPF
+    BPL el_pg
+    LDA #$90
+el_pg:
     STA (PTR),Y
     INY
     LDA PAL
@@ -1500,7 +1494,7 @@ bg_s:
     STA S
     INY
     LDA (PTR2),Y
-    STA PAL
+    JSR run_pal
     INY
     LDA (PTR2),Y              ; E = min(next start, COL+21)
     CMP COLE
@@ -1515,11 +1509,15 @@ bg_e:
     ADC S
     STA (PTR),Y
     INY
-    LDA #$60                  ; indirect, 160A
+    LDA HMODE                 ; indirect, 160A (a gap: direct)
     STA (PTR),Y
     INY
     LDA MAPH
     ADC #0
+    BIT GAPF
+    BPL bg_pg
+    LDA #$90                  ; (a gap: the DMA hole)
+bg_pg:
     STA (PTR),Y
     INY
     LDA S
@@ -1580,6 +1578,12 @@ bg_end:
 
 ; ---- the sprites: the player, then the level's objects ----
 build_spr:
+    LDA RCNT                  ; the ropes first: behind everything (depth 200)
+    BEQ bs_norope
+    JSR AREA_RDRAW
+bs_norope:
+    LDA PHIDE                 ; the player hidden (life under -99): not drawn
+    BNE bs_nopl
     LDA PXL                   ; the player: (x - 8) / 2, y - 8 (origin 8, 8)
     SEC
     SBC #8
@@ -1606,6 +1610,18 @@ build_spr:
     LDA PFPG,X
     STA SPG
     JSR spr_emit
+bs_nopl:
+    LDA WFRONT                ; the whips, over the player
+    BEQ bw_pre
+    SEC
+    SBC #1
+    JSR bw_emit
+bw_pre:
+    LDA WPRE
+    BEQ bw_done
+    LDA WPK
+    JSR bw_emit
+bw_done:
     JSR blk_draw              ; the push blocks
     JSR en_draw               ; the enemies
 ; the level's objects, sorted by y: only the slice that can be in view from this
@@ -1904,8 +1920,104 @@ bd_zone:
     INY
     RTS
 
-; ---- the HUD: spare, lowest, headers, runs, drops ----
+; ---- the HUD (scrDrawHUD): life, bombs, ropes, money, each left-aligned after its icon
+; as the original's string(); --measure: the spare cycles (below) ----
 hud:
+    LDA #HUDDBG
+    BEQ hud_g
+    JMP hud_dbg
+hud_g:
+    LDA PLIFE                 ; life below 0 shows 0
+    BPL hg_1
+    LDA #0
+hg_1:
+    LDX #1
+    JSR hud_n2
+    LDA BOMBS
+    LDX #4
+    JSR hud_n2
+    LDA ROPES
+    LDX #7
+    JSR hud_n2
+    LDX #10                   ; money: six BCD digits, no leading zeros
+    LDY #0
+    LDA MONEY2
+    JSR hud_bcd
+    LDA MONEY1
+    JSR hud_bcd
+    LDA MONEY0
+    JSR hud_bcd
+    CPX #10
+    BNE hg_f
+    LDA #DIGBASE              ; (none: "0")
+    STA HUDMAP,X
+    INX
+hg_f:
+    CPX #16
+    BEQ hg_r
+    LDA #0
+    STA HUDMAP,X
+    INX
+    JMP hg_f
+hg_r:
+    RTS
+hud_bcd:                      ; two BCD digits of A
+    PHA
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    JSR hud_d
+    PLA
+    AND #$0F
+hud_d:                        ; a digit (Z set if 0): at X, after the first non-zero (Y)
+    BNE hd_put
+    CPY #0
+    BEQ hd_r
+hd_put:
+    LDY #1
+    ASL A
+    CLC
+    ADC #DIGBASE
+    STA HUDMAP,X
+    INX
+hd_r:
+    RTS
+hud_n2:                       ; A (0-99) at X: one digit and a blank, or two
+    CMP #100
+    BCC hn_ok
+    LDA #99
+hn_ok:
+    LDY #0
+hn_10:
+    CMP #10
+    BCC hn_1
+    SBC #10
+    INY
+    JMP hn_10
+hn_1:
+    ASL A
+    CLC
+    ADC #DIGBASE
+    PHA
+    TYA
+    BEQ hn_one
+    ASL A
+    CLC
+    ADC #DIGBASE
+    STA HUDMAP,X
+    PLA
+    STA HUDMAP+1,X
+    RTS
+hn_one:
+    PLA
+    STA HUDMAP,X
+    LDA #0
+    STA HUDMAP+1,X
+    RTS
+
+; ---- --measure: spare, lowest, headers, runs, drops ----
+hud_dbg:
     LDA SHHI
     LDX #0
     JSR hex2
@@ -1960,7 +2072,57 @@ nmi:
     LDA DLIS
     STA DLIV
     INC FRAMEC                ; once a frame: the HUD's DLI (the bottom one is there
-    PLA                       ;   only with a short last zone)
+    LDA SNCNT                 ;   only with a short last zone); the sound ring's next
+    BEQ nmi_hr                ;   frame to POKEY (none: it holds the last)
+    TXA
+    PHA
+    LDX SNRD
+    LDA SNBUF,X
+    STA AUDF1
+    LDA SNBUF+1,X
+    STA AUDF1+1
+    LDA SNBUF+2,X
+    STA AUDF1+2
+    LDA SNBUF+3,X
+    STA AUDF1+3
+    LDA SNBUF+4,X
+    STA AUDF1+4
+    LDA SNBUF+5,X
+    STA AUDF1+5
+    LDA SNBUF+6,X
+    STA AUDF1+6
+    LDA SNBUF+7,X
+    STA AUDF1+7
+    TXA                       ; the TIA's frame: its place SNRD * 3 / 4
+    LSR A
+    LSR A
+    STA NMIT
+    ASL A
+    CLC
+    ADC NMIT
+    TAX
+    LDA TBUF,X
+    STA TIAAUD
+    LDA TBUF+1,X
+    STA TIAAUD+1
+    LDA TBUF+2,X
+    STA TIAAUD+2
+    LDA TBUF+3,X
+    STA TIAAUD+3
+    LDA TBUF+4,X
+    STA TIAAUD+4
+    LDA TBUF+5,X
+    STA TIAAUD+5
+    LDA SNRD
+    CLC
+    ADC #8
+    AND #63
+    STA SNRD
+    DEC SNCNT
+    PLA
+    TAX
+nmi_hr:
+    PLA
     RTI
 nmi_bot:
     LDA #$40
@@ -1970,15 +2132,56 @@ nmi_bot:
 irq:
     RTI
 
+; ---- an effect asked for (A = its id, src/sfxids.asm): its voice's highest this step is
+; kept (the voice: the id / 16; X and Y kept) ----
+sfx_req:
+    STX SFXSX
+    PHA
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    TAX
+    PLA
+    CMP SFXRQ,X
+    BCC sfq_r
+    STA SFXRQ,X
+sfq_r:
+    LDX SFXSX
+    RTS
+
+; ---- the ring empty and POKEY quiet (no DLI running: a load, the title) ----
+snd_quiet:
+    LDA #0
+    STA SNCNT
+    STA SNRD
+    STA SNWR
+    STA SFXRQ
+    STA SFXRQ+1
+    STA SFXRQ+2
+    STA SFXID
+    STA SFXID+1
+    STA SFXID+2
+    STA TSH+4                 ; (the TIA's volumes)
+    STA TSH+5
+    STA TIAAUD+4
+    STA TIAAUD+5
+    STA AUDCTL
+    STA AUDF1+1
+    STA AUDF1+3
+    STA AUDF1+5
+    STA AUDF1+7
+    LDA #3                    ; (out of its reset: no change if it already is)
+    STA SKCTL
+    RTS
+
 ; the view at the player at once (reset): then camera keeps it within its borders
-camera_snap:
-    LDA PXL
-    SEC
-    SBC #160
-    STA VXL
-    LDA PXH
-    SBC #0
+camera_snap:                    ; the level's start: the room's view (0, 0), then the
+    LDA #0                      ;   follow's borders (the original's view; the screen's
+    STA VXL                     ;   y starts on the player)
     STA VXH
+    STA OVYL
+    STA OVYH
     LDA PYL
     SEC
     SBC #88
@@ -1991,11 +2194,238 @@ camera_snap:
 ;@INCLUDE player.asm
 ;@INCLUDE blocks.asm
 ;@INCLUDE enemies.asm
+;@INCLUDE treasure.asm
+;@INCLUDE sfxids.asm
+
+; ---- after a step: the level's time, the exit, a new game ----
+; The level's time: oGame adds room_speed (30) to xtime each step the player lives,
+; and the next level may be dark only if xtime's seconds (floor(xtime / 1000) mod 60,
+; oTransition) are over 20: the living steps mod 2000 at 700 or more.
+lv_after:
+    LDA DEAD
+    BNE la_dead
+    INC LSTEPL
+    BNE la_t1
+    INC LSTEPH
+la_t1:
+    LDA LSTEPL
+    CMP #<2000
+    LDA LSTEPH
+    SBC #>2000
+    BCC la_t2
+    LDA #0
+    STA LSTEPL
+    STA LSTEPH
+la_t2:
+    LDA PEXIT                 ; leaving: the exit's animation (sPExit, 16 frames at 0.5)
+    BNE la_t3
+    JMP pl_exit
+la_t3:
+    DEC PEXIT
+    BNE la_r
+    LDA GLV                   ; its end: the next level
+    CMP #255
+    BEQ la_n
+    INC GLV
+la_n:
+    LDA LSTEPL                ; noDarkLevel: the seconds at 20 or under
+    CMP #<700
+    LDA LSTEPH
+    SBC #>700
+    LDA #0
+    ROL A
+    EOR #1
+    STA NDARK
+    JMP level_new
+la_dead:
+    LDA DTIME                 ; dead: the button, 50 steps on ("GAME OVER" shows then),
+    CMP #50                   ;   starts a new game; the generator's numbers go on,
+    BCS la_d1                 ;   stirred by POKEY
+    INC DTIME
+la_r:
+    RTS
+la_d1:
+    LDA KPRS
+    AND #K_J
+    BEQ la_r
+    LDA #LVGEN                ; the title, then a new game (a test cart: a new game now,
+    BEQ la_d2                 ;   the generator's numbers stirred by POKEY)
+    LDA #GSFIX
+    BNE la_d2
+    JMP title
+la_d2:
+    LDA RANDOM
+    EOR XS0
+    STA XS0
+    JMP game_new
+
+; up at the exit, on the ground (standing, running, ducking or looking up), neither
+; stunned nor dead: the player at the door's middle, still, for the exit's animation
+pl_exit:
+    LDA STUNNED
+    BNE pe_r
+    LDA KEYS
+    AND #K_U
+    BEQ pe_r
+    LDA PST
+    CMP #ST_STAND
+    BCC pe_r
+    CMP #ST_LOOK+1
+    BCS pe_r
+    LDA PXL
+    STA MT0
+    LDA PXH
+    STA MT1
+    JSR cell_of
+    STA CCOL
+    LDA PYL
+    STA MT0
+    LDA PYH
+    STA MT1
+    JSR cell_of
+    STA CROW
+    TAX
+    LDY CCOL
+    JSR ctest
+    AND #8
+    BEQ pe_r
+    LDA CCOL                  ; x = the door's x + 8, y = its y + 8
+    JSR pe_m16
+    STA PXL
+    STX PXH
+    LDA CROW
+    JSR pe_m16
+    STA PYL
+    STX PYH
+    LDA #0
+    STA XVL
+    STA XVH
+    STA YVL
+    STA YVH
+    LDA #32
+    STA PEXIT
+    LDA #SN_STEPS               ; (sound)
+    JSR sfx_req
+    LDA #SH_IMEXIT            ; the held item: carried on, or dropped
+    JSR th_call
+    JMP tr_bank               ; the collected into the money
+pe_r:
+    RTS
+pe_m16:                       ; A * 16 + 8: A low, X high
+    PHA
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    TAX
+    PLA
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ORA #8
+    RTS
+
+; ---- the shell (bank 2): its entry A ($8000 + A), the bank in; it returns to the
+; caller ----
+sh_go:
+    STA SHV
+    LDA #$80
+    STA SHV+1
+    LDA #SHELL
+    STA CURBANK
+    STA BANKSEL
+    JMP (SHV)
+
+; ---- the area's second bank (4): A = an entry's offset in its header at $8000; that
+; bank in (CURBANK too, so what it calls restores it), the caller's back after ----
+area2:
+    STA A2V
+    LDA #$80
+    STA A2V+1
+    LDA CURBANK
+    PHA
+    LDA #AREA2_BANK
+a2_in:
+    STA CURBANK
+    STA BANKSEL
+    JSR a2_go
+    PLA
+    STA CURBANK
+    STA BANKSEL
+    RTS
+a2_go:
+    JMP (A2V)
+
+; ---- bank 2's play-time things (src/things.asm): A = an entry's offset in the shell's
+; header at $8000; that bank in, the caller's back after (area2's tail) ----
+th_call:
+    STA A2V
+    LDA #$80
+    STA A2V+1
+    LDA CURBANK
+    PHA
+    LDA #SHELL
+    JMP a2_in
+
+; ---- X pages from (PTR2) in bank BCB to (PTR), then the caller's bank (CURBANK) back ----
+bank_copy:
+    LDA BCB
+    STA BANKSEL
+    LDY #0
+bcp_l:
+    LDA (PTR2),Y
+    STA (PTR),Y
+    INY
+    BNE bcp_l
+    INC PTR2+1
+    INC PTR+1
+    DEX
+    BNE bcp_l
+    LDA CURBANK
+    STA BANKSEL
+    RTS
 
 ZLO:
     .byte $00,$70,$E0,$50,$C0,$30,$A0,$10,$80,$F0,$60,$D0,$40
 ZHI:
     .byte $19,$19,$19,$1A,$1A,$1B,$1B,$1C,$1C,$1C,$1D,$1D,$1E
+
+bw_emit:                      ; whip kind A at x + WOFF: ((x + WOFF) - 8) / 2, y - 8
+    TAX
+    LDA WOFF,X
+    SEC
+    SBC #8
+    PHA
+    CLC
+    ADC PXL
+    STA SXL
+    PLA
+    BPL bw_p
+    LDA #$FF
+    BNE bw_h
+bw_p:
+    LDA #0
+bw_h:
+    ADC PXH
+    CMP #$80
+    ROR A
+    STA SXH
+    ROR SXL
+    LDA PYL
+    SEC
+    SBC #8
+    STA SYL
+    LDA PYH
+    SBC #0
+    STA SYH
+    LDA WGLO,X
+    STA SGLO
+    LDA WPW,X
+    STA SPW
+    LDA WPG,X
+    STA SPG
+    JMP spr_emit
 
 ;@TABLES
 
