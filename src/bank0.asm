@@ -1,0 +1,510 @@
+; The common bank (bank 0 of the CPU's half, from $8000): code every area uses that
+; runs rarely (a level's start, a new game, the HUD every 4th step, the player stunned
+; or dead), moved out of the fixed bank (O11 in docs/PLAN.md). Assembled with the
+; fixed bank's symbols, none redefined; called only through the fixed bank's b0_call
+; (A: an entry's offset; X, Y and carry kept; CURBANK 0 while it runs, so area2,
+; th_call and dm_call from here come back to this bank). Nothing here reaches the
+; area bank's header ($8000 is this bank's own while it is in).
+    .org $8000
+    JMP pl_still              ; 0: stunned or dead, the player bounces (player.asm's step)
+    JMP pbm_go                ; 3: a bomb's slot made (pl_bomb)
+    JMP prp_go                ; 6: a rope's slot made (pl_rope)
+    JMP hud                   ; 9: the HUD (scrDrawHUD; every 4th step, the shell's)
+    JMP gn_init               ; 12: a new game's globals (game_new)
+    JMP camera_snap           ; 15: the view at the player at once (a level's start)
+    JMP snd_quiet             ; 18: the ring empty, POKEY quiet (the title, a load)
+    JMP blk_init              ; 21: the blocks at a level's start (the shell's)
+    JMP obj_hide              ; 24: a still sprite hidden (MT0-MT3: its table x, y)
+    JMP tr_bank               ; 27: the collected into the money (the exit, the counting)
+
+; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
+pl_still:
+    JSR blk_near
+    JSR pl_flags
+    LDA BOUNCED                 ; yVel += 1 once bounced: exact as it is (the bounces
+    BEQ pst_six                 ;   make halves and quarters)
+    INC YVH
+    JMP pst_top
+pst_six:
+    LDA YVL                     ; += 0.6: in exact tenths (vgrav) if yVel is a sum of
+    STA MT0                     ;   tenths (its fraction one of TENFR's, or 101), else
+    LDA YVH                     ;   plain 8.8
+    STA MT1
+    JSR abs_mt
+    LDA MT0
+    CMP #101
+    BEQ pst_tn
+    LDX #9
+pst_tl:
+    CMP TENFR,X
+    BEQ pst_tn
+    DEX
+    BPL pst_tl
+    LDA YVL
+    CLC
+    ADC #154
+    STA YVL
+    LDA YVH
+    ADC #0
+    STA YVH
+    JMP pst_top
+pst_tn:
+    LDA YVL                     ; a yVel set elsewhere starts a new run
+    CMP PVGL
+    BNE pst_new
+    LDA YVH
+    CMP PVGH
+    BEQ pst_run
+pst_new:
+    LDA #$FF
+    STA PSTRT
+pst_run:
+    LDA YVL
+    STA VGL
+    LDA YVH
+    STA VGH
+    LDA PSTRT
+    STA VGS
+    LDA #127                    ; (no cap here: the clamp comes after the bounces)
+    STA VGCAP
+    LDA #6
+    JSR vgrav
+    LDA VGL
+    STA YVL
+    STA PVGL
+    LDA VGH
+    STA YVH
+    STA PVGH
+    LDA VGS
+    STA PSTRT
+pst_top:
+    LDA CT                      ; a ceiling, rising: yVel = -yVel * 0.8
+    BEQ pst_side
+    LDA YVH
+    BPL pst_side
+    LDX #2
+    LDA #4
+    LDY #5
+    JSR vscale
+    JSR vneg_set
+pst_side:
+    LDA CL                      ; a wall: xVel = -xVel * 0.5
+    ORA CR
+    BEQ pst_bot
+    LDX #0
+    LDA #1
+    LDY #2
+    JSR vscale
+    JSR vneg_set
+pst_bot:
+    LDA CB                      ; the floor (or a ledge)
+    ORA CPB
+    BEQ pst_lim
+    LDA YVH                     ; yVel > 1: -yVel * 0.5; else 0
+    BMI pst_y0
+    CMP #1
+    BCC pst_y0
+    BNE pst_yb
+    LDA YVL
+    BEQ pst_y0
+pst_yb:
+    LDX #2
+    LDA #1
+    LDY #2
+    JSR vscale
+    JSR vneg_set
+    JMP pst_fr
+pst_y0:
+    LDA #0
+    STA YVL
+    STA YVH
+pst_fr:
+    JSR abs_xv                  ; MT = |xVel|
+    LDA MT1
+    BNE pst_f3
+    LDA MT0
+    CMP #26
+    BCS pst_f3
+    LDA #0
+    STA XVL
+    STA XVH
+    JMP pst_bnc
+pst_f3:
+    LDX #0
+    LDA #3
+    LDY #10
+    JSR vscale
+    LDA MP0
+    STA XVL
+    LDA MP1
+    STA XVH
+pst_bnc:
+    LDA #1
+    STA BOUNCED
+pst_lim:
+    LDX #0                      ; within +-10
+    LDA #10
+    JSR clamp_vel
+    LDX #2
+    LDA #10
+    JSR clamp_vel
+    JSR move_x                  ; moveTo
+    JMP move_y
+
+vneg_set:                       ; v (X) = -MP
+    LDA #0
+    SEC
+    SBC MP0
+    STA XVL,X
+    LDA #0
+    SBC MP1
+    STA XVH,X
+    RTS
+
+pbm_go:
+    LDA #ET_BOMB
+    STA ETYP,X
+    LDA PXL                     ; at the player: the slot keeps x - 4, y - 4
+    SEC
+    SBC #4
+    STA EXL,X
+    LDA PXH
+    SBC #0
+    STA EXH,X
+    LDA PYL
+    SEC
+    SBC #4
+    STA EYL,X
+    LDA PYH
+    SBC #0
+    STA EYH,X
+    LDA XVL                     ; xVel: +-8 + the player's
+    STA MT0
+    LDA XVH
+    CLC
+    ADC #8
+    LDY PFACE
+    BNE pbm_x
+    SEC
+    SBC #16
+pbm_x:
+    STA MT1
+    LDA #$FD                    ; yVel -3
+    STA EVYH,X
+    LDA BDT
+    CMP #4
+    BCC pbm_set
+    LDA #3                      ; dropped: yVel 3; on the ground xVel * 0.1
+    STA EVYH,X
+    JSR on_ground
+    BCC pbm_set
+    STX BDT
+    LDA #1
+    LDY #10
+    JSR vscale_mt
+    LDX BDT
+    LDA MP0
+    STA MT0
+    LDA MP1
+    STA MT1
+pbm_set:
+    LDA MT0
+    STA EVXL,X
+    LDA MT1
+    STA EVXH,X
+    LDA #0
+    STA EVYL,X
+    STA EANL,X
+    STA EANH,X
+    STA ESPR,X                  ; (the fuse's speed: 0 slow, 1 fast)
+    STA EAL1,X
+    LDA #$FF
+    STA ESTRT,X
+    LDA #80                     ; alarm[0] 80, alarm[2] 10 (safe till then)
+    STA EAL0,X
+    LDA #10
+    STA ECNT,X
+    LDA #$81                    ; new this step (its first step is the next), safe
+    STA ESTAT,X
+    LDA BMGLO
+    STA EN0GLO,X
+    LDA BMPW
+    STA EN0PW,X
+    LDA BMPG
+    STA EN0PG,X
+    INC NITEM
+    DEC BOMBS
+    LDA #SN_THROW               ; (sound)
+    JSR sfx_req
+    RTS
+
+prp_go:
+    LDA #ET_ROPE
+    STA ETYP,X
+    LDA PXL                     ; at the player: the slot keeps x - 4, y - 4
+    STA EAL0,X                  ; (px)
+    SEC
+    SBC #4
+    STA EXL,X
+    LDA PXH
+    STA EAL1,X
+    SBC #0
+    STA EXH,X
+    LDA PYL
+    SEC
+    SBC #4
+    STA EYL,X
+    LDA PYH
+    SBC #0
+    STA EYH,X
+    LDA #$F4                    ; yVel -12
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+    LDA #1                      ; armed
+    STA EFACE,X
+    LDA #$80                    ; new this step (its first step is the next)
+    STA ESTAT,X
+    LDA REGLO
+    STA EN0GLO,X
+    LDA REPW
+    STA EN0PW,X
+    LDA REPG
+    STA EN0PG,X
+    INC NITEM
+    DEC ROPES
+    LDA #SN_THROW               ; (sound)
+    JSR sfx_req
+    RTS
+
+; ---- the HUD (scrDrawHUD): life, bombs, ropes, money (from the fixed bank) ----
+hud:
+    LDA #HUDDBG ;@MEASURE
+    BEQ hud_g ;@MEASURE
+    JMP hud_dbg ;@MEASURE
+hud_g:
+    LDA PLIFE                 ; life below 0 shows 0
+    BPL hg_1
+    LDA #0
+hg_1:
+    LDX #1
+    JSR hud_n2
+    LDA BOMBS
+    LDX #4
+    JSR hud_n2
+    LDA ROPES
+    LDX #7
+    JSR hud_n2
+    LDX #10                   ; money: six BCD digits, no leading zeros
+    LDY #0
+    LDA MONEY2
+    JSR hud_bcd
+    LDA MONEY1
+    JSR hud_bcd
+    LDA MONEY0
+    JSR hud_bcd
+    CPX #10
+    BNE hg_f
+    LDA #DIGBASE              ; (none: "0")
+    STA HUDMAP,X
+    INX
+hg_f:
+    CPX #16
+    BEQ hg_r
+    LDA #0
+    STA HUDMAP,X
+    INX
+    JMP hg_f
+hg_r:
+    RTS
+hud_bcd:                      ; two BCD digits of A
+    PHA
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    JSR hud_d
+    PLA
+    AND #$0F
+hud_d:                        ; a digit (Z set if 0): at X, after the first non-zero (Y)
+    BNE hd_put
+    CPY #0
+    BEQ hd_r
+hd_put:
+    LDY #1
+    ASL A
+    CLC
+    ADC #DIGBASE
+    STA HUDMAP,X
+    INX
+hd_r:
+    RTS
+hud_n2:                       ; A (0-99) at X: one digit and a blank, or two
+    CMP #100
+    BCC hn_ok
+    LDA #99
+hn_ok:
+    LDY #0
+hn_10:
+    CMP #10
+    BCC hn_1
+    SBC #10
+    INY
+    JMP hn_10
+hn_1:
+    ASL A
+    CLC
+    ADC #DIGBASE
+    PHA
+    TYA
+    BEQ hn_one
+    ASL A
+    CLC
+    ADC #DIGBASE
+    STA HUDMAP,X
+    PLA
+    STA HUDMAP+1,X
+    RTS
+hn_one:
+    PLA
+    STA HUDMAP,X
+    LDA #0
+    STA HUDMAP+1,X
+    RTS
+
+; ---- a new game's globals (game_new's body, from the fixed bank) ----
+gn_init:
+    LDA #GSLV                 ; (1; a test cart's own)
+    STA GLV
+    LDA #GSND
+    STA NDARK
+    LDA #4                    ; global.plife, bombs, rope: 4 at a game's start; no money
+    STA PLIFE
+    STA BOMBS
+    STA ROPES
+    LDA #GSM0                 ; (a test's money: SPL_MONEY; else none)
+    STA MONEY0
+    LDA #GSM1
+    STA MONEY1
+    LDA #GSM2
+    STA MONEY2
+    LDA #0
+    STA COLL0
+    STA COLL1
+    STA COLL2
+    STA CCNT
+    STA CARRY                 ; (global.pickupItem "")
+    STA DMSAVED
+    STA SHTOG                 ; (global.shakeToggle false)
+    LDA #GSCRIME              ; (not a murderer, no thief; a test's: SPL_CRIME)
+    STA SKCRIME
+    RTS
+
+camera_snap:                    ; the level's start: the room's view (0, 0), then the
+    LDA #0                      ;   follow's borders (the original's view; the screen's
+    STA VXL                     ;   y starts on the player)
+    STA VXH
+    STA OVYL
+    STA OVYH
+    LDA PYL
+    SEC
+    SBC #88
+    STA CYL
+    LDA PYH
+    SBC #0
+    STA CYH
+    JMP camera
+
+snd_quiet:
+    LDA #0
+    STA SNCNT
+    STA SNRD
+    STA SNWR
+    STA SFXRQ
+    STA SFXRQ+1
+    STA SFXRQ+2
+    STA SFXID
+    STA SFXID+1
+    STA SFXID+2
+    STA TSH+4                 ; (the TIA's volumes)
+    STA TSH+5
+    STA TIAAUD+4
+    STA TIAAUD+5
+    STA AUDCTL
+    STA AUDF1+1
+    STA AUDF1+3
+    STA AUDF1+5
+    STA AUDF1+7
+    LDA #3                    ; (out of its reset: no change if it already is)
+    STA SKCTL
+    RTS
+
+; ---- the blocks at a level's start (from the fixed bank) ----
+blk_init:
+    LDX LVNPB
+    STX NBK
+    DEX
+    BMI kbi_done
+kbi_l:
+    LDA PB0XL,X
+    STA BKXL,X
+    LDA PB0XH,X
+    STA BKXH,X
+    LDA PB0YL,X
+    STA BKYL,X
+    LDA PB0YH,X
+    STA BKYH,X
+    LDA #0
+    STA BKV,X
+    STA BREST,X
+    DEX
+    BPL kbi_l
+kbi_done:
+    RTS
+
+; ---- the still sprite at (MT0/MT1, MT2/MT3) hidden (from the fixed bank) ----
+obj_hide:
+    LDX #0
+tc_l:
+    CPX LVNOBJ
+    BEQ tc_r
+    LDA OXL,X
+    CMP MT0
+    BNE tc_n
+    LDA OXH,X
+    CMP MT1
+    BNE tc_n
+    LDA OYL,X
+    CMP MT2
+    BNE tc_n
+    LDA OYH,X
+    CMP MT3
+    BNE tc_n
+    LDA #$40                  ; off to the right: never drawn
+    STA OXH,X
+    RTS
+tc_n:
+    INX
+    JMP tc_l
+tc_r:
+    RTS
+
+; ---- the collected into the money (from the fixed bank) ----
+tr_bank:                      ; the collected into the money (the exit; the counting)
+    SED
+    CLC
+    LDA MONEY0
+    ADC COLL0
+    STA MONEY0
+    LDA MONEY1
+    ADC COLL1
+    STA MONEY1
+    LDA MONEY2
+    ADC COLL2
+    STA MONEY2
+    CLD
+    LDA #0
+    STA COLL0
+    STA COLL1
+    STA COLL2
+    RTS

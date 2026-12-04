@@ -78,7 +78,8 @@ tr_100:
     CLD
     RTS
 tr_all:
-    JMP tr_bank               ; all of it
+    LDA #27
+    JMP b0_call               ; all of it
 
 ; ---- the pickup (not dead, not stunned): the nearest treasure, if a box met the
 ; player's; the level's within two rows of the player's (TRROW), then the slots ----
@@ -424,7 +425,8 @@ tr_hide:                      ; the level's treasure X (kind Y): its sprite hidd
     LDA TRYH,X
     SBC #0
     STA MT3
-    JMP obj_hide
+    LDA #24
+    JMP b0_call
 
 ; ---- the loose level treasures: looked for again when TRCHK is set (the level's start,
 ; a blast); in the view (+-16) they become slots, keeping their rank ----

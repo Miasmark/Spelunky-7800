@@ -2361,6 +2361,89 @@ The user asked whether the game's speed affects the music, then: "okay, fix it."
   drums all 60 on their frames (`sndcmp.py --song 1`, `drumcheck.py`); the four timing
   runs match the original every step.
 
+## Room work: docs/PLAN.md's O1-O15 (started 2026-12-04)
+
+Each step: build, every build kind assembles (game, --fixed, --verify, --measure, the
+scroll test), the full regression (`fullreg.sh`) compared line for line with the last
+one, no rules warnings, a `KEEP_` checkpoint. Patch scripts in build/harness (patch_o*.py).
+
+| Step | What | Bank: freed |
+|---|---|---|
+| O1 | dead code: `input` (the scroll test's stick), col_left/col_right's heads, kbn_abs40 | fixed: 148 |
+| O2 | `abs_xv` (6 sites) and `pl_bx` (3 sites, X = PSPR kept) shared | fixed: 106 |
+| O3 | ex_things/ex_tnext were wb_first/wb_next; ex_one's box is ex_one_box | 1: 87 |
+| O4 | CVPW, CVPG, EXPG, ARPW, ARPG, JSPG one value each: equates (`const` in stbuild asserts it), loaded as immediates; CXT halved (symmetric about 0, read at abs(ECXS)) | 1: 180 |
+| O5 | iml_f's place code is im_tplace; the shell's clear loops through sc_pages | 2: 65 |
+| O6 | the damsel's and shopkeeper's PW/PG by (sprite, facing) (DMSPW/DMSPG, SKSPW/SKSPG; stbuild asserts every frame of a sprite and facing shares them); one sk_pblood | 3: 275 |
+| O7 | CPU time (opt-cycles 2-4): im_load's kind by table (IGOK, IGO gone); im_bags' cheap pre-pass; the push block candidates kept while the view and the blocks are unchanged (VBV = ENVG + 1 when built; lvs_nb sets VBV = ENVG, never ENVG + 1, the skeptic's fix for ENVG = $FF; en_nearv tests with A only, so X is kept as before) | fixed -12, 2 -56, 4 -1 |
+| O8 | a test cart's preloaded level in bank 5 (image $8000-$9BFF, play state $9C00-$BFFF: the whole bank; PREB, PSTSRC); bank 3's code from $8000 (dm_call's header there) | banks 0 and 3 low: 16,384 + 9,216, in every cart |
+| O9 | bank 4's shop, parlour and message block moved to bank 3 after the shopkeeper; its entries 66-96 keep their numbers in bank 3's header, plus 99 kz_art and 102 sk_exitman; banks 1 and 2 call them through dm_call, bank 3 directly (14 sites), bank 4 through dm_call; the messages, the parlour's art and a copy of MGRL/MGRH are bank 3's tables | 4: 3,908 (bank 3 +3,976) |
+| O10 | the test-only code tagged: `;@VERIFY` (bg_verify, its call) only in --verify builds, `;@MEASURE` (hud_dbg, hex2, the 128-frame minimum, the HUD's switch) only in --measure builds, as `;@PROF` | fixed: 244 |
+| O11 | the common bank: src/bank0.asm, bank 0 from $8000, through the fixed bank's b0_call (17 bytes; A an entry's offset; X, Y and carry kept; CURBANK set): pl_still (+ vneg_set), pbm_go, prp_go, hud, gn_init (game_new's body), camera_snap, snd_quiet, blk_init, obj_hide, tr_bank. Bank 4: en_dist90 (66) and en_init's body (69; the fixed bank keeps JSR AREA_EINIT after it). Bank 1: en_chance | fixed: 1,446 (bank 0 +1,014, bank 4 +478, bank 1 +44, bank 2 +12) |
+| O13 | bank 2's data to bank 6: the RAM tables' constants packed (922 bytes, TAB6, staged to the CPU's $6000 and unpacked to TABDST), the RAM sprite image raw ($B000, bank_copy to MARIA's $6000), the title's list page ($AF00); a test cart's level block (2,560 raw) at bank 0's top ($B600); pk_runs and the level block gone from bank 2 | 2: 4,380 (bank 6 -5,376) |
+| O14 | CPU time (opt-cycles 1 and 5): hv_step's things at rest skip their step (ESTAT bit 6, EANL = ENVG, speeds 0, not for sale, not held; x, y kept in $7F98-$7F9B); dz_rand eight shifts at once by two 256-byte tables (DZRTL/DZRTH; proved for all 65,536 states by the team's lfsr_check.py) | bank 1 +157, bank 4 +511 |
+| O12 | bank 1 to bank 4 (entries 72-84): the explosion's terrain part (ex_solids .. ex_pblocks, ex_anger, tt_gone; ar_new and ex_meet copied), en_einit + wb_init (the w4_ web helpers copy bank 1's wb_), pl_burnf, bomb_blow, ex_player (+ exl_abs, ex_one_box copied) behind a stub that looks for an active explosion first; bank 1's MGRL/MGRH dropped (nothing there reads them now); bank 4 gets the arrow's frame-0 header (ARGLO, ARPW0, ARPG0). Also N1: CLD first in the NMI | 1: 2,304 (bank 4 +2,543; fixed +1) |
+
+- **Room after O6:** fixed bank to $FE3A (325 free below $FF80), bank 1 15,907 (477
+  free), bank 2 16,227 (157), bank 3 6,844 (324 from $A400), bank 4 12,811 (3,573).
+- **Room after O9:** fixed bank to $FE46 (313 free), bank 1 15,907 (477), bank 2 16,283
+  (101), bank 3 10,820 from $8000 (5,564), bank 4 8,904 (7,480); bank 0 empty (16,384)
+  in every cart; bank 5: the generator in the game cart (1,398 free), the test level in
+  test carts (full).
+- **Room after O13:** fixed bank to $F7AC (2,003 free below $FF80), bank 0 1,014 code
+  (+ a test cart's level block at $B600: 13,302 free below it), bank 1 15,951 (433), bank
+  2 11,915 (4,469), bank 3 10,820 (5,564), bank 4 9,382 (7,002), bank 5 14,986 in the game
+  cart (1,398), bank 6 to $9C75 + data from $AB00 (3,722 free).
+- **Room after O12:** fixed bank to $F7AD (2,002 free), bank 0 1,014, bank 1 13,647
+  (2,737), bank 2 11,915 (4,469), bank 3 10,820 (5,564), bank 4 11,925 (4,459), bank 6
+  3,722.
+- **Room after O14 (the room work's end):** fixed bank to $F7AD (2,002 free below
+  $FF80), bank 0 1,014 (13,302 free below the test level block), bank 1 13,804 (2,580),
+  bank 2 11,915 (4,469), bank 3 10,820 (5,564), bank 4 12,436 (3,948), bank 5 14,986 (1,398
+  in the game cart), bank 6 3,722 free. About 37K of code room in all, against about 4K
+  before.
+- **O15, the headroom after O1-O14** (build/harness/headroom.py's measure over the
+  baseline's 91 regression runs, build/team/opt-cycles/headroom_cur.txt before): late
+  steps 7,241 of 21,995 (32.9%) -> 6,648 (30.2%); the median spare 8,025 -> 10,372
+  cycles. Most gain where the team measured it (crime1 97 late -> 2, b_spwalk 234 -> 26,
+  shopsteal 102 -> 75); the giant spider's runs, whose medians sit near 0, have more late
+  steps (gsp1 70 -> 107, gspwhip 65 -> 95) with their medians a little better. The --prof
+  builds assemble again (O10/O11 made the room).
+- **O12's copies stay in step:** build/harness/samenames.py compares every name defined in
+  two banks' own assemblies (equates by value, tables by bytes): banks 1 and 4 share 138
+  names, all the same. Run it after any change to a copied routine or table (ex_meet,
+  ar_new, the w4_ helpers, exl_abs, ex_one_box).
+- **Why O13 came before O12:** after O11 the seed-38 test carts (the giant spider runs)
+  no longer built: bank 2 held the RAM tables packed together with the preloaded level's
+  block, so its size depended on the level (seed 38's packed 92 bytes bigger than
+  79191's) and O7 + O11's 68 bytes took the margin. O13 takes the level out of bank 2.
+- **O11's review** (three reviewers, no problems): bank 0's and bank 3's names now go to
+  the symbol file (b0., b3.); the build asserts that a game build's bank 0 is the common
+  bank's; an older hazard noted: the NMI has no CLD while tr_bank and the treasure code
+  run SED blocks with DLIs on (see FINDINGS).
+- **O7's one regression line:** the rope run compares 121 steps (its whole script)
+  instead of 120: the faster step logs the last one inside the run's frames. Every
+  compared step matches.
+- **The loop test after O7 and O9:** the same level 2 in both chips' RAM; the scratch
+  bytes caught mid-step at the dump (CURBANK, A2V, the item passes' temporaries, the
+  drums' accumulator) differ because the step is quicker. The new game after the death
+  starts at a different frame (O7 777, O9 769, the parlour's 770): its seed is POKEY's
+  free-running RANDOM read at the press, so a different cycle gives a different level 1.
+  O8 (no running code changed) gave O7's frames exactly.
+- **Checked:** fullreg identical after O1, after O2-O4 and after O5-O6; gate.lua (1,800
+  frames from the title) with no rules warnings; looptest.lua on --genseed 0x12345678
+  carts from the last commit and from O6: the same frames (exit, level 2 built 198
+  frames after up, a new game), and both chips' RAM in level 2 identical but for DRPL
+  (the drums' pointer: bank 2's data 65 bytes lower).
+- **A baseline builder:** build/o1/wt is a git worktree of commit 5112cda with
+  build/gmk copied in (the dump isn't in git); `ST_TOOLKIT=<toolkit>/tools python -I
+  tools/stbuild.py ...` there rebuilds the committed cart byte for byte (sha256
+  aee1e5ffce5f19af), for before-and-after runs of the layout steps.
+- **Deferred:** opt-bank2-P7 (the cave song's order lists hold its 24 entries twice,
+  72 bytes): the lists come from pokeymusic.py, so the trim belongs in the converter.
+- **Found on the way:** in Git Bash `ln -s` copies a folder instead of linking it (no
+  symlink permission): never use it to share build/ with a worktree.
+
 ## Saving: the High Score Cart and the SaveKey (planned, 2026-12-03)
 
 The user raised it for later. Nothing is built yet.

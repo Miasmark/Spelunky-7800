@@ -337,7 +337,8 @@ sph_alive:
     LDY #$F0
     JSR ept_solid
     BEQ sph_drop
-    JSR en_dist90               ; the player below, within 90 and 8 across
+    LDA #66
+    JSR area2               ; the player below, within 90 and 8 across
     BCC sph_done
     LDA PYH                     ; player y > y
     CMP EYCH
@@ -453,7 +454,8 @@ spd_s1:
 spd_s2:
     CMP #SP_BOUNCE
     BNE spd_s3
-    JSR en_dist90
+    LDA #66
+    JSR area2
     BCC spd_s3b
     JSR ecol_bot                ; bouncing within 90: hop at the player
     BEQ spd_top
@@ -642,42 +644,8 @@ pl_bleedn:                      ; A drops ...
     JMP area2
 plb_r:
     RTS
-pl_burnf:                       ; burning: a flame at (x - 8 + rand(4,12), y - 8 + ...)
-    LDA #9                      ;   (x's number first: the level stream's)
-    JSR lr_rand
-    CLC
-    ADC PXL
-    STA DZSXL
-    LDA PXH
-    ADC #0
-    STA DZSXH
-    LDA DZSXL
-    SEC
-    SBC #4
-    STA DZSXL
-    BCS plf_x
-    DEC DZSXH
-plf_x:
-    LDA #9
-    JSR lr_rand
-    CLC
-    ADC PYL
-    STA DZSYL
-    LDA PYH
-    ADC #0
-    STA DZSYH
-    LDA DZSYL
-    SEC
-    SBC #4
-    STA DZSYL
-    BCS plf_y
-    DEC DZSYH
-plf_y:
-    LDA #DZ_BURN
-    STA DZSK
-    LDA #1
-    STA DZSN
-    LDA #DZ_SPAWN
+pl_burnf:
+    LDA #78
     JMP area2
 
 ; ---- the animation phase, then the particles' step (bank 4) ----
@@ -1962,65 +1930,11 @@ ar_new:                        ; slot X: a new arrow (its speeds set): new this 
     STA EACT,X
     LDA ARGLO
     STA EN0GLO,X
-    LDA ARPW
+    LDA #ARPW0
     STA EN0PW,X
-    LDA ARPG
+    LDA #ARPG0
     STA EN0PG,X
     INC NITEM
-    RTS
-
-tt_gone:                        ; the trap at (EXQ, EXR) destroyed: if it hasn't fired, its
-    LDX #0                      ;   arrow at (x + 8, y + 8), still
-ttg_l:
-    CPX TTN
-    BCC ttg_one
-    RTS
-ttg_one:
-    LDA TTC,X
-    CMP EXQ
-    BNE ttg_n
-    LDA TTR,X
-    CMP EXR
-    BNE ttg_n
-    LDA TTF,X
-    AND #$40
-    BNE ttg_r
-    LDA TTF,X
-    ORA #$40
-    STA TTF,X
-    STX TTI
-    JSR en_new
-    BCS ttg_r
-    LDY TTI
-    LDA #ET_ARROW
-    STA ETYP,X
-    LDA TTC,Y                   ; the slot: x + 8 - 4, y + 8 - 4
-    STA MT0
-    LDA #0
-    STA MT1
-    STX ARI
-    JSR tt_x16
-    LDX ARI
-    LDY TTI
-    LDA MT0
-    CLC
-    ADC #4
-    STA EXL,X
-    LDA MT1
-    ADC #0
-    STA EXH,X
-    LDA TTYL,Y
-    CLC
-    ADC #4
-    STA EYL,X
-    LDA TTYH,Y
-    ADC #0
-    STA EYH,X
-    JMP ar_new
-ttg_n:
-    INX
-    JMP ttg_l
-ttg_r:
     RTS
 
 ; ---- the arrow (oArrow: an oItem at myGrav 0.2; its hit on an enemy ends it), then its
@@ -2166,9 +2080,9 @@ ard_set:
     TAY
     LDA ARGLO,Y
     STA EN0GLO,X
-    LDA ARPW,Y
+    LDA #ARPW0
     STA EN0PW,X
-    LDA ARPG,Y
+    LDA #ARPG0
     STA EN0PG,X
     RTS
 
@@ -2380,76 +2294,9 @@ CVJ        = $4E9D
 CVS        = $4E9E
 CVT        = $4E9F
 
-en_einit:                       ; a level's start: the cavemen's hp, flags, xVel's run
-    JSR wb_init
-    LDA #27                     ; GSOL's chunk masks (bank 4)
-    JSR area2
-    LDA #0
-    STA SGN
-    STA NCAVE
-    STA NGSP
-    STA NSCAR
-    STA TRNL
-    LDA #1                      ; the level's treasures: any loose (src/things.asm)
-    STA TRCHK
-    LDA #48                     ; made in play: ranked after the level's (48 at most)
-    STA TRNR
-    LDX #0
-eei_l:
-    CPX NEN
-    BCS eei_r
-    LDA ETYP,X
-    CMP #ET_SCAR
-    BNE eei_gs
-    STX EK                      ; a scarab: counter rand(10,30) from its stream (the
-    LDA #21                     ;   original's create event drew it from the level's),
-    JSR en_rand                 ;   speeds 0 in 8.16
-    CLC
-    ADC #10
-    LDX EK
-    STA ECNT,X
-    LDA #0
-    STA ECFL,X
-    STA ECYL,X
-    STA ECYH,X
-    INC NSCAR
-    JMP eei_n
-eei_gs:
-    CMP #ET_GSPH
-    BNE eei_cv
-    LDA #10
-    STA EHP,X
-    INC NGSP
-    JMP eei_n
-eei_cv:
-    CMP #ET_SHOP                ; the shopkeeper (bank 3)
-    BNE eei_cv2
-    LDA #42
-    JSR dm_call
-    JMP eei_n
-eei_cv2:
-    CMP #ET_CAVE
-    BNE eei_n
-    LDA #3
-    STA EHP,X
-    LDA #0
-    STA ECYL,X
-    STA ECYH,X
-    LDA #64
-    STA ECFL,X
-    LDA #25                     ; xVel 2.5 (its create event)
-    STA ECXS,X
-    INC NCAVE
-eei_n:
-    INX
-    JMP eei_l
-eei_r:
-    LDA SKCRIME                 ; a murderer or a thief: the shop's goods free
-    BEQ eei_rr
-    LDA #SH_IMFREE
-    JMP th_call
-eei_rr:
-    RTS
+en_einit:                       ; (bank 4's, entry 75)
+    LDA #75
+    JMP area2
 
 cave_step:
     JSR en_inview               ; oEnemy's step: in the view (active)
@@ -3279,11 +3126,14 @@ cf_plain:
     CMP #128
     BCC cf_zero
     JMP cf_sgn
-cf_bits:                        ; A = CXT[ECXS + 60] (X: EK)
-    LDX EK
+cf_bits:                        ; A = CXT[|ECXS|] (X: EK; the original's table is
+    LDX EK                      ;   symmetric about 0, so only its half from 0 is kept)
     LDA ECXS,X
+    BPL cfb_p
+    EOR #$FF
     CLC
-    ADC #60
+    ADC #1
+cfb_p:
     TAX
     LDA CXT,X
     RTS
@@ -4021,9 +3871,9 @@ cva_lf:
     TAY
     LDA CVGLO,Y
     STA EN0GLO,X
-    LDA CVPW,Y
+    LDA #CVPW0
     STA EN0PW,X
-    LDA CVPG,Y
+    LDA #CVPG0
     STA EN0PG,X
     LDX CVJ
     RTS
@@ -4067,6 +3917,31 @@ hv_step:
     STA ESTAT,X
     RTS
 hv_old:
+    AND #$40                    ; at rest (ESTAT bit 6; not the damsel: hers is a status),
+    BEQ hv_full                 ;   nothing about it changed (EANL = ENVG, speeds 0, not
+    LDA ETYP,X                  ;   for sale, not held): as the last step
+    CMP #ET_DAMSEL
+    BEQ hv_full
+    LDA EANL,X
+    CMP ENVG
+    BNE hv_unr
+    LDA EVXL,X
+    ORA EVXH,X
+    ORA EVYL,X
+    ORA EVYH,X
+    BNE hv_unr
+    LDA EFACE,X                 ; (bit 7: for sale)
+    BMI hv_unr
+    INX
+    CPX HOLD
+    BEQ hv_unr
+    RTS
+hv_unr:
+    LDX EK
+    LDA ESTAT,X
+    AND #$BF
+    STA ESTAT,X
+hv_full:
     LDA #1
     JSR hv_shift
     JSR it_inview
@@ -4088,7 +3963,7 @@ hv_go:
     BEQ hv_go2
 hv_sk:
     LDA #75
-    JSR area2
+    JSR dm_call
 hv_go2:
     JSR it_held
     BCC hv_fly
@@ -4110,7 +3985,45 @@ hv_fly:
     STA BGRT
     STA BGRF
 hvf_g:
+    LDA EXCL                    ; (x, y before: at rest if nothing changes)
+    STA HVS0
+    LDA EXCH
+    STA HVS1
+    LDA EYCL
+    STA HVS2
+    LDA EYCH
+    STA HVS3
     JSR bm_body
+    LDX EK
+    LDA ETYP,X
+    CMP #ET_DAMSEL
+    BEQ hvf_nr
+    LDA EXCL
+    CMP HVS0
+    BNE hvf_nr
+    LDA EXCH
+    CMP HVS1
+    BNE hvf_nr
+    LDA EYCL
+    CMP HVS2
+    BNE hvf_nr
+    LDA EYCH
+    CMP HVS3
+    BNE hvf_nr
+    LDA EVXL,X
+    ORA EVXH,X
+    ORA EVYL,X
+    ORA EVYH,X
+    BNE hvf_nr
+    LDA ESTRT,X
+    CMP #$FF
+    BNE hvf_nr
+    LDA ESTAT,X
+    ORA #$40
+    STA ESTAT,X
+    LDA ENVG
+    STA EANL,X
+hvf_nr:
     LDA #1
     JSR hv_shift
     JSR bomb_hits
@@ -4119,6 +4032,10 @@ hvf_g:
     JSR hv_shift
     PLP
     RTS
+HVS0       = $7F98            ; (things.asm's TBS0-3: x, y before the step; never at once)
+HVS1       = $7F99
+HVS2       = $7F9A
+HVS3       = $7F9B
 hv_shift:                       ; A 1: EXC, EYC + (the origin - 4); $FF: back
     STA MT3
     JSR it_org
@@ -4587,7 +4504,7 @@ jrg_t:
 ; oJar's collision with oWhip: 3 rubble pieces (xVel rand(1,3) - rand(1,3): 6 numbers),
 ; its contents; then its destroy event (any break's) ----
 jr_whip:
-    JSR ex_things
+    JSR wb_first
     LDA EXN
     BNE jw_l
     RTS
@@ -4641,7 +4558,7 @@ jw_mv:
     LDX ARI
     JSR it_gone
 jw_n:
-    JSR ex_tnext
+    JSR wb_next
     BEQ jw_r
     JMP jw_l
 jw_r:
@@ -4951,7 +4868,7 @@ jbe_look:
     STA EN0GLO,X
     LDA JSPW,Y
     STA EN0PW,X
-    LDA JSPG,Y
+    LDA #JSPG0
     STA EN0PG,X
 jbe_r:
     RTS
@@ -4966,36 +4883,6 @@ WBC1       = $4FB6
 WBR0       = $4FB7
 WBR1       = $4FB8
 NWEB       = $4FBF            ; the webs the level was made with (none: no web pass)
-
-wb_init:                        ; every web on the grid: its cell's bit 64 (and its row
-    LDX #28                     ;   pair's WRP bit 0)
-    LDA #0
-wbi_z:
-    DEX
-    STA WRP,X
-    BNE wbi_z
-    STA NWEB
-    JSR wb_first
-    BEQ wbi_r
-wbi_l:
-    JSR wb_is
-    BNE wbi_n
-    INC NWEB
-    JSR wb_cell
-    TXA
-    LSR A
-    TAX
-    LDA WRP,X
-    ORA #1
-    STA WRP,X
-    LDA (PTR3),Y
-    ORA #64
-    STA (PTR3),Y
-wbi_n:
-    JSR wb_next
-    BNE wbi_l
-wbi_r:
-    RTS
 
 wb_first:                       ; PTR2 = the things (GOFF), EXN their count: Z set if none
     LDA #<GOFF
@@ -5723,71 +5610,8 @@ EXI        = $4E46            ; the slot looked at
 
 ; ---- made from bomb slot X (its alarm 1): the bomb goes, the explosion is the newest
 bomb_blow:
-    LDA EXL,X                   ; the bomb's middle - 24 = its slot (x - 4) - 20
-    SEC
-    SBC #20
-    STA OB0L
-    LDA EXH,X
-    SBC #0
-    STA OB0H
-    LDA EYL,X
-    SEC
-    SBC #20
-    STA OC0L
-    LDA EYH,X
-    SBC #0
-    STA OC0H
-    LDA #ET_NONE
-    STA ETYP,X
-    STX EXI
-    JSR en_new
-    BCS bb_r
-    LDA #SN_EXPLOSION               ; (sound)
-    JSR sfx_req
-    LDA SHAKE                   ; its create: scrShake(5)
-    CMP #5
-    BCS bb_sk
-    LDA #5
-    STA SHAKE
-bb_sk:
-    LDA #ET_EXPL
-    STA ETYP,X
-    LDA #1                      ; active at once (a new instance is: the player's step
-    STA EACT,X                  ;   meets it before this step's activation pass)
-    LDA OB0L
-    STA EXL,X
-    LDA OB0H
-    STA EXH,X
-    LDA OC0L
-    STA EYL,X
-    LDA OC0H
-    STA EYH,X
-    LDA OB0L                    ; scrCreateFlame(x, y, 3): the bomb's middle, the
-    CLC                         ;   explosion's slot + 24 (particles: bank 4)
-    ADC #24
-    STA DZSXL
-    LDA OB0H
-    ADC #0
-    STA DZSXH
-    LDA OC0L
-    CLC
-    ADC #24
-    STA DZSYL
-    LDA OC0H
-    ADC #0
-    STA DZSYH
-    LDA #DZ_FLAME
-    STA DZSK
-    LDA #3
-    STA DZSN
-    LDA #DZ_SPAWN
-    JSR area2
-    LDX EXI
-    RTS
-bb_r:
-    DEC NITEM
-    LDX EXI
-    RTS
+    LDA #81
+    JMP area2
 
 ; ---- the animation phase: 0.8 a step; past frame 10 it's gone (slot X, kept) ----
 expl_anim:
@@ -5848,7 +5672,7 @@ exd_l:
     STA SGLO
     LDA EXPW,Y
     STA SPW
-    LDA EXPG,Y
+    LDA #EXPG0
     STA SPG
     JSR spr_emit
     INC EXR
@@ -5887,30 +5711,7 @@ exa_n:
     JMP exa_l
 
 ex_one:
-    LDX EK                      ; the box
-    LDA EXL,X
-    STA EXA0L
-    CLC
-    ADC #47
-    STA EXA1L
-    LDA EXH,X
-    STA EXA0H
-    ADC #0
-    STA EXA1H
-    LDA EYL,X
-    CLC
-    ADC #2
-    STA EYA0L
-    LDA EYH,X
-    ADC #0
-    STA EYA0H
-    LDA EYL,X
-    CLC
-    ADC #45
-    STA EYA1L
-    LDA EYH,X
-    ADC #0
-    STA EYA1H
+    JSR ex_one_box              ; the box (X = EK)
     LDA #0
     STA EXCHG
     LDA #30                     ; the things near it (bank 4)
@@ -5933,7 +5734,8 @@ ex_one:
     JSR ex_enemies
     LDA #88                    ;@PROF
     STA MARK                  ;@PROF
-    JSR ex_solids
+    LDA #72                     ; the solids in it (bank 4)
+    JSR area2
     LDA #89                    ;@PROF
     STA MARK                  ;@PROF
     LDA EXCHG                   ; the terrain changed: the caches
@@ -6085,32 +5887,13 @@ ec1_p:
     STA OC1H
     RTS
 
-ex_things:                      ; PTR2 to the first thing; EXN things
-    LDA #<GOFF
-    STA PTR2
-    LDA #>GOFF
-    STA PTR2+1
-    LDA GNOFF
-    STA EXN
-    RTS
-ex_tnext:                       ; PTR2 to the next; Z set at the end
-    LDA PTR2
-    CLC
-    ADC #6
-    STA PTR2
-    BCC ext_n
-    INC PTR2+1
-ext_n:
-    DEC EXN
-    RTS
-
 ; ---- webs in it go ----
 ; ---- the things near the explosion (ex_near's list; the whole list if it overflowed),
 ; in their order: PTR2 to each, EXN left (Z set at the end), exn_idx its number ----
 exn_first:
     LDA XNN
     BPL exnf_l
-    JMP ex_things
+    JMP wb_first
 exnf_l:
     STA EXN
     LDA #0
@@ -6121,7 +5904,7 @@ exnf_l:
 exn_next:
     LDA XNN
     BPL exnn_l
-    JMP ex_tnext
+    JMP wb_next
 exnn_l:
     INC XNI
     DEC EXN
@@ -6553,7 +6336,8 @@ ehy_p:
     LDA MT3
     SBC #0
     STA MT3
-    JMP obj_hide
+    LDA #24
+    JMP b0_call
 
 ; ---- bombs in it: alarm 1 rand(4,8), the fast fuse, thrown ----
 ex_bombs:
@@ -6685,24 +6469,6 @@ exb_n:
     LDX EXI
     INX
     JMP exb_l
-
-ex_anger:                       ; (bank 4's sk_anger, A why; the blast's registers kept)
-    PHA
-    TXA
-    PHA
-    TYA
-    PHA
-    TSX
-    LDA $0103,X
-    TAX
-    LDA #69
-    JSR area2
-    PLA
-    TAY
-    PLA
-    TAX
-    PLA
-    RTS
 
 ; ---- shotguns in it (slots with no level entry: ex_items doesn't see them): thrown, as
 ; oItem's are ----
@@ -6883,861 +6649,26 @@ exe_n:
     INX
     JMP exe_l
 
-; ---- solids in it (anywhere in the level), in the order made ----
-ex_solids:
-    ; (anywhere: the original's test is isLevel("rTutorial") or in the view +-16, and
-    ;   isLevel takes no argument: true in every level)
-exs_go:
-    JSR ex_cells                ; its cells
-    LDX EK                      ; once a solid could be met: its first step, or one left
-    LDA ESTAT,X
-    AND #1
-    BEQ exs_scan
-    JSR ex_destroyable
-    BCC exs_blocks
-exs_scan:
-    LDX EK
-    LDA ESTAT,X
-    ORA #1
-    STA ESTAT,X
-    JSR ex_gsol
-exs_blocks:
-    LDA #95                    ;@PROF
-    STA MARK                  ;@PROF
-    JMP ex_pblocks
-exs_r:
-    RTS
-
-ex_cells:                       ; EXCX0..1, EXCY0..1 from the box (0 at least)
-    LDA EXA0H
-    BMI exc_x0
-    LDA EXA0L
-    STA MT0
-    LDA EXA0H
-    JSR ex_div16
-    JMP exc_x1
-exc_x0:
-    LDA #0
-exc_x1:
-    STA EXCX0
-    LDA EXA1L
-    STA MT0
-    LDA EXA1H
-    JSR ex_div16
-    STA EXCX1
-    LDA EYA0H
-    BMI exc_y0
-    LDA EYA0L
-    STA MT0
-    LDA EYA0H
-    JSR ex_div16
-    JMP exc_y1
-exc_y0:
-    LDA #0
-exc_y1:
-    STA EXCY0
-    LDA EYA1L
-    STA MT0
-    LDA EYA1H
-    JSR ex_div16
-    STA EXCY1
-    RTS
-ex_div16:                       ; (A:MT0) / 16
-    ASL A
-    ASL A
-    ASL A
-    ASL A
-    STA MT1
-    LDA MT0
-    LSR A
-    LSR A
-    LSR A
-    LSR A
-    ORA MT1
-    RTS
-
-ex_destroyable:                 ; carry set if a cell in range is solid and not invincible
-    LDA EXCY0
-    STA EXR
-exd_r:
-    LDA EXR
-    CMP #LH
-    BCS exd_no
-    TAX
-    LDA LMROWLO,X
-    STA PTR
-    LDA LMROWHI,X
-    STA PTR+1
-    LDA MGRL,X
-    STA PTR2
-    LDA MGRH,X
-    CLC
-    ADC #$0A
-    STA PTR2+1
-    LDY EXCX0
-exd_c:
-    CPY #LW
-    BCS exd_nr
-    LDA (PTR),Y
-    AND #1
-    BEQ exd_nc
-    LDA (PTR2),Y
-    AND #1
-    BEQ exd_yes
-exd_nc:
-    INY
-    CPY EXCX1
-    BEQ exd_c
-    BCC exd_c
-exd_nr:
-    INC EXR
-    LDA EXR
-    CMP EXCY1
-    BEQ exd_r
-    BCC exd_r
-exd_no:
-    CLC
-    RTS
-exd_yes:
-    SEC
-    RTS
-
-exg_r0:
-    RTS
-
-ex_gsol:                        ; GSOL in order: each solid in the box (not a push block);
-    LDA EXCY0                   ;   only the chunks with a solid in its rows and columns
-    CMP #LH
-    BCS exg_r0
-    LDA EXCX0
-    CMP #XGW
-    BCS exg_r0
-    LDA #0
-    STA XMKL
-    STA XMKH
-    STA XCOL
-    STA XCOH
-    LDA EXCY1
-    CMP #LH
-    BCC exg_y1
-    LDA #LH-1
-exg_y1:
-    LSR A
-    STA XMT
-    LDA EXCY0
-    LSR A
-    TAX
-exg_ry:
-    LDA XRML,X
-    ORA XMKL
-    STA XMKL
-    LDA XRMH,X
-    ORA XMKH
-    STA XMKH
-    CPX XMT
-    INX
-    BCC exg_ry
-    LDA EXCX1
-    CMP #XGW
-    BCC exg_x1
-    LDA #XGW-1
-exg_x1:
-    STA XMT
-    LDX EXCX0
-exg_rx:
-    LDA XCML,X
-    ORA XCOL
-    STA XCOL
-    LDA XCMH,X
-    ORA XCOH
-    STA XCOH
-    CPX XMT
-    INX
-    BCC exg_rx
-    LDA XMKL
-    AND XCOL
-    STA XMKL
-    LDA XMKH
-    AND XCOH
-    STA XMKH
-    LDA XMT                     ; the columns' width (their end, clamped, less EXCX0, + 1)
-    SEC
-    SBC EXCX0
-    CLC
-    ADC #1
-    STA XBH
-    LDA EXCY1                   ; the rows' height (the same)
-    CMP #LH
-    BCC exg_h1
-    LDA #LH-1
-exg_h1:
-    SEC
-    SBC EXCY0
-    CLC
-    ADC #1
-    STA XNX
-    LDA #0
-    STA XMC
-exg_ch:
-    LDA XMKL
-    ORA XMKH
-    BNE exg_ch1
-exg_r:
-    RTS
-exg_ch1:
-    LSR XMKH
-    ROR XMKL
-    BCC exg_chn
-    LDA XMC                     ; its first entry, e = 64 c: count = N - e, at most 64
-    LSR A
-    LSR A
-    STA MT3
-    LDA XMC
-    ASL A
-    ASL A
-    ASL A
-    ASL A
-    ASL A
-    ASL A
-    STA MT2
-    LDA GNSOL
-    SEC
-    SBC MT2
-    TAY
-    LDA GNSOLH
-    SBC MT3
-    BCC exg_r                   ; (past the last)
-    BNE exg_64
-    CPY #65
-    BCC exg_cn
-exg_64:
-    LDY #64
-exg_cn:
-    STY XMT                     ; (its entries)
-    TYA
-    BEQ exg_chn
-    ASL MT2                     ; GSOL + 2 e
-    ROL MT3
-    LDA MT2
-    CLC
-    ADC #<GSOL
-    STA XCOL
-    STA PTR2
-    LDA MT3
-    ADC #>GSOL
-    STA XCOH
-    STA PTR2+1
-    LDY #0
-exg_tl:                         ; in the box's columns ($FF, destroyed: no) and rows?
-    LDA (PTR2),Y
-    SEC
-    SBC EXCX0
-    CMP XBH
-    BCS exg_tn
-    INY
-    LDA (PTR2),Y
-    DEY
-    SEC
-    SBC EXCY0
-    CMP XNX
-    BCC exg_th
-exg_tn:
-    INY
-    INY
-    DEC XMT
-    BNE exg_tl
-exg_chn:
-    INC XMC
-    JMP exg_ch
-exg_th:                         ; the old code for this one entry
-    STY XBL
-    TYA
-    CLC
-    ADC XCOL
-    STA EXSL
-    LDA XCOH
-    ADC #0
-    STA EXSH
-    LDA #1
-    STA MT2
-    LDA #0
-    STA MT3
-    JSR exg_l
-    LDA XCOL
-    STA PTR2
-    LDA XCOH
-    STA PTR2+1
-    LDY XBL
-    JMP exg_tn
-
-exg_l:
-    LDA MT2
-    ORA MT3
-    BNE exg_one
-    RTS
-exg_one:
-    LDA EXSL
-    STA PTR2
-    LDA EXSH
-    STA PTR2+1
-    LDY #0
-    LDA (PTR2),Y
-    CMP #$FF
-    BEQ exg_n
-    CMP EXCX0                   ; its cell in the range
-    BCC exg_n
-    BEQ exg_x
-    CMP EXCX1
-    BEQ exg_x
-    BCS exg_n
-exg_x:
-    STA EXQ
-    INY
-    LDA (PTR2),Y
-    CMP EXCY0
-    BCC exg_n
-    BEQ exg_y
-    CMP EXCY1
-    BEQ exg_y
-    BCS exg_n
-exg_y:
-    STA EXR
-    TAX                         ; a push block's entry: theirs is the blocks' list
-    LDA MGRL,X
-    STA PTR
-    LDA MGRH,X
-    STA PTR+1
-    LDY EXQ
-    LDA (PTR),Y
-    AND #31
-    CMP #GK_PUSH
-    BEQ exg_n
-    JSR ex_solid
-exg_n:
-    LDA EXSL
-    CLC
-    ADC #2
-    STA EXSL
-    BCC exg_d
-    INC EXSH
-exg_d:
-    LDA MT2
-    BNE exg_d1
-    DEC MT3
-exg_d1:
-    DEC MT2
-    JMP exg_l
-
-; the solid at (EXQ, EXR), entry at PTR2: the overhangs above and below go; not
-; invincible: destroyed
-ex_solid:
-    LDA #90                    ;@PROF
-    STA MARK                  ;@PROF
-    LDA MT2                     ; (the loop's count, kept)
-    PHA
-    LDA MT3
-    PHA
-    LDA EXR                     ; the cell above: its overhang
-    BEQ exs_nab
-    SEC
-    SBC #1
-    JSR ex_ovh
-exs_nab:
-    LDA EXR                     ; the cell below
-    CLC
-    ADC #1
-    CMP #LH
-    BCS exs_nbl
-    JSR ex_ovh
-exs_nbl:
-    LDX EXR                     ; invincible: stays
-    LDA MGRL,X
-    STA PTR
-    LDA MGRH,X
-    CLC
-    ADC #$0A
-    STA PTR+1
-    LDY EXQ
-    LDA (PTR),Y
-    AND #1
-    BEQ mfb_007
-    JMP exs_done
-mfb_007:
-    LDA (PTR),Y                 ; a shop's wall: the shopkeeper's anger (oSolid's
-    AND #2                      ;   destroy: a vandal)
-    BEQ exs_nw
-    LDA #1
-    JSR ex_anger
-exs_nw:
-    LDA EXSL                    ; destroyed: GSOL's x $FF
-    STA PTR2
-    LDA EXSH
-    STA PTR2+1
-    LDY #0
-    LDA #$FF
-    STA (PTR2),Y
-    LDX EXR                     ; its kind, then the grid's cell empty
-    LDA MGRL,X
-    STA PTR
-    LDA MGRH,X
-    STA PTR+1
-    LDY EXQ
-    LDA (PTR),Y
-    STA EXT
-    LDA #0
-    STA (PTR),Y
-    LDA #91                    ;@PROF
-    STA MARK                  ;@PROF
-    LDA #12                     ; its rubble: 12 numbers (3 pieces, 4 rand(0,8) each)
-    JSR ex_burn
-    LDA #92                    ;@PROF
-    STA MARK                  ;@PROF
-    LDA EXT                     ; an arrow trap: its arrow, if not fired
-    AND #31
-    CMP #GK_ARROWL
-    BEQ exs_trap
-    CMP #GK_ARROWR
-    BNE exs_ntrap
-exs_trap:
-    JSR tt_gone
-exs_ntrap:
-    LDA EXT                     ; a gold brick: 3 chunks (7 numbers each); a big one a
-    AND #31                     ;   nugget too
-    CMP #GK_BRICK
-    BNE exs_lm
-    LDA EXT
-    AND #$E0
-    CMP #GV_GOLD
-    BNE exs_gb
-    JSR ex_gold3
-    JMP exs_lm
-exs_gb:
-    CMP #GV_GOLDBIG
-    BNE exs_lm
-    JSR ex_gold3
-    LDA #TK_NUGGET
-    JSR ex_gold
-exs_lm:
-    LDA #93                    ;@PROF
-    STA MARK                  ;@PROF
-    LDX EXR                     ; the logic map: not solid
-    LDA LMROWLO,X
-    STA PTR
-    LDA LMROWHI,X
-    STA PTR+1
-    LDY EXQ
-    LDA (PTR),Y
-    AND #$FE
-    STA (PTR),Y
-    LDX EXQ                     ; (the loose checks' rectangle: bank 4)
-    LDY EXR
-    LDA #33
-    JSR area2
-    LDA EXQ
-    STA CFX
-    LDA EXR
-    STA CFY
-    JSR cell_fix
-    LDA #1
-    STA EXCHG
-    STA TRCHK                   ; (treasure it held, or stood on: loose now?)
-    LDA EXR                     ; spikes on it go
-    BEQ exs_done
-    SEC
-    SBC #1
-    TAX
-    LDA MGRL,X
-    STA PTR
-    LDA MGRH,X
-    STA PTR+1
-    LDY EXQ
-    LDA (PTR),Y
-    AND #31
-    CMP #GK_SPIKES
-    BNE exs_done
-    LDA #0
-    STA (PTR),Y
-    LDA LMROWLO,X               ; (the logic map: no spikes)
-    STA PTR
-    LDA LMROWHI,X
-    STA PTR+1
-    LDA (PTR),Y
-    AND #$CF
-    STA (PTR),Y
-    LDA EXQ
-    STA CFX
-    STX CFY
-    JSR cell_fix
-exs_done:
-    LDA #94                    ;@PROF
-    STA MARK                  ;@PROF
-    PLA
-    STA MT3
-    PLA
-    STA MT2
-    RTS
-
-ex_ovh:                         ; row A, column EXQ: its overhang goes (drawn again)
-    STA CFY
-    TAX
-    LDA MGRL,X
-    STA PTR
-    LDA MGRH,X
-    CLC
-    ADC #$0A
-    STA PTR+1
-    LDY EXQ
-    LDA (PTR),Y
-    AND #$60
-    BEQ exo_n
-    LDA (PTR),Y
-    AND #$9F
-    STA (PTR),Y
-    STY CFX
-    JSR cell_fix
-    LDA #1
-    STA EXCHG
-exo_n:
-    RTS
-
-; ---- a gold brick's gold (oBrick's destroy event): 3 chunks; each at (x + 8 + rand(0,4) -
-; rand(0,4), y + 8 + the same), xVel rand(0,3) - rand(0,3), yVel rand(2,4) ----
-ex_gold3:
-    LDA #3
-    STA EXN
-exg3_l:
-    LDA #TK_CHUNK
-    JSR ex_gold
-    DEC EXN
-    BNE exg3_l
-    RTS
-ex_gold:                        ; one piece of kind A at cell (EXQ, EXR)
-    STA TRMK
-    LDA #0
-    STA TRMXH
-    STA TRMYH
-    LDA EXQ                     ; x + 8
-    ASL A
-    ROL TRMXH
-    ASL A
-    ROL TRMXH
-    ASL A
-    ROL TRMXH
-    ASL A
-    ROL TRMXH
-    ORA #8
-    STA TRMXL
-    LDA EXR
-    ASL A
-    ROL TRMYH
-    ASL A
-    ROL TRMYH
-    ASL A
-    ROL TRMYH
-    ASL A
-    ROL TRMYH
-    ORA #8
-    STA TRMYL
-    JSR exg_d4                  ; + rand(0,4) - rand(0,4)
-    CLC
-    ADC TRMXL
-    STA TRMXL
-    TYA
-    ADC TRMXH
-    STA TRMXH
-    JSR exg_d4
-    CLC
-    ADC TRMYL
-    STA TRMYL
-    TYA
-    ADC TRMYH
-    STA TRMYH
-    LDA #4                      ; xVel rand(0,3) - rand(0,3)
-    JSR lr_rand
-    STA TRMVX
-    LDA #4
-    JSR lr_rand
-    STA MT2
-    LDA TRMVX
-    SEC
-    SBC MT2
-    STA TRMVX
-    LDA #3                      ; yVel rand(2,4)
-    JSR lr_rand
-    CLC
-    ADC #2
-    STA TRMVY
-    LDA #SH_TRMAKE
-    JMP th_call
-exg_d4:                         ; rand(0,4) - rand(0,4): A low, Y its sign ($00/$FF)
-    LDA #5
-    JSR lr_rand
-    STA MT2
-    LDA #5
-    JSR lr_rand
-    STA MT3
-    LDA MT2
-    SEC
-    SBC MT3
-    LDY #0
-    BCS exg_p
-    LDY #$FF
-exg_p:
-    RTS
-
-ex_burn:                        ; A numbers from the level stream (what the cart doesn't make):
-    STA EXN                     ;   the stream stepped for all but the last (lr_rand's
-    DEC EXN                     ;   range only for the last, as before)
-    BEQ exbn_last
-exbn_l:
-    LSR LRNH
-    ROR LRNL
-    BCC exbn_n
-    LDA LRNH
-    EOR #$B4
-    STA LRNH
-exbn_n:
-    DEC EXN
-    BNE exbn_l
-exbn_last:
-    LDA #9
-    JMP lr_rand
-
-; ---- push blocks in it: their rubble (12 numbers), gone ----
-ex_pblocks:
-    LDX #0
-epb_l:
-    CPX NBK
-    BCC epb_one
-    RTS
-epb_one:
-    STX EXI
-    LDA BKXL,X
-    STA OB0L
-    CLC
-    ADC #15
-    STA OB1L
-    LDA BKXH,X
-    STA OB0H
-    ADC #0
-    STA OB1H
-    LDA BKYL,X
-    STA OC0L
-    CLC
-    ADC #15
-    STA OC1L
-    LDA BKYH,X
-    STA OC0H
-    ADC #0
-    STA OC1H
-    JSR ex_meet
-    BCC epb_n
-    LDA #12
-    JSR ex_burn
-    LDX EXI                     ; gone: the ones after it down a place
-epb_sh:
-    INX
-    CPX NBK
-    BCS epb_cut
-    LDA BKXL,X
-    STA BKXL-1,X
-    LDA BKXH,X
-    STA BKXH-1,X
-    LDA BKYL,X
-    STA BKYL-1,X
-    LDA BKYH,X
-    STA BKYH-1,X
-    LDA BKV,X
-    STA BKV-1,X
-    JMP epb_sh
-epb_cut:
-    DEC NBK
-    LDA #1
-    STA EXCHG
-    LDX EXI
-    JMP epb_l
-epb_n:
-    LDX EXI
-    INX
-    JMP epb_l
-
-; ---- line 1887 (AREA_BLAST, from the player's step): in an explosion's box (the
-; player's x - 8 .. x + 8 by y - 8 .. y + 8): life - 10, thrown from the nearest
-; (rand(4,6) away, yVel -6), stunned for 100 ----
-ex_player:
+ex_player:                      ; (bank 4's, only with an explosion active)
     LDA NITEM
-    BNE epl_go
-    RTS
-epl_go:
-    LDA PXL                     ; the player's box
-    SEC
-    SBC #8
-    STA OB0L
-    LDA PXH
-    SBC #0
-    STA OB0H
-    LDA PXL
-    CLC
-    ADC #8
-    STA OB1L
-    LDA PXH
-    ADC #0
-    STA OB1H
-    LDA PYL
-    SEC
-    SBC #8
-    STA OC0L
-    LDA PYH
-    SBC #0
-    STA OC0H
-    LDA PYL
-    CLC
-    ADC #8
-    STA OC1L
-    LDA PYH
-    ADC #0
-    STA OC1H
-    LDA #0
-    STA EXQ
-    LDA #$FF                    ; the nearest so far: none
-    STA EXI
-    STA TRDL
-    STA TRDH
+    BEQ expl_r
     LDX #0
-exl_l:
+expl_l:
     CPX NEN
-    BCC mfb_008
-    JMP exl_end
-mfb_008:
-    STX EK
+    BCS expl_r
     LDA ETYP,X
     CMP #ET_EXPL
-    BEQ mfb_009
-    JMP exl_n
-mfb_009:
+    BNE expl_n
     LDA EACT,X
-    BNE mfb_010
-    JMP exl_n
-mfb_010:
-    JSR ex_one_box
-    JSR ex_meet
-    BCC exl_d
-    LDA #0                      ; met
-    STA EXQ
-    INC EXQ
-exl_d:
-    LDX EK                      ; its distance: dx, dy from its middle (to 159 each)
-    LDA EXL,X
-    CLC
-    ADC #24
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
-    LDA PXL
-    SEC
-    SBC MT0
-    STA MT0
-    LDA PXH
-    SBC MT1
-    JSR exl_abs
-    STA TRSL
-    TAY
-    LDA SQL,Y
-    STA TRDX
-    LDA SQH,Y
-    STA TRDY
-    LDA EYL,X
-    CLC
-    ADC #24
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
-    LDA PYL
-    SEC
-    SBC MT0
-    STA MT0
-    LDA PYH
-    SBC MT1
-    JSR exl_abs
-    TAY
-    LDA SQL,Y
-    CLC
-    ADC TRDX
-    STA TRDX
-    LDA SQH,Y
-    ADC TRDY
-    STA TRDY
-    LDA TRDX
-    CMP TRDL
-    LDA TRDY
-    SBC TRDH
-    BCS exl_n
-    LDA TRDX
-    STA TRDL
-    LDA TRDY
-    STA TRDH
-    STX EXI
-exl_n:
-    LDX EK
+    BEQ expl_n
+    LDA #84
+    JMP area2
+expl_n:
     INX
-    JMP exl_l
-exl_end:
-    LDA EXQ                     ; none met
-    CMP #1
-    BNE exl_r
-    LDA #0
-    STA EXQ
-    LDA #SN_HURT               ; (sound)
-    JSR sfx_req
-    LDA PLIFE                   ; life - 10
-    SEC
-    SBC #10
-    STA PLIFE
-    LDA #3                      ; thrown: rand(4,6), away from the nearest
-    JSR lr_rand
-    CLC
-    ADC #4
-    STA MT0
-    LDA #0
-    STA XVL
-    LDX EXI                     ; its x (slot + 24) < the player's: right
-    LDA EXL,X
-    CLC
-    ADC #24
-    STA MT1
-    LDA EXH,X
-    ADC #0
-    STA MT2
-    LDA MT1
-    CMP PXL
-    LDA MT2
-    SBC PXH
-    BMI exl_right
-    LDA #0
-    SEC
-    SBC MT0
-    STA XVH
-    JMP exl_y
-exl_right:
-    LDA MT0
-    STA XVH
-exl_y:
-    LDA #0
-    STA YVL
-    LDA #$FA                    ; yVel -6
-    STA YVH
-    LDA #1
-    STA STUNNED
-    LDA #100
-    STA STUNT
-    LDA #50                     ; burning = 50
-    STA BURN
-exl_r:
-    LDA #0
-    STA EXQ
+    BNE expl_l
+expl_r:
     RTS
+
 exl_abs:                        ; |A:MT0| to 159
     BPL exla_p
     LDA #0
@@ -7781,4 +6712,25 @@ ex_one_box:                     ; slot EK's box into EXA0..EYA1
     LDA EYH,X
     ADC #0
     STA EYA1H
+    RTS
+
+
+; (from the fixed bank: only this bank calls it)
+; ---- rand(1, n) == 1, from the slot's stream: carry CLEAR if s < A:Y = ceil(65536 / n)
+; (the snake's 1 in 100: 656; the spider's 1 in 4: 16384) ----
+en_chance:
+    STA ET0
+    STY ET1
+    LDX EK
+    LSR ERNH,X
+    ROR ERNL,X
+    BCC enc_c
+    LDA ERNH,X
+    EOR #$B4
+    STA ERNH,X
+enc_c:
+    LDA ERNL,X
+    CMP ET0
+    LDA ERNH,X
+    SBC ET1
     RTS

@@ -43,47 +43,4 @@ TRNL       = $4DDF            ; the loose level treasures not yet moving
 
 ; ---- the still sprite at (MT0/MT1, MT2/MT3: the table's x and y) hidden: its x high
 ; byte $40, off to the right ----
-obj_hide:
-    LDX #0
-tc_l:
-    CPX LVNOBJ
-    BEQ tc_r
-    LDA OXL,X
-    CMP MT0
-    BNE tc_n
-    LDA OXH,X
-    CMP MT1
-    BNE tc_n
-    LDA OYL,X
-    CMP MT2
-    BNE tc_n
-    LDA OYH,X
-    CMP MT3
-    BNE tc_n
-    LDA #$40                  ; off to the right: never drawn
-    STA OXH,X
-    RTS
-tc_n:
-    INX
-    JMP tc_l
-tc_r:
-    RTS
 
-tr_bank:                      ; the collected into the money (the exit; the counting)
-    SED
-    CLC
-    LDA MONEY0
-    ADC COLL0
-    STA MONEY0
-    LDA MONEY1
-    ADC COLL1
-    STA MONEY1
-    LDA MONEY2
-    ADC COLL2
-    STA MONEY2
-    CLD
-    LDA #0
-    STA COLL0
-    STA COLL1
-    STA COLL2
-    RTS

@@ -171,58 +171,6 @@ ERY0       = $1FCE
 ERY1       = $1FCF
 
 ; ---- the enemies at a level's start (stbuild: EN0* tables) ----
-en_init:
-    LDX LVNEN
-    STX NEN
-    DEX
-    BMI eni_done
-eni_l:
-    LDA EN0T,X
-    STA ETYP,X
-    LDA EN0XL,X
-    STA EXL,X
-    LDA EN0XH,X
-    STA EXH,X
-    LDA EN0YL,X
-    STA EYL,X
-    LDA EN0YH,X
-    STA EYH,X
-    LDA EN0VXL,X
-    STA EVXL,X
-    LDA EN0VXH,X
-    STA EVXH,X
-    LDA #0
-    STA EVYL,X
-    STA EVYH,X
-    STA ESTAT,X
-    STA ECNT,X
-    STA EANL,X
-    STA EANH,X
-    STA EACT,X
-    STA EAL0,X
-    STA EAL1,X
-    LDA EN0F,X
-    STA EFACE,X
-    LDA #0
-    STA NSPID
-    LDA #$FF                    ; (ebase's cache: no x or y is $FFxx)
-    STA ECKXH
-    STA ECKYH
-    STA NBCX
-    LDA #0
-    STA ESPR,X
-    LDA #$FF                    ; (a new run for en_grav)
-    STA ESTRT,X
-    LDA #1
-    STA EHP,X
-    LDA EN0RL,X
-    STA ERNL,X
-    LDA EN0RH,X
-    STA ERNH,X
-    DEX
-    BPL eni_l
-eni_done:
-    JMP AREA_EINIT
 
 ; ---- a step: oLevel's activation, then each active slot's own step ----
 en_step:
@@ -390,24 +338,6 @@ evb_done:
     STY NVB
     RTS
 
-; ---- rand(1, n) == 1, from the slot's stream: carry CLEAR if s < A:Y = ceil(65536 / n)
-; (the snake's 1 in 100: 656; the spider's 1 in 4: 16384) ----
-en_chance:
-    STA ET0
-    STY ET1
-    LDX EK
-    LSR ERNH,X
-    ROR ERNL,X
-    BCC enc_c
-    LDA ERNH,X
-    EOR #$B4
-    STA ERNH,X
-enc_c:
-    LDA ERNL,X
-    CMP ET0
-    LDA ERNH,X
-    SBC ET1
-    RTS
 
 ; ---- the slot's random stream: rand(a, b) = a + (s * (b - a + 1)) >> 16 ----
 lr_rand:                        ; the level stream (the player, bombs, explosions,
@@ -497,10 +427,16 @@ enr_out:
 ; ---- an in-view slot's push block list: blk_near's test (|block - middle| < 40,
 ; block - EXC + 39 in 0 .. 78) over the step's candidates (VBL) ----
 en_nearv:
-    LDA VBV
-    BNE env_go
+    LDA ENVG                    ; (VBV: ENVG + 1 when VBL was built; kept while the view
+    CLC                         ;   and the blocks are unchanged: lv_step's lvs_nb; X kept
+    ADC #1                      ;   as before)
+    CMP VBV
+    BEQ env_go
     JSR en_vblocks
-    INC VBV
+    LDA ENVG
+    CLC
+    ADC #1
+    STA VBV
 env_go:
     LDA #0
     STA NNEAR
@@ -1610,190 +1546,6 @@ egn_t32:
 ; the enemy's box from its sprite: hanging x..x+15, y..y+9; flipping x..x+15,
 ; y..y+15; walking x..x+15, y+5..y+15. The player's: its sprite's (PSPR), mirrored
 ; when it was drawn facing right (FDRAW).
-en_dist90:
-    LDX EK
-    LDA #9                      ; the enemy's box: top, bottom offsets
-    STA ET1
-    LDA #0
-    STA ET0
-    LDA ETYP,X
-    CMP #ET_SPIDER
-    BNE edd_box
-    LDA #15
-    STA ET1
-    LDA ESPR,X
-    BEQ edd_box
-    LDA #5
-    STA ET0
-edd_box:
-    LDX PSPR                    ; the player's x offsets
-    LDA PBL,X
-    STA BXL
-    LDA PBR,X
-    STA BXR
-    LDA FDRAW
-    BEQ edd_x
-    LDA #$FF
-    SEC
-    SBC PBR,X
-    STA BXL
-    LDA #$FF
-    SEC
-    SBC PBL,X
-    STA BXR
-edd_x:
-    LDA BXL                     ; dx: (ex - pR) if positive, or (pL - (ex + 15))
-    JSR x_plus                  ;   MT = px + BXL (pL)
-    LDA MT0
-    STA QX1L
-    LDA MT1
-    STA QX1H
-    LDA BXR
-    JSR x_plus                  ; pR
-    LDA EXCL                    ; ex - pR
-    SEC
-    SBC MT0
-    STA MT0
-    LDA EXCH
-    SBC MT1
-    STA MT1
-    BMI edd_x2
-    JSR edd_small               ; (90 or more: returns from en_dist90, carry clear)
-    STA QY1L                    ; dx
-    JMP edd_y
-edd_x2:
-    LDA EXCL                    ; pL - (ex + 15)
-    CLC
-    ADC #15
-    STA ET1
-    LDA EXCH
-    ADC #0
-    STA MP0
-    LDA QX1L
-    SEC
-    SBC ET1
-    STA MT0
-    LDA QX1H
-    SBC MP0
-    STA MT1
-    BMI edd_x0
-    JSR edd_small               ; (90 or more: returns from en_dist90, carry clear)
-    STA QY1L
-    JMP edd_y
-edd_x0:
-    LDA #0
-    STA QY1L
-edd_y:
-    LDX EK                      ; (the enemy's box rows again: ET1 was used)
-    LDA #9
-    STA ET1
-    LDA ETYP,X
-    CMP #ET_SPIDER
-    BNE edd_y0
-    LDA #15
-    STA ET1
-edd_y0:
-    LDX PSPR                    ; dy: (ey + top - pB) or (pT - (ey + bottom))
-    LDA PBB,X
-    CLC
-    ADC PYL
-    STA MP0
-    LDA PBB,X
-    BMI edd_yb
-    LDA PYH
-    ADC #0
-    JMP edd_yc
-edd_yb:
-    LDA PYH
-    ADC #$FF
-edd_yc:
-    STA MP1                     ; pB
-    LDA EYCL
-    CLC
-    ADC ET0
-    STA MT0
-    LDA EYCH
-    ADC #0
-    STA MT1
-    LDA MT0
-    SEC
-    SBC MP0
-    STA MT0
-    LDA MT1
-    SBC MP1
-    STA MT1
-    BMI edd_y2
-    JSR edd_small               ; (90 or more: returns from en_dist90, carry clear)
-    JMP edd_sq
-edd_y2:
-    LDX PSPR                    ; pT - (ey + bottom)
-    LDA PBT,X
-    CLC
-    ADC PYL
-    STA MP0
-    LDA PBT,X
-    BMI edd_yt
-    LDA PYH
-    ADC #0
-    JMP edd_yd
-edd_yt:
-    LDA PYH
-    ADC #$FF
-edd_yd:
-    STA MP1
-    LDA EYCL
-    CLC
-    ADC ET1
-    STA MT0
-    LDA EYCH
-    ADC #0
-    STA MT1
-    LDA MP0
-    SEC
-    SBC MT0
-    STA MT0
-    LDA MP1
-    SBC MT1
-    STA MT1
-    BMI edd_y0b
-    JSR edd_small               ; (90 or more: returns from en_dist90, carry clear)
-    JMP edd_sq
-edd_y0b:
-    LDA #0
-edd_sq:
-    TAY                         ; dx^2 + dy^2 < 8100
-    LDX QY1L
-    LDA SQL,X
-    CLC
-    ADC SQL,Y
-    STA MT0
-    LDA SQH,X
-    ADC SQH,Y
-    CMP #>8100
-    BCC edd_yes
-    BNE edd_no
-    LDA MT0
-    CMP #<8100
-    BCC edd_yes
-edd_no:
-    CLC
-    RTS
-edd_yes:
-    SEC
-    RTS
-edd_small:                      ; MT (>= 0): carry set and A = MT if under 90
-    LDA MT1
-    BNE eds_no
-    LDA MT0
-    CMP #90
-    BCS eds_no
-    SEC
-    RTS
-eds_no:
-    PLA                         ; out of en_dist90 too
-    PLA
-    CLC
-    RTS
 
 ; ---- oEnemy's collision with oCharacter, after every step (GM8's collision events),
 ; slot by slot: the boxes from each one's sprite (EBOXB by type, + ESPR: the bat
@@ -2043,14 +1795,16 @@ enn_go:
 enn_r:
     RTS
 
-ecl_pbox:
-    LDX PSPR                    ; the player's box: px + BXL .. px + BXR, py + PBT ..
-    LDA PBL,X                   ;   py + PBB (inclusive)
+; ---- BXL/BXR: the player's sprite box (PBL/PBR by PSPR), mirrored when facing right
+; at the draw (x-R-1 .. x-L-1); X = PSPR on return ----
+pl_bx:
+    LDX PSPR
+    LDA PBL,X
     STA BXL
     LDA PBR,X
     STA BXR
     LDA FDRAW
-    BEQ ecl_pb
+    BEQ plbx_r
     LDA #$FF
     SEC
     SBC PBR,X
@@ -2059,6 +1813,11 @@ ecl_pbox:
     SEC
     SBC PBL,X
     STA BXR
+plbx_r:
+    RTS
+
+ecl_pbox:
+    JSR pl_bx                   ; BXL/BXR: the player's box (X = PSPR)
 ecl_pb:
     LDA BXL
     JSR x_plus

@@ -114,7 +114,7 @@ imk_pay:
     RTS
 imk_kz:
     LDA #87                   ; (bank 4's kz_near: carry set, the kissing parlour's pay)
-    JMP area2
+    JMP dm_call
 imk_nh:
     LDA KRAW                  ; up: the kissing parlour's kiss; standing in a chest, a
     AND #K_U                  ;   crate or a flare crate (oPlayer1 line 834): opening it
@@ -135,7 +135,7 @@ imk_r:
 ; (scrUseItem: thrown, or put down with down); not holding, with down: picked up ----
 im_use:
     LDA #72                   ; goods held out of the shop: stolen (bank 4; carry
-    JSR area2                 ;   set: used up)
+    JSR dm_call                 ;   set: used up)
     BCC imu_go
     LDX HOLD
     DEX
@@ -147,7 +147,7 @@ imu_go:
     AND #K_P
     BEQ imu_bg
     LDA #66                   ; (bank 4: carry set, the goods used up)
-    JSR area2
+    JSR dm_call
     BCC imu_bg
     LDX HOLD
     DEX
@@ -1105,32 +1105,20 @@ imx_c:
 im_load:                      ; (PTR2) a rock, skull or jar still in the list: IMQ, carry
     LDY #0                    ;   set (a moved one is found among the slots)
     LDA (PTR2),Y
-    LDX #IKN-1
-iml_k:
-    CMP IGO,X
-    BEQ iml_f
-    DEX
-    BPL iml_k
+    CMP #IGOKN                ; (its kind + 1 by table, 0: not an item)
+    BCS iml_no
+    TAX
+    LDA IGOK,X
+    BNE iml_k
+iml_no:
     CLC
     RTS
+iml_k:
+    TAX
+    DEX
 iml_f:
     STX IMQK
-    LDY #2                    ; x = 16 cx + dx, y = 16 cy + dy
-    LDA (PTR2),Y
-    JSR im_m16
-    STA IMQXL
-    STX IMQXH
-    LDY #4
-    LDA (PTR2),Y
-    JSR im_addx
-    LDY #3
-    LDA (PTR2),Y
-    JSR im_m16
-    STA IMQYL
-    STX IMQYH
-    LDY #5
-    LDA (PTR2),Y
-    JSR im_addy
+    JSR im_tplace             ; x = 16 cx + dx, y = 16 cy + dy
     SEC
     RTS
 im_ptr:                       ; PTR2 to GOFF entry IMI (6 bytes each)
@@ -1288,7 +1276,8 @@ imcv_go:
     STX IMI
     LSR MT1                   ; its still sprite: x / 2 (the table's), y
     ROR MT0
-    JSR obj_hide
+    LDA #24
+    JSR b0_call
     LDX IMI
     LDA IMQK                  ; a shop's goods (bag, pile, box, shotgun) while the
     CMP #9                    ;   shop deals: for sale (EFACE bit 7)
@@ -2051,7 +2040,8 @@ im_hidexy:                    ; the still sprite at IMQ less (8 - MT2, 8 - MT3).
     LDA IMQYH
     ADC #$FF
     STA MT3
-    JMP obj_hide
+    LDA #24
+    JMP b0_call
 
 im_reskin:                    ; the still sprite of kind A at IMQ (an origin of 8) takes
     LDA IMQXL                 ;   the open chest's look
@@ -2140,6 +2130,17 @@ im_bags:
     BEQ imb_go
     RTS
 imb_go:
+    LDX NEN                   ; (one cheap pass: any bag, box or pile slot at all?)
+imb_pf:
+    DEX
+    BPL imb_pt
+    RTS
+imb_pt:
+    LDA ETYP,X
+    SEC
+    SBC #ET_BBAG
+    CMP #3
+    BCS imb_pf
     LDA #ET_BBAG
     LDY #3
     JSR imb_one
@@ -2205,7 +2206,7 @@ imb_got:
     LDX #9
 imb_msg:
     LDA #81                   ; (bank 4: msg_show)
-    JSR area2
+    JSR dm_call
     LDX IMBI
     JMP im_gone
 imb_n1:

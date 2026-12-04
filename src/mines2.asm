@@ -26,19 +26,13 @@
     JMP nb_edge                 ; 57: the neighbourhood's cells outside the region empty
     JMP tt_build                ; 60: the arrow traps' boxes (the level's first step)
     JMP en_burn                 ; 63: an enemy burning (en_step, before its own step)
-    JMP sk_pay                  ; 66: the pay key (bank 2's im_use: carry set, used up)
-    JMP sk_anger                ; 69: scrShopkeeperAnger (A: why, for the message later)
-    JMP sk_theft                ; 72: goods held out of the shop (bank 2: carry set, gone)
-    JMP sk_goods                ; 75: goods for sale, their own step (bank 1's hv_step)
-    JMP sk_sqrt                 ; 78: sqrt(dist^2) in 8.8 (bank 3's FOLLOW)
-    JMP msg_show                ; 81: a message (X: its number, M_*)
-    JMP msg_anger               ; 84: the anger's message (X: why: 0 thief, 1 vandal,
-                                ;   2 terrorist, 4 only I; a murderer: his crimes)
-    JMP kz_near                 ; 87: the pay key with no goods (bank 2's im_keys: carry
-                                ;   set, the parlour's)
-    JMP kz_look                 ; 90: her kiss's look (bank 3's dm_look: slot X, kept)
-    JMP kz_step                 ; 93: her step's parlour part (bank 3's dm_step: slot EK)
-    JMP kz_hsale                ; 96: carry set: something for sale held (bank 3)
+    JMP en_dist90               ; 66: distance_to_object(oCharacter) < 90: carry (bank 1's spiders)
+    JMP en_init                 ; 69: the enemies' slots at a level's start (the fixed bank's level_new)
+    JMP ex_solids               ; 72: an explosion's solids (bank 1's ex_one)
+    JMP en_einit                ; 75: the level's start: the area's enemies' own state
+    JMP pl_burnf                ; 78: burning's flame (AREA_PBURN)
+    JMP bomb_blow               ; 81: a bomb goes (bank 1's bomb_alarms)
+    JMP ex_player               ; 84: the player in an explosion (AREA_BLAST)
 
 ; ==========================================================================
 ; The giant spider: hanging (oGiantSpiderHang, type 6: hp 10), loose (oGiantSpider,
@@ -1924,7 +1918,8 @@ anl_set:
 ; The explosion's helpers (from src/mines.asm through area2)
 ; ==========================================================================
 xm_build:                       ; the masks from GSOL (the level's start); the loose checks
-    JSR kz_art                  ;   look at the whole level (the parlour's frames to
+    LDA #99
+    JSR dm_call                  ;   look at the whole level (the parlour's frames to
     JSR dz_clear                ;   MARIA's RAM; the particles: none)
     LDA #0                      ; GEXT's play-time bytes (src/game.asm): no shake, the
     STA SHAKE                   ;   original view's border 96 (oLevel's create:
@@ -1950,7 +1945,8 @@ xmb_nf:
     STA FEELT
     LDA SKCRIME                 ; a murderer or a thief: the exit's shopkeeper
     BEQ xmb_nc
-    JSR sk_exitman
+    LDA #102
+    JSR dm_call
 xmb_nc:
     LDA #0
     STA BRX0
@@ -2761,20 +2757,50 @@ dzc_l:
 dzc_r:
     RTS
 
-dz_rand:                        ; A = 8 new bits of the LFSR (X kept; Y 0)
-    LDY #8
-dzr_l:
-    LSR DZR1
-    ROR DZR0
-    BCC dzr_n
+dz_rand:                        ; A = 8 new bits of the LFSR (X kept; Y 0): eight shifts
+    LDY DZR0                    ;   at once, (s >> 8) ^ F(the low byte), by table
     LDA DZR1
-    EOR #$B4
+    EOR DZRTL,Y
+    STA DZR0
+    LDA DZRTH,Y
     STA DZR1
-dzr_n:
-    DEY
-    BNE dzr_l
+    LDY #0
     LDA DZR0
     RTS
+DZRTL:
+    .byte $00,$68,$D0,$B8,$A0,$C8,$70,$18,$40,$28,$90,$F8,$E0,$88,$30,$58
+    .byte $80,$E8,$50,$38,$20,$48,$F0,$98,$C0,$A8,$10,$78,$60,$08,$B0,$D8
+    .byte $00,$68,$D0,$B8,$A0,$C8,$70,$18,$40,$28,$90,$F8,$E0,$88,$30,$58
+    .byte $80,$E8,$50,$38,$20,$48,$F0,$98,$C0,$A8,$10,$78,$60,$08,$B0,$D8
+    .byte $00,$68,$D0,$B8,$A0,$C8,$70,$18,$40,$28,$90,$F8,$E0,$88,$30,$58
+    .byte $80,$E8,$50,$38,$20,$48,$F0,$98,$C0,$A8,$10,$78,$60,$08,$B0,$D8
+    .byte $00,$68,$D0,$B8,$A0,$C8,$70,$18,$40,$28,$90,$F8,$E0,$88,$30,$58
+    .byte $80,$E8,$50,$38,$20,$48,$F0,$98,$C0,$A8,$10,$78,$60,$08,$B0,$D8
+    .byte $00,$68,$D0,$B8,$A0,$C8,$70,$18,$40,$28,$90,$F8,$E0,$88,$30,$58
+    .byte $80,$E8,$50,$38,$20,$48,$F0,$98,$C0,$A8,$10,$78,$60,$08,$B0,$D8
+    .byte $00,$68,$D0,$B8,$A0,$C8,$70,$18,$40,$28,$90,$F8,$E0,$88,$30,$58
+    .byte $80,$E8,$50,$38,$20,$48,$F0,$98,$C0,$A8,$10,$78,$60,$08,$B0,$D8
+    .byte $00,$68,$D0,$B8,$A0,$C8,$70,$18,$40,$28,$90,$F8,$E0,$88,$30,$58
+    .byte $80,$E8,$50,$38,$20,$48,$F0,$98,$C0,$A8,$10,$78,$60,$08,$B0,$D8
+    .byte $00,$68,$D0,$B8,$A0,$C8,$70,$18,$40,$28,$90,$F8,$E0,$88,$30,$58
+    .byte $80,$E8,$50,$38,$20,$48,$F0,$98,$C0,$A8,$10,$78,$60,$08,$B0,$D8
+DZRTH:
+    .byte $00,$01,$02,$03,$05,$04,$07,$06,$0B,$0A,$09,$08,$0E,$0F,$0C,$0D
+    .byte $16,$17,$14,$15,$13,$12,$11,$10,$1D,$1C,$1F,$1E,$18,$19,$1A,$1B
+    .byte $2D,$2C,$2F,$2E,$28,$29,$2A,$2B,$26,$27,$24,$25,$23,$22,$21,$20
+    .byte $3B,$3A,$39,$38,$3E,$3F,$3C,$3D,$30,$31,$32,$33,$35,$34,$37,$36
+    .byte $5A,$5B,$58,$59,$5F,$5E,$5D,$5C,$51,$50,$53,$52,$54,$55,$56,$57
+    .byte $4C,$4D,$4E,$4F,$49,$48,$4B,$4A,$47,$46,$45,$44,$42,$43,$40,$41
+    .byte $77,$76,$75,$74,$72,$73,$70,$71,$7C,$7D,$7E,$7F,$79,$78,$7B,$7A
+    .byte $61,$60,$63,$62,$64,$65,$66,$67,$6A,$6B,$68,$69,$6F,$6E,$6D,$6C
+    .byte $B4,$B5,$B6,$B7,$B1,$B0,$B3,$B2,$BF,$BE,$BD,$BC,$BA,$BB,$B8,$B9
+    .byte $A2,$A3,$A0,$A1,$A7,$A6,$A5,$A4,$A9,$A8,$AB,$AA,$AC,$AD,$AE,$AF
+    .byte $99,$98,$9B,$9A,$9C,$9D,$9E,$9F,$92,$93,$90,$91,$97,$96,$95,$94
+    .byte $8F,$8E,$8D,$8C,$8A,$8B,$88,$89,$84,$85,$86,$87,$81,$80,$83,$82
+    .byte $EE,$EF,$EC,$ED,$EB,$EA,$E9,$E8,$E5,$E4,$E7,$E6,$E0,$E1,$E2,$E3
+    .byte $F8,$F9,$FA,$FB,$FD,$FC,$FF,$FE,$F3,$F2,$F1,$F0,$F6,$F7,$F4,$F5
+    .byte $C3,$C2,$C1,$C0,$C6,$C7,$C4,$C5,$C8,$C9,$CA,$CB,$CD,$CC,$CF,$CE
+    .byte $D5,$D4,$D7,$D6,$D0,$D1,$D2,$D3,$DE,$DF,$DC,$DD,$DB,$DA,$D9,$D8
 
 ; ---- the enemy being run (slot EK, its place in EXC/EYC) is dead: gone, and its blood:
 ; 3 at (x + 8, y + 8), a giant spider's 4 at (x + 16, y + 24). X: EK after ----
@@ -3601,9 +3627,9 @@ lvs_tr:
 lvs_nb:
     LDA #$FF                    ; (the neighbourhoods made again in the new region)
     STA NBCX
+    LDA ENVG                    ; the push block candidates made again (VBV = ENVG is
+    STA VBV                     ;   never ENVG + 1, even at $FF)
 lvs_act:
-    LDA #0                      ; the push block candidates: on demand
-    STA VBV
     LDX #0
     JMP lva_l
 lva_skip:
@@ -4162,897 +4188,19 @@ ENBW:                           ; sprite_width + 1, sprite_height + 1 by type (0
 ENBH:
     .byte 0,17,17,17,17,17,17,33,17,17
 
-; ==========================================================================
-; The shop's selling (moved from bank 3, which is full): the pay key.
-; ==========================================================================
+; (the shop block's equates: the block moved to bank 3, O9)
 SKROOM     = EN0RL            ; (the shopkeeper's shop room: src/shopkeeper.asm)
 SKT3       = $4F0F            ; (the goods' number 0-3: as src/shopkeeper.asm's)
-lv_rcx:                         ; (A, Y: x) its room column: x < 176: 0, else (x - 16) / 160,
-    SEC                         ;   at most 3 (scrGetRoomX)
-    SBC #16
-    STA MT0
-    TYA
-    SBC #0
-    BCC lvrx_0
-    TAY
-    LDX #0
-lvrx_l:
-    LDA MT0
-    CMP #160
-    TYA
-    SBC #0
-    BCC lvrx_r
-    LDA MT0
-    SBC #160
-    STA MT0
-    TYA
-    SBC #0
-    TAY
-    INX
-    CPX #3
-    BCC lvrx_l
-lvrx_r:
-    TXA
-    RTS
-lvrx_0:
-    LDA #0
-    RTS
-lv_rcy:                         ; (A, Y: y) its room row: y < 144: 0, else (y - 16) / 128,
-    SEC                         ;   at most 4 (scrGetRoomY)
-    SBC #16
-    STA MT0
-    TYA
-    SBC #0
-    BCC lvrx_0
-    STA MT1
-    LDA MT0
-    ASL A
-    ROL MT1
-    LDA MT1
-    CMP #4
-    BCC lvry_r
-    LDA #4
-lvry_r:
-    RTS
-
-; ---- the pay key (oPlayer1 line 1632; bank 2's im_use, entry 66: carry set, the goods
-; used up, for im_use to take away): not dead or stunned, in the
-; shop's room, a shopkeeper about, holding goods for sale: their cost (BCD: the base, +
-; a tenth of it for each level past 2) over the money: let go; else paid, and
-; scrStealItem: a bomb bag 3 bombs, a box 12, a rope pile 3 ropes (gone); the shotgun
-; no longer for sale (still held) ----
 SKC0       = $4F0C            ; (the cost, BCD: SKT0 .. SKT2's bytes)
 SKC1       = $4F0D
 SKC2       = $4F0E
-sk_pay:
-    LDA DEAD
-    ORA STUNNED
-    BNE skpy_r
-    LDX HOLD
-    BEQ skpy_kz
-    LDA EFACE-1,X
-    BMI skpy_gd
-skpy_kz:
-    JMP kz_pay                  ; (no goods held: the kissing parlour's)
-skpy_gd:
-    LDY #0                      ; the shopkeeper: his room the shop's
-skpy_k:
-    CPY NEN
-    BCS skpy_r
-    LDA ETYP,Y
-    CMP #ET_SHOP
-    BEQ skpy_g
-    INY
-    JMP skpy_k
-skpy_r:
-    CLC
-    RTS
-skpy_g:
-    STY SKT3
-    LDA PXL                     ; the player's room
-    LDY PXH
-    JSR lv_rcx
-    STA MT2
-    LDA PYL
-    LDY PYH
-    JSR lv_rcy
-    ASL A
-    ASL A
-    ORA MT2
-    LDY SKT3
-    CMP SKROOM,Y
-    BNE skpy_r
-    JSR sk_gnum                 ; its cost: by type (31 bag, 32 pile, 33 box, 37 shotgun)
-    JMP skpy_c
-sk_gnum:                        ; the held goods' number (0 bag, 1 pile, 2 box, 3 shotgun)
-    LDX HOLD
-    DEX
-    LDA ETYP,X
-    LDY #0
-    CMP #ET_BBAG
-    BEQ skgn_r
-    INY
-    CMP #ET_RPILE
-    BEQ skgn_r
-    INY
-    CMP #ET_BBOX
-    BEQ skgn_r
-    INY
-skgn_r:
-    RTS
-skpy_c:
-    STY SKT3                    ; (its number 0-3)
-    JSR sk_cost
-    LDA MONEY0                  ; money - cost (BCD): short of it, let go
-    SEC
-    SED
-    SBC SKC0
-    STA MT0
-    LDA MONEY1
-    SBC SKC1
-    STA MT1
-    LDA MONEY2
-    SBC SKC2
-    CLD
-    BCS skpy_pay
-    LDX #M_POOR                 ; YOU HAVEN'T GOT ENOUGH MONEY!: let go
-    JSR msg_show
-    LDA #0
-    STA HOLD
-    CLC
-    RTS
-skpy_pay:
-    STA MONEY2
-    LDA MT1
-    STA MONEY1
-    LDA MT0
-    STA MONEY0
-    JSR sk_stealit              ; (a purchase: its message 80 steps)
-    PHP
-    LDA #80
-    STA MSGT
-    PLP
-    RTS
-sk_cost:                        ; goods SKT3's cost (BCD, SKC0..2): the base, + its tenth
-    LDY SKT3                    ;   for each level past 2
-    LDA SKCB0,Y
-    STA SKC0
-    LDA SKCB1,Y
-    STA SKC1
-    LDA SKCB2,Y
-    STA SKC2
-    LDA GLV
-    SEC
-    SBC #2
-    BEQ skco_r
-    BCC skco_r
-    TAX
-    SED
-skco_l:
-    LDY SKT3
-    CLC
-    LDA SKC0
-    ADC SKCI0,Y
-    STA SKC0
-    LDA SKC1
-    ADC SKCI1,Y
-    STA SKC1
-    LDA SKC2
-    ADC SKCI2,Y
-    STA SKC2
-    DEX
-    BNE skco_l
-    CLD
-skco_r:
-    RTS
-sk_stealit:                     ; scrStealItem (goods number SKT3): YOU GOT ..., the sound;
-    LDA SKT3                    ;   the shotgun no longer for sale (carry clear); the rest
-    CLC                         ;   used up
-    ADC #M_GOTBAG
-    TAX
-    JSR msg_show
-    LDA #SN_PICKUP
-    JSR sfx_req
-    LDX HOLD
-    DEX
-    LDA SKT3
-    CMP #3
-    BNE skpy_b
-    LDA EFACE,X                 ; the shotgun: its cost 0, still held
-    AND #$7F
-    STA EFACE,X
-    CLC
-    RTS
-skpy_b:
-    SED                         ; a bag 3 bombs, a box 12, a pile 3 ropes
-    CLC
-    LDY SKT3
-    CPY #1
-    BEQ skpy_rp
-    LDA BOMBS
-    ADC SKGOT,Y
-    STA BOMBS
-    JMP skpy_g2
-skpy_rp:
-    LDA ROPES
-    ADC #3
-    STA ROPES
-skpy_g2:
-    CLD
-    SEC                         ; (gone: bank 2's im_use takes it away)
-    RTS
-SKCB0:                          ; the bases (BCD, low to high): 2500, 2500, 10000, 15000
-    .byte $00,$00,$00,$00
-SKCB1:
-    .byte $25,$25,$00,$50
-SKCB2:
-    .byte $00,$00,$01,$01
-SKCI0:                          ; their tenths: 250, 250, 1000, 1500
-    .byte $50,$50,$00,$00
-SKCI1:
-    .byte $02,$02,$10,$15
-SKCI2:
-    .byte $00,$00,$00,$00
-SKGOT:                          ; bombs got: a bag 3, (a pile), a box 12 (BCD)
-    .byte $03,$00,$12
-
-; ==========================================================================
-; Theft and anger (step 3b).
-; ==========================================================================
 SK_ATTACK  = 2
 SKF_DEAD   = 2
-
-; ---- scrShopkeeperAnger (A: why: 0 a thief, 1 a vandal, 2 a terrorist; the message is
-; later): the shopkeeper (the first: one a level so far) not dead and not angered:
-; ATTACK, thiefLevel + 2 (+ 3 a thief already) ----
-sk_anger:
-    STX SKWHY                   ; (X: why)
-    LDY #0
-skan_l:
-    CPY NEN
-    BCS skan_r
-    LDA ETYP,Y
-    CMP #ET_SHOP
-    BEQ skan_k
-    INY
-    JMP skan_l
-skan_k:
-    LDA ECFL,Y
-    AND #SKF_DEAD
-    ORA SKANG
-    BNE skan_r
-    LDA #SK_ATTACK
-    STA ESTAT,Y
-    LDA SKCRIME
-    AND #$7F
-    CLC
-    ADC #2
-    CMP #3
-    BCC skan_t
-    ADC #0                      ; (a thief already: + 3; carry set here)
-skan_t:
-    STA MT2
-    LDA SKCRIME
-    AND #$80
-    STA MT3
-    ORA MT2
-    STA SKCRIME
-    LDX SKWHY                   ; (a murderer as he was: his crimes)
-    LDA MT3
-    BEQ skan_m
-    LDX #3
-skan_m:
-    JSR msg_anger2
-skan_r:
-    RTS
-
-; ---- the shop's room: SKT2 (the first shopkeeper's), carry set if there is one ----
-sk_shoproom:
-    LDY #0
-sksr_l:
-    CPY NEN
-    BCS sksr_n
-    LDA ETYP,Y
-    CMP #ET_SHOP
-    BEQ sksr_k
-    INY
-    JMP sksr_l
-sksr_k:
-    LDA SKROOM,Y
-    STA SKT2
-    SEC
-    RTS
-sksr_n:
-    CLC
-    RTS
-
-; ---- the room of (A, Y: x; MT2, MT3: y): A (column + row * 4) ----
-sk_roomof:
-    JSR lv_rcx
-    PHA
-    LDA MT2
-    LDY MT3
-    JSR lv_rcy
-    ASL A
-    ASL A
-    STA MT2
-    PLA
-    ORA MT2
-    RTS
-
-; ---- oPlayer1 line 816 (bank 2's im_use, first): holding goods for sale, the player's
-; room not the shop's: scrStealItem, and the shopkeeper's anger (a thief). Carry set:
-; the goods used up (im_use takes them away) ----
-sk_theft:
-    JSR kz_hsale                ; (goods or her for sale)
-    BCC skth_n
-    JSR sk_shoproom
-    BCC skth_n
-    LDA PYL
-    STA MT2
-    LDA PYH
-    STA MT3
-    LDA PXL
-    LDY PXH
-    JSR sk_roomof
-    CMP SKT2
-    BEQ skth_n
-    LDX HOLD                    ; scrStealItem, then the anger (its message last)
-    LDA ETYP-1,X
-    CMP #ET_DAMSEL
-    BNE skth_g
-    JSR kz_love                 ; (her: YOU MUST BE IN LOVE!)
-    JMP skth_a
-skth_g:
-    JSR sk_gnum
-    STY SKT3
-    JSR sk_stealit
-skth_a:
-    PHP
-    LDX #0                      ; (COME BACK HERE, THIEF!)
-    JSR sk_anger
-    PLP
-    RTS
-skth_n:
-    CLC
-    RTS
-
-; ---- oItem line 63 (bank 1's hv_step, goods for sale, in view; slot EK, its x, y in
-; EXC, EYC): the shop not dealing (no shopkeeper, a thief, a murderer; angered): free;
-; else out of the shop's room (its x, y: the slot + 8, + its origin's y): the anger (a
-; thief), free ----
-SKGOY:                          ; the goods' origin y: a bag, a pile, a box (31-33)
-    .byte 6,5,8
-sk_goods:
-    LDA SKANG
-    ORA SKCRIME
-    BNE skgo_f
-    JSR sk_shoproom
-    BCC skgo_f
-    LDX EK
-    LDA ETYP,X
-    LDY #4                      ; (the shotgun's origin y)
-    CMP #ET_GUN
-    BEQ skgo_y
-    LDY #8                      ; (the damsel's)
-    CMP #ET_DAMSEL
-    BEQ skgo_y
-    SEC
-    SBC #ET_BBAG
-    TAY
-    LDA SKGOY,Y
-    TAY
-skgo_y:
-    TYA
-    CLC
-    ADC EYCL
-    STA MT2
-    LDA EYCH
-    ADC #0
-    STA MT3
-    LDA EXCL
-    CLC
-    ADC #8
-    PHA
-    LDA EXCH
-    ADC #0
-    TAY
-    PLA
-    JSR sk_roomof
-    CMP SKT2
-    BEQ skgo_r
-    LDX #0                      ; (stolen: COME BACK HERE, THIEF!)
-    JSR sk_anger
-skgo_f:
-    LDX EK
-    LDA EFACE,X
-    AND #$7F
-    STA EFACE,X
-    LDA ETYP,X                  ; (the damsel: cost 0, KZF_SALE)
-    CMP #ET_DAMSEL
-    BNE skgo_r
-    LDA ECFL,X
-    AND #$FF-KZF_SALE
-    STA ECFL,X
-skgo_r:
-    LDX EK
-    RTS
-
-; ==========================================================================
-; The kissing parlour (step 5a; the original's "Kissing" shop): oPlayer1 lines 1632-1730
-; (the pay key), oDamsel's KISS (image_index 7: a heart and sndKiss; the animation's
-; end: SLAVE, bank 3), oItem's step for her while for sale (sk_goods), oHeart (a
-; particle, DZ_HEART). Her for sale: ECFL bit 5 (KZF_SALE: the original's cost > 0 and
-; forSale), set at her create in the shop (bank 3's dm_init). A kiss costs
-; getKissValue() = 10000 + 5000 * (level - 2) = 5000 * level; she costs three.
-; ==========================================================================
 KZ_SLAVE   = 5
 KZ_KISS    = 6
 KZ_DSKISS  = 12               ; (her kiss's sprite: bank 3's DS_KISS)
 KZF_SALE   = 32
 KZD        = $4F10            ; (her slot; the giant spider's GSCB, never at once)
-
-; ---- a level's start: the parlour's frames (KZART) to MARIA's RAM block $40, columns
-; KZC0 on in each page (the CPU writes her RAM through $C000-$FFFF) ----
-kz_art:
-    LDA #<KZART
-    STA PTR2
-    LDA #>KZART
-    STA PTR2+1
-    LDA #KZC0
-    STA PTR
-    LDA #$C0
-    STA PTR+1
-    LDX #16
-kza_p:
-    LDY #0
-kza_c:
-    LDA (PTR2),Y
-    STA (PTR),Y
-    INY
-    CPY #KZN
-    BCC kza_c
-    LDA PTR2
-    CLC
-    ADC #KZN
-    STA PTR2
-    BCC kza_n
-    INC PTR2+1
-kza_n:
-    INC PTR+1
-    DEX
-    BNE kza_p
-    RTS
-
-; ---- SKC0..2 (BCD) = a kiss's price (kz_kval: 5000 * level) or hers (kz_dval: three) ----
-kz_dval:
-    LDA GLV
-    ASL A
-    CLC
-    ADC GLV
-    JMP kz_v
-kz_kval:
-    LDA GLV
-kz_v:
-    TAX
-    LDA #0
-    STA SKC0
-    STA SKC1
-    STA SKC2
-    TXA
-    BEQ kzv_r
-    SED
-kzv_l:
-    CLC
-    LDA SKC1
-    ADC #$50
-    STA SKC1
-    LDA SKC2
-    ADC #0
-    STA SKC2
-    DEX
-    BNE kzv_l
-    CLD
-kzv_r:
-    RTS
-
-; ---- money - SKC (BCD): carry set, paid; clear, short of it (unchanged) ----
-kz_paid:
-    LDA MONEY0
-    SEC
-    SED
-    SBC SKC0
-    STA MT0
-    LDA MONEY1
-    SBC SKC1
-    STA MT1
-    LDA MONEY2
-    SBC SKC2
-    CLD
-    BCC kzpd_r
-    STA MONEY2
-    LDA MT1
-    STA MONEY1
-    LDA MT0
-    STA MONEY0
-kzpd_r:
-    RTS
-
-; ---- carry set: the player holds something for sale (goods: EFACE bit 7; the damsel:
-; KZF_SALE) ----
-kz_hsale:
-    LDX HOLD
-    BEQ kzh_n
-    LDA EFACE-1,X
-    BMI kzh_y
-    LDA ETYP-1,X
-    CMP #ET_DAMSEL
-    BNE kzh_n
-    LDA ECFL-1,X
-    AND #KZF_SALE
-    BEQ kzh_n
-kzh_y:
-    SEC
-    RTS
-kzh_n:
-    CLC
-    RTS
-
-; ---- the damsel for sale: KZD her slot, carry set (the first; one a level) ----
-kz_dfind:
-    LDX #0
-kzf_l:
-    CPX NEN
-    BCS kzh_n
-    LDA ETYP,X
-    CMP #ET_DAMSEL
-    BNE kzf_x
-    LDA ECFL,X
-    AND #KZF_SALE
-    BNE kzf_y
-kzf_x:
-    INX
-    BNE kzf_l
-kzf_y:
-    STX KZD
-    SEC
-    RTS
-
-; ---- (entry 87, and the pay) the parlour's pay key: not dead or stunned, no crime, the
-; damsel for sale, the player in the shopkeeper's room, a kissing parlour (its sign);
-; holding her, or holding nothing and within 16 of her (distance_to_object: the gap
-; between the player's box and her sDamselLeft box, x - 6 .. x + 5 by y - 8 .. y + 7).
-; Carry set: it's the parlour's ----
-kz_near:
-    LDA DEAD
-    ORA STUNNED
-    ORA SKCRIME
-    BNE kzh_n
-    JSR kz_dfind
-    BCC kzn_r
-    LDA HOLD
-    BEQ kzn_f
-    SEC
-    SBC #1
-    CMP KZD
-    BNE kzh_n
-    BEQ kzn_rm
-kzn_f:
-    JSR kz_dist16
-    BCC kzn_r
-kzn_rm:
-    JSR sk_shoproom
-    BCC kzn_r
-    LDA PYL
-    STA MT2
-    LDA PYH
-    STA MT3
-    LDA PXL
-    LDY PXH
-    JSR sk_roomof
-    CMP SKT2
-    BNE kzh_n
-    JSR msh_sign
-    CPY #6
-    BNE kzh_n
-    SEC
-kzn_r:
-    RTS
-
-; ---- carry set: the player's box within 16 of hers (dx^2 + dy^2 < 256) ----
-kz_dist16:
-    JSR ecl_pbox                ; CPL .. CPB (inclusive)
-    LDX KZD
-    LDA EXL,X                   ; her left (slot + 2) - the player's right
-    CLC
-    ADC #2
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
-    LDA MT0
-    SEC
-    SBC CPRL
-    STA MT0
-    LDA MT1
-    SBC CPRH
-    STA MT1
-    JSR kz_d16
-    BCS kzd_far
-    STA MT2
-    LDX KZD
-    LDA EXL,X                   ; the player's left - her right (slot + 13)
-    CLC
-    ADC #13
-    STA MT3
-    LDA EXH,X
-    ADC #0
-    STA MT1
-    LDA CPLL
-    SEC
-    SBC MT3
-    STA MT0
-    LDA CPLH
-    SBC MT1
-    STA MT1
-    JSR kz_d16
-    BCS kzd_far
-    ORA MT2                     ; (one side's at most: dx)
-    STA MT2
-    LDX KZD
-    LDA EYL,X                   ; her top (slot) - the player's bottom
-    SEC
-    SBC CPBL
-    STA MT0
-    LDA EYH,X
-    SBC CPBH
-    STA MT1
-    JSR kz_d16
-    BCS kzd_far
-    STA MT3
-    LDX KZD
-    LDA EYL,X                   ; the player's top - her bottom (slot + 15)
-    CLC
-    ADC #15
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
-    LDA CPTL
-    SEC
-    SBC MT0
-    STA MT0
-    LDA CPTH
-    SBC MT1
-    STA MT1
-    JSR kz_d16
-    BCS kzd_far
-    ORA MT3                     ; dy
-    TAY
-    LDA KZSQ,Y
-    LDY MT2
-    CLC
-    ADC KZSQ,Y
-    BCS kzd_far                 ; (256 or more)
-    SEC
-    RTS
-kzd_far:
-    CLC
-    RTS
-kz_d16:                         ; MT1:MT0 (signed): 0 or less: A 0; 1-15: A; else carry set
-    LDA MT1
-    BMI kz16_0
-    BNE kz16_f
-    LDA MT0
-    CMP #16
-    RTS
-kz16_0:
-    LDA #0
-    CLC
-    RTS
-kz16_f:
-    SEC
-    RTS
-KZSQ:
-    .byte 0,1,4,9,16,25,36,49,64,81,100,121,144,169,196,225
-
-; ---- (sk_pay's, no goods held: oPlayer1 lines 1636-1729) holding her: her price paid
-; (scrStealItem: YOU MUST BE IN LOVE!, the message 80 steps), or let go and "YOU NEED
-; $...!"; holding nothing: the kiss (money - its price, a life, her KISS, "NOW AIN'T SHE
-; SWEET!") or "YOU NEED $...!". Carry clear (nothing used up) ----
-kz_pay:
-    JSR kz_near
-    BCC kzp_r
-    LDA HOLD
-    BEQ kzp_kiss
-    JSR kz_dval
-    JSR kz_paid
-    BCS kzp_love
-    LDA #0                      ; (too poor: let go; the parlour's message over his)
-    STA HOLD
-    LDX #M_NEEDD
-    JSR msg_show
-    CLC
-    RTS
-kzp_love:
-    JSR kz_love
-    LDA #80
-    STA MSGT
-    CLC
-    RTS
-kzp_kiss:
-    JSR kz_kval
-    JSR kz_paid
-    BCS kzp_k
-    LDX #M_NEEDK
-    JSR msg_show
-    CLC
-    RTS
-kzp_k:
-    LDX KZD                     ; her KISS (sDamselKissL; image_index as it was)
-    LDA #KZ_KISS
-    STA ESTAT,X
-    LDA #KZ_DSKISS
-    STA EAL1,X
-    INC PLIFE
-    LDX #M_SWEET
-    JSR msg_show
-kzp_r:
-    CLC
-    RTS
-
-; ---- scrStealItem for her (held): no longer for sale, "YOU MUST BE IN LOVE!",
-; sndPickup. Carry clear ----
-kz_love:
-    LDX HOLD
-    LDA ECFL-1,X
-    AND #$FF-KZF_SALE
-    STA ECFL-1,X
-    LDX #M_LOVE
-    JSR msg_show
-    LDA #SN_PICKUP
-    JSR sfx_req
-    CLC
-    RTS
-
-; ---- (entry 90) her kiss's look (slot X, kept): floor(image_index), facing right 10 on ----
-kz_look:
-    LDA EANL,X
-    LDY #0
-kzl_t:
-    CMP #10
-    BCC kzl_m
-    SBC #10
-    INY
-    BNE kzl_t
-kzl_m:
-    TYA
-    LDY EFACE,X
-    BEQ kzl_h
-    CLC
-    ADC #10
-kzl_h:
-    TAY
-    LDA KZGLO,Y
-    STA EN0GLO,X
-    LDA KZPW,Y
-    STA EN0PW,X
-    LDA KZPG,Y
-    STA EN0PG,X
-    RTS
-
-; ---- (entry 93, her step's start: slot EK) KISS at image_index 7: a heart at (x - 8 or,
-; facing right, x + 8, y - 8) and sndKiss; for sale with hp 0 or less: the shopkeeper's
-; anger (oDamsel line 104: "HEY, ONLY I CAN DO THAT!") ----
-kz_step:
-    LDX EK
-    LDA ESTAT,X
-    CMP #KZ_KISS
-    BNE kzs_s
-    LDA EANL,X
-    CMP #70
-    BNE kzs_s
-    LDA #0
-    LDY EFACE,X
-    BEQ kzs_x
-    LDA #16
-kzs_x:
-    CLC
-    ADC EXL,X
-    STA DZSXL
-    LDA EXH,X
-    ADC #0
-    STA DZSXH
-    LDA EYL,X
-    STA DZSYL
-    LDA EYH,X
-    STA DZSYH
-    LDA #DZ_HEART
-    STA DZSK
-    LDA #1
-    STA DZSN
-    JSR dz_spawn
-    LDA #SN_KISS
-    JSR sfx_req
-kzs_s:
-    LDX EK
-    LDA ECFL,X
-    AND #KZF_SALE
-    BEQ kzs_r
-    LDA EHP,X
-    BMI kzs_a
-    BNE kzs_r
-kzs_a:
-    LDX #4
-    JSR sk_anger
-kzs_r:
-    LDX EK
-    RTS
-
-; ---- (bank 3's FOLLOW, entry 78) sqrt(dist^2) in 8.8 (dist^2 in SKDL/SKDH, under 1024): SKT1.SKT0 = isqrt(dist^2
-; * 65536), bit by bit (16 rounds) ----
-sk_sqrt:
-    LDA #0
-    STA SQN0
-    STA SQN1
-    STA SQR0
-    STA SQR1
-    STA SQR2
-    STA SKT0
-    STA SKT1
-    LDA SKDL
-    STA SQN2
-    LDA SKDH
-    STA SQN3
-    LDY #16
-sqt_l:
-    LDX #2                      ; R = R * 4 + N's top two bits; N * 4
-sqt_s:
-    ASL SQN0
-    ROL SQN1
-    ROL SQN2
-    ROL SQN3
-    ROL SQR0
-    ROL SQR1
-    ROL SQR2
-    DEX
-    BNE sqt_s
-    ASL SKT0                    ; Q * 2; T = Q * 2 + 1 (in SKT2, SKT3, SQT2)
-    ROL SKT1
-    LDA SKT0
-    ASL A
-    STA SKT2
-    LDA SKT1
-    ROL A
-    STA SKT3
-    LDA #0
-    ROL A
-    STA SQT2
-    LDA SKT2
-    ORA #1
-    STA SKT2
-    LDA SQR0                    ; R >= T: R - T, Q + 1
-    CMP SKT2
-    LDA SQR1
-    SBC SKT3
-    LDA SQR2
-    SBC SQT2
-    BCC sqt_n
-    LDA SQR0
-    SBC SKT2
-    STA SQR0
-    LDA SQR1
-    SBC SKT3
-    STA SQR1
-    LDA SQR2
-    SBC SQT2
-    STA SQR2
-    INC SKT0
-sqt_n:
-    DEY
-    BNE sqt_l
-    RTS
-
 SKT0       = $4F0C            ; (src/shopkeeper.asm's temporaries)
 SKT1       = $4F0D
 SKT2       = $4F0E
@@ -5066,404 +4214,11 @@ SQR0       = $4F18
 SQR1       = $4F19
 SQR2       = $4F1A
 SQT2       = $4F1B
-
-; ==========================================================================
-; scrInitLevel: a murderer or a thief: a shopkeeper at the exit (x, y of its cell),
-; status PATROL, made after the level's enemies (his stream lfsr_seed(his slot): (slot +
-; 1) * $9E37); sk_init (bank 3, en_einit's pass) makes the rest of him; his room is no
-; shop ($FF, after it). The exit: the logic map's bit 8.
-; ==========================================================================
-sk_exitman:
-    LDY #0                      ; the exit's cell
-skx_r:
-    LDA LMROWLO,Y
-    STA PTR3
-    LDA LMROWHI,Y
-    STA PTR3+1
-    STY MT3
-    LDY #0
-skx_c:
-    LDA (PTR3),Y
-    AND #8
-    BNE skx_f
-    INY
-    CPY #LW
-    BCC skx_c
-    LDY MT3
-    INY
-    CPY #LH
-    BCC skx_r
-    RTS
-skx_f:
-    STY MT2                     ; column MT2, row MT3
-    JSR en_new
-    BCS skx_n
-    LDA #ET_SHOP
-    STA ETYP,X
-    LDA #4                      ; PATROL
-    STA ESTAT,X
-    LDA #1
-    STA EACT,X
-    LDA MT2                     ; x = column * 16, y = row * 16
-    STA EXL,X
-    LDA #0
-    STA EXH,X
-    LDY #4
-skx_x:
-    ASL EXL,X
-    ROL EXH,X
-    DEY
-    BNE skx_x
-    LDA MT3
-    STA EYL,X
-    LDA #0
-    STA EYH,X
-    LDY #4
-skx_y:
-    ASL EYL,X
-    ROL EYH,X
-    DEY
-    BNE skx_y
-    LDA #0                      ; his stream: (slot + 1) * $9E37
-    STA ERNL,X
-    STA ERNH,X
-    INX
-    STX MT2
-    DEX
-skx_m:
-    LDA ERNL,X
-    CLC
-    ADC #$37
-    STA ERNL,X
-    LDA ERNH,X
-    ADC #$9E
-    STA ERNH,X
-    DEC MT2
-    BNE skx_m
-    LDA #$FF                    ; (ESTRT: a new run for en_grav)
-    STA ESTRT,X
-skx_n:
-    RTS
-
-; ==========================================================================
-; Messages (step 4): global.message, global.message2 in the HUD row (the fixed bank's
-; DLIs and DLL). A message's stream (stbuild.MESSAGES) to the two lines' glyph codes
-; (MSGB1, MSGB2), centred as the original's (x = 160 - 4 n in 320 pixels: 80 - 2 n in
-; the list's), each line one or two headers (20 a header) in MSGL1 / MSGL2. PTR, PTR2,
-; PTR3 are kept (a blast's pass may be the caller).
-; ==========================================================================
 SKWHY      = $7F86            ; (the anger's why: the bullet box's bytes, free here)
 MSGD       = $7F87            ; (msg_show: a digit put yet)
 GSNAKE     = $7E67            ; (the generator's: snakePit; darkLevel bit 0)
 GDARK      = $7EC0
 GK_SIGN    = 15               ; (the grid's kind for oSign; its sprite in bits 5-7)
-msg_anger:                      ; (entry 84: X why) his crimes for a murderer
-    LDA SKCRIME
-    BPL msg_anger2
-    LDX #3
-msg_anger2:
-    CPX #4                      ; (4: HEY, ONLY I CAN DO THAT!)
-    BNE mag_t
-    LDX #M_ONLYI
-    BNE msg_show
-mag_t:
-    TXA
-    CLC
-    ADC #M_THIEF
-    TAX
-msg_show:
-    LDA PTR                     ; (kept)
-    PHA
-    LDA PTR+1
-    PHA
-    LDA PTR2
-    PHA
-    LDA PTR2+1
-    PHA
-    LDA PTR3
-    PHA
-    LDA PTR3+1
-    PHA
-    CPX #M_WELCOME              ; the kissing parlour's welcome (its price, the pay key)
-    BNE msh_b
-    JSR msh_sign
-    LDX #M_WELCOME
-    CPY #6
-    BNE msh_x
-    LDX #M_KISSWEL
-    BNE msh_x
-msh_b:
-    CPX #M_BUY                  ; the damsel's price when she's held
-    BNE msh_x
-    LDY HOLD
-    BEQ msh_x
-    LDA ETYP-1,Y
-    CMP #ET_DAMSEL
-    BNE msh_x
-    LDX #M_DMBUY
-msh_x:
-    LDA MSGMT,X
-    STA MSGT
-    LDA MSGML,X
-    STA PTR2
-    LDA MSGMH,X
-    STA PTR2+1
-    LDA #<MSGB1
-    STA PTR3
-    LDA #>MSGB1
-    STA PTR3+1
-    LDA #0
-    STA MSGC
-msh_l:
-    JSR msh_get
-    CMP #$FF
-    BEQ msh_e
-    CMP #$FE
-    BEQ msh_2
-    CMP #$F0
-    BCS msh_sp
-    JSR msh_put
-    JMP msh_l
-msh_2:
-    JSR msh_line                ; line 1 done: its list; line 2 next
-    LDA #<MSGB2
-    STA PTR3
-    LDA #>MSGB2
-    STA PTR3+1
-    LDA #0
-    STA MSGC
-    JMP msh_l
-msh_e:
-    JSR msh_line
-    PLA
-    STA PTR3+1
-    PLA
-    STA PTR3
-    PLA
-    STA PTR2+1
-    PLA
-    STA PTR2
-    PLA
-    STA PTR+1
-    PLA
-    STA PTR
-    RTS
-msh_sp:                         ; a part: the name, the shop, the goods, the cost, a
-    CMP #$F4                    ;   kiss's price, the damsel's
-    BCC msh_s0
-    BNE msh_f5
-    JSR kz_kval
-    JMP msh_skc
-msh_f5:
-    JSR kz_dval
-    JMP msh_skc
-msh_s0:
-    CMP #$F3
-    BEQ msh_cost
-    TAX
-    LDA PTR2                    ; (the stream kept)
-    PHA
-    LDA PTR2+1
-    PHA
-    CPX #$F0
-    BNE msh_s1
-    LDY SKWEL                   ; his name (SKWEL: 1-32)
-    DEY
-    LDA MSGNL,Y
-    LDX MSGNH,Y
-    JMP msh_sub
-msh_s1:
-    CPX #$F1
-    BNE msh_s2
-    JSR msh_sign                ; the shop's type (its sign)
-    LDA MSGSL,Y
-    LDX MSGSH,Y
-    JMP msh_sub
-msh_s2:
-    JSR sk_gnum                 ; the goods held: its text by the level (past 2: the other)
-    TYA
-    ASL A
-    TAY
-    LDA GLV
-    CMP #3
-    BCC msh_g2
-    INY
-msh_g2:
-    LDA MSGGL,Y
-    LDX MSGGH,Y
-msh_sub:
-    STA PTR2
-    STX PTR2+1
-msh_sl:
-    JSR msh_get
-    CMP #$FF
-    BEQ msh_se
-    JSR msh_put
-    JMP msh_sl
-msh_se:
-    PLA
-    STA PTR2+1
-    PLA
-    STA PTR2
-    JMP msh_l
-msh_cost:                       ; the held goods' cost, its digits (no leading zeros)
-    JSR sk_gnum
-    STY SKT3
-    JSR sk_cost
-msh_skc:
-    LDA #0
-    STA MSGD
-    LDA SKC2
-    JSR msh_bcd
-    LDA SKC1
-    JSR msh_bcd
-    LDA SKC0
-    JSR msh_bcd
-    JMP msh_l
-msh_bcd:
-    PHA
-    LSR A
-    LSR A
-    LSR A
-    LSR A
-    JSR msh_dig
-    PLA
-    AND #15
-msh_dig:
-    BNE msh_d1
-    LDX MSGD
-    BEQ msh_dr
-msh_d1:
-    INC MSGD
-    CLC
-    ADC #16                     ; ("0" is 48: code 16)
-    JMP msh_put
-msh_dr:
-    RTS
-msh_get:
-    LDY #0
-    LDA (PTR2),Y
-    INC PTR2
-    BNE msh_gr
-    INC PTR2+1
-msh_gr:
-    RTS
-msh_put:
-    LDY MSGC
-    CPY #40
-    BCS msh_pr
-    STA (PTR3),Y
-    INC MSGC
-msh_pr:
-    RTS
-msh_line:                       ; the line just made (PTR3, MSGC chars): its list (line 1:
-    LDA PTR3                    ;   MSGL1, palette 6; line 2: MSGL2, palette 7)
-    CMP #<MSGB1
-    BNE msl_2
-    LDA #<MSGL1
-    STA PTR
-    LDA #>MSGL1
-    STA PTR+1
-    LDA #$C0
-    BNE msl_go
-msl_2:
-    LDA #<MSGL2
-    STA PTR
-    LDA #>MSGL2
-    STA PTR+1
-    LDA #$E0
-msl_go:
-    STA MT3                     ; (the palette's bits)
-    LDA MSGC                    ; x = 80 - 2 n
-    ASL A
-    STA MT2
-    LDA #80
-    SEC
-    SBC MT2
-    STA MT2
-    LDY #0
-    LDA MSGC
-    BEQ msl_end
-    CMP #21
-    BCC msl_one
-    LDA #20                     ; two headers: 20, then the rest at x + 80
-    JSR msl_hdr
-    LDA PTR3
-    CLC
-    ADC #20
-    STA PTR3
-    LDA MT2
-    CLC
-    ADC #80
-    STA MT2
-    LDA MSGC
-    SEC
-    SBC #20
-msl_one:
-    JSR msl_hdr
-msl_end:
-    LDA #0                      ; the list's end
-    STA (PTR),Y
-    INY
-    STA (PTR),Y
-    RTS
-msl_hdr:                        ; a header of A chars at PTR3, x MT2 (Y: its place)
-    STA MT1
-    LDA PTR3
-    STA (PTR),Y
-    INY
-    LDA #$60                    ; (indirect; 320A's write mode 0)
-    STA (PTR),Y
-    INY
-    LDA PTR3+1
-    STA (PTR),Y
-    INY
-    LDA #32
-    SEC
-    SBC MT1
-    AND #31
-    ORA MT3
-    STA (PTR),Y
-    INY
-    LDA MT2
-    STA (PTR),Y
-    INY
-    RTS
-
-; ---- the shop's type (Y): its sign's sprite in the generator's grid (GK_SIGN, bits 5-7:
-; levelbuild.SIGN_SPR's order); PTR used (msg_show keeps it) ----
-msh_sign:
-    LDY #0
-mss_r:
-    LDA MGRL,Y
-    STA PTR
-    LDA MGRH,Y
-    STA PTR+1
-    STY MT3
-    LDY #0
-mss_c:
-    LDA (PTR),Y
-    AND #31
-    CMP #GK_SIGN
-    BEQ mss_f
-    INY
-    CPY #LW
-    BCC mss_c
-    LDY MT3
-    INY
-    CPY #LH
-    BCC mss_r
-    LDY #0
-    RTS
-mss_f:
-    LDA (PTR),Y
-    LSR A
-    LSR A
-    LSR A
-    LSR A
-    LSR A
-    TAY
-    RTS
 
 ; ---- the feelings (oPlayer1's alarms 0 and 1, set by scrInitLevel: 10 steps on with a
 ; feature): dark: "I CAN'T SEE A THING!" (and alarm 1 in 210: the snake pit's then);
@@ -5477,7 +4232,8 @@ lv_feel:
     AND #1
     BEQ lvf_s
     LDX #M_DARK
-    JSR msg_show
+    LDA #81
+    JSR dm_call
     LDA #210
     STA FEELT1
     RTS
@@ -5490,6 +4246,1537 @@ lvf_s:
     LDA GSNAKE
     BEQ lvf_r
     LDX #M_SNAKES
-    JMP msg_show
+    LDA #81
+    JMP dm_call
 lvf_r:
     RTS
+
+
+; ---- distance_to_object(oCharacter) < 90 (from the fixed bank: the spiders') ----
+en_dist90:
+    LDX EK
+    LDA #9                      ; the enemy's box: top, bottom offsets
+    STA ET1
+    LDA #0
+    STA ET0
+    LDA ETYP,X
+    CMP #ET_SPIDER
+    BNE edd_box
+    LDA #15
+    STA ET1
+    LDA ESPR,X
+    BEQ edd_box
+    LDA #5
+    STA ET0
+edd_box:
+    JSR pl_bx                   ; BXL/BXR: the player's box (X = PSPR)
+edd_x:
+    LDA BXL                     ; dx: (ex - pR) if positive, or (pL - (ex + 15))
+    JSR x_plus                  ;   MT = px + BXL (pL)
+    LDA MT0
+    STA QX1L
+    LDA MT1
+    STA QX1H
+    LDA BXR
+    JSR x_plus                  ; pR
+    LDA EXCL                    ; ex - pR
+    SEC
+    SBC MT0
+    STA MT0
+    LDA EXCH
+    SBC MT1
+    STA MT1
+    BMI edd_x2
+    JSR edd_small               ; (90 or more: returns from en_dist90, carry clear)
+    STA QY1L                    ; dx
+    JMP edd_y
+edd_x2:
+    LDA EXCL                    ; pL - (ex + 15)
+    CLC
+    ADC #15
+    STA ET1
+    LDA EXCH
+    ADC #0
+    STA MP0
+    LDA QX1L
+    SEC
+    SBC ET1
+    STA MT0
+    LDA QX1H
+    SBC MP0
+    STA MT1
+    BMI edd_x0
+    JSR edd_small               ; (90 or more: returns from en_dist90, carry clear)
+    STA QY1L
+    JMP edd_y
+edd_x0:
+    LDA #0
+    STA QY1L
+edd_y:
+    LDX EK                      ; (the enemy's box rows again: ET1 was used)
+    LDA #9
+    STA ET1
+    LDA ETYP,X
+    CMP #ET_SPIDER
+    BNE edd_y0
+    LDA #15
+    STA ET1
+edd_y0:
+    LDX PSPR                    ; dy: (ey + top - pB) or (pT - (ey + bottom))
+    LDA PBB,X
+    CLC
+    ADC PYL
+    STA MP0
+    LDA PBB,X
+    BMI edd_yb
+    LDA PYH
+    ADC #0
+    JMP edd_yc
+edd_yb:
+    LDA PYH
+    ADC #$FF
+edd_yc:
+    STA MP1                     ; pB
+    LDA EYCL
+    CLC
+    ADC ET0
+    STA MT0
+    LDA EYCH
+    ADC #0
+    STA MT1
+    LDA MT0
+    SEC
+    SBC MP0
+    STA MT0
+    LDA MT1
+    SBC MP1
+    STA MT1
+    BMI edd_y2
+    JSR edd_small               ; (90 or more: returns from en_dist90, carry clear)
+    JMP edd_sq
+edd_y2:
+    LDX PSPR                    ; pT - (ey + bottom)
+    LDA PBT,X
+    CLC
+    ADC PYL
+    STA MP0
+    LDA PBT,X
+    BMI edd_yt
+    LDA PYH
+    ADC #0
+    JMP edd_yd
+edd_yt:
+    LDA PYH
+    ADC #$FF
+edd_yd:
+    STA MP1
+    LDA EYCL
+    CLC
+    ADC ET1
+    STA MT0
+    LDA EYCH
+    ADC #0
+    STA MT1
+    LDA MP0
+    SEC
+    SBC MT0
+    STA MT0
+    LDA MP1
+    SBC MT1
+    STA MT1
+    BMI edd_y0b
+    JSR edd_small               ; (90 or more: returns from en_dist90, carry clear)
+    JMP edd_sq
+edd_y0b:
+    LDA #0
+edd_sq:
+    TAY                         ; dx^2 + dy^2 < 8100
+    LDX QY1L
+    LDA SQL,X
+    CLC
+    ADC SQL,Y
+    STA MT0
+    LDA SQH,X
+    ADC SQH,Y
+    CMP #>8100
+    BCC edd_yes
+    BNE edd_no
+    LDA MT0
+    CMP #<8100
+    BCC edd_yes
+edd_no:
+    CLC
+    RTS
+edd_yes:
+    SEC
+    RTS
+edd_small:                      ; MT (>= 0): carry set and A = MT if under 90
+    LDA MT1
+    BNE eds_no
+    LDA MT0
+    CMP #90
+    BCS eds_no
+    SEC
+    RTS
+eds_no:
+    PLA                         ; out of en_dist90 too
+    PLA
+    CLC
+    RTS
+
+; ---- the enemies at a level's start (en_init's body, from the fixed bank) ----
+en_init:
+    LDX LVNEN
+    STX NEN
+    DEX
+    BMI eni_done
+eni_l:
+    LDA EN0T,X
+    STA ETYP,X
+    LDA EN0XL,X
+    STA EXL,X
+    LDA EN0XH,X
+    STA EXH,X
+    LDA EN0YL,X
+    STA EYL,X
+    LDA EN0YH,X
+    STA EYH,X
+    LDA EN0VXL,X
+    STA EVXL,X
+    LDA EN0VXH,X
+    STA EVXH,X
+    LDA #0
+    STA EVYL,X
+    STA EVYH,X
+    STA ESTAT,X
+    STA ECNT,X
+    STA EANL,X
+    STA EANH,X
+    STA EACT,X
+    STA EAL0,X
+    STA EAL1,X
+    LDA EN0F,X
+    STA EFACE,X
+    LDA #0
+    STA NSPID
+    LDA #$FF                    ; (ebase's cache: no x or y is $FFxx)
+    STA ECKXH
+    STA ECKYH
+    STA NBCX
+    LDA #0
+    STA ESPR,X
+    LDA #$FF                    ; (a new run for en_grav)
+    STA ESTRT,X
+    LDA #1
+    STA EHP,X
+    LDA EN0RL,X
+    STA ERNL,X
+    LDA EN0RH,X
+    STA ERNH,X
+    DEX
+    BPL eni_l
+eni_done:
+    RTS
+
+; ==== the explosion's terrain part (from bank 1, O12; ar_new and ex_meet copied) ====
+EXA0L      = $4E2B            ; the box: x0, x1, y0, y1 (inclusive)
+EXA0H      = $4E2C
+EXA1L      = $4E2D
+EXA1H      = $4E2E
+EYA0L      = $4E2F
+EYA0H      = $4E30
+EYA1L      = $4E31
+EYA1H      = $4E32
+EXCX0      = $4E33            ; its cells: columns, rows (inclusive)
+EXCX1      = $4E34
+EXCY0      = $4E35
+EXCY1      = $4E36
+EXT        = $4E37            ; a thing's offset in GOFF; the solids left
+EXN        = $4E38
+EXSL       = $4E39            ; GSOL's pointer
+EXSH       = $4E3A
+EXCHG      = $4E3B            ; the terrain changed
+OB0L       = $4E3C            ; another box (inclusive): x0, x1, y0, y1
+OB0H       = $4E3D
+OB1L       = $4E3E
+OB1H       = $4E3F
+OC0L       = $4E40
+OC0H       = $4E41
+OC1L       = $4E42
+OC1H       = $4E43
+EXQ        = $4E44            ; a cell's column, row
+EXR        = $4E45
+EXI        = $4E46            ; the slot looked at
+ARI        = $4E99
+TK_CHUNK   = 5
+TK_NUGGET  = 6
+; ---- solids in it (anywhere in the level), in the order made ----
+ex_solids:
+    ; (anywhere: the original's test is isLevel("rTutorial") or in the view +-16, and
+    ;   isLevel takes no argument: true in every level)
+exs_go:
+    JSR ex_cells                ; its cells
+    LDX EK                      ; once a solid could be met: its first step, or one left
+    LDA ESTAT,X
+    AND #1
+    BEQ exs_scan
+    JSR ex_destroyable
+    BCC exs_blocks
+exs_scan:
+    LDX EK
+    LDA ESTAT,X
+    ORA #1
+    STA ESTAT,X
+    JSR ex_gsol
+exs_blocks:
+    LDA #95                    ;@PROF
+    STA MARK                  ;@PROF
+    JMP ex_pblocks
+exs_r:
+    RTS
+
+ex_cells:                       ; EXCX0..1, EXCY0..1 from the box (0 at least)
+    LDA EXA0H
+    BMI exc_x0
+    LDA EXA0L
+    STA MT0
+    LDA EXA0H
+    JSR ex_div16
+    JMP exc_x1
+exc_x0:
+    LDA #0
+exc_x1:
+    STA EXCX0
+    LDA EXA1L
+    STA MT0
+    LDA EXA1H
+    JSR ex_div16
+    STA EXCX1
+    LDA EYA0H
+    BMI exc_y0
+    LDA EYA0L
+    STA MT0
+    LDA EYA0H
+    JSR ex_div16
+    JMP exc_y1
+exc_y0:
+    LDA #0
+exc_y1:
+    STA EXCY0
+    LDA EYA1L
+    STA MT0
+    LDA EYA1H
+    JSR ex_div16
+    STA EXCY1
+    RTS
+ex_div16:                       ; (A:MT0) / 16
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    STA MT1
+    LDA MT0
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    ORA MT1
+    RTS
+
+ex_destroyable:                 ; carry set if a cell in range is solid and not invincible
+    LDA EXCY0
+    STA EXR
+exd_r:
+    LDA EXR
+    CMP #LH
+    BCS exd_no
+    TAX
+    LDA LMROWLO,X
+    STA PTR
+    LDA LMROWHI,X
+    STA PTR+1
+    LDA MGRL,X
+    STA PTR2
+    LDA MGRH,X
+    CLC
+    ADC #$0A
+    STA PTR2+1
+    LDY EXCX0
+exd_c:
+    CPY #LW
+    BCS exd_nr
+    LDA (PTR),Y
+    AND #1
+    BEQ exd_nc
+    LDA (PTR2),Y
+    AND #1
+    BEQ exd_yes
+exd_nc:
+    INY
+    CPY EXCX1
+    BEQ exd_c
+    BCC exd_c
+exd_nr:
+    INC EXR
+    LDA EXR
+    CMP EXCY1
+    BEQ exd_r
+    BCC exd_r
+exd_no:
+    CLC
+    RTS
+exd_yes:
+    SEC
+    RTS
+
+exg_r0:
+    RTS
+
+ex_gsol:                        ; GSOL in order: each solid in the box (not a push block);
+    LDA EXCY0                   ;   only the chunks with a solid in its rows and columns
+    CMP #LH
+    BCS exg_r0
+    LDA EXCX0
+    CMP #XGW
+    BCS exg_r0
+    LDA #0
+    STA XMKL
+    STA XMKH
+    STA XCOL
+    STA XCOH
+    LDA EXCY1
+    CMP #LH
+    BCC exg_y1
+    LDA #LH-1
+exg_y1:
+    LSR A
+    STA XMT
+    LDA EXCY0
+    LSR A
+    TAX
+exg_ry:
+    LDA XRML,X
+    ORA XMKL
+    STA XMKL
+    LDA XRMH,X
+    ORA XMKH
+    STA XMKH
+    CPX XMT
+    INX
+    BCC exg_ry
+    LDA EXCX1
+    CMP #XGW
+    BCC exg_x1
+    LDA #XGW-1
+exg_x1:
+    STA XMT
+    LDX EXCX0
+exg_rx:
+    LDA XCML,X
+    ORA XCOL
+    STA XCOL
+    LDA XCMH,X
+    ORA XCOH
+    STA XCOH
+    CPX XMT
+    INX
+    BCC exg_rx
+    LDA XMKL
+    AND XCOL
+    STA XMKL
+    LDA XMKH
+    AND XCOH
+    STA XMKH
+    LDA XMT                     ; the columns' width (their end, clamped, less EXCX0, + 1)
+    SEC
+    SBC EXCX0
+    CLC
+    ADC #1
+    STA XBH
+    LDA EXCY1                   ; the rows' height (the same)
+    CMP #LH
+    BCC exg_h1
+    LDA #LH-1
+exg_h1:
+    SEC
+    SBC EXCY0
+    CLC
+    ADC #1
+    STA XNX
+    LDA #0
+    STA XMC
+exg_ch:
+    LDA XMKL
+    ORA XMKH
+    BNE exg_ch1
+exg_r:
+    RTS
+exg_ch1:
+    LSR XMKH
+    ROR XMKL
+    BCC exg_chn
+    LDA XMC                     ; its first entry, e = 64 c: count = N - e, at most 64
+    LSR A
+    LSR A
+    STA MT3
+    LDA XMC
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    STA MT2
+    LDA GNSOL
+    SEC
+    SBC MT2
+    TAY
+    LDA GNSOLH
+    SBC MT3
+    BCC exg_r                   ; (past the last)
+    BNE exg_64
+    CPY #65
+    BCC exg_cn
+exg_64:
+    LDY #64
+exg_cn:
+    STY XMT                     ; (its entries)
+    TYA
+    BEQ exg_chn
+    ASL MT2                     ; GSOL + 2 e
+    ROL MT3
+    LDA MT2
+    CLC
+    ADC #<GSOL
+    STA XCOL
+    STA PTR2
+    LDA MT3
+    ADC #>GSOL
+    STA XCOH
+    STA PTR2+1
+    LDY #0
+exg_tl:                         ; in the box's columns ($FF, destroyed: no) and rows?
+    LDA (PTR2),Y
+    SEC
+    SBC EXCX0
+    CMP XBH
+    BCS exg_tn
+    INY
+    LDA (PTR2),Y
+    DEY
+    SEC
+    SBC EXCY0
+    CMP XNX
+    BCC exg_th
+exg_tn:
+    INY
+    INY
+    DEC XMT
+    BNE exg_tl
+exg_chn:
+    INC XMC
+    JMP exg_ch
+exg_th:                         ; the old code for this one entry
+    STY XBL
+    TYA
+    CLC
+    ADC XCOL
+    STA EXSL
+    LDA XCOH
+    ADC #0
+    STA EXSH
+    LDA #1
+    STA MT2
+    LDA #0
+    STA MT3
+    JSR exg_l
+    LDA XCOL
+    STA PTR2
+    LDA XCOH
+    STA PTR2+1
+    LDY XBL
+    JMP exg_tn
+
+exg_l:
+    LDA MT2
+    ORA MT3
+    BNE exg_one
+    RTS
+exg_one:
+    LDA EXSL
+    STA PTR2
+    LDA EXSH
+    STA PTR2+1
+    LDY #0
+    LDA (PTR2),Y
+    CMP #$FF
+    BEQ exg_n
+    CMP EXCX0                   ; its cell in the range
+    BCC exg_n
+    BEQ exg_x
+    CMP EXCX1
+    BEQ exg_x
+    BCS exg_n
+exg_x:
+    STA EXQ
+    INY
+    LDA (PTR2),Y
+    CMP EXCY0
+    BCC exg_n
+    BEQ exg_y
+    CMP EXCY1
+    BEQ exg_y
+    BCS exg_n
+exg_y:
+    STA EXR
+    TAX                         ; a push block's entry: theirs is the blocks' list
+    LDA MGRL,X
+    STA PTR
+    LDA MGRH,X
+    STA PTR+1
+    LDY EXQ
+    LDA (PTR),Y
+    AND #31
+    CMP #GK_PUSH
+    BEQ exg_n
+    JSR ex_solid
+exg_n:
+    LDA EXSL
+    CLC
+    ADC #2
+    STA EXSL
+    BCC exg_d
+    INC EXSH
+exg_d:
+    LDA MT2
+    BNE exg_d1
+    DEC MT3
+exg_d1:
+    DEC MT2
+    JMP exg_l
+
+; the solid at (EXQ, EXR), entry at PTR2: the overhangs above and below go; not
+; invincible: destroyed
+ex_solid:
+    LDA #90                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA MT2                     ; (the loop's count, kept)
+    PHA
+    LDA MT3
+    PHA
+    LDA EXR                     ; the cell above: its overhang
+    BEQ exs_nab
+    SEC
+    SBC #1
+    JSR ex_ovh
+exs_nab:
+    LDA EXR                     ; the cell below
+    CLC
+    ADC #1
+    CMP #LH
+    BCS exs_nbl
+    JSR ex_ovh
+exs_nbl:
+    LDX EXR                     ; invincible: stays
+    LDA MGRL,X
+    STA PTR
+    LDA MGRH,X
+    CLC
+    ADC #$0A
+    STA PTR+1
+    LDY EXQ
+    LDA (PTR),Y
+    AND #1
+    BEQ mfb_007
+    JMP exs_done
+mfb_007:
+    LDA (PTR),Y                 ; a shop's wall: the shopkeeper's anger (oSolid's
+    AND #2                      ;   destroy: a vandal)
+    BEQ exs_nw
+    LDA #1
+    JSR ex_anger
+exs_nw:
+    LDA EXSL                    ; destroyed: GSOL's x $FF
+    STA PTR2
+    LDA EXSH
+    STA PTR2+1
+    LDY #0
+    LDA #$FF
+    STA (PTR2),Y
+    LDX EXR                     ; its kind, then the grid's cell empty
+    LDA MGRL,X
+    STA PTR
+    LDA MGRH,X
+    STA PTR+1
+    LDY EXQ
+    LDA (PTR),Y
+    STA EXT
+    LDA #0
+    STA (PTR),Y
+    LDA #91                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA #12                     ; its rubble: 12 numbers (3 pieces, 4 rand(0,8) each)
+    JSR ex_burn
+    LDA #92                    ;@PROF
+    STA MARK                  ;@PROF
+    LDA EXT                     ; an arrow trap: its arrow, if not fired
+    AND #31
+    CMP #GK_ARROWL
+    BEQ exs_trap
+    CMP #GK_ARROWR
+    BNE exs_ntrap
+exs_trap:
+    JSR tt_gone
+exs_ntrap:
+    LDA EXT                     ; a gold brick: 3 chunks (7 numbers each); a big one a
+    AND #31                     ;   nugget too
+    CMP #GK_BRICK
+    BNE exs_lm
+    LDA EXT
+    AND #$E0
+    CMP #GV_GOLD
+    BNE exs_gb
+    JSR ex_gold3
+    JMP exs_lm
+exs_gb:
+    CMP #GV_GOLDBIG
+    BNE exs_lm
+    JSR ex_gold3
+    LDA #TK_NUGGET
+    JSR ex_gold
+exs_lm:
+    LDA #93                    ;@PROF
+    STA MARK                  ;@PROF
+    LDX EXR                     ; the logic map: not solid
+    LDA LMROWLO,X
+    STA PTR
+    LDA LMROWHI,X
+    STA PTR+1
+    LDY EXQ
+    LDA (PTR),Y
+    AND #$FE
+    STA (PTR),Y
+    LDX EXQ                     ; (the loose checks' rectangle: bank 4)
+    LDY EXR
+    JSR br_add
+    LDA EXQ
+    STA CFX
+    LDA EXR
+    STA CFY
+    JSR cell_fix
+    LDA #1
+    STA EXCHG
+    STA TRCHK                   ; (treasure it held, or stood on: loose now?)
+    LDA EXR                     ; spikes on it go
+    BEQ exs_done
+    SEC
+    SBC #1
+    TAX
+    LDA MGRL,X
+    STA PTR
+    LDA MGRH,X
+    STA PTR+1
+    LDY EXQ
+    LDA (PTR),Y
+    AND #31
+    CMP #GK_SPIKES
+    BNE exs_done
+    LDA #0
+    STA (PTR),Y
+    LDA LMROWLO,X               ; (the logic map: no spikes)
+    STA PTR
+    LDA LMROWHI,X
+    STA PTR+1
+    LDA (PTR),Y
+    AND #$CF
+    STA (PTR),Y
+    LDA EXQ
+    STA CFX
+    STX CFY
+    JSR cell_fix
+exs_done:
+    LDA #94                    ;@PROF
+    STA MARK                  ;@PROF
+    PLA
+    STA MT3
+    PLA
+    STA MT2
+    RTS
+
+ex_ovh:                         ; row A, column EXQ: its overhang goes (drawn again)
+    STA CFY
+    TAX
+    LDA MGRL,X
+    STA PTR
+    LDA MGRH,X
+    CLC
+    ADC #$0A
+    STA PTR+1
+    LDY EXQ
+    LDA (PTR),Y
+    AND #$60
+    BEQ exo_n
+    LDA (PTR),Y
+    AND #$9F
+    STA (PTR),Y
+    STY CFX
+    JSR cell_fix
+    LDA #1
+    STA EXCHG
+exo_n:
+    RTS
+
+; ---- a gold brick's gold (oBrick's destroy event): 3 chunks; each at (x + 8 + rand(0,4) -
+; rand(0,4), y + 8 + the same), xVel rand(0,3) - rand(0,3), yVel rand(2,4) ----
+ex_gold3:
+    LDA #3
+    STA EXN
+exg3_l:
+    LDA #TK_CHUNK
+    JSR ex_gold
+    DEC EXN
+    BNE exg3_l
+    RTS
+ex_gold:                        ; one piece of kind A at cell (EXQ, EXR)
+    STA TRMK
+    LDA #0
+    STA TRMXH
+    STA TRMYH
+    LDA EXQ                     ; x + 8
+    ASL A
+    ROL TRMXH
+    ASL A
+    ROL TRMXH
+    ASL A
+    ROL TRMXH
+    ASL A
+    ROL TRMXH
+    ORA #8
+    STA TRMXL
+    LDA EXR
+    ASL A
+    ROL TRMYH
+    ASL A
+    ROL TRMYH
+    ASL A
+    ROL TRMYH
+    ASL A
+    ROL TRMYH
+    ORA #8
+    STA TRMYL
+    JSR exg_d4                  ; + rand(0,4) - rand(0,4)
+    CLC
+    ADC TRMXL
+    STA TRMXL
+    TYA
+    ADC TRMXH
+    STA TRMXH
+    JSR exg_d4
+    CLC
+    ADC TRMYL
+    STA TRMYL
+    TYA
+    ADC TRMYH
+    STA TRMYH
+    LDA #4                      ; xVel rand(0,3) - rand(0,3)
+    JSR lr_rand
+    STA TRMVX
+    LDA #4
+    JSR lr_rand
+    STA MT2
+    LDA TRMVX
+    SEC
+    SBC MT2
+    STA TRMVX
+    LDA #3                      ; yVel rand(2,4)
+    JSR lr_rand
+    CLC
+    ADC #2
+    STA TRMVY
+    LDA #SH_TRMAKE
+    JMP th_call
+exg_d4:                         ; rand(0,4) - rand(0,4): A low, Y its sign ($00/$FF)
+    LDA #5
+    JSR lr_rand
+    STA MT2
+    LDA #5
+    JSR lr_rand
+    STA MT3
+    LDA MT2
+    SEC
+    SBC MT3
+    LDY #0
+    BCS exg_p
+    LDY #$FF
+exg_p:
+    RTS
+
+ex_burn:                        ; A numbers from the level stream (what the cart doesn't make):
+    STA EXN                     ;   the stream stepped for all but the last (lr_rand's
+    DEC EXN                     ;   range only for the last, as before)
+    BEQ exbn_last
+exbn_l:
+    LSR LRNH
+    ROR LRNL
+    BCC exbn_n
+    LDA LRNH
+    EOR #$B4
+    STA LRNH
+exbn_n:
+    DEC EXN
+    BNE exbn_l
+exbn_last:
+    LDA #9
+    JMP lr_rand
+
+; ---- push blocks in it: their rubble (12 numbers), gone ----
+ex_pblocks:
+    LDX #0
+epb_l:
+    CPX NBK
+    BCC epb_one
+    RTS
+epb_one:
+    STX EXI
+    LDA BKXL,X
+    STA OB0L
+    CLC
+    ADC #15
+    STA OB1L
+    LDA BKXH,X
+    STA OB0H
+    ADC #0
+    STA OB1H
+    LDA BKYL,X
+    STA OC0L
+    CLC
+    ADC #15
+    STA OC1L
+    LDA BKYH,X
+    STA OC0H
+    ADC #0
+    STA OC1H
+    JSR ex_meet
+    BCC epb_n
+    LDA #12
+    JSR ex_burn
+    LDX EXI                     ; gone: the ones after it down a place
+epb_sh:
+    INX
+    CPX NBK
+    BCS epb_cut
+    LDA BKXL,X
+    STA BKXL-1,X
+    LDA BKXH,X
+    STA BKXH-1,X
+    LDA BKYL,X
+    STA BKYL-1,X
+    LDA BKYH,X
+    STA BKYH-1,X
+    LDA BKV,X
+    STA BKV-1,X
+    JMP epb_sh
+epb_cut:
+    DEC NBK
+    LDA #1
+    STA EXCHG
+    LDX EXI
+    JMP epb_l
+epb_n:
+    LDX EXI
+    INX
+    JMP epb_l
+
+ex_anger:                       ; (bank 4's sk_anger, A why; the blast's registers kept)
+    PHA
+    TXA
+    PHA
+    TYA
+    PHA
+    TSX
+    LDA $0103,X
+    TAX
+    LDA #69
+    JSR dm_call
+    PLA
+    TAY
+    PLA
+    TAX
+    PLA
+    RTS
+
+tt_gone:                        ; the trap at (EXQ, EXR) destroyed: if it hasn't fired, its
+    LDX #0                      ;   arrow at (x + 8, y + 8), still
+ttg_l:
+    CPX TTN
+    BCC ttg_one
+    RTS
+ttg_one:
+    LDA TTC,X
+    CMP EXQ
+    BNE ttg_n
+    LDA TTR,X
+    CMP EXR
+    BNE ttg_n
+    LDA TTF,X
+    AND #$40
+    BNE ttg_r
+    LDA TTF,X
+    ORA #$40
+    STA TTF,X
+    STX TTI
+    JSR en_new
+    BCS ttg_r
+    LDY TTI
+    LDA #ET_ARROW
+    STA ETYP,X
+    LDA TTC,Y                   ; the slot: x + 8 - 4, y + 8 - 4
+    STA MT0
+    LDA #0
+    STA MT1
+    STX ARI
+    JSR tt_x16
+    LDX ARI
+    LDY TTI
+    LDA MT0
+    CLC
+    ADC #4
+    STA EXL,X
+    LDA MT1
+    ADC #0
+    STA EXH,X
+    LDA TTYL,Y
+    CLC
+    ADC #4
+    STA EYL,X
+    LDA TTYH,Y
+    ADC #0
+    STA EYH,X
+    JMP ar_new
+ttg_n:
+    INX
+    JMP ttg_l
+ttg_r:
+    RTS
+
+ar_new:                        ; slot X: a new arrow (its speeds set): new this step,
+    LDA #$FF                    ;   active (makeActive), drawn pointing right till its
+    STA ESTRT,X                 ;   first step
+    LDA #$80
+    STA ESTAT,X
+    LDA #1
+    STA EACT,X
+    LDA ARGLO
+    STA EN0GLO,X
+    LDA #ARPW0
+    STA EN0PW,X
+    LDA #ARPG0
+    STA EN0PG,X
+    INC NITEM
+    RTS
+ex_meet:
+    LDA EXA1L                   ; ob0 <= ex1
+    CMP OB0L
+    LDA EXA1H
+    SBC OB0H
+    BMI exm_no
+    LDA OB1L                    ; ex0 <= ob1
+    CMP EXA0L
+    LDA OB1H
+    SBC EXA0H
+    BMI exm_no
+    LDA EYA1L
+    CMP OC0L
+    LDA EYA1H
+    SBC OC0H
+    BMI exm_no
+    LDA OC1L
+    CMP EYA0L
+    LDA OC1H
+    SBC EYA0H
+    BMI exm_no
+    SEC
+    RTS
+exm_no:
+    CLC
+    RTS
+
+ECXS       = $4F40
+SGN        = $4F60
+NCAVE      = $4FB1
+NGSP       = $4FBB
+NWEB       = $4FBF
+; ==== the level's start (from bank 1, O12; the w4_ helpers copy bank 1's wb_) ====
+en_einit:                       ; a level's start: the cavemen's hp, flags, xVel's run
+    JSR wb_init
+    JSR xm_build                ; GSOL's chunk masks
+    LDA #0
+    STA SGN
+    STA NCAVE
+    STA NGSP
+    STA NSCAR
+    STA TRNL
+    LDA #1                      ; the level's treasures: any loose (src/things.asm)
+    STA TRCHK
+    LDA #48                     ; made in play: ranked after the level's (48 at most)
+    STA TRNR
+    LDX #0
+eei_l:
+    CPX NEN
+    BCS eei_r
+    LDA ETYP,X
+    CMP #ET_SCAR
+    BNE eei_gs
+    STX EK                      ; a scarab: counter rand(10,30) from its stream (the
+    LDA #21                     ;   original's create event drew it from the level's),
+    JSR en_rand                 ;   speeds 0 in 8.16
+    CLC
+    ADC #10
+    LDX EK
+    STA ECNT,X
+    LDA #0
+    STA ECFL,X
+    STA ECYL,X
+    STA ECYH,X
+    INC NSCAR
+    JMP eei_n
+eei_gs:
+    CMP #ET_GSPH
+    BNE eei_cv
+    LDA #10
+    STA EHP,X
+    INC NGSP
+    JMP eei_n
+eei_cv:
+    CMP #ET_SHOP                ; the shopkeeper (bank 3)
+    BNE eei_cv2
+    LDA #42
+    JSR dm_call
+    JMP eei_n
+eei_cv2:
+    CMP #ET_CAVE
+    BNE eei_n
+    LDA #3
+    STA EHP,X
+    LDA #0
+    STA ECYL,X
+    STA ECYH,X
+    LDA #64
+    STA ECFL,X
+    LDA #25                     ; xVel 2.5 (its create event)
+    STA ECXS,X
+    INC NCAVE
+eei_n:
+    INX
+    JMP eei_l
+eei_r:
+    LDA SKCRIME                 ; a murderer or a thief: the shop's goods free
+    BEQ eei_rr
+    LDA #SH_IMFREE
+    JMP th_call
+eei_rr:
+    RTS
+
+wb_init:                        ; every web on the grid: its cell's bit 64 (and its row
+    LDX #28                     ;   pair's WRP bit 0)
+    LDA #0
+wbi_z:
+    DEX
+    STA WRP,X
+    BNE wbi_z
+    STA NWEB
+    JSR w4_first
+    BEQ wbi_r
+wbi_l:
+    JSR w4_is
+    BNE wbi_n
+    INC NWEB
+    JSR w4_cell
+    TXA
+    LSR A
+    TAX
+    LDA WRP,X
+    ORA #1
+    STA WRP,X
+    LDA (PTR3),Y
+    ORA #64
+    STA (PTR3),Y
+wbi_n:
+    JSR w4_next
+    BNE wbi_l
+wbi_r:
+    RTS
+
+w4_first:                       ; PTR2 = the things (GOFF), EXN their count: Z set if none
+    LDA #<GOFF
+    STA PTR2
+    LDA #>GOFF
+    STA PTR2+1
+    LDA GNOFF
+    STA EXN
+    RTS
+w4_next:                        ; the next thing: Z set past the last
+    LDA PTR2
+    CLC
+    ADC #6
+    STA PTR2
+    BCC wbn_c
+    INC PTR2+1
+wbn_c:
+    DEC EXN
+    RTS
+w4_is:                          ; (PTR2) a web on the grid: Z set
+    LDY #0
+    LDA (PTR2),Y
+    CMP #GO_WEB
+    BNE wbs_r
+    LDY #4
+    LDA (PTR2),Y
+    INY
+    ORA (PTR2),Y
+    AND #15
+wbs_r:
+    RTS
+w4_cell:                        ; (PTR2)'s cell: PTR3 its logic map row, Y its column
+    LDY #3
+    LDA (PTR2),Y
+    TAX
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDY #2
+    LDA (PTR2),Y
+    TAY
+    RTS
+; ==== the player's burning flame (from bank 1, O12) ====
+pl_burnf:                       ; burning: a flame at (x - 8 + rand(4,12), y - 8 + ...)
+    LDA #9                      ;   (x's number first: the level stream's)
+    JSR lr_rand
+    CLC
+    ADC PXL
+    STA DZSXL
+    LDA PXH
+    ADC #0
+    STA DZSXH
+    LDA DZSXL
+    SEC
+    SBC #4
+    STA DZSXL
+    BCS plf_x
+    DEC DZSXH
+plf_x:
+    LDA #9
+    JSR lr_rand
+    CLC
+    ADC PYL
+    STA DZSYL
+    LDA PYH
+    ADC #0
+    STA DZSYH
+    LDA DZSYL
+    SEC
+    SBC #4
+    STA DZSYL
+    BCS plf_y
+    DEC DZSYH
+plf_y:
+    LDA #DZ_BURN
+    STA DZSK
+    LDA #1
+    STA DZSN
+    JMP dz_spawn
+
+; ==== a bomb goes (from bank 1, O12) ====
+bomb_blow:
+    LDA EXL,X                   ; the bomb's middle - 24 = its slot (x - 4) - 20
+    SEC
+    SBC #20
+    STA OB0L
+    LDA EXH,X
+    SBC #0
+    STA OB0H
+    LDA EYL,X
+    SEC
+    SBC #20
+    STA OC0L
+    LDA EYH,X
+    SBC #0
+    STA OC0H
+    LDA #ET_NONE
+    STA ETYP,X
+    STX EXI
+    JSR en_new
+    BCS bb_r
+    LDA #SN_EXPLOSION               ; (sound)
+    JSR sfx_req
+    LDA SHAKE                   ; its create: scrShake(5)
+    CMP #5
+    BCS bb_sk
+    LDA #5
+    STA SHAKE
+bb_sk:
+    LDA #ET_EXPL
+    STA ETYP,X
+    LDA #1                      ; active at once (a new instance is: the player's step
+    STA EACT,X                  ;   meets it before this step's activation pass)
+    LDA OB0L
+    STA EXL,X
+    LDA OB0H
+    STA EXH,X
+    LDA OC0L
+    STA EYL,X
+    LDA OC0H
+    STA EYH,X
+    LDA OB0L                    ; scrCreateFlame(x, y, 3): the bomb's middle, the
+    CLC                         ;   explosion's slot + 24 (particles: bank 4)
+    ADC #24
+    STA DZSXL
+    LDA OB0H
+    ADC #0
+    STA DZSXH
+    LDA OC0L
+    CLC
+    ADC #24
+    STA DZSYL
+    LDA OC0H
+    ADC #0
+    STA DZSYH
+    LDA #DZ_FLAME
+    STA DZSK
+    LDA #3
+    STA DZSN
+    JSR dz_spawn
+    LDX EXI
+    RTS
+bb_r:
+    DEC NITEM
+    LDX EXI
+    RTS
+
+; ==== the player in an explosion (from bank 1, O12; exl_abs and ex_one_box copied) ====
+; ---- line 1887 (AREA_BLAST, from the player's step): in an explosion's box (the
+; player's x - 8 .. x + 8 by y - 8 .. y + 8): life - 10, thrown from the nearest
+; (rand(4,6) away, yVel -6), stunned for 100 ----
+ex_player:
+    LDA NITEM
+    BNE epl_go
+    RTS
+epl_go:
+    LDA PXL                     ; the player's box
+    SEC
+    SBC #8
+    STA OB0L
+    LDA PXH
+    SBC #0
+    STA OB0H
+    LDA PXL
+    CLC
+    ADC #8
+    STA OB1L
+    LDA PXH
+    ADC #0
+    STA OB1H
+    LDA PYL
+    SEC
+    SBC #8
+    STA OC0L
+    LDA PYH
+    SBC #0
+    STA OC0H
+    LDA PYL
+    CLC
+    ADC #8
+    STA OC1L
+    LDA PYH
+    ADC #0
+    STA OC1H
+    LDA #0
+    STA EXQ
+    LDA #$FF                    ; the nearest so far: none
+    STA EXI
+    STA TRDL
+    STA TRDH
+    LDX #0
+exl_l:
+    CPX NEN
+    BCC mfb_008
+    JMP exl_end
+mfb_008:
+    STX EK
+    LDA ETYP,X
+    CMP #ET_EXPL
+    BEQ mfb_009
+    JMP exl_n
+mfb_009:
+    LDA EACT,X
+    BNE mfb_010
+    JMP exl_n
+mfb_010:
+    JSR ex_one_box
+    JSR ex_meet
+    BCC exl_d
+    LDA #0                      ; met
+    STA EXQ
+    INC EXQ
+exl_d:
+    LDX EK                      ; its distance: dx, dy from its middle (to 159 each)
+    LDA EXL,X
+    CLC
+    ADC #24
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    LDA PXL
+    SEC
+    SBC MT0
+    STA MT0
+    LDA PXH
+    SBC MT1
+    JSR exl_abs
+    STA TRSL
+    TAY
+    LDA SQL,Y
+    STA TRDX
+    LDA SQH,Y
+    STA TRDY
+    LDA EYL,X
+    CLC
+    ADC #24
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    LDA PYL
+    SEC
+    SBC MT0
+    STA MT0
+    LDA PYH
+    SBC MT1
+    JSR exl_abs
+    TAY
+    LDA SQL,Y
+    CLC
+    ADC TRDX
+    STA TRDX
+    LDA SQH,Y
+    ADC TRDY
+    STA TRDY
+    LDA TRDX
+    CMP TRDL
+    LDA TRDY
+    SBC TRDH
+    BCS exl_n
+    LDA TRDX
+    STA TRDL
+    LDA TRDY
+    STA TRDH
+    STX EXI
+exl_n:
+    LDX EK
+    INX
+    JMP exl_l
+exl_end:
+    LDA EXQ                     ; none met
+    CMP #1
+    BNE exl_r
+    LDA #0
+    STA EXQ
+    LDA #SN_HURT               ; (sound)
+    JSR sfx_req
+    LDA PLIFE                   ; life - 10
+    SEC
+    SBC #10
+    STA PLIFE
+    LDA #3                      ; thrown: rand(4,6), away from the nearest
+    JSR lr_rand
+    CLC
+    ADC #4
+    STA MT0
+    LDA #0
+    STA XVL
+    LDX EXI                     ; its x (slot + 24) < the player's: right
+    LDA EXL,X
+    CLC
+    ADC #24
+    STA MT1
+    LDA EXH,X
+    ADC #0
+    STA MT2
+    LDA MT1
+    CMP PXL
+    LDA MT2
+    SBC PXH
+    BMI exl_right
+    LDA #0
+    SEC
+    SBC MT0
+    STA XVH
+    JMP exl_y
+exl_right:
+    LDA MT0
+    STA XVH
+exl_y:
+    LDA #0
+    STA YVL
+    LDA #$FA                    ; yVel -6
+    STA YVH
+    LDA #1
+    STA STUNNED
+    LDA #100
+    STA STUNT
+    LDA #50                     ; burning = 50
+    STA BURN
+exl_r:
+    LDA #0
+    STA EXQ
+    RTS
+exl_abs:                        ; |A:MT0| to 159
+    BPL exla_p
+    LDA #0
+    SEC
+    SBC MT0
+    STA MT0
+    LDA #0
+    SBC MT1
+exla_p:
+    BNE exla_big
+    LDA MT0
+    CMP #160
+    BCC exla_r
+exla_big:
+    LDA #159
+exla_r:
+    RTS
+ex_one_box:                     ; slot EK's box into EXA0..EYA1
+    LDX EK
+    LDA EXL,X
+    STA EXA0L
+    CLC
+    ADC #47
+    STA EXA1L
+    LDA EXH,X
+    STA EXA0H
+    ADC #0
+    STA EXA1H
+    LDA EYL,X
+    CLC
+    ADC #2
+    STA EYA0L
+    LDA EYH,X
+    ADC #0
+    STA EYA0H
+    LDA EYL,X
+    CLC
+    ADC #45
+    STA EYA1L
+    LDA EYH,X
+    ADC #0
+    STA EYA1H
+    RTS
+
+
+; (from the fixed bank: only this bank calls it)
+; ---- rand(1, n) == 1, from the slot's stream: carry CLEAR if s < A:Y = ceil(65536 / n)
+; (the snake's 1 in 100: 656; the spider's 1 in 4: 16384) ----

@@ -322,7 +322,8 @@ reset:
     BEQ game_new
 ; ---- the title (the shell's), then a new game ----
 title:
-    JSR snd_quiet             ; (the title has no DLIs: no sound yet)
+    LDA #18
+    JSR b0_call             ; (the title has no DLIs: no sound yet)
     LDX #$FF
     TXS
     LDA #SH_TITLE
@@ -334,36 +335,15 @@ title:
 ; the zero page and the lists' RAM cleared; the level's state set; DMA on.
 ; ==========================================================================
 game_new:
-    LDA #GSLV                 ; (1; a test cart's own)
-    STA GLV
-    LDA #GSND
-    STA NDARK
-    LDA #4                    ; global.plife, bombs, rope: 4 at a game's start; no money
-    STA PLIFE
-    STA BOMBS
-    STA ROPES
-    LDA #GSM0                 ; (a test's money: SPL_MONEY; else none)
-    STA MONEY0
-    LDA #GSM1
-    STA MONEY1
-    LDA #GSM2
-    STA MONEY2
-    LDA #0
-    STA COLL0
-    STA COLL1
-    STA COLL2
-    STA CCNT
-    STA CARRY                 ; (global.pickupItem "")
-    STA DMSAVED
-    STA SHTOG                 ; (global.shakeToggle false)
-    LDA #GSCRIME              ; (not a murderer, no thief; a test's: SPL_CRIME)
-    STA SKCRIME
+    LDA #12                    ; a new game's globals (bank 0's gn_init)
+    JSR b0_call
 level_new:
     LDX #$FF
     TXS
     LDA #$60                  ; DMA off: no lists, no DLIs while the level loads
     STA CTRL
-    JSR snd_quiet             ; (no DLI plays the ring now: POKEY quiet)
+    LDA #18
+    JSR b0_call             ; (no DLI plays the ring now: POKEY quiet)
     LDA #SH_CLEAR             ; the zero page and the lists' RAM
     JSR sh_go
     LDA #LVGEN
@@ -407,15 +387,18 @@ lvn_nd:
     LDA #AREA_BANK            ; the area's bank, in all through play (bank 0's copies
     STA CURBANK               ;   are done)
     STA BANKSEL
-    JSR en_init               ; the enemies (src/enemies.asm)
+    LDA #69                   ; the enemies (bank 4's en_init), then the area's own
+    JSR area2
+    JSR AREA_EINIT
     LDA #SH_IMCARRY           ; oLevel's create: the item carried in, held
     JSR th_call
     LDA #SH_SNDSTART          ; the Mines' song from the top
     JSR th_call
-    JSR camera_snap
-    LDA #$FF
-    STA MNLO
-    STA MNHI
+    LDA #15
+    JSR b0_call
+    LDA #$FF ;@MEASURE
+    STA MNLO ;@MEASURE
+    STA MNHI ;@MEASURE
     LDA #$40
     STA DLIV
     STA DLIS
@@ -501,7 +484,8 @@ fd_nm:
     LDA FRAMES                ; the HUD every 4th step
     AND #3
     BNE fd_nohud
-    JSR hud
+    LDA #9                  ; the HUD (bank 0)
+    JSR b0_call
 fd_nohud:
     LDA #SH_SNDFILL           ; sound: the next frames into the ring (src/sound.asm)
     JSR th_call
@@ -548,26 +532,26 @@ idl2b:
     LDA IDHI
     STA SHHI
     INC FRAMES
-    INC MNCNT
-    BPL mn_keep
-    LDA #0
-    STA MNCNT
-    LDA #$FF
-    STA MNLO
-    STA MNHI
-mn_keep:
-    LDA SHHI
-    CMP MNHI
-    BCC mn_new
-    BNE flipped
-    LDA SHLO
-    CMP MNLO
-    BCS flipped
-mn_new:
-    LDA SHLO
-    STA MNLO
-    LDA SHHI
-    STA MNHI
+    INC MNCNT ;@MEASURE
+    BPL mn_keep ;@MEASURE
+    LDA #0 ;@MEASURE
+    STA MNCNT ;@MEASURE
+    LDA #$FF ;@MEASURE
+    STA MNLO ;@MEASURE
+    STA MNHI ;@MEASURE
+mn_keep: ;@MEASURE
+    LDA SHHI ;@MEASURE
+    CMP MNHI ;@MEASURE
+    BCC mn_new ;@MEASURE
+    BNE flipped ;@MEASURE
+    LDA SHLO ;@MEASURE
+    CMP MNLO ;@MEASURE
+    BCS flipped ;@MEASURE
+mn_new: ;@MEASURE
+    LDA SHLO ;@MEASURE
+    STA MNLO ;@MEASURE
+    LDA SHHI ;@MEASURE
+    STA MNHI ;@MEASURE
 flipped:
     JMP main
 
@@ -598,76 +582,6 @@ flipb:
     STA DLIS
     LDA #0
     STA BUILD
-    RTS
-
-; ==========================================================================
-; The stick moves the camera: 2 a frame, 6 with the button
-; ==========================================================================
-input:
-    LDA SWCHA
-    STA T0
-    LDA #2
-    STA SPD
-    LDA INPT4
-    BMI in_nob
-    LDA #6
-    STA SPD
-in_nob:
-    LDA T0
-    AND #$80
-    BNE in_nor
-    LDA CX
-    CLC
-    ADC SPD
-    CMP #177
-    BCC in_r1
-    LDA #176
-in_r1:
-    STA CX
-in_nor:
-    LDA T0
-    AND #$40
-    BNE in_nol
-    LDA CX
-    SEC
-    SBC SPD
-    BCS in_l1
-    LDA #0
-in_l1:
-    STA CX
-in_nol:
-    LDA T0
-    AND #$20
-    BNE in_nod
-    LDA CYL
-    CLC
-    ADC SPD
-    STA CYL
-    LDA CYH
-    ADC #0
-    STA CYH
-    BEQ in_nod
-    LDA CYL
-    CMP #$71
-    BCC in_nod
-    LDA #$70
-    STA CYL
-in_nod:
-    LDA T0
-    AND #$10
-    BNE in_nou
-    LDA CYL
-    SEC
-    SBC SPD
-    STA CYL
-    LDA CYH
-    SBC #0
-    STA CYH
-    BCS in_nou
-    LDA #0
-    STA CYL
-    STA CYH
-in_nou:
     RTS
 
 derive:
@@ -865,9 +779,9 @@ fb_recb:
     DEX
     BNE fb_recb
 fb_spr:
-    LDA #VERIFY               ; the verify build: every zone rebuilt and compared
-    BEQ fb_nover
-    JSR bg_verify
+    LDA #VERIFY               ; the verify build: every zone rebuilt and compared ;@VERIFY
+    BEQ fb_nover ;@VERIFY
+    JSR bg_verify ;@VERIFY
 fb_nover:
     LDA #4
     STA MARK
@@ -1291,74 +1205,74 @@ el_narrow:
 el_done:
     RTS
 
-; ---- the verify build: each zone's incremental runs kept, the zone built from
-; scratch (the reference), the two compared; the scratch build stays ----
-bg_verify:
-    LDA NRUN
-    STA VNRUN
-    LDA #1
-    STA Z
-bv_z:
-    LDX Z
-    JSR zptr
-    LDA Z
-    CLC
-    ADC IBASE
-    TAX
-    LDA ZRUNA,X
-    STA N5
-    LDY #0
-bv_c:
-    CPY N5
-    BCS bv_b
-    LDA (PTR),Y
-    STA VSCR,Y
-    INY
-    JMP bv_c
-bv_b:
-    LDX Z
-    DEX
-    STX K
-    JSR bg_build1
-    LDX Z
-    JSR zptr
-    LDA Z
-    CLC
-    ADC IBASE
-    TAX
-    LDA ZRUNA,X               ; a different length counts as one
-    CMP N5
-    BEQ bv_same
-    JSR bv_bad
-bv_same:
-    LDY #0
-bv_k:
-    CPY N5
-    BCS bv_next
-    LDA (PTR),Y
-    CMP VSCR,Y
-    BEQ bv_ok
-    JSR bv_bad
-bv_ok:
-    INY
-    JMP bv_k
-bv_next:
-    INC Z
-    LDA Z
-    SEC
-    SBC #1
-    CMP KMAX
-    BCC bv_z
-    BEQ bv_z
-    LDA VNRUN
-    STA NRUN
-    RTS
-bv_bad:
-    INC BADL
-    BNE bv_r
-    INC BADH
-bv_r:
-    RTS
+; ---- the verify build: each zone's incremental runs kept, the zone built from ;@VERIFY
+; scratch (the reference), the two compared; the scratch build stays ---- ;@VERIFY
+bg_verify: ;@VERIFY
+    LDA NRUN ;@VERIFY
+    STA VNRUN ;@VERIFY
+    LDA #1 ;@VERIFY
+    STA Z ;@VERIFY
+bv_z: ;@VERIFY
+    LDX Z ;@VERIFY
+    JSR zptr ;@VERIFY
+    LDA Z ;@VERIFY
+    CLC ;@VERIFY
+    ADC IBASE ;@VERIFY
+    TAX ;@VERIFY
+    LDA ZRUNA,X ;@VERIFY
+    STA N5 ;@VERIFY
+    LDY #0 ;@VERIFY
+bv_c: ;@VERIFY
+    CPY N5 ;@VERIFY
+    BCS bv_b ;@VERIFY
+    LDA (PTR),Y ;@VERIFY
+    STA VSCR,Y ;@VERIFY
+    INY ;@VERIFY
+    JMP bv_c ;@VERIFY
+bv_b: ;@VERIFY
+    LDX Z ;@VERIFY
+    DEX ;@VERIFY
+    STX K ;@VERIFY
+    JSR bg_build1 ;@VERIFY
+    LDX Z ;@VERIFY
+    JSR zptr ;@VERIFY
+    LDA Z ;@VERIFY
+    CLC ;@VERIFY
+    ADC IBASE ;@VERIFY
+    TAX ;@VERIFY
+    LDA ZRUNA,X               ; a different length counts as one ;@VERIFY
+    CMP N5 ;@VERIFY
+    BEQ bv_same ;@VERIFY
+    JSR bv_bad ;@VERIFY
+bv_same: ;@VERIFY
+    LDY #0 ;@VERIFY
+bv_k: ;@VERIFY
+    CPY N5 ;@VERIFY
+    BCS bv_next ;@VERIFY
+    LDA (PTR),Y ;@VERIFY
+    CMP VSCR,Y ;@VERIFY
+    BEQ bv_ok ;@VERIFY
+    JSR bv_bad ;@VERIFY
+bv_ok: ;@VERIFY
+    INY ;@VERIFY
+    JMP bv_k ;@VERIFY
+bv_next: ;@VERIFY
+    INC Z ;@VERIFY
+    LDA Z ;@VERIFY
+    SEC ;@VERIFY
+    SBC #1 ;@VERIFY
+    CMP KMAX ;@VERIFY
+    BCC bv_z ;@VERIFY
+    BEQ bv_z ;@VERIFY
+    LDA VNRUN ;@VERIFY
+    STA NRUN ;@VERIFY
+    RTS ;@VERIFY
+bv_bad: ;@VERIFY
+    INC BADL ;@VERIFY
+    BNE bv_r ;@VERIFY
+    INC BADH ;@VERIFY
+bv_r: ;@VERIFY
+    RTS ;@VERIFY
 
 ; ---- the row step: each zone (1..KMAX+1) takes zone Z+RSD's runs if this set had
 ; that row (zones 1..RSBK+1), else its row is built at the set's old column. Going
@@ -2033,148 +1947,56 @@ bd_zone:
 
 ; ---- the HUD (scrDrawHUD): life, bombs, ropes, money, each left-aligned after its icon
 ; as the original's string(); --measure: the spare cycles (below) ----
-hud:
-    LDA #HUDDBG
-    BEQ hud_g
-    JMP hud_dbg
-hud_g:
-    LDA PLIFE                 ; life below 0 shows 0
-    BPL hg_1
-    LDA #0
-hg_1:
-    LDX #1
-    JSR hud_n2
-    LDA BOMBS
-    LDX #4
-    JSR hud_n2
-    LDA ROPES
-    LDX #7
-    JSR hud_n2
-    LDX #10                   ; money: six BCD digits, no leading zeros
-    LDY #0
-    LDA MONEY2
-    JSR hud_bcd
-    LDA MONEY1
-    JSR hud_bcd
-    LDA MONEY0
-    JSR hud_bcd
-    CPX #10
-    BNE hg_f
-    LDA #DIGBASE              ; (none: "0")
-    STA HUDMAP,X
-    INX
-hg_f:
-    CPX #16
-    BEQ hg_r
-    LDA #0
-    STA HUDMAP,X
-    INX
-    JMP hg_f
-hg_r:
-    RTS
-hud_bcd:                      ; two BCD digits of A
-    PHA
-    LSR A
-    LSR A
-    LSR A
-    LSR A
-    JSR hud_d
-    PLA
-    AND #$0F
-hud_d:                        ; a digit (Z set if 0): at X, after the first non-zero (Y)
-    BNE hd_put
-    CPY #0
-    BEQ hd_r
-hd_put:
-    LDY #1
-    ASL A
-    CLC
-    ADC #DIGBASE
-    STA HUDMAP,X
-    INX
-hd_r:
-    RTS
-hud_n2:                       ; A (0-99) at X: one digit and a blank, or two
-    CMP #100
-    BCC hn_ok
-    LDA #99
-hn_ok:
-    LDY #0
-hn_10:
-    CMP #10
-    BCC hn_1
-    SBC #10
-    INY
-    JMP hn_10
-hn_1:
-    ASL A
-    CLC
-    ADC #DIGBASE
-    PHA
-    TYA
-    BEQ hn_one
-    ASL A
-    CLC
-    ADC #DIGBASE
-    STA HUDMAP,X
-    PLA
-    STA HUDMAP+1,X
-    RTS
-hn_one:
-    PLA
-    STA HUDMAP,X
-    LDA #0
-    STA HUDMAP+1,X
-    RTS
 
-; ---- --measure: spare, lowest, headers, runs, drops ----
-hud_dbg:
-    LDA SHHI
-    LDX #0
-    JSR hex2
-    LDA SHLO
-    LDX #2
-    JSR hex2
-    LDA MNHI
-    LDX #5
-    JSR hex2
-    LDA MNLO
-    LDX #7
-    JSR hex2
-    LDA NHDR
-    LDX #10
-    JSR hex2
-    LDA NRUN
-    LDX #13
-    JSR hex2
-    LDA DROPS
-    LDX #16
-    JSR hex2
-    RTS
+; ---- --measure: spare, lowest, headers, runs, drops ---- ;@MEASURE
+hud_dbg: ;@MEASURE
+    LDA SHHI ;@MEASURE
+    LDX #0 ;@MEASURE
+    JSR hex2 ;@MEASURE
+    LDA SHLO ;@MEASURE
+    LDX #2 ;@MEASURE
+    JSR hex2 ;@MEASURE
+    LDA MNHI ;@MEASURE
+    LDX #5 ;@MEASURE
+    JSR hex2 ;@MEASURE
+    LDA MNLO ;@MEASURE
+    LDX #7 ;@MEASURE
+    JSR hex2 ;@MEASURE
+    LDA NHDR ;@MEASURE
+    LDX #10 ;@MEASURE
+    JSR hex2 ;@MEASURE
+    LDA NRUN ;@MEASURE
+    LDX #13 ;@MEASURE
+    JSR hex2 ;@MEASURE
+    LDA DROPS ;@MEASURE
+    LDX #16 ;@MEASURE
+    JSR hex2 ;@MEASURE
+    RTS ;@MEASURE
 
-hex2:
-    PHA
-    LSR A
-    LSR A
-    LSR A
-    LSR A
-    ASL A
-    CLC
-    ADC #DIGBASE
-    STA HUDMAP,X
-    PLA
-    AND #$0F
-    ASL A
-    CLC
-    ADC #DIGBASE
-    STA HUDMAP+1,X
-    RTS
+hex2: ;@MEASURE
+    PHA ;@MEASURE
+    LSR A ;@MEASURE
+    LSR A ;@MEASURE
+    LSR A ;@MEASURE
+    LSR A ;@MEASURE
+    ASL A ;@MEASURE
+    CLC ;@MEASURE
+    ADC #DIGBASE ;@MEASURE
+    STA HUDMAP,X ;@MEASURE
+    PLA ;@MEASURE
+    AND #$0F ;@MEASURE
+    ASL A ;@MEASURE
+    CLC ;@MEASURE
+    ADC #DIGBASE ;@MEASURE
+    STA HUDMAP+1,X ;@MEASURE
+    RTS ;@MEASURE
 
 ; ==========================================================================
 ; The DLIs: CHARBASE first. The HUD's sets $40 and arms the bottom one with
 ; DLIS; the bottom one (Z11, or the blank below it) sets DLIS and re-arms $40.
 ; ==========================================================================
 nmi:
+    CLD                       ; (D isn't cleared by an interrupt: SED blocks run with DLIs on)
     PHA
     LDA DLIV
     BPL nmi_n41               ; $80: the message's way back (not a CHARBASE: the bottom
@@ -2304,45 +2126,8 @@ sfq_r:
     RTS
 
 ; ---- the ring empty and POKEY quiet (no DLI running: a load, the title) ----
-snd_quiet:
-    LDA #0
-    STA SNCNT
-    STA SNRD
-    STA SNWR
-    STA SFXRQ
-    STA SFXRQ+1
-    STA SFXRQ+2
-    STA SFXID
-    STA SFXID+1
-    STA SFXID+2
-    STA TSH+4                 ; (the TIA's volumes)
-    STA TSH+5
-    STA TIAAUD+4
-    STA TIAAUD+5
-    STA AUDCTL
-    STA AUDF1+1
-    STA AUDF1+3
-    STA AUDF1+5
-    STA AUDF1+7
-    LDA #3                    ; (out of its reset: no change if it already is)
-    STA SKCTL
-    RTS
 
 ; the view at the player at once (reset): then camera keeps it within its borders
-camera_snap:                    ; the level's start: the room's view (0, 0), then the
-    LDA #0                      ;   follow's borders (the original's view; the screen's
-    STA VXL                     ;   y starts on the player)
-    STA VXH
-    STA OVYL
-    STA OVYH
-    LDA PYL
-    SEC
-    SBC #88
-    STA CYL
-    LDA PYH
-    SBC #0
-    STA CYH
-    JMP camera
 
 ;@INCLUDE player.asm
 ;@INCLUDE blocks.asm
@@ -2466,7 +2251,8 @@ pex_t:
     JSR sfx_req
     LDA #SH_IMEXIT            ; the held item: carried on, or dropped
     JSR th_call
-    JMP tr_bank               ; the collected into the money
+    LDA #27
+    JMP b0_call               ; the collected into the money
 pe_r:
     RTS
 pe_m16:                       ; A * 16 + 8: A low, X high
@@ -2530,11 +2316,23 @@ th_call:
 ; $A400; X kept; that bank in, the caller's back after ----
 dm_call:
     STA A2V
-    LDA #$A4
+    LDA #$80                    ; (bank 3's header at $8000)
     STA A2V+1
     LDA CURBANK
     PHA
     LDA #DAMSEL_BANK
+    JMP a2_in
+
+; ---- bank 0's code (src/bank0.asm, the common bank): A = an entry's offset in its
+; header at $8000; X, Y and carry kept; CURBANK set (nested wrappers come back to bank 0);
+; the caller's bank back after ----
+b0_call:
+    STA A2V
+    LDA #$80
+    STA A2V+1
+    LDA CURBANK
+    PHA
+    LDA #0
     JMP a2_in
 
 ; ---- X pages from (PTR2) in bank BCB to (PTR), then the caller's bank (CURBANK) back ----

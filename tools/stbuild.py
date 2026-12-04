@@ -286,6 +286,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     eq = [
         f"NCHB       = ${nbytes:02X}",
         f"CHRSRC     = $8000",
+        "PREB       = $05",                 # a test cart's preloaded level: bank 5 (O8)
+        "PSTSRC     = $9C00",               #   its play state after the image
         f"MAPSRC     = ${map_src:04X}",
         f"MAPLEN     = ${W * H:04X}",
         f"MAPCOLS    = ${W:02X}",
@@ -386,8 +388,10 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         tab("REPG", [rh[2]])
         eq.append(f"HUDLEN     = ${len(hh):02X}")
         eq.append(f"HUDDBG     = ${1 if A.hud.measure else 0:02X}")
-        timg = title(maria)
-        stab("TITLEIMG", timg)
+        timg = title(maria)                   # (O13: one page in bank 6 at $AF00)
+        assert len(timg) <= 256
+        OB_TTL = bytes(timg) + bytes(256 - len(timg))
+        eq.append("TTL6       = $AF00")
         eq.append(f"TITLELEN   = ${len(timg):02X}")
     # the character map's rows: columns 214-255 of pages $50.. (MAP_MARIA)
     tab("ROWLO", [(MAP_MARIA + 256 * y) & 0xFF for y in range(H)])
@@ -527,6 +531,12 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     # out (they no longer fit there: about 185 bytes against its free room)
     if not prof or os.environ.get("SPL_PROFBANKED"):
         src = [ln for ln in src if ";@PROF" not in ln]
+    # the verify build's code (;@VERIFY) and --measure's HUD (;@MEASURE): only in those
+    # builds (O10 in docs/PLAN.md)
+    if not verify:
+        src = [ln for ln in src if ";@VERIFY" not in ln]
+    if not (measure or not game):
+        src = [ln for ln in src if ";@MEASURE" not in ln]
 
     # the game's tables: a RAM image (the CPU's bank RAM at $5000), kept in bank 0 and
     # copied at reset; the fixed bank keeps code (and its few hand-written tables)
@@ -564,13 +574,20 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         assert len(img) <= 0x1000 - 8, f"the RAM tables are {len(img)} bytes"
         assert W * H <= 0xB00, "the logic map reaches the slots at $4B00"
         tab_src = 0x8000 + len(bank0)
-        if game:                              # packed (lz) in bank 2, unpacked by sh_copy
-            import pack
-            tpk = pack.pack_lz(bytes(img))
-            SH.append("TABPK:")
-            for i in range(0, len(tpk), 16):
-                SH.append("    .byte " + ",".join(f"${v:02X}" for v in tpk[i:i + 16]))
-            print(f"the RAM tables packed: {len(img)} -> {len(tpk)} bytes (lz, bank 2)")
+        if game:                              # O13: the constants only, packed (lz) in
+            import pack                       #   bank 6 (the builder writes the level's block)
+            OB_TPK = pack.pack_lz(bytes(img[lvl_len:]))
+            OB_TPG = (len(OB_TPK) + 255) // 256
+            OB_TAB6 = 0xAF00 - 256 * OB_TPG
+            eq.append(f"TAB6       = ${OB_TAB6:04X}")
+            eq.append(f"TABPKPG    = ${OB_TPG:02X}")
+            eq.append("SPR6       = $B000")
+            eq.append(f"TABDST     = ${TABRAM + lvl_len:04X}")
+            assert lvl_len <= 0xA00
+            OB_LB = bytes(img[:0xA00])        # a test cart's level block: raw, bank 0 top
+            eq.append("LBSRC      = $B600")
+            print(f"the RAM tables' constants packed: {len(img) - lvl_len} -> {len(OB_TPK)} "
+                  f"bytes (lz, bank 6 at ${OB_TAB6:04X})")
         else:
             bank0 += img
         assert len(bank0) <= BANK
@@ -671,12 +688,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     if game:
         sa = asm.Assembler()
         sa.sym.update(a.sym)
-        import pack                           # the area's sprite image, packed (zero runs)
-        spk = pack.pack_runs(bytes(A.sprites.ram))
-        print(f"the RAM sprite image packed: {len(A.sprites.ram)} -> {len(spk)} bytes (runs, bank 2)")
-        SH.append("SPRPK:")
-        for i in range(0, len(spk), 16):
-            SH.append("    .byte " + ",".join(f"${v:02X}" for v in spk[i:i + 16]))
+        import pack                           # (the area's sprite image: raw in bank 6, O13)
+        assert len(A.sprites.ram) == 4096
         # the items' tables (src/items.asm): by kind (0 rock, 1 skull, 2 jar, 3 bomb, 4
         # arrow): origin, sprite box from x, y, slot type, held y, header; the GO codes
         import levelbuild as _lb
@@ -706,10 +719,18 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             stab(nm, [v[k] for v in rows])
         # the level's things each kind is (none: $FF; the bags, piles, boxes and shotguns
         # in a level are a shop's goods: picked up, for sale while the shop deals)
-        stab("IGO", [_lb.THING_CODE[n] for n in ("oRock", "oSkull", "oJar")] + [255, 255]
-             + [_lb.THING_CODE[n] for n in ("oCrate", "oChest", "oLockedChest", "oKey")]
-             + [_lb.THING_CODE[n] for n in ("oBombBag", "oRopePile", "oBombBox")]
-             + [_lb.THING_CODE["oDamsel"], _lb.THING_CODE["oShotgun"]])
+        # (by thing code: IGOK = its kind + 1, 0 none; where two kinds share a code the
+        # higher wins, as the search from IKN-1 down did; O7 in docs/PLAN.md)
+        igo = ([_lb.THING_CODE[n] for n in ("oRock", "oSkull", "oJar")] + [255, 255]
+               + [_lb.THING_CODE[n] for n in ("oCrate", "oChest", "oLockedChest", "oKey")]
+               + [_lb.THING_CODE[n] for n in ("oBombBag", "oRopePile", "oBombBox")]
+               + [_lb.THING_CODE["oDamsel"], _lb.THING_CODE["oShotgun"]])
+        igok = [0] * len(_lb.THINGS)
+        for k, c in enumerate(igo):
+            if c != 255:
+                igok[c] = k + 1
+        stab("IGOK", igok)
+        SH.append(f"IGOKN      = {len(_lb.THINGS)}")
         oh = A.sprites.header(("sChestOpen", 0))             # an open chest's look
         stab("CHOPEN", list(oh))
         # a crate's roll (oPlayer1 line 885): rand(1,N) == 1 in turn: s <= 65535 // N
@@ -724,12 +745,11 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                                   + (ROOT / "src" / "music.asm").read_text().splitlines()
                                   + (ROOT / "src" / "sfx.asm").read_text().splitlines()
                                   + (ROOT / "src" / "drums.asm").read_text().splitlines()
-                                  + pack.UNPACKER["runs"].splitlines()
                                   + pack.UNPACKER["lz"].splitlines() + SH))
         shadow = [n for n, v in a.sym.items() if sa.sym.get(n) != v]
         assert not shadow, f"shell.asm redefines fixed-bank names: {shadow[:8]}"
         assert len(shell) <= BANK and shell[0] == 0x4C
-    # ---- the damsel (bank 3 from $A400, after a fixed build's preloaded level image):
+    # ---- the damsel and the shopkeeper (bank 3 from $8000; a test cart's preloaded level is in bank 5):
     # the fixed bank's symbols, none redefined; her looks by sprite and frame, each facing
     # (area.DAMSEL_KEYS' order), and "HELP!"'s ----
     dmc = b""
@@ -750,8 +770,21 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         dtab("DMNF", nfk)
         dtab("DMNF10", [10 * c for c in nfk])
         dtab("DMBASE", [sum(nf[:k]) for k in range(len(nf))])
-        for k, nm in enumerate(("DMGLO", "DMPW", "DMPG")):
-            dtab(nm, [h[k] for h in hdr])
+        # GLO by frame; PW and PG by (sprite, facing): every frame of a sprite and facing
+        # shares them (O6 in docs/PLAN.md; if the art ever makes them differ, the build
+        # stops here: go back to DMPW/DMPG by frame)
+        dtab("DMGLO", [h[0] for h in hdr])
+        DQ.append(f"DMNS       = {len(nf)}")
+        spw, spg = [], []
+        for fc in range(2):
+            for si in range(len(nf)):
+                ix = [fc * sum(nf) + sum(nf[:si]) + j for j in range(nf[si])]
+                assert len({hdr[i][1] for i in ix}) == 1 and len({hdr[i][2] for i in ix}) == 1, \
+                    f"the damsel's sprite {si} facing {fc}: PW/PG differ by frame"
+                spw.append(hdr[ix[0]][1])
+                spg.append(hdr[ix[0]][2])
+        dtab("DMSPW", spw)
+        dtab("DMSPG", spg)
         for k, nm in enumerate(("HLGLO", "HLPW", "HLPG")):
             dtab(nm, [hl[k]])
         # the shopkeeper's (src/shopkeeper.asm): frames by sprite, the first of each,
@@ -761,8 +794,18 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         dtab("SKFB", [sum(sn[:k]) for k in range(len(sn))])
         shd = ([S_.header(k) for k in _ar.SHOP_FRAMES]
                + [S_.header((n, f, "R")) for n, f in _ar.SHOP_FRAMES])
-        for k, nm in enumerate(("SKGLO", "SKPW", "SKPG")):
-            dtab(nm, [h[k] for h in shd])
+        dtab("SKGLO", [h[0] for h in shd])            # (PW, PG by sprite and facing, as hers)
+        DQ.append(f"SKNS       = {len(sn)}")
+        spw, spg = [], []
+        for fc in range(2):
+            for si in range(len(sn)):
+                ix = [fc * len(_ar.SHOP_FRAMES) + sum(sn[:si]) + j for j in range(sn[si])]
+                assert len({shd[i][1] for i in ix}) == 1 and len({shd[i][2] for i in ix}) == 1, \
+                    f"the shopkeeper's sprite {si} facing {fc}: PW/PG differ by frame"
+                spw.append(shd[ix[0]][1])
+                spg.append(shd[ix[0]][2])
+        dtab("SKSPW", spw)
+        dtab("SKSPG", spg)
         # his bullet's look; his gun's, facing left then right (the right one is the
         # still shotgun's frame)
         dtab("BLH", list(S_.header(("sBullet", 0))))
@@ -794,6 +837,20 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             fv.append(w * 256 + b)
         dtab("SKFVL", [v & 0xFF for v in fv])
         dtab("SKFVH", [v >> 8 for v in fv])
+        # the shop block (O9): the messages, msh_sign's grid rows (bank 4 keeps its own
+        # copy), the kissing parlour's frames for MARIA's $40 block, page by page from
+        # column KZC0 (KZN a page), her kiss's looks (left then right; the heart's frames
+        # are the particles', DZ_HEART)
+        DT += message_tables()
+        dtab("MGRL", [(0x6000 + levelbuild.GW * y) & 0xFF for y in range(levelbuild.H)])
+        dtab("MGRH", [(0x6000 + levelbuild.GW * y) >> 8 for y in range(levelbuild.H)])
+        DT.append(f"KZC0 = {S_.kz_c0}")
+        DT.append(f"KZN = {_ar.KZ_END - S_.kz_c0}")
+        dtab("KZART", [b for row in S_.kz_rows for b in row])
+        kh = [S_.header(k) for k in _ar.KISS_KEYS]
+        dtab("KZGLO", [v[0] for v in kh])
+        dtab("KZPW", [v[1] for v in kh])
+        dtab("KZPG", [v[2] for v in kh])
         da = asm.Assembler()
         da.sym.update(a.sym)
         dmc = bytes(da.assemble(mines_equates(A) + DQ
@@ -802,23 +859,57 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                                 + DT))
         shadow = [n for n, v in a.sym.items() if da.sym.get(n) != v]
         assert not shadow, f"damsel.asm redefines fixed-bank names: {shadow[:8]}"
-        assert 0x2400 + len(dmc) <= BANK and dmc[0] == 0x4C
+        # the common bank (src/bank0.asm, O11): bank 0 from $8000, the fixed bank's symbols,
+        # its own lines filtered as the fixed bank's are (;@PROF, ;@VERIFY, ;@MEASURE)
+        b0src = (ROOT / "src" / "bank0.asm").read_text().splitlines()
+        if not prof or os.environ.get("SPL_PROFBANKED"):
+            b0src = [ln for ln in b0src if ";@PROF" not in ln]
+        if not verify:
+            b0src = [ln for ln in b0src if ";@VERIFY" not in ln]
+        if not (measure or not game):
+            b0src = [ln for ln in b0src if ";@MEASURE" not in ln]
+        b0a = asm.Assembler()
+        b0a.sym.update(a.sym)
+        b0c = bytes(b0a.assemble(b0src))
+        shadow = [n for n, v in a.sym.items() if b0a.sym.get(n) != v]
+        assert not shadow, f"bank0.asm redefines fixed-bank names: {shadow[:8]}"
+        assert len(b0c) <= BANK and b0c[0] == 0x4C
+        assert len(dmc) <= BANK and dmc[0] == 0x4C
     cpu = bytearray(b"\xFF" * (8 * BANK))
-    cpu[0:len(bank0)] = bank0
+    if game:                                  # the common bank's code (O11): bank 0
+        assert 0x8000 + len(b0c) <= 0xB600, "the common bank reaches the test level block"
+        cpu[0:len(b0c)] = b0c
+    if game and not lvgen:                    # a test cart: its preloaded level in bank 5
+        assert len(bank0) == 0x1C00, len(bank0)   #   (no generator there), image at $8000
+        cpu[5 * BANK:5 * BANK + len(bank0)] = bank0
+    else:
+        assert not (game and bank0), "a game build's bank 0 is the common bank's code"
+        cpu[0:len(bank0)] = bank0
     cpu[2 * BANK:2 * BANK + len(shell)] = shell
     if game:                                  # the area's second code bank (its sprite
         cpu[4 * BANK:4 * BANK + len(area2)] = area2   # image is packed in bank 2)
-    if game and not lvgen:                    # a preloaded level's play state: bank 3
-        gimg, oimg, dimg = levelbuild.runtime_image(G, LV, A)
-        cpu[3 * BANK:3 * BANK + 0x2400] = gimg + oimg + dimg
+    if game and not lvgen:                    # a preloaded level's play state: bank 5
+        gimg, oimg, dimg = levelbuild.runtime_image(G, LV, A)   #   at $9C00 (PSTSRC)
+        st = gimg + oimg + dimg
+        assert len(st) == 0x2400, len(st)
+        cpu[5 * BANK + 0x1C00:6 * BANK] = st
     if lvgen:
         cpu[5 * BANK:5 * BANK + len(gen)] = gen
     if game:                                  # the builder: the loads, and cells in play
         import gencmp
         lbc, _ = levelbuild.assemble_builder(A, gencmp.equates(ROOT / "src" / "gen.asm"))
         cpu[6 * BANK:6 * BANK + len(lbc)] = lbc
+        assert 0x8000 + len(lbc) <= OB_TAB6, "the builder reaches bank 6's data"
+        o6 = OB_TAB6 - 0x8000                 # O13: the packed constants, the title's page,
+        cpu[6 * BANK + o6:6 * BANK + o6 + len(OB_TPK)] = OB_TPK   # the RAM sprite image
+        cpu[6 * BANK + 0x2F00:6 * BANK + 0x3000] = OB_TTL
+        cpu[6 * BANK + 0x3000:7 * BANK] = bytes(A.sprites.ram)
+        print(f"bank 6: the builder to ${0x8000 + len(lbc) - 1:04X}, data ${OB_TAB6:04X}-$BFFF; "
+              f"{o6 - len(lbc)} free")
+        if not lvgen:                         # a test cart's level block (O13)
+            cpu[0x3600:0x4000] = OB_LB
     if game:
-        cpu[3 * BANK + 0x2400:3 * BANK + 0x2400 + len(dmc)] = dmc
+        cpu[3 * BANK:3 * BANK + len(dmc)] = dmc   # bank 3 from $8000 (O8)
     cpu[7 * BANK:8 * BANK] = code
     cpu[BANK:BANK + len(area)] = area
 
@@ -847,7 +938,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     if game:                                  # bank 2's own names, "b2." before them
         sym_lines += [f"b2.{k} ${v:04X}" for k, v in sorted(sa.sym.items(), key=lambda kv: kv[1])
                       if k not in a.sym]
-        for pre, bs in (("b1", am.sym), ("b4", am2.sym)):   # the Mines' banks' names too
+        for pre, bs in (("b1", am.sym), ("b4", am2.sym), ("b3", da.sym), ("b0", b0a.sym)):
             sym_lines += [f"{pre}.{k} ${v:04X}" for k, v in sorted(bs.items(), key=lambda kv: kv[1])
                           if k not in a.sym]
     sym_path.write_text("\n".join(sym_lines))
@@ -861,10 +952,13 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     if S.red_group is not None:
         print(f"red in palette {S.red_group + 2}; the cost a pixel, by palette: "
               + ", ".join(f"P{p} {c:.0f}" for p, c in S.red_costs))
-    print(f"code $C000-${end - 1:04X} ({end - 0xC000} bytes); bank 0 {len(bank0)} bytes"
+    print(f"code $C000-${end - 1:04X} ({end - 0xC000} bytes); "
+          + (f"bank 5 (the test level) {len(bank0)} bytes" if game and not lvgen
+             else "(the levels generated)" if game else f"bank 0 {len(bank0)} bytes")
           + (f"; bank 1 (the Mines) {len(area)} bytes; bank 4 (the Mines' second) "
-             f"{len(area2)} bytes; bank 2 (the shell) {len(shell)} bytes; bank 3 (the damsel, "
-             f"from $A400) {len(dmc)} bytes"
+             f"{len(area2)} bytes; bank 2 (the shell) {len(shell)} bytes; bank 3 (the damsel and "
+             f"the shopkeeper, from $8000) {len(dmc)} bytes; bank 0 (the common bank) "
+             f"{len(b0c)} bytes"
              if game else ""))
     print(f"wrote {out} (sha256 {sha[:16]}) and {sout}")
 
@@ -1034,18 +1128,12 @@ def mines2_tables(A, R):
     # the generator's grid's rows (tt_build's push blocks; bank 1 has its own copy)
     tab("MGRL", [(0x6000 + levelbuild.GW * y) & 0xFF for y in range(levelbuild.H)])
     tab("MGRH", [(0x6000 + levelbuild.GW * y) >> 8 for y in range(levelbuild.H)])
-    L += message_tables()
-    # the kissing parlour (kz_*): its frames' bytes for MARIA's $40 block, page by page
-    # from column KZC0 (KZN a page); her kiss's looks, facing left then right; the heart's
-    # frames are the particles' (DZ_HEART)
-    S_ = A.sprites
-    L.append(f"KZC0 = {S_.kz_c0}")
-    L.append(f"KZN = {area.KZ_END - S_.kz_c0}")
-    tab("KZART", [b for row in S_.kz_rows for b in row])
-    kh = [S_.header(k) for k in area.KISS_KEYS]
-    tab("KZGLO", [v[0] for v in kh])
-    tab("KZPW", [v[1] for v in kh])
-    tab("KZPG", [v[2] for v in kh])
+    L += [ln for ln in message_tables() if ln.startswith("M_")]   # (the ids: lv_feel's)
+    # the arrow's frame 0 (O12: bank 4's copy of ar_new, a trap's arrow made in a blast)
+    ah0 = A.sprites.header(("sArrowRot", 0))
+    tab("ARGLO", [ah0[0]])
+    L.append(f"ARPW0 = ${ah0[1] & 0xFF:02X}")
+    L.append(f"ARPG0 = ${ah0[2] & 0xFF:02X}")
     h0 = [A.sprites.header(k, 0) for k in area.GSP_KEYS]
     h1 = [A.sprites.header(k, 1) for k in area.GSP_KEYS]
     tab("GSG0", [v[0] for v in h0])
@@ -1184,13 +1272,18 @@ def mines_tables(A, R):
         L.append(f"{name}:")
         for i in range(0, len(vals), 16):
             L.append("    .byte " + ",".join(f"${v & 0xFF:02X}" for v in vals[i:i + 16]))
-    tab("MGRL", [(0x6000 + levelbuild.GW * y) & 0xFF for y in range(levelbuild.H)])
+
+    def const(name, vals):
+        """a table whose bytes are all one value: NAME0, an equate (bank 1 loads it as an
+        immediate; O4 in docs/PLAN.md). If the placement ever makes them differ, the build
+        stops here: put the table back (tab) and the ,Y loads in src/mines.asm."""
+        assert len(set(v & 0xFF for v in vals)) == 1, f"{name}: no longer one value"
+        L.append(f"{name}0 = ${vals[0] & 0xFF:02X}")
     # a jar's spider and snake: the level's hanging spider's and snake's looks
     js = [A.sprites.header(A.sprites.thing_key[n]) for n in ("oSpiderHang", "oSnake")]
     tab("JSGLO", [v[0] for v in js])
     tab("JSPW", [v[1] for v in js])
-    tab("JSPG", [v[2] for v in js])
-    tab("MGRH", [(0x6000 + levelbuild.GW * y) >> 8 for y in range(levelbuild.H)])
+    const("JSPG", [v[2] for v in js])
     ti, b, o = [], [], []
     for code, n in enumerate(levelbuild.THINGS):
         if not n:
@@ -1217,7 +1310,7 @@ def mines_tables(A, R):
     eh = [A.sprites.header(("sExplosion", f), p) for f in range(10) for p in range(3)]
     tab("EXGLO", [v[0] for v in eh])
     tab("EXPW", [v[1] for v in eh])
-    tab("EXPG", [v[2] for v in eh])
+    const("EXPG", [v[2] for v in eh])
     # the caveman's frames: its sprites' first frame and count, then every frame (left,
     # then the mirrored ones, + 15)
     import area
@@ -1232,14 +1325,16 @@ def mines_tables(A, R):
     tab("CVFB", fb)
     tab("CVNF", nf)
     tab("CVGLO", [v[0] for v in ch])
-    tab("CVPW", [v[1] for v in ch])
-    tab("CVPG", [v[2] for v in ch])
-    tab("CXT", cave_fric_table())
+    const("CVPW", [v[1] for v in ch])
+    const("CVPG", [v[2] for v in ch])
+    cx = cave_fric_table()                 # ECXS -60..60: symmetric, so indexed by |ECXS|
+    assert len(cx) == 121 and all(cx[60 + k] == cx[60 - k] for k in range(61)), "CXT"
+    tab("CXT", cx[60:])
     # the arrow's eight directions (arrow_step: 0 right, 2 up, 4 left, 6 down)
     ah = [A.sprites.header(("sArrowRot", k)) for k in range(8)]
     tab("ARGLO", [v[0] for v in ah])
-    tab("ARPW", [v[1] for v in ah])
-    tab("ARPG", [v[2] for v in ah])
+    const("ARPW", [v[1] for v in ah])
+    const("ARPG", [v[2] for v in ah])
     return L
 
 

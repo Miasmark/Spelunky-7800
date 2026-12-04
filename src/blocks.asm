@@ -42,27 +42,6 @@ BREST      = $1FA0            ; 16: a block found resting; any block's move clea
 BDIR       = $1F8D            ; a push's way: 1 right, $FF left
 
 ; ---- the blocks at a level's start ----
-blk_init:
-    LDX LVNPB
-    STX NBK
-    DEX
-    BMI kbi_done
-kbi_l:
-    LDA PB0XL,X
-    STA BKXL,X
-    LDA PB0XH,X
-    STA BKXH,X
-    LDA PB0YL,X
-    STA BKYL,X
-    LDA PB0YH,X
-    STA BKYH,X
-    LDA #0
-    STA BKV,X
-    STA BREST,X
-    DEX
-    BPL kbi_l
-kbi_done:
-    RTS
 
 ; ---- gravity (gameStepEvent, lines 235-258): each block in the original's view ----
 blk_gravity:
@@ -390,25 +369,6 @@ kbn_n:
     JMP kbn_l
 kbn_done:
     RTS
-kbn_abs40:                       ; A:BT0 = d; carry set: -40 < d < 40
-    BMI kba_neg
-    BNE kba_no
-    LDA BT0
-    CMP #40
-    BCC kba_yes
-kba_no:
-    CLC
-    RTS
-kba_neg:
-    CMP #$FF
-    BNE kba_no
-    LDA BT0
-    CMP #$D9                    ; > -40
-    BCC kba_no
-kba_yes:
-    SEC
-    RTS
-
 ; the near blocks against the query box: carry set and BKHIT if one meets it
 blk_query:
     LDY #0

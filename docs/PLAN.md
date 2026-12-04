@@ -141,6 +141,8 @@ Placement corrections to the designs:
 | shop-murder-frees: sk_murder calls SH_IMFREE when he dies or is crushed without being angered first | partial (im_free is called only at the first ATTACK and at a crime level's start) | 3: about 10 net | - | twin scan: a bomb into the doorway from outside the room, seed 17 L2; then walk over the bags |
 | W1: the flare crate's alarm draws 4 level-stream numbers every 2 steps while it is active | **bug, measured**: dark levels' level stream drifts. tag gap-world-dark1: treasure differs from step 71 | 2: about 45 | - | `--seed 41 --level 2 --dark --script "40:-;6:r;20:-;1:a;80:-"`, then seed 14 L2 dark; rngwho_dark.py for the draw counts |
 
+| shop-loose-goods: a shotgun (or bag, pile, box) lying outside a shop is taken for goods | **bug, measured 2026-12-04** (found by the loop test): every shotgun, bag, pile and box in a level with a shop gets EFACE bit 7; cart seed level 2 after $12345678's level 1 (generator state $45D318CD) has a loose oShotgun at 216,168 (forSale 0 in the original) and a Weapon shop at 48,368; three steps in, sk_goods finds the "goods" outside the shop's room: thiefLevel 2, "COME BACK HERE, THIEF!" | the build/generator: forSale per thing (the original's shop room sets it), not by kind | - | build/o1/loopcrime2.lua on a --genseed 0x12345678 cart; then a playercmp on that level |
+
 #### G1: the item framework (priority 1; everything else with equipment needs it)
 
 | Gap | Status | Bank: bytes (est.) | Art/sound | Test |

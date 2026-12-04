@@ -126,8 +126,7 @@ sks_p:
     JSR sk_hs
     BCC sks_np
     LDX #M_BUY
-    LDA #81
-    JSR area2
+    JSR msg_show                ; (bank 3's own, O9)
 sks_np:
     LDX EK
     LDA ESTAT,X                 ; patrolling or walking: the player alive within 64 and
@@ -272,8 +271,7 @@ ski_w:
     ADC #1
     STA SKWEL
     LDX #M_WELCOME              ; WELCOME TO ...'S ...!
-    LDA #81
-    JSR area2
+    JSR msg_show                ; (bank 3's own, O9)
 ski_r:
     JSR sk_hs                   ; (not the dice house) the player holding goods (or the
     BCC skf_r                   ;   damsel) for sale in his room: FOLLOW
@@ -924,19 +922,7 @@ skl_hurt:
     LDA #$FA
 skl_h2:
     STA XVH
-    LDA #1                      ; a drop of blood at the player
-    STA DZSN
-    LDA #DZ_BLOOD
-    STA DZSK
-    LDA PXL
-    STA DZSXL
-    LDA PXH
-    STA DZSXH
-    LDA PYL
-    STA DZSYL
-    LDA PYH
-    STA DZSYH
-    JSR dmz_go
+    JSR sk_pblood               ; a drop of blood at the player
     LDA PLIFE                   ; a life off, if any left
     BEQ skl_hs
     BMI skl_hs
@@ -1115,11 +1101,34 @@ skk_h:
     TAY
     LDA SKGLO,Y
     STA EN0GLO,X
-    LDA SKPW,Y
+    LDA ESPR,X                  ; (PW, PG by sprite and facing)
+    LDY EFACE,X
+    BEQ skk_s
+    CLC
+    ADC #SKNS
+skk_s:
+    TAY
+    LDA SKSPW,Y
     STA EN0PW,X
-    LDA SKPG,Y
+    LDA SKSPG,Y
     STA EN0PG,X
     RTS
+
+; ---- a drop of blood at the player (X kept) ----
+sk_pblood:
+    LDA #1
+    STA DZSN
+    LDA #DZ_BLOOD
+    STA DZSK
+    LDA PXL
+    STA DZSXL
+    LDA PXH
+    STA DZSXH
+    LDA PYL
+    STA DZSYL
+    LDA PYH
+    STA DZSYH
+    JMP dmz_go
 
 ; ---- drawn (slot EK; the fixed bank's en_draw): at x / 2, the throw's frames (24 wide,
 ; origin 4; mirrored at x + 16) from x - 4 in both facings ----
@@ -1853,19 +1862,7 @@ skp2_l:
     STA XVH
     LDA #$FC
     STA YVH
-    LDA #1
-    STA DZSN
-    LDA #DZ_BLOOD
-    STA DZSK
-    LDA PXL
-    STA DZSXL
-    LDA PXH
-    STA DZSXH
-    LDA PYL
-    STA DZSYL
-    LDA PYH
-    STA DZSYH
-    JSR dmz_go
+    JSR sk_pblood
     LDA #1
     STA STUNNED
     LDA #20
@@ -2132,16 +2129,14 @@ skb2_t:
     ORA MT2
     STA SKCRIME
     LDX #2                      ; TERRORIST! (a murderer: his crimes)
-    LDA #84
-    JSR area2
+    JSR msg_anger               ; (bank 3's own, O9)
 skb2_r:
     LDX EK
     RTS
 
 ; ---- the player in his room (scrGetRoomX, scrGetRoomY of both): Z set ----
 sk_hs:                          ; carry set: something for sale held (bank 4's kz_hsale)
-    LDA #96
-    JMP area2
+    JMP kz_hsale                ; (bank 3's own, O9)
 sk_sameroom:
     LDA PXL
     LDY PXH
@@ -2220,8 +2215,7 @@ skfo_3:
     JSR sk_xv
     JMP skfo_z
 skfo_s:
-    LDA #78                     ; dist in 8.8 (SKT1.SKT0: bank 4's sk_sqrt)
-    JSR area2
+    JSR sk_sqrt                 ; (bank 3's own, O9)
     LDA SKT0                    ; a whole one, 12 .. 31: its speed after the friction
     BNE skfo_c                  ;   from the table (the original's doubles)
     LDA SKT1
@@ -2305,3 +2299,1307 @@ skfo_r:
 
 M_WELCOME  = 0                ; (the messages' numbers: tools/stbuild.py MESSAGES)
 M_BUY      = 1
+
+; ==========================================================================
+; The shop's selling (bank 4 until O9, 2026-12-04): the pay key.
+; ==========================================================================
+SKROOM     = EN0RL            ; (the shopkeeper's shop room: src/shopkeeper.asm)
+SKT3       = $4F0F            ; (the goods' number 0-3: as src/shopkeeper.asm's)
+lv_rcx:                         ; (A, Y: x) its room column: x < 176: 0, else (x - 16) / 160,
+    SEC                         ;   at most 3 (scrGetRoomX)
+    SBC #16
+    STA MT0
+    TYA
+    SBC #0
+    BCC lvrx_0
+    TAY
+    LDX #0
+lvrx_l:
+    LDA MT0
+    CMP #160
+    TYA
+    SBC #0
+    BCC lvrx_r
+    LDA MT0
+    SBC #160
+    STA MT0
+    TYA
+    SBC #0
+    TAY
+    INX
+    CPX #3
+    BCC lvrx_l
+lvrx_r:
+    TXA
+    RTS
+lvrx_0:
+    LDA #0
+    RTS
+lv_rcy:                         ; (A, Y: y) its room row: y < 144: 0, else (y - 16) / 128,
+    SEC                         ;   at most 4 (scrGetRoomY)
+    SBC #16
+    STA MT0
+    TYA
+    SBC #0
+    BCC lvrx_0
+    STA MT1
+    LDA MT0
+    ASL A
+    ROL MT1
+    LDA MT1
+    CMP #4
+    BCC lvry_r
+    LDA #4
+lvry_r:
+    RTS
+
+; ---- the pay key (oPlayer1 line 1632; bank 2's im_use, entry 66: carry set, the goods
+; used up, for im_use to take away): not dead or stunned, in the
+; shop's room, a shopkeeper about, holding goods for sale: their cost (BCD: the base, +
+; a tenth of it for each level past 2) over the money: let go; else paid, and
+; scrStealItem: a bomb bag 3 bombs, a box 12, a rope pile 3 ropes (gone); the shotgun
+; no longer for sale (still held) ----
+SKC0       = $4F0C            ; (the cost, BCD: SKT0 .. SKT2's bytes)
+SKC1       = $4F0D
+SKC2       = $4F0E
+sk_pay:
+    LDA DEAD
+    ORA STUNNED
+    BNE skpy_r
+    LDX HOLD
+    BEQ skpy_kz
+    LDA EFACE-1,X
+    BMI skpy_gd
+skpy_kz:
+    JMP kz_pay                  ; (no goods held: the kissing parlour's)
+skpy_gd:
+    LDY #0                      ; the shopkeeper: his room the shop's
+skpy_k:
+    CPY NEN
+    BCS skpy_r
+    LDA ETYP,Y
+    CMP #ET_SHOP
+    BEQ skpy_g
+    INY
+    JMP skpy_k
+skpy_r:
+    CLC
+    RTS
+skpy_g:
+    STY SKT3
+    LDA PXL                     ; the player's room
+    LDY PXH
+    JSR lv_rcx
+    STA MT2
+    LDA PYL
+    LDY PYH
+    JSR lv_rcy
+    ASL A
+    ASL A
+    ORA MT2
+    LDY SKT3
+    CMP SKROOM,Y
+    BNE skpy_r
+    JSR sk_gnum                 ; its cost: by type (31 bag, 32 pile, 33 box, 37 shotgun)
+    JMP skpy_c
+sk_gnum:                        ; the held goods' number (0 bag, 1 pile, 2 box, 3 shotgun)
+    LDX HOLD
+    DEX
+    LDA ETYP,X
+    LDY #0
+    CMP #ET_BBAG
+    BEQ skgn_r
+    INY
+    CMP #ET_RPILE
+    BEQ skgn_r
+    INY
+    CMP #ET_BBOX
+    BEQ skgn_r
+    INY
+skgn_r:
+    RTS
+skpy_c:
+    STY SKT3                    ; (its number 0-3)
+    JSR sk_cost
+    LDA MONEY0                  ; money - cost (BCD): short of it, let go
+    SEC
+    SED
+    SBC SKC0
+    STA MT0
+    LDA MONEY1
+    SBC SKC1
+    STA MT1
+    LDA MONEY2
+    SBC SKC2
+    CLD
+    BCS skpy_pay
+    LDX #M_POOR                 ; YOU HAVEN'T GOT ENOUGH MONEY!: let go
+    JSR msg_show
+    LDA #0
+    STA HOLD
+    CLC
+    RTS
+skpy_pay:
+    STA MONEY2
+    LDA MT1
+    STA MONEY1
+    LDA MT0
+    STA MONEY0
+    JSR sk_stealit              ; (a purchase: its message 80 steps)
+    PHP
+    LDA #80
+    STA MSGT
+    PLP
+    RTS
+sk_cost:                        ; goods SKT3's cost (BCD, SKC0..2): the base, + its tenth
+    LDY SKT3                    ;   for each level past 2
+    LDA SKCB0,Y
+    STA SKC0
+    LDA SKCB1,Y
+    STA SKC1
+    LDA SKCB2,Y
+    STA SKC2
+    LDA GLV
+    SEC
+    SBC #2
+    BEQ skco_r
+    BCC skco_r
+    TAX
+    SED
+skco_l:
+    LDY SKT3
+    CLC
+    LDA SKC0
+    ADC SKCI0,Y
+    STA SKC0
+    LDA SKC1
+    ADC SKCI1,Y
+    STA SKC1
+    LDA SKC2
+    ADC SKCI2,Y
+    STA SKC2
+    DEX
+    BNE skco_l
+    CLD
+skco_r:
+    RTS
+sk_stealit:                     ; scrStealItem (goods number SKT3): YOU GOT ..., the sound;
+    LDA SKT3                    ;   the shotgun no longer for sale (carry clear); the rest
+    CLC                         ;   used up
+    ADC #M_GOTBAG
+    TAX
+    JSR msg_show
+    LDA #SN_PICKUP
+    JSR sfx_req
+    LDX HOLD
+    DEX
+    LDA SKT3
+    CMP #3
+    BNE skpy_b
+    LDA EFACE,X                 ; the shotgun: its cost 0, still held
+    AND #$7F
+    STA EFACE,X
+    CLC
+    RTS
+skpy_b:
+    SED                         ; a bag 3 bombs, a box 12, a pile 3 ropes
+    CLC
+    LDY SKT3
+    CPY #1
+    BEQ skpy_rp
+    LDA BOMBS
+    ADC SKGOT,Y
+    STA BOMBS
+    JMP skpy_g2
+skpy_rp:
+    LDA ROPES
+    ADC #3
+    STA ROPES
+skpy_g2:
+    CLD
+    SEC                         ; (gone: bank 2's im_use takes it away)
+    RTS
+SKCB0:                          ; the bases (BCD, low to high): 2500, 2500, 10000, 15000
+    .byte $00,$00,$00,$00
+SKCB1:
+    .byte $25,$25,$00,$50
+SKCB2:
+    .byte $00,$00,$01,$01
+SKCI0:                          ; their tenths: 250, 250, 1000, 1500
+    .byte $50,$50,$00,$00
+SKCI1:
+    .byte $02,$02,$10,$15
+SKCI2:
+    .byte $00,$00,$00,$00
+SKGOT:                          ; bombs got: a bag 3, (a pile), a box 12 (BCD)
+    .byte $03,$00,$12
+
+; ==========================================================================
+; Theft and anger (step 3b).
+; ==========================================================================
+SK_ATTACK  = 2
+SKF_DEAD   = 2
+
+; ---- scrShopkeeperAnger (A: why: 0 a thief, 1 a vandal, 2 a terrorist; the message is
+; later): the shopkeeper (the first: one a level so far) not dead and not angered:
+; ATTACK, thiefLevel + 2 (+ 3 a thief already) ----
+sk_anger:
+    STX SKWHY                   ; (X: why)
+    LDY #0
+skan_l:
+    CPY NEN
+    BCS skan_r
+    LDA ETYP,Y
+    CMP #ET_SHOP
+    BEQ skan_k
+    INY
+    JMP skan_l
+skan_k:
+    LDA ECFL,Y
+    AND #SKF_DEAD
+    ORA SKANG
+    BNE skan_r
+    LDA #SK_ATTACK
+    STA ESTAT,Y
+    LDA SKCRIME
+    AND #$7F
+    CLC
+    ADC #2
+    CMP #3
+    BCC skan_t
+    ADC #0                      ; (a thief already: + 3; carry set here)
+skan_t:
+    STA MT2
+    LDA SKCRIME
+    AND #$80
+    STA MT3
+    ORA MT2
+    STA SKCRIME
+    LDX SKWHY                   ; (a murderer as he was: his crimes)
+    LDA MT3
+    BEQ skan_m
+    LDX #3
+skan_m:
+    JSR msg_anger2
+skan_r:
+    RTS
+
+; ---- the shop's room: SKT2 (the first shopkeeper's), carry set if there is one ----
+sk_shoproom:
+    LDY #0
+sksr_l:
+    CPY NEN
+    BCS sksr_n
+    LDA ETYP,Y
+    CMP #ET_SHOP
+    BEQ sksr_k
+    INY
+    JMP sksr_l
+sksr_k:
+    LDA SKROOM,Y
+    STA SKT2
+    SEC
+    RTS
+sksr_n:
+    CLC
+    RTS
+
+; ---- the room of (A, Y: x; MT2, MT3: y): A (column + row * 4) ----
+sk_roomof:
+    JSR lv_rcx
+    PHA
+    LDA MT2
+    LDY MT3
+    JSR lv_rcy
+    ASL A
+    ASL A
+    STA MT2
+    PLA
+    ORA MT2
+    RTS
+
+; ---- oPlayer1 line 816 (bank 2's im_use, first): holding goods for sale, the player's
+; room not the shop's: scrStealItem, and the shopkeeper's anger (a thief). Carry set:
+; the goods used up (im_use takes them away) ----
+sk_theft:
+    JSR kz_hsale                ; (goods or her for sale)
+    BCC skth_n
+    JSR sk_shoproom
+    BCC skth_n
+    LDA PYL
+    STA MT2
+    LDA PYH
+    STA MT3
+    LDA PXL
+    LDY PXH
+    JSR sk_roomof
+    CMP SKT2
+    BEQ skth_n
+    LDX HOLD                    ; scrStealItem, then the anger (its message last)
+    LDA ETYP-1,X
+    CMP #ET_DAMSEL
+    BNE skth_g
+    JSR kz_love                 ; (her: YOU MUST BE IN LOVE!)
+    JMP skth_a
+skth_g:
+    JSR sk_gnum
+    STY SKT3
+    JSR sk_stealit
+skth_a:
+    PHP
+    LDX #0                      ; (COME BACK HERE, THIEF!)
+    JSR sk_anger
+    PLP
+    RTS
+skth_n:
+    CLC
+    RTS
+
+; ---- oItem line 63 (bank 1's hv_step, goods for sale, in view; slot EK, its x, y in
+; EXC, EYC): the shop not dealing (no shopkeeper, a thief, a murderer; angered): free;
+; else out of the shop's room (its x, y: the slot + 8, + its origin's y): the anger (a
+; thief), free ----
+SKGOY:                          ; the goods' origin y: a bag, a pile, a box (31-33)
+    .byte 6,5,8
+sk_goods:
+    LDA SKANG
+    ORA SKCRIME
+    BNE skgo_f
+    JSR sk_shoproom
+    BCC skgo_f
+    LDX EK
+    LDA ETYP,X
+    LDY #4                      ; (the shotgun's origin y)
+    CMP #ET_GUN
+    BEQ skgo_y
+    LDY #8                      ; (the damsel's)
+    CMP #ET_DAMSEL
+    BEQ skgo_y
+    SEC
+    SBC #ET_BBAG
+    TAY
+    LDA SKGOY,Y
+    TAY
+skgo_y:
+    TYA
+    CLC
+    ADC EYCL
+    STA MT2
+    LDA EYCH
+    ADC #0
+    STA MT3
+    LDA EXCL
+    CLC
+    ADC #8
+    PHA
+    LDA EXCH
+    ADC #0
+    TAY
+    PLA
+    JSR sk_roomof
+    CMP SKT2
+    BEQ skgo_r
+    LDX #0                      ; (stolen: COME BACK HERE, THIEF!)
+    JSR sk_anger
+skgo_f:
+    LDX EK
+    LDA EFACE,X
+    AND #$7F
+    STA EFACE,X
+    LDA ETYP,X                  ; (the damsel: cost 0, KZF_SALE)
+    CMP #ET_DAMSEL
+    BNE skgo_r
+    LDA ECFL,X
+    AND #$FF-KZF_SALE
+    STA ECFL,X
+skgo_r:
+    LDX EK
+    RTS
+
+; ==========================================================================
+; The kissing parlour (step 5a; the original's "Kissing" shop): oPlayer1 lines 1632-1730
+; (the pay key), oDamsel's KISS (image_index 7: a heart and sndKiss; the animation's
+; end: SLAVE, bank 3), oItem's step for her while for sale (sk_goods), oHeart (a
+; particle, DZ_HEART). Her for sale: ECFL bit 5 (KZF_SALE: the original's cost > 0 and
+; forSale), set at her create in the shop (bank 3's dm_init). A kiss costs
+; getKissValue() = 10000 + 5000 * (level - 2) = 5000 * level; she costs three.
+; ==========================================================================
+KZ_SLAVE   = 5
+KZ_KISS    = 6
+KZ_DSKISS  = 12               ; (her kiss's sprite: bank 3's DS_KISS)
+KZF_SALE   = 32
+KZD        = $4F10            ; (her slot; the giant spider's GSCB, never at once)
+
+; ---- a level's start: the parlour's frames (KZART) to MARIA's RAM block $40, columns
+; KZC0 on in each page (the CPU writes her RAM through $C000-$FFFF) ----
+kz_art:
+    LDA #<KZART
+    STA PTR2
+    LDA #>KZART
+    STA PTR2+1
+    LDA #KZC0
+    STA PTR
+    LDA #$C0
+    STA PTR+1
+    LDX #16
+kza_p:
+    LDY #0
+kza_c:
+    LDA (PTR2),Y
+    STA (PTR),Y
+    INY
+    CPY #KZN
+    BCC kza_c
+    LDA PTR2
+    CLC
+    ADC #KZN
+    STA PTR2
+    BCC kza_n
+    INC PTR2+1
+kza_n:
+    INC PTR+1
+    DEX
+    BNE kza_p
+    RTS
+
+; ---- SKC0..2 (BCD) = a kiss's price (kz_kval: 5000 * level) or hers (kz_dval: three) ----
+kz_dval:
+    LDA GLV
+    ASL A
+    CLC
+    ADC GLV
+    JMP kz_v
+kz_kval:
+    LDA GLV
+kz_v:
+    TAX
+    LDA #0
+    STA SKC0
+    STA SKC1
+    STA SKC2
+    TXA
+    BEQ kzv_r
+    SED
+kzv_l:
+    CLC
+    LDA SKC1
+    ADC #$50
+    STA SKC1
+    LDA SKC2
+    ADC #0
+    STA SKC2
+    DEX
+    BNE kzv_l
+    CLD
+kzv_r:
+    RTS
+
+; ---- money - SKC (BCD): carry set, paid; clear, short of it (unchanged) ----
+kz_paid:
+    LDA MONEY0
+    SEC
+    SED
+    SBC SKC0
+    STA MT0
+    LDA MONEY1
+    SBC SKC1
+    STA MT1
+    LDA MONEY2
+    SBC SKC2
+    CLD
+    BCC kzpd_r
+    STA MONEY2
+    LDA MT1
+    STA MONEY1
+    LDA MT0
+    STA MONEY0
+kzpd_r:
+    RTS
+
+; ---- carry set: the player holds something for sale (goods: EFACE bit 7; the damsel:
+; KZF_SALE) ----
+kz_hsale:
+    LDX HOLD
+    BEQ kzh_n
+    LDA EFACE-1,X
+    BMI kzh_y
+    LDA ETYP-1,X
+    CMP #ET_DAMSEL
+    BNE kzh_n
+    LDA ECFL-1,X
+    AND #KZF_SALE
+    BEQ kzh_n
+kzh_y:
+    SEC
+    RTS
+kzh_n:
+    CLC
+    RTS
+
+; ---- the damsel for sale: KZD her slot, carry set (the first; one a level) ----
+kz_dfind:
+    LDX #0
+kzf_l:
+    CPX NEN
+    BCS kzh_n
+    LDA ETYP,X
+    CMP #ET_DAMSEL
+    BNE kzf_x
+    LDA ECFL,X
+    AND #KZF_SALE
+    BNE kzf_y
+kzf_x:
+    INX
+    BNE kzf_l
+kzf_y:
+    STX KZD
+    SEC
+    RTS
+
+; ---- (entry 87, and the pay) the parlour's pay key: not dead or stunned, no crime, the
+; damsel for sale, the player in the shopkeeper's room, a kissing parlour (its sign);
+; holding her, or holding nothing and within 16 of her (distance_to_object: the gap
+; between the player's box and her sDamselLeft box, x - 6 .. x + 5 by y - 8 .. y + 7).
+; Carry set: it's the parlour's ----
+kz_near:
+    LDA DEAD
+    ORA STUNNED
+    ORA SKCRIME
+    BNE kzh_n
+    JSR kz_dfind
+    BCC kzn_r
+    LDA HOLD
+    BEQ kzn_f
+    SEC
+    SBC #1
+    CMP KZD
+    BNE kzh_n
+    BEQ kzn_rm
+kzn_f:
+    JSR kz_dist16
+    BCC kzn_r
+kzn_rm:
+    JSR sk_shoproom
+    BCC kzn_r
+    LDA PYL
+    STA MT2
+    LDA PYH
+    STA MT3
+    LDA PXL
+    LDY PXH
+    JSR sk_roomof
+    CMP SKT2
+    BNE kzh_n
+    JSR msh_sign
+    CPY #6
+    BNE kzh_n
+    SEC
+kzn_r:
+    RTS
+
+; ---- carry set: the player's box within 16 of hers (dx^2 + dy^2 < 256) ----
+kz_dist16:
+    JSR ecl_pbox                ; CPL .. CPB (inclusive)
+    LDX KZD
+    LDA EXL,X                   ; her left (slot + 2) - the player's right
+    CLC
+    ADC #2
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    LDA MT0
+    SEC
+    SBC CPRL
+    STA MT0
+    LDA MT1
+    SBC CPRH
+    STA MT1
+    JSR kz_d16
+    BCS kzd_far
+    STA MT2
+    LDX KZD
+    LDA EXL,X                   ; the player's left - her right (slot + 13)
+    CLC
+    ADC #13
+    STA MT3
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    LDA CPLL
+    SEC
+    SBC MT3
+    STA MT0
+    LDA CPLH
+    SBC MT1
+    STA MT1
+    JSR kz_d16
+    BCS kzd_far
+    ORA MT2                     ; (one side's at most: dx)
+    STA MT2
+    LDX KZD
+    LDA EYL,X                   ; her top (slot) - the player's bottom
+    SEC
+    SBC CPBL
+    STA MT0
+    LDA EYH,X
+    SBC CPBH
+    STA MT1
+    JSR kz_d16
+    BCS kzd_far
+    STA MT3
+    LDX KZD
+    LDA EYL,X                   ; the player's top - her bottom (slot + 15)
+    CLC
+    ADC #15
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    LDA CPTL
+    SEC
+    SBC MT0
+    STA MT0
+    LDA CPTH
+    SBC MT1
+    STA MT1
+    JSR kz_d16
+    BCS kzd_far
+    ORA MT3                     ; dy
+    TAY
+    LDA KZSQ,Y
+    LDY MT2
+    CLC
+    ADC KZSQ,Y
+    BCS kzd_far                 ; (256 or more)
+    SEC
+    RTS
+kzd_far:
+    CLC
+    RTS
+kz_d16:                         ; MT1:MT0 (signed): 0 or less: A 0; 1-15: A; else carry set
+    LDA MT1
+    BMI kz16_0
+    BNE kz16_f
+    LDA MT0
+    CMP #16
+    RTS
+kz16_0:
+    LDA #0
+    CLC
+    RTS
+kz16_f:
+    SEC
+    RTS
+KZSQ:
+    .byte 0,1,4,9,16,25,36,49,64,81,100,121,144,169,196,225
+
+; ---- (sk_pay's, no goods held: oPlayer1 lines 1636-1729) holding her: her price paid
+; (scrStealItem: YOU MUST BE IN LOVE!, the message 80 steps), or let go and "YOU NEED
+; $...!"; holding nothing: the kiss (money - its price, a life, her KISS, "NOW AIN'T SHE
+; SWEET!") or "YOU NEED $...!". Carry clear (nothing used up) ----
+kz_pay:
+    JSR kz_near
+    BCC kzp_r
+    LDA HOLD
+    BEQ kzp_kiss
+    JSR kz_dval
+    JSR kz_paid
+    BCS kzp_love
+    LDA #0                      ; (too poor: let go; the parlour's message over his)
+    STA HOLD
+    LDX #M_NEEDD
+    JSR msg_show
+    CLC
+    RTS
+kzp_love:
+    JSR kz_love
+    LDA #80
+    STA MSGT
+    CLC
+    RTS
+kzp_kiss:
+    JSR kz_kval
+    JSR kz_paid
+    BCS kzp_k
+    LDX #M_NEEDK
+    JSR msg_show
+    CLC
+    RTS
+kzp_k:
+    LDX KZD                     ; her KISS (sDamselKissL; image_index as it was)
+    LDA #KZ_KISS
+    STA ESTAT,X
+    LDA #KZ_DSKISS
+    STA EAL1,X
+    INC PLIFE
+    LDX #M_SWEET
+    JSR msg_show
+kzp_r:
+    CLC
+    RTS
+
+; ---- scrStealItem for her (held): no longer for sale, "YOU MUST BE IN LOVE!",
+; sndPickup. Carry clear ----
+kz_love:
+    LDX HOLD
+    LDA ECFL-1,X
+    AND #$FF-KZF_SALE
+    STA ECFL-1,X
+    LDX #M_LOVE
+    JSR msg_show
+    LDA #SN_PICKUP
+    JSR sfx_req
+    CLC
+    RTS
+
+; ---- (entry 90) her kiss's look (slot X, kept): floor(image_index), facing right 10 on ----
+kz_look:
+    LDA EANL,X
+    LDY #0
+kzl_t:
+    CMP #10
+    BCC kzl_m
+    SBC #10
+    INY
+    BNE kzl_t
+kzl_m:
+    TYA
+    LDY EFACE,X
+    BEQ kzl_h
+    CLC
+    ADC #10
+kzl_h:
+    TAY
+    LDA KZGLO,Y
+    STA EN0GLO,X
+    LDA KZPW,Y
+    STA EN0PW,X
+    LDA KZPG,Y
+    STA EN0PG,X
+    RTS
+
+; ---- (entry 93, her step's start: slot EK) KISS at image_index 7: a heart at (x - 8 or,
+; facing right, x + 8, y - 8) and sndKiss; for sale with hp 0 or less: the shopkeeper's
+; anger (oDamsel line 104: "HEY, ONLY I CAN DO THAT!") ----
+kz_step:
+    LDX EK
+    LDA ESTAT,X
+    CMP #KZ_KISS
+    BNE kzs_s
+    LDA EANL,X
+    CMP #70
+    BNE kzs_s
+    LDA #0
+    LDY EFACE,X
+    BEQ kzs_x
+    LDA #16
+kzs_x:
+    CLC
+    ADC EXL,X
+    STA DZSXL
+    LDA EXH,X
+    ADC #0
+    STA DZSXH
+    LDA EYL,X
+    STA DZSYL
+    LDA EYH,X
+    STA DZSYH
+    LDA #DZ_HEART
+    STA DZSK
+    LDA #1
+    STA DZSN
+    LDA #DZ_SPAWN
+    JSR area2
+    LDA #SN_KISS
+    JSR sfx_req
+kzs_s:
+    LDX EK
+    LDA ECFL,X
+    AND #KZF_SALE
+    BEQ kzs_r
+    LDA EHP,X
+    BMI kzs_a
+    BNE kzs_r
+kzs_a:
+    LDX #4
+    JSR sk_anger
+kzs_r:
+    LDX EK
+    RTS
+
+; ---- (bank 3's FOLLOW, entry 78) sqrt(dist^2) in 8.8 (dist^2 in SKDL/SKDH, under 1024): SKT1.SKT0 = isqrt(dist^2
+; * 65536), bit by bit (16 rounds) ----
+sk_sqrt:
+    LDA #0
+    STA SQN0
+    STA SQN1
+    STA SQR0
+    STA SQR1
+    STA SQR2
+    STA SKT0
+    STA SKT1
+    LDA SKDL
+    STA SQN2
+    LDA SKDH
+    STA SQN3
+    LDY #16
+sqt_l:
+    LDX #2                      ; R = R * 4 + N's top two bits; N * 4
+sqt_s:
+    ASL SQN0
+    ROL SQN1
+    ROL SQN2
+    ROL SQN3
+    ROL SQR0
+    ROL SQR1
+    ROL SQR2
+    DEX
+    BNE sqt_s
+    ASL SKT0                    ; Q * 2; T = Q * 2 + 1 (in SKT2, SKT3, SQT2)
+    ROL SKT1
+    LDA SKT0
+    ASL A
+    STA SKT2
+    LDA SKT1
+    ROL A
+    STA SKT3
+    LDA #0
+    ROL A
+    STA SQT2
+    LDA SKT2
+    ORA #1
+    STA SKT2
+    LDA SQR0                    ; R >= T: R - T, Q + 1
+    CMP SKT2
+    LDA SQR1
+    SBC SKT3
+    LDA SQR2
+    SBC SQT2
+    BCC sqt_n
+    LDA SQR0
+    SBC SKT2
+    STA SQR0
+    LDA SQR1
+    SBC SKT3
+    STA SQR1
+    LDA SQR2
+    SBC SQT2
+    STA SQR2
+    INC SKT0
+sqt_n:
+    DEY
+    BNE sqt_l
+    RTS
+
+SKT0       = $4F0C            ; (src/shopkeeper.asm's temporaries)
+SKT1       = $4F0D
+SKT2       = $4F0E
+SKDL       = $4F10
+SKDH       = $4F11
+SQN0       = $4F14
+SQN1       = $4F15
+SQN2       = $4F16
+SQN3       = $4F17
+SQR0       = $4F18
+SQR1       = $4F19
+SQR2       = $4F1A
+SQT2       = $4F1B
+
+; ==========================================================================
+; scrInitLevel: a murderer or a thief: a shopkeeper at the exit (x, y of its cell),
+; status PATROL, made after the level's enemies (his stream lfsr_seed(his slot): (slot +
+; 1) * $9E37); sk_init (bank 3, en_einit's pass) makes the rest of him; his room is no
+; shop ($FF, after it). The exit: the logic map's bit 8.
+; ==========================================================================
+sk_exitman:
+    LDY #0                      ; the exit's cell
+skx_r_b4:
+    LDA LMROWLO,Y
+    STA PTR3
+    LDA LMROWHI,Y
+    STA PTR3+1
+    STY MT3
+    LDY #0
+skx_c:
+    LDA (PTR3),Y
+    AND #8
+    BNE skx_f
+    INY
+    CPY #LW
+    BCC skx_c
+    LDY MT3
+    INY
+    CPY #LH
+    BCC skx_r_b4
+    RTS
+skx_f:
+    STY MT2                     ; column MT2, row MT3
+    JSR en_new
+    BCS skx_n
+    LDA #ET_SHOP
+    STA ETYP,X
+    LDA #4                      ; PATROL
+    STA ESTAT,X
+    LDA #1
+    STA EACT,X
+    LDA MT2                     ; x = column * 16, y = row * 16
+    STA EXL,X
+    LDA #0
+    STA EXH,X
+    LDY #4
+skx_x:
+    ASL EXL,X
+    ROL EXH,X
+    DEY
+    BNE skx_x
+    LDA MT3
+    STA EYL,X
+    LDA #0
+    STA EYH,X
+    LDY #4
+skx_y:
+    ASL EYL,X
+    ROL EYH,X
+    DEY
+    BNE skx_y
+    LDA #0                      ; his stream: (slot + 1) * $9E37
+    STA ERNL,X
+    STA ERNH,X
+    INX
+    STX MT2
+    DEX
+skx_m_b4:
+    LDA ERNL,X
+    CLC
+    ADC #$37
+    STA ERNL,X
+    LDA ERNH,X
+    ADC #$9E
+    STA ERNH,X
+    DEC MT2
+    BNE skx_m_b4
+    LDA #$FF                    ; (ESTRT: a new run for en_grav)
+    STA ESTRT,X
+skx_n:
+    RTS
+
+; ==========================================================================
+; Messages (step 4): global.message, global.message2 in the HUD row (the fixed bank's
+; DLIs and DLL). A message's stream (stbuild.MESSAGES) to the two lines' glyph codes
+; (MSGB1, MSGB2), centred as the original's (x = 160 - 4 n in 320 pixels: 80 - 2 n in
+; the list's), each line one or two headers (20 a header) in MSGL1 / MSGL2. PTR, PTR2,
+; PTR3 are kept (a blast's pass may be the caller).
+; ==========================================================================
+SKWHY      = $7F86            ; (the anger's why: the bullet box's bytes, free here)
+MSGD       = $7F87            ; (msg_show: a digit put yet)
+GSNAKE     = $7E67            ; (the generator's: snakePit; darkLevel bit 0)
+GDARK      = $7EC0
+GK_SIGN    = 15               ; (the grid's kind for oSign; its sprite in bits 5-7)
+msg_anger:                      ; (entry 84: X why) his crimes for a murderer
+    LDA SKCRIME
+    BPL msg_anger2
+    LDX #3
+msg_anger2:
+    CPX #4                      ; (4: HEY, ONLY I CAN DO THAT!)
+    BNE mag_t
+    LDX #M_ONLYI
+    BNE msg_show
+mag_t:
+    TXA
+    CLC
+    ADC #M_THIEF
+    TAX
+msg_show:
+    LDA PTR                     ; (kept)
+    PHA
+    LDA PTR+1
+    PHA
+    LDA PTR2
+    PHA
+    LDA PTR2+1
+    PHA
+    LDA PTR3
+    PHA
+    LDA PTR3+1
+    PHA
+    CPX #M_WELCOME              ; the kissing parlour's welcome (its price, the pay key)
+    BNE msh_b
+    JSR msh_sign
+    LDX #M_WELCOME
+    CPY #6
+    BNE msh_x
+    LDX #M_KISSWEL
+    BNE msh_x
+msh_b:
+    CPX #M_BUY                  ; the damsel's price when she's held
+    BNE msh_x
+    LDY HOLD
+    BEQ msh_x
+    LDA ETYP-1,Y
+    CMP #ET_DAMSEL
+    BNE msh_x
+    LDX #M_DMBUY
+msh_x:
+    LDA MSGMT,X
+    STA MSGT
+    LDA MSGML,X
+    STA PTR2
+    LDA MSGMH,X
+    STA PTR2+1
+    LDA #<MSGB1
+    STA PTR3
+    LDA #>MSGB1
+    STA PTR3+1
+    LDA #0
+    STA MSGC
+msh_l:
+    JSR msh_get
+    CMP #$FF
+    BEQ msh_e
+    CMP #$FE
+    BEQ msh_2
+    CMP #$F0
+    BCS msh_sp
+    JSR msh_put
+    JMP msh_l
+msh_2:
+    JSR msh_line                ; line 1 done: its list; line 2 next
+    LDA #<MSGB2
+    STA PTR3
+    LDA #>MSGB2
+    STA PTR3+1
+    LDA #0
+    STA MSGC
+    JMP msh_l
+msh_e:
+    JSR msh_line
+    PLA
+    STA PTR3+1
+    PLA
+    STA PTR3
+    PLA
+    STA PTR2+1
+    PLA
+    STA PTR2
+    PLA
+    STA PTR+1
+    PLA
+    STA PTR
+    RTS
+msh_sp:                         ; a part: the name, the shop, the goods, the cost, a
+    CMP #$F4                    ;   kiss's price, the damsel's
+    BCC msh_s0
+    BNE msh_f5
+    JSR kz_kval
+    JMP msh_skc
+msh_f5:
+    JSR kz_dval
+    JMP msh_skc
+msh_s0:
+    CMP #$F3
+    BEQ msh_cost
+    TAX
+    LDA PTR2                    ; (the stream kept)
+    PHA
+    LDA PTR2+1
+    PHA
+    CPX #$F0
+    BNE msh_s1
+    LDY SKWEL                   ; his name (SKWEL: 1-32)
+    DEY
+    LDA MSGNL,Y
+    LDX MSGNH,Y
+    JMP msh_sub
+msh_s1:
+    CPX #$F1
+    BNE msh_s2
+    JSR msh_sign                ; the shop's type (its sign)
+    LDA MSGSL,Y
+    LDX MSGSH,Y
+    JMP msh_sub
+msh_s2:
+    JSR sk_gnum                 ; the goods held: its text by the level (past 2: the other)
+    TYA
+    ASL A
+    TAY
+    LDA GLV
+    CMP #3
+    BCC msh_g2
+    INY
+msh_g2:
+    LDA MSGGL,Y
+    LDX MSGGH,Y
+msh_sub:
+    STA PTR2
+    STX PTR2+1
+msh_sl:
+    JSR msh_get
+    CMP #$FF
+    BEQ msh_se
+    JSR msh_put
+    JMP msh_sl
+msh_se:
+    PLA
+    STA PTR2+1
+    PLA
+    STA PTR2
+    JMP msh_l
+msh_cost:                       ; the held goods' cost, its digits (no leading zeros)
+    JSR sk_gnum
+    STY SKT3
+    JSR sk_cost
+msh_skc:
+    LDA #0
+    STA MSGD
+    LDA SKC2
+    JSR msh_bcd
+    LDA SKC1
+    JSR msh_bcd
+    LDA SKC0
+    JSR msh_bcd
+    JMP msh_l
+msh_bcd:
+    PHA
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    JSR msh_dig
+    PLA
+    AND #15
+msh_dig:
+    BNE msh_d1
+    LDX MSGD
+    BEQ msh_dr
+msh_d1:
+    INC MSGD
+    CLC
+    ADC #16                     ; ("0" is 48: code 16)
+    JMP msh_put
+msh_dr:
+    RTS
+msh_get:
+    LDY #0
+    LDA (PTR2),Y
+    INC PTR2
+    BNE msh_gr
+    INC PTR2+1
+msh_gr:
+    RTS
+msh_put:
+    LDY MSGC
+    CPY #40
+    BCS msh_pr
+    STA (PTR3),Y
+    INC MSGC
+msh_pr:
+    RTS
+msh_line:                       ; the line just made (PTR3, MSGC chars): its list (line 1:
+    LDA PTR3                    ;   MSGL1, palette 6; line 2: MSGL2, palette 7)
+    CMP #<MSGB1
+    BNE msl_2
+    LDA #<MSGL1
+    STA PTR
+    LDA #>MSGL1
+    STA PTR+1
+    LDA #$C0
+    BNE msl_go
+msl_2:
+    LDA #<MSGL2
+    STA PTR
+    LDA #>MSGL2
+    STA PTR+1
+    LDA #$E0
+msl_go:
+    STA MT3                     ; (the palette's bits)
+    LDA MSGC                    ; x = 80 - 2 n
+    ASL A
+    STA MT2
+    LDA #80
+    SEC
+    SBC MT2
+    STA MT2
+    LDY #0
+    LDA MSGC
+    BEQ msl_end
+    CMP #21
+    BCC msl_one
+    LDA #20                     ; two headers: 20, then the rest at x + 80
+    JSR msl_hdr
+    LDA PTR3
+    CLC
+    ADC #20
+    STA PTR3
+    LDA MT2
+    CLC
+    ADC #80
+    STA MT2
+    LDA MSGC
+    SEC
+    SBC #20
+msl_one:
+    JSR msl_hdr
+msl_end:
+    LDA #0                      ; the list's end
+    STA (PTR),Y
+    INY
+    STA (PTR),Y
+    RTS
+msl_hdr:                        ; a header of A chars at PTR3, x MT2 (Y: its place)
+    STA MT1
+    LDA PTR3
+    STA (PTR),Y
+    INY
+    LDA #$60                    ; (indirect; 320A's write mode 0)
+    STA (PTR),Y
+    INY
+    LDA PTR3+1
+    STA (PTR),Y
+    INY
+    LDA #32
+    SEC
+    SBC MT1
+    AND #31
+    ORA MT3
+    STA (PTR),Y
+    INY
+    LDA MT2
+    STA (PTR),Y
+    INY
+    RTS
+
+; ---- the shop's type (Y): its sign's sprite in the generator's grid (GK_SIGN, bits 5-7:
+; levelbuild.SIGN_SPR's order); PTR used (msg_show keeps it) ----
+msh_sign:
+    LDY #0
+mss_r:
+    LDA MGRL,Y
+    STA PTR
+    LDA MGRH,Y
+    STA PTR+1
+    STY MT3
+    LDY #0
+mss_c:
+    LDA (PTR),Y
+    AND #31
+    CMP #GK_SIGN
+    BEQ mss_f
+    INY
+    CPY #LW
+    BCC mss_c
+    LDY MT3
+    INY
+    CPY #LH
+    BCC mss_r
+    LDY #0
+    RTS
+mss_f:
+    LDA (PTR),Y
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    TAY
+    RTS

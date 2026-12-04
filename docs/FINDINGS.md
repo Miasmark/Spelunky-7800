@@ -1512,3 +1512,45 @@ The user: throwing a dart (a trap's arrow, picked up) always hit the player.
   jar at (504,122) in the original only.
 - **Results:** the six parlour runs match the original on every step (messages, money,
   life, her status and frames, the shopkeeper), but for dmsteal2's jar after step 59.
+
+## A loose shotgun taken for a shop's goods (2026-12-04, found during the room work)
+
+- **Seen:** the level loop test (build/harness/looptest.lua, --genseed 0x12345678) shows
+  "COME BACK HERE, THIEF!" in level 2 with nothing held. SKCRIME ($213F) goes 0 -> 2 at
+  frame 405, three steps into the level (build/o1/loopcrime2.lua logs it with the slots).
+- **Why:** the moment a shotgun slot (type 37) at 208,164 comes into the activation region,
+  it carries EFACE bit 7 (for sale); the only shopkeeper is at 48,368, so sk_goods (oItem
+  line 63's port) finds goods outside his room and angers him as a thief.
+- **The original:** levelgen on that level (cart seed state $45D318CD, level 2) has a
+  Weapon shop at 48,368 selling an oBombBag (2,500) and an oBombBox (10,000), and a loose
+  oShotgun at 216,168 with forSale 0. The cart's rule "the bags, piles, boxes and shotguns
+  in a level are a shop's goods" (stbuild's IGO comment, im_check) is wrong for loose ones.
+- **Not new:** the build from before the parlour (af08c55) does the same; not from the
+  room work. Fix: carry forSale per thing from the generator (the shop's room makes it),
+  queued in docs/PLAN.md's G0.
+
+## Comparing two builds with the loop test (2026-12-04)
+
+- **A frame-based dump compares different moments.** looptest.lua dumps both chips' RAM
+  120 frames after level 2 is built and acts on fixed frames (the teleport at frame 201).
+  A faster build (O7, O13) reaches a step at another frame, so two builds' dumps differ
+  in temporaries and in moving things even when the game is the same.
+- **Dump on the step counter instead:** build/harness/loopsteps2.lua and looptap.lua put a
+  write tap on LSTEPL ($4E02, written by lv_after at each step's end) and dump at chosen
+  steps, logging NEN. A write tap runs before the write lands: the "step 0" dump shows the
+  last level's count.
+- **Slots past NEN are leftovers.** The O11/O13 level-2 dumps differed in slot 7 (a gold
+  bar, y 529 falling against 536 at rest); level 2 has NEN 7, so slot 7 is level 1's: level
+  1 had run 48 or 51 steps by the teleport's frame. Check NEN before reading a slot
+  difference.
+- **The new game's seed** comes from POKEY's RANDOM at the press, a free-running counter:
+  any change in the cycles before the press gives another level 1 (new-game frames 770,
+  777, 769, 778 across these builds).
+
+## The NMI and decimal mode (an older hazard, noted 2026-12-04 by O11's review)
+
+The 6502 in the 7800 doesn't clear D on an interrupt, and the NMI (game.asm `nmi`) has no
+CLD. tr_bank and the treasure counting run SED .. CLD with DLIs on; an NMI in that window
+would do its ADCs (the sound ring's pointer, NMIT) in decimal. The window is a few dozen
+cycles at the exit and while counting. Not seen in any run; the fix is one CLD at the
+NMI's start (fixed bank, 1 byte, 2 cycles a DLI).

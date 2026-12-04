@@ -165,7 +165,8 @@ ps_t1:
     LDA #ST_STAND
     STA PST
 ps_still:
-    JSR pl_still                ; lines 602-658: the bounces
+    LDA #0                    ; lines 602-658: the bounces (bank 0's pl_still)
+    JSR b0_call
     JMP pl_after
 ps_live:
     LDA PST                     ; the ledge-flip: oPlayer1 skips the engine while it
@@ -592,11 +593,7 @@ ps_jn:
     STA YAH
     LDA #SN_JUMP               ; (sound)
     JSR sfx_req
-    LDA XVL                     ; xAcc += xVel * 2 if |xVel| > 3, else xVel / 2
-    STA MT0
-    LDA XVH
-    STA MT1
-    JSR abs_mt
+    JSR abs_xv                  ; MT = |xVel|
     LDA MT1
     CMP #3
     BCC ps_jh
@@ -1029,11 +1026,7 @@ ps_f0n:
     LDA PST
     CMP #ST_DUCK
     BNE ps_fair
-    LDA XVL                     ; ducking, |xVel| < 2: friction 0.2
-    STA MT0
-    LDA XVH
-    STA MT1
-    JSR abs_mt
+    JSR abs_xv                  ; MT = |xVel|
     LDA MT1
     CMP #2
     BCC ps_fd2
@@ -1136,11 +1129,7 @@ ps_fr2:
     LDA PST
     CMP #ST_DUCK
     BNE ps_dth
-    LDA XVL                     ; |xVel| < 3
-    STA MT0
-    LDA XVH
-    STA MT1
-    JSR abs_mt
+    JSR abs_xv                  ; MT = |xVel|
     LDA MT1
     CMP #3
     BCS ps_dth
@@ -1284,11 +1273,7 @@ ps_aclimb:
     JSR mul88
     JMP ps_aadd
 ps_arun:
-    LDA XVL                     ; running: |xVel| * 0.1 + 0.1
-    STA MT0
-    LDA XVH
-    STA MT1
-    JSR abs_mt
+    JSR abs_xv                  ; MT = |xVel|
     LDA #26
     JSR mul88
     LDA MT0
@@ -1410,11 +1395,7 @@ sp_done:
     RTS
 
 xv_under3:                      ; carry set: |xVel| < 3
-    LDA XVL
-    STA MT0
-    LDA XVH
-    STA MT1
-    JSR abs_mt
+    JSR abs_xv                  ; MT = |xVel|
     LDA MT1
     CMP #3
     BCS xu_no
@@ -1576,6 +1557,11 @@ xs_yes:
     SEC
     RTS
 
+abs_xv:                         ; MT0/MT1 = |xVel| (falls into abs_mt)
+    LDA XVL
+    STA MT0
+    LDA XVH
+    STA MT1
 abs_mt:                         ; MT0/MT1 = |MT0/MT1|
     LDA MT1
     BPL am_done
@@ -1881,10 +1867,7 @@ my_done:
 ; ---- collision lines against the logic map ----
 ; A = non-zero (Z clear) if the line meets a cell with CMASK's bit. The bounds:
 ; x-5..x+4 across, y-TBOFF..y+7 down; the side lines from y-VTOP.
-col_left:                       ; column x-6, rows y-TBOFF .. y+7, solids
-    LDA TBOFF
-    STA VTOP
-col_left_v:
+col_left_v:                     ; column x-6, rows y-VTOP .. y+7, solids
     LDA #1
     STA CMASK
     LDA #$FA                    ; -6
@@ -1903,10 +1886,7 @@ col_right2:                     ; isCollisionRight(2): column x+6
     STA CMASK
     LDA #6
     JMP col_v
-col_right:                      ; column x+5
-    LDA TBOFF
-    STA VTOP
-col_right_v:
+col_right_v:                    ; column x+5
     LDA #1
     STA CMASK
     LDA #5
@@ -2479,21 +2459,7 @@ la_no:
 ; carry set and LADX/LADY = the first (top, then left) ladder cell it meets
 ladder_near:
     STY T1
-    LDX PSPR                    ; the sprite's box, as the last step left it
-    LDA PBL,X
-    STA BXL
-    LDA PBR,X
-    STA BXR
-    LDA FDRAW                   ; facing right at the draw: mirrored, x-R-1 .. x-L-1
-    BEQ ln_box
-    LDA #$FF
-    SEC
-    SBC PBR,X
-    STA BXL
-    LDA #$FF
-    SEC
-    SBC PBL,X
-    STA BXR
+    JSR pl_bx                   ; BXL/BXR: the player's box (X = PSPR)
 ln_box:
     LDA PBT,X                   ; rows of y+Y+top .. y+Y+bottom
     CLC
@@ -3008,84 +2974,10 @@ pbm_d1:
     LDA WHIP
     BNE pbm_r
     JSR en_new
-    BCC pbm_go
+    BCS pbm_r
+    LDA #3
+    JMP b0_call
 pbm_r:
-    RTS
-pbm_go:
-    LDA #ET_BOMB
-    STA ETYP,X
-    LDA PXL                     ; at the player: the slot keeps x - 4, y - 4
-    SEC
-    SBC #4
-    STA EXL,X
-    LDA PXH
-    SBC #0
-    STA EXH,X
-    LDA PYL
-    SEC
-    SBC #4
-    STA EYL,X
-    LDA PYH
-    SBC #0
-    STA EYH,X
-    LDA XVL                     ; xVel: +-8 + the player's
-    STA MT0
-    LDA XVH
-    CLC
-    ADC #8
-    LDY PFACE
-    BNE pbm_x
-    SEC
-    SBC #16
-pbm_x:
-    STA MT1
-    LDA #$FD                    ; yVel -3
-    STA EVYH,X
-    LDA BDT
-    CMP #4
-    BCC pbm_set
-    LDA #3                      ; dropped: yVel 3; on the ground xVel * 0.1
-    STA EVYH,X
-    JSR on_ground
-    BCC pbm_set
-    STX BDT
-    LDA #1
-    LDY #10
-    JSR vscale_mt
-    LDX BDT
-    LDA MP0
-    STA MT0
-    LDA MP1
-    STA MT1
-pbm_set:
-    LDA MT0
-    STA EVXL,X
-    LDA MT1
-    STA EVXH,X
-    LDA #0
-    STA EVYL,X
-    STA EANL,X
-    STA EANH,X
-    STA ESPR,X                  ; (the fuse's speed: 0 slow, 1 fast)
-    STA EAL1,X
-    LDA #$FF
-    STA ESTRT,X
-    LDA #80                     ; alarm[0] 80, alarm[2] 10 (safe till then)
-    STA EAL0,X
-    LDA #10
-    STA ECNT,X
-    LDA #$81                    ; new this step (its first step is the next), safe
-    STA ESTAT,X
-    LDA BMGLO
-    STA EN0GLO,X
-    LDA BMPW
-    STA EN0PW,X
-    LDA BMPG
-    STA EN0PG,X
-    INC NITEM
-    DEC BOMBS
-    LDA #SN_THROW               ; (sound)
-    JSR sfx_req
     RTS
 
 ; ---- line 658: down or up held (on the ground or hanging, neither left nor right):
@@ -3172,46 +3064,10 @@ pl_rope:
     CMP #RPMAX
     BCS prp_r
     JSR en_new
-    BCC prp_go
+    BCS prp_r
+    LDA #6
+    JMP b0_call
 prp_r:
-    RTS
-prp_go:
-    LDA #ET_ROPE
-    STA ETYP,X
-    LDA PXL                     ; at the player: the slot keeps x - 4, y - 4
-    STA EAL0,X                  ; (px)
-    SEC
-    SBC #4
-    STA EXL,X
-    LDA PXH
-    STA EAL1,X
-    SBC #0
-    STA EXH,X
-    LDA PYL
-    SEC
-    SBC #4
-    STA EYL,X
-    LDA PYH
-    SBC #0
-    STA EYH,X
-    LDA #$F4                    ; yVel -12
-    STA EVYH,X
-    LDA #$FF
-    STA ESTRT,X
-    LDA #1                      ; armed
-    STA EFACE,X
-    LDA #$80                    ; new this step (its first step is the next)
-    STA ESTAT,X
-    LDA REGLO
-    STA EN0GLO,X
-    LDA REPW
-    STA EN0PW,X
-    LDA REPG
-    STA EN0PG,X
-    INC NITEM
-    DEC ROPES
-    LDA #SN_THROW               ; (sound)
-    JSR sfx_req
     RTS
 
 ; ---- the ropes as ladders (oRope's box: x + 6 .. x + 9, y - 4 .. y + 3 a segment): the
@@ -3488,142 +3344,6 @@ pa_zero:
     RTS
 
 ; ---- lines 602-658: stunned or dead, the player bounces ----
-pl_still:
-    JSR blk_near
-    JSR pl_flags
-    LDA BOUNCED                 ; yVel += 1 once bounced: exact as it is (the bounces
-    BEQ pst_six                 ;   make halves and quarters)
-    INC YVH
-    JMP pst_top
-pst_six:
-    LDA YVL                     ; += 0.6: in exact tenths (vgrav) if yVel is a sum of
-    STA MT0                     ;   tenths (its fraction one of TENFR's, or 101), else
-    LDA YVH                     ;   plain 8.8
-    STA MT1
-    JSR abs_mt
-    LDA MT0
-    CMP #101
-    BEQ pst_tn
-    LDX #9
-pst_tl:
-    CMP TENFR,X
-    BEQ pst_tn
-    DEX
-    BPL pst_tl
-    LDA YVL
-    CLC
-    ADC #154
-    STA YVL
-    LDA YVH
-    ADC #0
-    STA YVH
-    JMP pst_top
-pst_tn:
-    LDA YVL                     ; a yVel set elsewhere starts a new run
-    CMP PVGL
-    BNE pst_new
-    LDA YVH
-    CMP PVGH
-    BEQ pst_run
-pst_new:
-    LDA #$FF
-    STA PSTRT
-pst_run:
-    LDA YVL
-    STA VGL
-    LDA YVH
-    STA VGH
-    LDA PSTRT
-    STA VGS
-    LDA #127                    ; (no cap here: the clamp comes after the bounces)
-    STA VGCAP
-    LDA #6
-    JSR vgrav
-    LDA VGL
-    STA YVL
-    STA PVGL
-    LDA VGH
-    STA YVH
-    STA PVGH
-    LDA VGS
-    STA PSTRT
-pst_top:
-    LDA CT                      ; a ceiling, rising: yVel = -yVel * 0.8
-    BEQ pst_side
-    LDA YVH
-    BPL pst_side
-    LDX #2
-    LDA #4
-    LDY #5
-    JSR vscale
-    JSR vneg_set
-pst_side:
-    LDA CL                      ; a wall: xVel = -xVel * 0.5
-    ORA CR
-    BEQ pst_bot
-    LDX #0
-    LDA #1
-    LDY #2
-    JSR vscale
-    JSR vneg_set
-pst_bot:
-    LDA CB                      ; the floor (or a ledge)
-    ORA CPB
-    BEQ pst_lim
-    LDA YVH                     ; yVel > 1: -yVel * 0.5; else 0
-    BMI pst_y0
-    CMP #1
-    BCC pst_y0
-    BNE pst_yb
-    LDA YVL
-    BEQ pst_y0
-pst_yb:
-    LDX #2
-    LDA #1
-    LDY #2
-    JSR vscale
-    JSR vneg_set
-    JMP pst_fr
-pst_y0:
-    LDA #0
-    STA YVL
-    STA YVH
-pst_fr:
-    LDA XVL                     ; friction: under 0.1 stops; else xVel * 0.3
-    STA MT0
-    LDA XVH
-    STA MT1
-    JSR abs_mt
-    LDA MT1
-    BNE pst_f3
-    LDA MT0
-    CMP #26
-    BCS pst_f3
-    LDA #0
-    STA XVL
-    STA XVH
-    JMP pst_bnc
-pst_f3:
-    LDX #0
-    LDA #3
-    LDY #10
-    JSR vscale
-    LDA MP0
-    STA XVL
-    LDA MP1
-    STA XVH
-pst_bnc:
-    LDA #1
-    STA BOUNCED
-pst_lim:
-    LDX #0                      ; within +-10
-    LDA #10
-    JSR clamp_vel
-    LDX #2
-    LDA #10
-    JSR clamp_vel
-    JSR move_x                  ; moveTo
-    JMP move_y
 
 ; MP = v * N / D (X: 0 xVel, 2 yVel; A = N, Y = D), its size rounded to the nearest
 ; 1/256, its sign v's
@@ -3720,15 +3440,6 @@ vs_sg:
     SBC MP1
     STA MP1
 vs_p:
-    RTS
-vneg_set:                       ; v (X) = -MP
-    LDA #0
-    SEC
-    SBC MP0
-    STA XVL,X
-    LDA #0
-    SBC MP1
-    STA XVH,X
     RTS
 
 ; ---- lines 2066-2079: stunned or dead, the sprite ----

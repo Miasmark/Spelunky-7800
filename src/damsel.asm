@@ -1,6 +1,6 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ; The damsel (oDamsel, an oItem: docs/GAME.md "The damsel"), bank 3 of the CPU's half,
-; from $A400 (a fixed build's preloaded level is below it). Assembled with the fixed
+; from $8000 (with src/shopkeeper.asm after it). Assembled with the fixed
 ; bank's symbols; called only through the fixed bank's dm_call (A: an entry's offset),
 ; which has this bank in and the caller's bank back after. It calls the fixed bank, and
 ; the shell's im_gone through th_call (which brings this bank back).
@@ -47,7 +47,7 @@ DMT1       = $4F0D
 DMCX       = $4F0E            ; (a cell tested: its column, row)
 DMCY       = $4F0F
 
-    .org $A400
+    .org $8000
     JMP dm_step                 ; 0: her step, after oItem's (slot EK loaded)
     JMP dm_anim                 ; 3: her animation, then her look (slot EK)
     JMP dm_held                 ; 6: picked up (slot X)
@@ -72,6 +72,21 @@ DMCY       = $4F0F
     JMP sk_draw                 ; 57: drawn (slot EK)
     JMP sk_bcol                 ; 60: the bullets' collision events (bank 1's AREA_EXPL)
     JMP sk_bomb                 ; 63: a bomb near a shopkeeper (bank 1's bomb_step)
+    JMP sk_pay                  ; 66: the pay key (bank 2's im_use: carry set, used up)
+    JMP sk_anger                ; 69: scrShopkeeperAnger (A: why, for the message later)
+    JMP sk_theft                ; 72: goods held out of the shop (bank 2: carry set, gone)
+    JMP sk_goods                ; 75: goods for sale, their own step (bank 1's hv_step)
+    JMP sk_sqrt                 ; 78: sqrt(dist^2) in 8.8 (bank 3's FOLLOW)
+    JMP msg_show                ; 81: a message (X: its number, M_*)
+    JMP msg_anger               ; 84: the anger's message (X: why: 0 thief, 1 vandal,
+                                ;   2 terrorist, 4 only I; a murderer: his crimes)
+    JMP kz_near                 ; 87: the pay key with no goods (bank 2's im_keys: carry
+                                ;   set, the parlour's)
+    JMP kz_look                 ; 90: her kiss's look (bank 3's dm_look: slot X, kept)
+    JMP kz_step                 ; 93: her step's parlour part (bank 3's dm_step: slot EK)
+    JMP kz_hsale                ; 96: carry set: something for sale held (bank 3)
+    JMP kz_art                  ; 99: the parlour's frames (bank 4's xm_build)
+    JMP sk_exitman              ; 102: the exit's shopkeeper (bank 4's xm_build)
 ; (let go by a dead or stunned player: only no longer held, oPlayer1 line 606; line
 ; 1987's THROWN and yVel -6 never run, the held item already let go there)
 
@@ -99,8 +114,7 @@ dmi_l:
 ; ---- her step (oDamsel's step event, after oItem's) ----
 dm_step:
     JSR en_near                 ; (the push blocks about her, for the tests)
-    LDA #93                     ; (the parlour's: the kiss's heart, the anger; bank 4)
-    JSR area2
+    JSR kz_step                 ; (bank 3's own, O9)
     LDX EK
     LDA ECFL,X                  ; myGrav 0.6 (the water's else)
     AND #$FF-DF_NOGRAV
@@ -703,8 +717,7 @@ dm_sanger:
     TXA
     PHA
     LDX #4
-    LDA #69
-    JSR area2
+    JSR sk_anger                ; (bank 3's own, O9)
     PLA
     TAX
 dsa_r:
@@ -992,8 +1005,7 @@ dm_look:
     LDY EAL1,X
     CPY #DS_KISS                ; (her kiss: bank 4's)
     BNE dml_go
-    LDA #90
-    JMP area2
+    JMP kz_look                 ; (bank 3's own, O9)
 dml_go:
     LDA DMNF,Y
     STA DMT0
@@ -1024,9 +1036,16 @@ dml_h:
     TAY
     LDA DMGLO,Y
     STA EN0GLO,X
-    LDA DMPW,Y
+    LDA EAL1,X                  ; (PW, PG by sprite and facing)
+    LDY EFACE,X
+    BEQ dml_s
+    CLC
+    ADC #DMNS
+dml_s:
+    TAY
+    LDA DMSPW,Y
     STA EN0PW,X
-    LDA DMPG,Y
+    LDA DMSPG,Y
     STA EN0PG,X
     RTS
 

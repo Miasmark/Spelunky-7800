@@ -49,16 +49,8 @@ sh_boot:
     STA CTLSWB
     JSR sh_clear
     LDA #$C0                  ; MARIA's RAM, all zero (the CPU writes it through $C000-$FFFF)
-    STA PTR+1
-    LDA #0
-    STA PTR
-    TAY
-sb_m:
-    STA (PTR),Y
-    INY
-    BNE sb_m
-    INC PTR+1
-    BNE sb_m
+    LDX #64
+    JSR sc_pages
     JSR sh_copy               ; the preloaded level and the tables (bank 0)
     LDA #LVGEN                ; a generated level: POKEY's RANDOM at the title's press (its
     BEQ sb_new                ;   counters start alike at every boot), or a test's seed
@@ -90,40 +82,30 @@ sc_z:
     STA $00,X
     INX
     BNE sc_z
-    LDA #$18
-    STA PTR+1
-    LDY #0
-    STY PTR
-sc_c:
-    LDA #0
-sc_c1:
-    STA (PTR),Y
-    INY
-    BNE sc_c1
-    INC PTR+1
-    LDA PTR+1
-    CMP #$20
-    BNE sc_cn
+    LDA #$18                  ; the lists' RAM: $1800-$1FFF and $2200-$27FF
+    LDX #8
+    JSR sc_pages
     LDA #$22
-    STA PTR+1
-sc_cn:
-    CMP #$28
-    BNE sc_c
+    LDX #6
+    JSR sc_pages
     LDA #$D0                  ; MARIA's $5000-$5FFF and $7000-$7FFF zero (a straddling
     LDX #16                   ;   sprite of the RAM block reads them; the map's rows
     JSR sc_pages              ;   come after)
     LDA #$F0
     LDX #16
     JSR sc_pages
-    LDA #<SPRPK               ; the area's sprite block, unpacked to MARIA's $6000 (the
-    STA PKSRC                 ;   CPU writes her RAM through $C000-$FFFF and can't read
-    LDA #>SPRPK               ;   it: zero runs, which never read back)
-    STA PKSRC+1
+    LDA #6                    ; the area's sprite block, raw from bank 6 to MARIA's $6000
+    STA BCB                   ;   (the CPU writes her RAM through $E000; 16 pages; O13)
+    LDA #<SPR6
+    STA PTR2
+    LDA #>SPR6
+    STA PTR2+1
     LDA #0
-    STA PKDST
+    STA PTR
     LDA #$E0
-    STA PKDST+1
-    JMP pk_runs
+    STA PTR+1
+    LDX #16
+    JMP bank_copy
 sc_pages:                       ; X pages from page A (the CPU's), zero
     STA PTR+1
     LDA #0
@@ -146,7 +128,7 @@ sh_copy:
     BEQ shc_pre
     JMP shc_tab
 shc_pre:
-    LDA #0                    ; (bank 0)
+    LDA #PREB                 ; (the test cart's image: bank 5 from $8000)
     STA BCB
     LDA #<CHRSRC
     STA PTR2
@@ -205,24 +187,48 @@ shm_n:
     STA PTR+1
     LDX #6
     JSR bank_copy
-shc_tab:
-    LDA #<TABPK               ; the RAM tables, unpacked (lz) to TABRAM
-    STA PKSRC
-    LDA #>TABPK
-    STA PKSRC+1
+    LDA #0                    ; the level's block, raw from bank 0's top (10 pages to
+    STA BCB                   ;   TABRAM; the constants are unpacked over its tail; O13)
+    LDA #<LBSRC
+    STA PTR2
+    LDA #>LBSRC
+    STA PTR2+1
     LDA #<TABRAM
-    STA PKDST
+    STA PTR
     LDA #>TABRAM
+    STA PTR+1
+    LDX #10
+    JSR bank_copy
+shc_tab:
+    LDA #6                    ; the tables' constants, packed in bank 6: to the CPU's
+    STA BCB                   ;   $6000 (free during a load: the generator or a test
+    LDA #<TAB6                ;   cart's play state writes it after), then unpacked (lz)
+    STA PTR2                  ;   to TABDST (O13)
+    LDA #>TAB6
+    STA PTR2+1
+    LDA #0
+    STA PTR
+    LDA #$60
+    STA PTR+1
+    LDX #TABPKPG
+    JSR bank_copy
+    LDA #0
+    STA PKSRC
+    LDA #$60
+    STA PKSRC+1
+    LDA #<TABDST
+    STA PKDST
+    LDA #>TABDST
     STA PKDST+1
     JSR pk_lz
-    LDA #LVGEN                ; a preloaded level: its play state from bank 3 (the
-    BNE shc_r                 ;   generator's RAM, the overlays, the builder's tables)
-    LDA #3
+    LDA #LVGEN                ; a preloaded level: its play state from bank 5 at PSTSRC
+    BNE shc_r                 ;   (the generator's RAM, the overlays, the builder's tables)
+    LDA #PREB
     STA BCB
     LDA #0
     STA PTR2
     STA PTR
-    LDA #$80
+    LDA #>PSTSRC
     STA PTR2+1
     LDA #$60
     STA PTR+1
@@ -245,13 +251,18 @@ shc_r:
 sh_title:
     LDA #$60                  ; DMA off while the list is set up
     STA CTRL
-    LDY #0
-st_c:
-    LDA TITLEIMG,Y
-    STA $1800,Y
-    INY
-    CPY #TITLELEN
-    BNE st_c
+    LDA #6                    ; the title's list: a page from bank 6 to $1800 (O13)
+    STA BCB
+    LDA #<TTL6
+    STA PTR2
+    LDA #>TTL6
+    STA PTR2+1
+    LDA #0
+    STA PTR
+    LDA #$18
+    STA PTR+1
+    LDX #1
+    JSR bank_copy
     LDA #0
     STA BACKGRND
     LDA #$0F                  ; palette 0 white, palette 1 gold (320A: every colour of
@@ -408,7 +419,8 @@ ss_ent:
     STA TTINIT
     LDA #$FF                  ; the push blocks (src/blocks.asm)
     STA BSKIP
-    JSR blk_init
+    LDA #21
+    JSR b0_call
     LDY #0                    ; the HUD's headers
 ss_h:
     LDA HUDHDR,Y
@@ -428,6 +440,7 @@ ss_h:
     LDA #28
     STA HUDMAP+9
 ss_hud:
-    JMP hud
+    LDA #9                  ; the HUD (bank 0)
+    JMP b0_call
 
 ; ---- the tables (stbuild.py: PALS, HUDHDR, TITLEIMG) follow ----
