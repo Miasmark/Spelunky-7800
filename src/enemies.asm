@@ -93,6 +93,7 @@ DZ_SMOKE   = 3
 DZ_BURN    = 4
 DZ_BLASTL  = 5                ;   the shotgun's flash, left and right (oShotgunBlastLeft, -Right)
 DZ_BLASTR  = 6
+DZ_HEART   = 7                ;   the kissing parlour's heart (oHeart)
 DZK        = $7F00            ; each: its kind (0: none)
 DZXL       = $7F08            ;   x, its fraction
 DZXH       = $7F10

@@ -4077,9 +4077,16 @@ hv_old:
     BCS hv_go
     RTS
 hv_go:
-    LDX EK                      ; goods for sale (oItem line 63): bank 4
+    LDX EK                      ; goods (or the damsel) for sale (oItem line 63): bank 4
     LDA EFACE,X
-    BPL hv_go2
+    BMI hv_sk
+    LDA ETYP,X
+    CMP #ET_DAMSEL
+    BNE hv_go2
+    LDA ECFL,X
+    AND #32                     ; (her DF_SALE)
+    BEQ hv_go2
+hv_sk:
     LDA #75
     JSR area2
 hv_go2:

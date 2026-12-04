@@ -76,7 +76,8 @@ def main():
     if True:                       # its own cart: the original's level, preloaded
         a.cart = str(rd / "game_test.a78")
         cmd = [sys.executable, "-I", str(ROOT / "tools" / "stbuild.py"), "--game", "--fixed",
-               "-o", a.cart, "--level", str(a.level), "--seed", str(a.seed)]
+               "-o", a.cart, "--level", str(a.level), "--seed", str(a.seed),
+               "--genlevel", str(a.level)]     # (global.currLevel: the prices)
         if a.cartseed is not None:     # the game cart on a seed: generated, as the twin's
             cmd = [sys.executable, "-I", str(ROOT / "tools" / "stbuild.py"), "--game",
                    "-o", a.cart, "--genseed", str(a.cartseed), "--genlevel", str(a.level)]

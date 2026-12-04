@@ -1479,5 +1479,36 @@ The user: throwing a dart (a trap's arrow, picked up) always hit the player.
 - **Regression:** `fullreg_safe.txt` with the carry runs rerun after the fix: the same as
   before (`fullreg_spider.txt`) apart from the new arrthrow run. Checkpoint
   `build/KEEP_safe`.
-- **Not changed:** the damsel's own check (`dm_struck`, bank 3) still treats only a bomb
-  as safe. It matters only when the player holds the damsel and throws something at her.
+- **Not changed then:** the damsel's own check (`dm_struck`, bank 3) still treated only a
+  bomb as safe. It mattered only when the player holds the damsel and throws something at
+  her. *Fixed 2026-12-04 with the parlour: any thing's bit 0 counts.*
+
+## The kissing parlour: step 5a (2026-12-04)
+
+- **Where the art went.** The window block (`$A0`, the damsel's other frames) had 8 free
+  columns and the RAM block (`$60`) 10. The level's characters in MARIA's RAM block `$40`
+  use 2 bytes each, at most 60 characters in 100 levels, so the block's upper columns were
+  free. The kiss (six distinct frames a facing) and the heart take 28 columns there,
+  copied from bank 4 at each level's start, after the shell's unpacking.
+- **First placement, corrected:** the art first went in the top columns ($E4-$FF). The
+  rising heart then drew junk above itself: an object straddling two zones reads up to
+  15 pages past its block, here `$50-$5E`, and columns $D6 on of those pages hold the
+  level's character map (`MAPW` $50D6), the same reason the RAM block stops at column 214
+  (`RAM_COLS`). The art now ends at column $D5 (`area.KZ_END`); the snapshots are clean.
+- **Lesson:** before placing graphics in a block, check what the 15 pages above it hold in
+  the same columns, not only the block itself.
+- **The test carts' level:** carts built from a preloaded level started with `GLV` 1
+  whatever `--level` was (`--genlevel` defaulted to 1). The first kiss test priced a level-2
+  kiss at 5,000 (the original: 10,000). `playercmp` now passes `--genlevel` with the level.
+  The shop tests on level 2 were unaffected (no price change below level 3).
+- **The logger:** `playerlog.lua` reads her frame count from its own `DMNF` copy; without
+  the kiss's 10 the cart's log showed frame 0 all through the kiss while the original's
+  counted 0-9. Added.
+- **Her hit by a thrown thing** now honours any thing's `safe`, as oItem line 425 does
+  (`dm_struck`: `CMP #ET_BOMB / BCC`), closing the gap noted with the thrown arrow.
+- **Found on the way (not fixed):** the shopkeeper's bullets don't break jars or skulls in
+  the cart. In the original their collision with oBullet destroys them (oJar and oSkull
+  line 231/219), with their contents. dmsteal2 shows it: after the theft his shots break a
+  jar at (504,122) in the original only.
+- **Results:** the six parlour runs match the original on every step (messages, money,
+  life, her status and frames, the shopkeeper), but for dmsteal2's jar after step 59.

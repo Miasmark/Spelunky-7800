@@ -2116,7 +2116,10 @@ PATROL, FOLLOW, STUNNED (98), DEAD (99). The user's choices: buying is **up + bu
    meeting later shopkeepers at the exits. *Built (the goods the cart has as items:
    bags, rope piles, bomb boxes, the shotgun; the user's choice).*
 4. **The messages** in the HUD row (the welcome, prices, "THIEF!").
-5. **The dice house and the kissing parlour.**
+5. **The dice house and the kissing parlour.** *The parlour built (5a); the dice house next.*
+
+*The remaining Mines and shop work, the room plan and the other areas' ideas: docs/PLAN.md
+(a team study, 2026-12-04; its agents' notes in build/team/).*
 
 ### Step 1: his body and his states (2026-12-03)
 
@@ -2240,6 +2243,62 @@ PATROL, FOLLOW, STUNNED (98), DEAD (99). The user's choices: buying is **up + bu
   a thrown rock and the crush compared; the player's wallHurt;
   the throw dropping his held item with speed; carrying him stunned; a murderer or thief making the items free at a level's start; step 2b
   onwards.
+
+### Step 5a: the kissing parlour (2026-12-04)
+
+The original's "Kissing" shop (`scrRoomGen`'s shopType 7, sign `sSignKissing`): a damsel
+for sale (`forSale`, status SLAVE, `cost = getKissValue() * 3`) beside the shopkeeper.
+- **The prices:** a kiss is `getKissValue()` = 10000 + 5000 * (level - 2), which is
+  5,000 * level; she costs three kisses. BCD from `GLV` (`kz_kval`, `kz_dval`, bank 4).
+- **The welcome:** "WELCOME TO <name>'S KISSING PARLOR!" / "$<kiss> A KISS. PRESS UP +
+  BUTTON 2." (`msg_show` swaps `M_WELCOME` for `M_KISSWEL` when the sign is the
+  parlour's).
+- **The kiss** (oPlayer1 lines 1695-1729; the user's pay key, up + button 2, with nothing
+  held): not dead or stunned, no crime, in the shopkeeper's room, a parlour, the damsel for
+  sale within 16 (`distance_to_object`: the gap between the player's box and her
+  `sDamselLeft` box). Money enough: money - the price, a life, her status KISS (6) and
+  sprite `sDamselKissL` (image_index kept), "NOW AIN'T SHE SWEET!". Else "YOU NEED $<kiss>!"
+  / "GET OUTTA HERE, DEADBEAT!". Up + button 2 elsewhere still throws a rope.
+- **Her kiss** (oDamsel): at image_index 7 a heart (oHeart: x - 8, or x + 8 facing right,
+  y - 8; up a pixel a step, its two frames in turn, gone after 30) and `sndKiss`; at the
+  animation's end SLAVE again. The heart is a particle (`DZ_HEART` 7, bank 4).
+- **Buying her** (holding her, the pay key): her price paid: "YOU MUST BE IN LOVE!"
+  (`scrStealItem`, the message 80 steps), no longer for sale, still held. Too poor: let go,
+  and the parlour's "YOU NEED $<hers>!" / "GET OUTTA HERE, DEADBEAT!" over the shop's.
+  While she's held for sale he shows "I'LL LET YOU HAVE HER FOR $<hers>!" / "PRESS UP +
+  BUTTON 2 TO PURCHASE." and follows the player, as for goods.
+- **Theft and anger:** carried out of the shop's room: "YOU MUST BE IN LOVE!", then
+  "COME BACK HERE, THIEF!" and his attack (oPlayer1 line 816); out of the room on her own
+  (thrown): the anger (oItem line 75). Whipped or hit by a thrown thing while for sale, or
+  her hp 0 or less: "HEY, ONLY I CAN DO THAT!" (`scrShopkeeperAnger(3)`: the cart's why
+  4). A crime, an anger or no shopkeeper: no longer for sale (oItem line 63, in view).
+- **For sale** is `ECFL` bit 5 (`DF_SALE`), set by `dm_init` when she starts as SLAVE (the
+  shell's `im_dmshop`). One test for "something for sale held" (`kz_hsale`, bank 4,
+  entry 96) serves bank 3's three sites and the theft.
+- **Art:** her kiss's six distinct frames each facing and the heart's two are 28 columns
+  of MARIA's RAM block `$40` (columns $BA-$D5), above the level's characters, copied from
+  bank 4 (`KZART`) at each level's start (`kz_art`, first in `xm_build`). The level's
+  characters may now take 83 of the set (the most seen in 100 levels is 60).
+- **Sound:** `sndKiss` converted as the tenth POKEY effect (`SN_KISS` 10, 9 frames, 19
+  bytes, bank 2; the other effects unchanged).
+- **Also:** the damsel's `dm_struck` now treats any thing's `safe` (ESTAT bit 0) as the
+  original does, not only a bomb's; test carts start with `GLV` at their level
+  (`playercmp` passes `--genlevel`), so prices past level 1 are right in tests.
+- **Code:** bank 4 `kz_*` (entries 87 `kz_near`, 90 `kz_look`, 93 `kz_step`, 96
+  `kz_hsale`), `sk_pay`/`sk_theft`/`sk_goods`/`msg_show` extended; bank 3 hooks (her
+  look, step, animation's end, whip, struck, init); bank 2's key mapping (`imk_kz`); bank
+  1's `hv_go` (her for sale: `sk_goods`).
+- **Sizes:** fixed bank unchanged ($FF38); bank 1 16,174 (+14); bank 2 16,292 (+34: 92
+  free); bank 3 7,119 (+56: 49 free); bank 4 12,811 (+1,655, 448 of it the art).
+- **Checked** (seed 12 level 2: the parlour, the shopkeeper at 368,112, the damsel at
+  424,120; `build/harness/kissfind.py` finds parlours by seed): the kiss, too poor for a
+  kiss, buying her, too poor to buy her, whipping her and carrying her out all match the
+  original on every step (`fullreg.sh`'s kiss1, kisspoor, dmbuy, dmbuypoor, dmwhipsk,
+  dmsteal2). In dmsteal2 his shots then break a jar in the original and not in the cart
+  (the bullets' jar and skull events: not yet built, step 2a's gap). The heart checked on
+  snapshots (`build/dz/kisssnap_32_47.png`).
+- **Not yet:** the sparkle over things for sale (`sSmallCollect`, goods and her), the
+  bullets breaking jars and skulls, kisses counted (`kissesBought`: no stats yet).
 
 ## Off-screen: oLevel's deactivation and the screen shake (2026-12-03)
 

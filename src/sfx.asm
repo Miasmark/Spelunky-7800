@@ -1,8 +1,8 @@
 ; the effects' POKEY frames (tools/sfxconv.py; bank 2)
 SFXL:
-    .byte <SFX_climb1,<SFX_throw,<SFX_pickup,<SFX_coin,<SFX_gem,<SFX_jump,<SFX_chestopen,<SFX_die,<SFX_damsel,0,0,0,0,0,0,<SFX_steps,<SFX_whip,<SFX_break,<SFX_arrowtrap,<SFX_hit,<SFX_hurt,0,0,0,0,0,0,0,0,0,0,<SFX_hat,<SFX_ohat,<SFX_snare,<SFX_kick,<SFX_kicksnare,<SFX_thump,<SFX_cavemandie,<SFX_explosion,<SFX_shotgun,0,0,0,0,0,0,0
+    .byte <SFX_climb1,<SFX_throw,<SFX_pickup,<SFX_coin,<SFX_gem,<SFX_jump,<SFX_chestopen,<SFX_die,<SFX_damsel,<SFX_kiss,0,0,0,0,0,<SFX_steps,<SFX_whip,<SFX_break,<SFX_arrowtrap,<SFX_hit,<SFX_hurt,0,0,0,0,0,0,0,0,0,0,<SFX_hat,<SFX_ohat,<SFX_snare,<SFX_kick,<SFX_kicksnare,<SFX_thump,<SFX_cavemandie,<SFX_explosion,<SFX_shotgun,0,0,0,0,0,0,0
 SFXH:
-    .byte >SFX_climb1,>SFX_throw,>SFX_pickup,>SFX_coin,>SFX_gem,>SFX_jump,>SFX_chestopen,>SFX_die,>SFX_damsel,0,0,0,0,0,0,>SFX_steps,>SFX_whip,>SFX_break,>SFX_arrowtrap,>SFX_hit,>SFX_hurt,0,0,0,0,0,0,0,0,0,0,>SFX_hat,>SFX_ohat,>SFX_snare,>SFX_kick,>SFX_kicksnare,>SFX_thump,>SFX_cavemandie,>SFX_explosion,>SFX_shotgun,0,0,0,0,0,0,0
+    .byte >SFX_climb1,>SFX_throw,>SFX_pickup,>SFX_coin,>SFX_gem,>SFX_jump,>SFX_chestopen,>SFX_die,>SFX_damsel,>SFX_kiss,0,0,0,0,0,>SFX_steps,>SFX_whip,>SFX_break,>SFX_arrowtrap,>SFX_hit,>SFX_hurt,0,0,0,0,0,0,0,0,0,0,>SFX_hat,>SFX_ohat,>SFX_snare,>SFX_kick,>SFX_kicksnare,>SFX_thump,>SFX_cavemandie,>SFX_explosion,>SFX_shotgun,0,0,0,0,0,0,0
 SFX_climb1:                ; 2 frames: AUDF, AUDC (POKEY)
     .byte $02,$14,$A5,$1A,$A2
 SFX_throw:                ; 13 frames: AUDF, AUDC (POKEY)
@@ -34,6 +34,9 @@ SFX_die:                ; 8 frames: AUDF, AUDC (POKEY)
     .byte $A3
 SFX_damsel:                ; 6 frames: AUDF, AUDC (POKEY)
     .byte $06,$42,$C7,$3F,$C7,$3F,$C6,$34,$C4,$3F,$C2,$82,$A1
+SFX_kiss:                ; 9 frames: AUDF, AUDC (POKEY)
+    .byte $09,$14,$A8,$15,$A7,$17,$A6,$18,$A6,$1A,$A5,$1C,$A4,$1E,$A3,$20
+    .byte $A2,$22,$A1
 SFX_steps:                ; 71 frames: AUDF, AUDC << 4 | AUDV (TIA)
     .byte $47,$06,$68,$0F,$67,$1F,$82,$0F,$66,$00,$00,$00,$00,$00,$00,$00
     .byte $00,$00,$00,$0F,$68,$10,$68,$0F,$67,$0A,$67,$1F,$88,$1F,$83,$00

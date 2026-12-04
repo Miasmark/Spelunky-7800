@@ -434,7 +434,8 @@ def level(G, A, info=None, anc=None):
             gmap[y][x] = 2 * n
             gpal[y][x] = p
     nchars = 1 + NDIG + len(glyph)
-    assert nchars <= 128, f"{nchars} characters: more than one set holds"
+    # (bytes $A6-$D5 of each page hold the kissing parlour's frames: area.KZ_COLS)
+    assert nchars <= 83, f"{nchars} characters: more than the set holds"
     pages = [[0] * (2 * nchars) for _ in range(16)]
     for k, pg in enumerate(hud_pages(A)):
         pages[k][2:2 + 2 * NDIG] = pg[2:2 + 2 * NDIG]
@@ -952,7 +953,7 @@ def main():
                 bad += 1
                 print(f"level {lv} seed {seed:#010x}: " + "; ".join(msg))
     print(f"{n - bad} of {n} levels: every cell's stack and every table the same "
-          f"(characters: at most {most} of 128)")
+          f"(characters: at most {most} of 83)")
 
 
 if __name__ == "__main__":

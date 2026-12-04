@@ -746,8 +746,9 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             DT.append(f"{name}:")
             for i in range(0, len(vals), 16):
                 DT.append("    .byte " + ",".join(f"${v & 0xFF:02X}" for v in vals[i:i + 16]))
-        dtab("DMNF", nf)
-        dtab("DMNF10", [10 * c for c in nf])
+        nfk = nf + [10]                     # (DS_KISS: her kiss, its look bank 4's)
+        dtab("DMNF", nfk)
+        dtab("DMNF10", [10 * c for c in nfk])
         dtab("DMBASE", [sum(nf[:k]) for k in range(len(nf))])
         for k, nm in enumerate(("DMGLO", "DMPW", "DMPG")):
             dtab(nm, [h[k] for h in hdr])
@@ -1034,6 +1035,17 @@ def mines2_tables(A, R):
     tab("MGRL", [(0x6000 + levelbuild.GW * y) & 0xFF for y in range(levelbuild.H)])
     tab("MGRH", [(0x6000 + levelbuild.GW * y) >> 8 for y in range(levelbuild.H)])
     L += message_tables()
+    # the kissing parlour (kz_*): its frames' bytes for MARIA's $40 block, page by page
+    # from column KZC0 (KZN a page); her kiss's looks, facing left then right; the heart's
+    # frames are the particles' (DZ_HEART)
+    S_ = A.sprites
+    L.append(f"KZC0 = {S_.kz_c0}")
+    L.append(f"KZN = {area.KZ_END - S_.kz_c0}")
+    tab("KZART", [b for row in S_.kz_rows for b in row])
+    kh = [S_.header(k) for k in area.KISS_KEYS]
+    tab("KZGLO", [v[0] for v in kh])
+    tab("KZPW", [v[1] for v in kh])
+    tab("KZPG", [v[2] for v in kh])
     h0 = [A.sprites.header(k, 0) for k in area.GSP_KEYS]
     h1 = [A.sprites.header(k, 1) for k in area.GSP_KEYS]
     tab("GSG0", [v[0] for v in h0])
@@ -1064,7 +1076,7 @@ def mines2_tables(A, R):
     tab("ANPG", [v[2] for v in ah])
     # the particles' frames (dz_draw: DZBASE's order) and the map's size (dz_pt)
     import levelbuild
-    zh = [A.sprites.header(k) for k in area.PART_KEYS]
+    zh = [A.sprites.header(k) for k in area.PART_KEYS + area.HEART_KEYS]
     tab("DZGLO", [v[0] for v in zh])
     tab("DZPW", [v[1] for v in zh])
     tab("DZPG", [v[2] for v in zh])
@@ -1083,8 +1095,8 @@ def mines2_tables(A, R):
 
 
 # the messages (src/mines2.asm msg_show; the original's texts): glyph codes (char - 32),
-# $F0 the shopkeeper's name, $F1 the shop's, $F2 the goods', $F3 the cost, $FE line 2, $FF
-# the end. MESSAGES' order is the M_* numbers'.
+# $F0 the shopkeeper's name, $F1 the shop's, $F2 the goods', $F3 the cost, $F4 a kiss's
+# price, $F5 the damsel's, $FE line 2, $FF the end. MESSAGES' order is the M_* numbers'.
 MSG_NAMES = ["AHKMED", "TERRY", "SMITHY", "LEON", "ALI", "ELBERT", "KAO", "DUKE", "TONY",
              "GUERT", "PANCHO", "EARL", "IVAN", "OLLIE", "SPOONY", "BOB", "RUDY", "JIMBO",
              "TOR", "WILLY", "HAMISH", "LAZLO", "WANG", "HERBIE", "ANDY", "DONG", "LEMMY",
@@ -1107,6 +1119,16 @@ MESSAGES = [  # (name, timer, line 1, line 2)
     ("GOTGUN", 120, ["YOU GOT A SHOTGUN!"], []),
     ("DARK", 200, ["I CAN'T SEE A THING!"], ["I'D BETTER USE THESE FLARES!"]),
     ("SNAKES", 200, ["I HEAR SNAKES... I HATE SNAKES!"], []),
+    # the kissing parlour ($F4 a kiss's price, $F5 hers)
+    ("KISSWEL", 200, ["WELCOME TO ", 0xF0, "'S ", 0xF1, "!"],
+     ["$", 0xF4, " A KISS. PRESS UP + BUTTON 2."]),
+    ("SWEET", 200, ["NOW AIN'T SHE SWEET!"], []),
+    ("NEEDK", 200, ["YOU NEED $", 0xF4, "!"], ["GET OUTTA HERE, DEADBEAT!"]),
+    ("NEEDD", 200, ["YOU NEED $", 0xF5, "!"], ["GET OUTTA HERE, DEADBEAT!"]),
+    ("DMBUY", 200, ["I'LL LET YOU HAVE HER FOR $", 0xF5, "!"],
+     ["PRESS UP + BUTTON 2 TO PURCHASE."]),
+    ("LOVE", 120, ["YOU MUST BE IN LOVE!"], []),
+    ("ONLYI", 80, ["HEY, ONLY I CAN DO THAT!"], []),
 ]
 
 

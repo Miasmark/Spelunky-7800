@@ -273,6 +273,18 @@ PART_KEYS = ([("sBlood", k) for k in range(3)] + [("sFlame", 0)]
              + [("sShotgunBlastRight", k) for k in range(10)])     #   21-30 and 31-40
 # the shopkeeper's bullet (src/shopkeeper.asm): in the window block, its closest palette
 SHOT_KEYS = [("sBullet", 0)]
+# the kissing parlour (src/mines2.asm's kz_*): her kiss (sDamselKissL), each facing, in
+# her palette, and the heart (oHeart's sSmoochHeart, a particle) in its closest. They
+# go in MARIA's RAM block $40, above the level's characters and below column $D6 (bank 4
+# copies them there at a load: KZART); equal images placed once. (A straddling object
+# reads up to 15 pages past its block: $50-$5E, whose columns $D6 on hold the level's
+# character map, as for the RAM block's RAM_COLS)
+KISS_KEYS = [(("sDamselKissL", f, "R") if flip else ("sDamselKissL", f))
+             for flip in (False, True) for f in range(10)]
+HEART_KEYS = [("sSmoochHeart", k) for k in range(2)]
+KZ_BLOCK = 0x40
+KZ_END = 0xD6                    # (the character map's first column in $50-$5F)
+KZ_COLS = 48                     # at most: the characters keep $D6 - 48 bytes (83 of them)
 BANK = 0x4000
 RED_RGB = (192, 0, 0)            # the blood's red (sBlood), kept in one sprite palette
 
@@ -360,6 +372,12 @@ class Sprites:
             self.frames[key] = halve(img)
             self.kin_keys[key] = kin
             self.win_keys.append(key)
+        self.kz_keys = KISS_KEYS + HEART_KEYS   # (out of the grouping: placed last)
+        for key in self.kz_keys:
+            img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
+            if len(key) > 2:
+                img = img.transpose(Image.FLIP_LEFT_RIGHT)
+            self.frames[key] = halve(img)
         # the whip: front right, front left, back (facing right), back (facing left); in
         # the player's palette, its pixels left out of the grouping
         self.whip_keys = [("sWhipRight", 0), ("sWhipLeft", 0), ("sWhipPreR", 0),
@@ -471,6 +489,8 @@ class Sprites:
             errs = [quantize(px, NTSC[self.pals[p]], bg_rgb)[1] for p in range(6)]
             kind_pal[key] = 2 + int(np.argmin(errs))
         for key, px in self.frames.items():
+            if key in self.kz_keys:
+                continue
             if key in self.late_keys:
                 pal = kind_pal[key]
             elif key in self.kin_keys:
@@ -518,6 +538,39 @@ class Sprites:
             self.placed[key] = (pal, wb, parts)
             if key in self.win_keys:
                 win_seen[sig] = self.placed[key]
+        # the parlour's frames: the top columns of MARIA's RAM block $40 (kz_rows: page p's
+        # bytes from column kz_c0, for bank 4's KZART)
+        kz, kz_seen = [], {}
+        for key in self.kz_keys:
+            px = self.frames[key]
+            if key[0] == "sDamselKissL":
+                pal = kind_pal["sDamselLeft"]
+            else:
+                errs = [quantize(px, NTSC[self.pals[p]], bg_rgb)[1] for p in range(6)]
+                pal = 2 + int(np.argmin(errs))
+            idx, _ = quantize(px, NTSC[self.pals[pal - 2]], bg_rgb)
+            h, w = idx.shape
+            assert h <= 16, key
+            wb = (w + 3) // 4
+            wide = np.zeros((h, wb * 4), dtype=int)
+            wide[:, :w] = idx
+            sig = (pal, wide.tobytes(), wide.shape)
+            if sig in kz_seen:
+                kz_seen[sig].append(key)
+                continue
+            kz_seen[sig] = [key]
+            kz.append((sig, pal, wb, wide))
+        total = sum(wb for _, _, wb, _ in kz)
+        assert total <= KZ_COLS, f"the parlour's frames take {total} columns"
+        self.kz_c0 = KZ_END - total
+        self.kz_rows = [bytearray(total) for _ in range(16)]
+        c = self.kz_c0
+        for sig, pal, wb, wide in kz:
+            for r in range(wide.shape[0]):
+                self.kz_rows[15 - r][c - self.kz_c0:c - self.kz_c0 + wb] = bytes(pack160a(wide[r]))
+            for key in kz_seen[sig]:
+                self.placed[key] = (pal, wb, [(KZ_BLOCK, c)])
+            c += wb
 
     def header(self, key, part=0):
         """(graphics low byte, palette | width, page) of a frame's part."""

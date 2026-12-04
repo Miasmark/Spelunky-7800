@@ -123,10 +123,8 @@ sks_c:
     CMP #SK_FOLLOW
     BNE sks_np
 sks_p:
-    LDX HOLD
-    BEQ sks_np
-    LDA EFACE-1,X
-    BPL sks_np
+    JSR sk_hs
+    BCC sks_np
     LDX #M_BUY
     LDA #81
     JSR area2
@@ -277,10 +275,8 @@ ski_w:
     LDA #81
     JSR area2
 ski_r:
-    LDX HOLD                    ; (not the dice house) the player holding goods for
-    BEQ skf_r                   ;   sale in his room: FOLLOW
-    LDA EFACE-1,X
-    BPL skf_r
+    JSR sk_hs                   ; (not the dice house) the player holding goods (or the
+    BCC skf_r                   ;   damsel) for sale in his room: FOLLOW
     JSR sk_sameroom
     BNE skf_r
     LDX EK
@@ -2143,6 +2139,9 @@ skb2_r:
     RTS
 
 ; ---- the player in his room (scrGetRoomX, scrGetRoomY of both): Z set ----
+sk_hs:                          ; carry set: something for sale held (bank 4's kz_hsale)
+    LDA #96
+    JMP area2
 sk_sameroom:
     LDA PXL
     LDY PXH
@@ -2293,11 +2292,8 @@ skfo_0:
     LDA #0
     JSR sk_xv
 skfo_h:
-    LDX HOLD                    ; goods for sale held, or IDLE
-    BEQ skfo_i
-    LDA EFACE-1,X
-    BMI skfo_r
-skfo_i:
+    JSR sk_hs                   ; goods (or the damsel) for sale held, or IDLE
+    BCS skfo_r
     LDX EK
     LDA #SK_IDLE
     STA ESTAT,X

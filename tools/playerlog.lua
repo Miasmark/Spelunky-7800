@@ -166,7 +166,7 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   -- d: the damsel (slot type 34, src/damsel.asm): status, x, y, facing, sprite.frame
   -- (EAL1; EANL tenths), counter (ERNL), hp; "HELP!" (type 35): h x, y
   local dl = {}
-  local DMNF = {1, 10, 4, 5, 1, 1, 1, 1, 1, 1, 16, 17}
+  local DMNF = {1, 10, 4, 5, 1, 1, 1, 1, 1, 1, 16, 17, 10}
   for s = 0, mem:read_u8(0x1FC0) - 1 do
     local ty = mem:read_u8(0x4B00 + s)
     local x = mem:read_u8(0x4B20 + s) + 256 * mem:read_u8(0x4B40 + s) + 8

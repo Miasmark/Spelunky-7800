@@ -9,6 +9,7 @@ SN_JUMP       = 6
 SN_CHESTOPEN  = 7
 SN_DIE        = 8
 SN_DAMSEL     = 9
+SN_KISS       = 10
 SN_STEPS      = 16
 SN_WHIP       = 17
 SN_BREAK      = 18

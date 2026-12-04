@@ -103,16 +103,24 @@ imk_a:
     BEQ imk_cv
     LDX HOLD
     LDA EFACE-1,X
-    BPL imk_cv
+    BMI imk_pay
+    JSR imk_kz                ; (the damsel for sale: buying her)
+    BCC imk_cv
+imk_pay:
     LDA KPRS
     AND #$FF-K_A
     ORA #K_P
     STA KPRS
     RTS
+imk_kz:
+    LDA #87                   ; (bank 4's kz_near: carry set, the kissing parlour's pay)
+    JMP area2
 imk_nh:
-    LDA KRAW                  ; up, standing in a chest, a crate or a flare crate (oPlayer1
-    AND #K_U                  ;   line 834): opening it
+    LDA KRAW                  ; up: the kissing parlour's kiss; standing in a chest, a
+    AND #K_U                  ;   crate or a flare crate (oPlayer1 line 834): opening it
     BEQ imk_r
+    JSR imk_kz
+    BCS imk_pay
     JSR im_onchest
     BCC imk_r
 imk_cv:

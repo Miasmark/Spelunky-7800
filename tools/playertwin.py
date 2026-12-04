@@ -34,12 +34,31 @@ ITEM_LETTER = {"oRock": "R", "oJar": "J", "oSkull": "S", "oCrate": "C", "oChest"
 # the logs' d field: the damsel's sprites in the cart's order (src/damsel.asm DS_*)
 DAMSEL_SPR = ["sDamselLeft", "sDamselYellL", "sDamselRunL", "sDamselStunL", "sDamselDieLL",
               "sDamselDieLR", "sDamselBounceL", "sDamselFallL", "sDamselDieL", "sDamselHoldL",
-              "sDamselExit", "sDamselExit2"]
+              "sDamselExit", "sDamselExit2", "sDamselKissL"]
 # the port's pay key in the messages (the original names its keyboard key: scrGetKey)
 PAYTXT = "PRESS UP + BUTTON 2 TO"
 PRESSED = ["left", "right", "up", "down", "jump", "attack", "bomb", "rope", "start", "item",
            "pay", "flare"]
 RELEASED = ["left", "right", "jump", "attack"]
+
+
+def kiss_pay(R, G, pl):
+    """The port's pay key with nothing held (up + button 2): the kissing parlour's, as
+    oPlayer1 line 1695 takes it: not dead or stunned, no crime, the player in the shop
+    with a Kissing shopkeeper, the nearest damsel for sale and within 16."""
+    if getattr(pl, "dead", 0) or getattr(pl, "stunned", 0):
+        return False
+    if getattr(G, "thiefLevel", 0) > 0 or getattr(G, "murderer", 0):
+        return False
+    sk = [i for i in R.alive(R.res["oShopkeeper"]) if i._alive]
+    if not sk or getattr(sk[0], "style", "") != "Kissing":
+        return False
+    if not R.script("isInShop", pl, pl, [pl.x, pl.y]):
+        return False
+    if R.b_distance_to_object(pl, pl, R.res["oDamsel"]) >= 16:
+        return False
+    dm = R.inst.get(R.b_instance_nearest(pl, pl, pl.x, pl.y, R.res["oDamsel"]))
+    return dm is not None and bool(getattr(dm, "forSale", 0))
 
 
 def parse(script):
@@ -260,6 +279,8 @@ def main():
                 pad.attackPressed = 1             # ducking + button 1: pick up, put down
             elif f == "attack" and "up" in held and holding and                     getattr(R.inst.get(pl.holdItem), "cost", 0) > 0:
                 pad.payPressed = 1                # up + button 2 holding goods for sale: pay
+            elif f == "attack" and "up" in held and not holding and kiss_pay(R, G, pl):
+                pad.payPressed = 1                # up + button 2 by the parlour's damsel: pay
             elif f == "attack" and "up" in held and (holding or on_chest):
                 pad.attackPressed = 1             # up + button 2: throw up, open a chest
             elif f == "attack" and "down" in held:
@@ -350,7 +371,7 @@ def main():
                                        if R.objs[o.object_index]["name"] in ("oBomb", "oArrow")
                                        and o._alive)
                      + " g" + (f"{G.messageTimer:g}:{str(G.message).replace(' ', '_')}|"
-                              f"{str(G.message2).replace('PRESS UP ARR TO', PAYTXT).replace(' ', '_')}"
+                              f"{str(G.message2).replace('PRESS UP ARR TO', PAYTXT).replace('PRESS UP ARR.', 'PRESS UP + BUTTON 2.').replace(' ', '_')}"
                               if getattr(G, "messageTimer", 0) > 0 else "0")
                      + " o" + ";".join(sorted(
                          ("H" if getattr(i, "holdItem", 0) == o.id else "")

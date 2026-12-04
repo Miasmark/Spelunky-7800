@@ -19,6 +19,7 @@ DF_DEAD    = 2
 DF_FAST    = 4                ; image_speed 0.8 (else 0.5)
 DF_INVINC  = 8
 DF_GONE    = 16               ; through the exit (active false)
+DF_SALE    = 32               ; for sale (a kissing parlour's: cost > 0, forSale)
 DF_NOGRAV  = 64               ; myGrav 0 for oItem's next step (the Mines' hv_fly)
 DM_IDLE    = 0
 DM_RUN     = 1
@@ -26,6 +27,7 @@ DM_THROWN  = 2
 DM_YELL    = 3
 DM_EXIT    = 4
 DM_SLAVE   = 5                ; (a shop's, for sale: set by the shell's im_dmshop)
+DM_KISS    = 6                ; (kissed: bank 4's kz_pay; the animation's end: SLAVE)
 DM_DEAD    = 99
 DS_LEFT    = 0                ; her sprites (area.DAMSEL_SPRITES' order)
 DS_YELL    = 1
@@ -39,6 +41,7 @@ DS_DIEL    = 8
 DS_HOLD    = 9
 DS_EXIT    = 10
 DS_EXIT2   = 11
+DS_KISS    = 12               ; (sDamselKissL: its look bank 4's, kz_look)
 DMT0       = $4F0C            ; (temporaries: the giant spider's, never at once)
 DMT1       = $4F0D
 DMCX       = $4F0E            ; (a cell tested: its column, row)
@@ -85,11 +88,19 @@ dm_init:
     STA EAL1,X
     STA ECFL,X
     STA EANH,X
+    LDA ESTAT,X                 ; (a shop's: for sale)
+    CMP #DM_SLAVE
+    BNE dmi_l
+    LDA #DF_SALE
+    STA ECFL,X
+dmi_l:
     JMP dm_look
 
 ; ---- her step (oDamsel's step event, after oItem's) ----
 dm_step:
     JSR en_near                 ; (the push blocks about her, for the tests)
+    LDA #93                     ; (the parlour's: the kiss's heart, the anger; bank 4)
+    JSR area2
     LDX EK
     LDA ECFL,X                  ; myGrav 0.6 (the water's else)
     AND #$FF-DF_NOGRAV
@@ -662,6 +673,8 @@ dm_whipped:
     CMP #DM_EXIT
     BCC dwh_go
     CMP #DM_SLAVE
+    BEQ dwh_go
+    CMP #DM_KISS
     BNE dwh_r
 dwh_go:
     LDA ERNH,X
@@ -676,8 +689,25 @@ dwh_go:
     STA ERNH,X
     LDA #SN_HIT
     JSR sfx_req
-    JMP dm_scream
+    JSR dm_scream
+    JMP dm_sanger
 dwh_r:
+    RTS
+
+; ---- for sale: the shopkeeper's anger ("HEY, ONLY I CAN DO THAT!": bank 4's sk_anger,
+; why 4). X kept ----
+dm_sanger:
+    LDA ECFL,X
+    AND #DF_SALE
+    BEQ dsa_r
+    TXA
+    PHA
+    LDX #4
+    LDA #69
+    JSR area2
+    PLA
+    TAX
+dsa_r:
     RTS
 
 ; ---- an explosion (oExplosion's collision with oDamsel; its oItem event follows, the
@@ -758,8 +788,8 @@ dm_struck:
     LDA ETYP,X
     LDY ESTAT,X
     LDX DMT0
-    CMP #ET_BOMB
-    BNE dst_go
+    CMP #ET_BOMB                ; (things: ESTAT bit 0 safe)
+    BCC dst_go
     TYA
     AND #1
     BNE dst_no
@@ -769,6 +799,7 @@ dst_go:
     STA ERNH,X
     LDA #SN_HIT
     JSR sfx_req
+    JSR dm_sanger
     SEC
     RTS
 dst_no:
@@ -944,6 +975,11 @@ dma_a:
     STA ERNL,X
     JMP dm_look
 dma_x:
+    CMP #DM_KISS                ; a kiss ends: SLAVE
+    BNE dma_x2
+    LDA #DM_SLAVE
+    STA ESTAT,X
+dma_x2:
     LDA EAL1,X
     CMP #DS_EXIT2
     BNE dm_look
@@ -954,6 +990,11 @@ dma_x:
 ; facing's copy (59 on for the right) ----
 dm_look:
     LDY EAL1,X
+    CPY #DS_KISS                ; (her kiss: bank 4's)
+    BNE dml_go
+    LDA #90
+    JMP area2
+dml_go:
     LDA DMNF,Y
     STA DMT0
     LDA EANL,X                  ; tenths to frames
