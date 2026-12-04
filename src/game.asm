@@ -39,6 +39,18 @@ DLLA       = $1800        ; two DLLs, 17 entries at most
 DLLB       = $1840
 BLANK      = $1880        ; an empty list
 HUDMAP     = $1890        ; the HUD's 20 characters
+MSGB1      = $18A8        ; a message's lines: their glyph codes (40 each; src/mines2.asm)
+MSGB2      = $18D4
+MSGL1      = $1918        ; ... their lists (12 each: zone 0's room in set A, past the
+MSGL2      = $1924        ;   HUD's headers and terminator)
+MSGT       = $1F9B        ; global.messageTimer: shown while > 0, down after each build
+MSGC       = $1F9C        ; (msg_show: a line's count)
+DLMA       = $1F9D        ; each set built with a message (the flip: NMSG)
+DLMB       = $1F9E
+NMSG       = $1F9F        ; the set shown has one (the HUD's DLI: 320A text)
+FEELT      = $1FFA        ; the level's feelings: oPlayer1's alarm 0, alarm 1 (src/mines2.asm)
+FEELT1     = $1FFB
+MSGS       = $1FFC        ; a message drawn this step (MSGT before its step's countdown)
 ; lists: set A $1900, set B $2200; zone z at +z*112 (0 the HUD, 1-12 Z0-Z11).
 ; $2040-$20FF is zero page and $2140-$21FF the stack (the same RAM): nothing there.
 
@@ -222,8 +234,12 @@ SH_IMLOCK  = $24               ;   the held key meets a locked chest (the collis
 SH_ENHELD  = $27               ;   a held enemy's place (slot EK)
 SH_IMEXIT  = $2A               ;   the exit: the held item carried (or dropped)
 SH_IMCARRY = $2D               ;   a level's start: the carried item made, held
-SH_SNDFILL = $30               ;   sound: the ring filled to three frames (src/sound.asm)
+SH_SNDFILL = $30               ;   sound: the rings filled to seven frames (src/sound.asm)
 SH_SNDSTART = $33              ;   sound: a level's start, the song from the top
+SH_IMGONE  = $36               ;   an item's slot gone (slot X; the damsel's bank)
+SH_IMFREE  = $39               ;   the shop's bags free (a shopkeeper angered; bank 3)
+SH_IMMAKE  = $3C               ;   an item of kind IMQK at IMQXL..IMQYH (its slot: X, carry
+                              ;   set if none free; bank 3's shotgun)
 SNBUF      = $2000            ; sound: the ring, eight frames of POKEY's AUDF1, AUDC1 ..
 SNWR       = $213B            ;   AUDC4 (src/sound.asm fills it, the HUD's DLI plays it;
 SNRD       = $213C            ;   $2000-$203F is real RAM a load's clear skips; the
@@ -239,6 +255,42 @@ AUDF1      = $0800            ; POKEY
 AUDCTL     = $0808
 CARRY      = $213A            ; global.pickupItem: 0 none, else the item's kind + 1 (RAM a
                               ;   load's clear skips: $2100-$213F isn't a mirror)
+DMSAVED    = $213E            ; damsels through the exit this level (xdamsels): a life
+                              ;   at the next level's start (oDamselKiss); RAM a load's
+                              ;   clear skips
+DAMSEL_BANK = 3               ; the damsel's code (src/damsel.asm, from $A400)
+SKCRIME    = $213F            ; global.murderer (bit 7), global.thiefLevel (bits 0-6):
+                              ;   kept from level to level (src/shopkeeper.asm)
+SHTOG      = $5FFF            ; global.shakeToggle (a game's start: 0; kept from level to
+                              ;   level: above the RAM tables, which end below $5FF8)
+; the play-time bytes in GEXT ($7F50-$7F8F: the generator's extras, free once the level
+; is built; set at a level's start by xm_build, bank 4): the explosion's near list
+; (XNLL/XNLH/XNLI $7F50-$7F7F: tools/stbuild.py), then these
+SKANG      = $7F80            ; the shopkeeper angered this level (every item's cost 0)
+SKBUL      = $7F81            ; his bullets: any (bank 1's AREA_EXPL calls their collisions)
+BB0L       = $7F82            ; a bullet's box (inclusive): left, right, top, bottom
+BB0H       = $7F83
+BB1L       = $7F84
+BB1H       = $7F85
+BC0L       = $7F86
+BC0H       = $7F87
+BC1L       = $7F88
+BC1H       = $7F89
+SKWEL      = $7F8A            ; welcomed: his name's number (rand(1,32): the message's), 0 not yet
+SHAKE      = $7F8B            ; global.shake: steps left (a level's start: 0)
+SHVB       = $7F8C            ; the view's border is 0 (the shake's: lv_shake, bank 4)
+OVB        = $7F8D            ; the original view's follow: its border (96, or 0 in a
+OVD        = $7F8E            ;   shake near the room's top or foot), 240 - it + 1,
+OVS        = $7F8F            ;   240 - it (camera)
+ACLO       = $7FFB            ; the activation region's cells (oLevel's: lv_step, bank 4):
+ACHI       = $7FFC            ;   columns, rows, inclusive; a cell meets the region
+ARLO       = $7FFD
+ARHI       = $7FFE
+NBT0       = $7FFF            ; (nb_edge's row)
+LVX        = $7FF1            ; VX's low byte at the last lv_step (GMARK's byte: the
+                              ;   generator's, only while a level is made)
+LVOY       = $7FF0            ; OVY's low byte at the last lv_step (GTRACE's byte: the
+                              ;   generator's, only while a level is made)
 CVHELD     = $7FF4            ; (cave_step: the caveman is held this step)
 HOLD       = $4DFD            ; the held item's slot + 1 (0: none)
 WHOAT      = $4DFE            ; whoaTimer
@@ -290,15 +342,22 @@ game_new:
     STA PLIFE
     STA BOMBS
     STA ROPES
-    LDA #0
+    LDA #GSM0                 ; (a test's money: SPL_MONEY; else none)
     STA MONEY0
+    LDA #GSM1
     STA MONEY1
+    LDA #GSM2
     STA MONEY2
+    LDA #0
     STA COLL0
     STA COLL1
     STA COLL2
     STA CCNT
     STA CARRY                 ; (global.pickupItem "")
+    STA DMSAVED
+    STA SHTOG                 ; (global.shakeToggle false)
+    LDA #GSCRIME              ; (not a murderer, no thief; a test's: SPL_CRIME)
+    STA SKCRIME
 level_new:
     LDX #$FF
     TXS
@@ -337,6 +396,12 @@ lvn_pre:
     LDA #SH_COPY              ; the preloaded level, again
     JSR sh_go
 lvn_go:
+    LDA DMSAVED               ; a damsel saved: a life (oDamselKiss's room end)
+    BEQ lvn_nd
+    INC PLIFE
+    LDA #0
+    STA DMSAVED
+lvn_nd:
     LDA #SH_START             ; the level's state (the shell)
     JSR sh_go
     LDA #AREA_BANK            ; the area's bank, in all through play (bank 0's copies
@@ -415,6 +480,11 @@ mn_nocol:
     STA MARK                  ;@PROF
     JSR AREA_ANIM             ; the animations (a spider's flip)
     JSR lv_after              ; the exit, the level's time, a new game after death
+    LDA MSGT                  ; a message: drawn this step (MSGS), then one less
+    STA MSGS
+    BEQ fd_nm
+    DEC MSGT
+fd_nm:
     LDA PFACE                 ; the draw: the player's image_xscale from its facing (its
     STA FDRAW                 ;   box mirrored for the next step's tests)
     STA PDONE
@@ -503,6 +573,9 @@ flipped:
 
 ; show the set just built (at a vertical blank's start)
 flip:
+    LDX BUILD                 ; (its message: the HUD's DLI)
+    LDA DLMA,X
+    STA NMSG
     LDA #$40
     STA DLIV
     LDA BUILD
@@ -804,8 +877,12 @@ fb_nover:
     JSR terminate
     LDA #6
     STA MARK
-    LDX BUILD                 ; the DLL depends on FINE alone: kept while it stays
-    LDA FINE
+    LDX BUILD                 ; the DLL depends on FINE and a message (bit 7): kept while
+    LDA MSGS                  ;   they stay
+    BEQ fb_dk
+    LDA #$80
+fb_dk:
+    ORA FINE
     CMP BFI,X
     BEQ fb_dll
     STA BFI,X
@@ -1624,6 +1701,11 @@ bw_pre:
 bw_done:
     JSR blk_draw              ; the push blocks
     JSR en_draw               ; the enemies
+    LDA DZN                   ; the particles (bank 4), if any
+    BEQ dzn_none
+    LDA #DZ_DRAW
+    JSR area2
+dzn_none:
 ; the level's objects, sorted by y: only the slice that can be in view from this
 ; row (YSTART/YEND by R, stbuild.py), tested straight from the tables
     LDX R
@@ -1851,12 +1933,41 @@ bd1:
     JSR bd_blank
     LDA #$08
     JSR bd_blank
+    LDX BUILD                 ; (this set's message)
+    LDA MSGS
+    STA DLMA,X
+    BEQ bd_hud
+    LDA #$87                  ; a message: line 1 (DLI: 320A, CHARBASE $D0), line 2
+    STA (PTR),Y
+    INY
+    LDA #>MSGL1
+    STA (PTR),Y
+    INY
+    LDA #<MSGL1
+    STA (PTR),Y
+    INY
+    LDA #$07
+    STA (PTR),Y
+    INY
+    LDA #>MSGL2
+    STA (PTR),Y
+    INY
+    LDA #<MSGL2
+    STA (PTR),Y
+    INY
+    LDA #$80                  ; (the zone below: the DLI back to 160A)
+    BNE bd_z1
+bd_hud:
     LDA #$CF                  ; the HUD: DLI (CHARBASE $40), holey 16
     LDX #0
     JSR bd_zone
+    LDA #0
+bd_z1:
+    STA MT0
     LDA #$4F
     SEC
     SBC FINE
+    ORA MT0
     LDX #1
     JSR bd_zone
     LDX #2
@@ -2066,10 +2177,29 @@ hex2:
 nmi:
     PHA
     LDA DLIV
+    BPL nmi_n41               ; $80: the message's way back (not a CHARBASE: the bottom
+    JMP nmi_rs                ;   zone's $50-FINE reaches $41, which hung the game)
+nmi_n41:
     STA CHBASE
     CMP #$40
-    BNE nmi_bot
+    BEQ nmi_hud
+    JMP nmi_bot
+nmi_hud:
+    LDA NMSG                  ; a message: 320A, its font, white and yellow
+    BEQ nmi_h0
+    LDA #$D0
+    STA CHBASE
+    LDA #$43
+    STA CTRL
+    LDA #MSGWH
+    STA $3A
+    LDA #MSGYE
+    STA $3E
+    LDA #$80
+    BNE nmi_h1
+nmi_h0:
     LDA DLIS
+nmi_h1:
     STA DLIV
     INC FRAMEC                ; once a frame: the HUD's DLI (the bottom one is there
     LDA SNCNT                 ;   only with a short last zone); the sound ring's next
@@ -2127,6 +2257,29 @@ nmi_hr:
 nmi_bot:
     LDA #$40
     STA DLIV
+    PLA
+    RTI
+nmi_rs:                         ; the playfield's first zone: CHARBASE now (its first line's
+    LDA #$40                    ;   fetch); CTRL and the palettes after two WSYNCs (its
+    STA CHBASE                  ;   first line's start)
+    LDA DLIS
+    STA DLIV
+    TXA
+    PHA
+    TYA
+    PHA
+    LDX #SPP6C2
+    LDY #SPP7C2
+    LDA #CTRLON
+    STA $24
+    STA $24
+    STA CTRL
+    STX $3A
+    STY $3E
+    PLA
+    TAY
+    PLA
+    TAX
     PLA
     RTI
 irq:
@@ -2304,6 +2457,11 @@ pl_exit:
     STA YVH
     LDA #32
     STA PEXIT
+    LDA SKCRIME               ; (a thief: thiefLevel - 1)
+    AND #$7F
+    BEQ pex_t
+    DEC SKCRIME
+pex_t:
     LDA #SN_STEPS               ; (sound)
     JSR sfx_req
     LDA #SH_IMEXIT            ; the held item: carried on, or dropped
@@ -2366,6 +2524,17 @@ th_call:
     LDA CURBANK
     PHA
     LDA #SHELL
+    JMP a2_in
+
+; ---- the damsel's bank (3, src/damsel.asm): A = an entry's offset in its header at
+; $A400; X kept; that bank in, the caller's back after ----
+dm_call:
+    STA A2V
+    LDA #$A4
+    STA A2V+1
+    LDA CURBANK
+    PHA
+    LDA #DAMSEL_BANK
     JMP a2_in
 
 ; ---- X pages from (PTR2) in bank BCB to (PTR), then the caller's bank (CURBANK) back ----

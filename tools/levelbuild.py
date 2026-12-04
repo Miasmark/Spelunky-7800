@@ -98,6 +98,8 @@ class Gen:
     extras: list = field(default_factory=list)
     pushes: list = field(default_factory=list)   # the push blocks' cells, as made
     solids: list = field(default_factory=list)   # every solid's cell, as made (GSOL)
+    snake: int = 0                               # snakePit (GSNAKE: the feelings)
+    dark: int = 0                                # darkLevel (GDARK bit 0)
 
     def kind(self, cx, cy):
         return self.grid[cy * GW + cx]
@@ -125,7 +127,8 @@ def from_ram(ram, sym, base=0x6000):
             solids.append((cx, cy))
         if cx != 0xFF and grid[cy * GW + cx] & 31 == OBJ_KIND["oPushBlock"]:
             pushes.append((cx, cy))
-    return Gen(grid, flags, things, extras, pushes, solids)
+    return Gen(grid, flags, things, extras, pushes, solids, snake=rd(sym["GSNAKE"]),
+               dark=rd(sym["GDARK"]) & 1)
 
 
 def from_twin(R):
@@ -143,6 +146,9 @@ def from_twin(R):
             tiki[(int(t[5]), int(t[6]))] = int(t[1]) // 16
     for i in sorted(R.inst.values(), key=lambda o: o.id):
         name = R.objs[i.object_index]["name"]
+        if name == "oShopkeeper" and getattr(i, "status", 0) == 4:
+            continue                       # (the exit's, for a murderer or thief: the cart
+                                           #   makes him at the level's start)
         spr = R.spr[i.sprite_index]["name"] if i.sprite_index >= 0 else ""
         if (R.res["oSolid"] in R.anc[i.object_index] and i.x % 16 == 0 and i.y % 16 == 0
                 and 0 <= i.x < 16 * GW and 0 <= i.y < 16 * H):
@@ -181,7 +187,9 @@ def from_twin(R):
             extras.append((l // 32, x // 16, y // 16))
         elif bgn == "bgDiceSign":
             flags[(y // 16) * GW + x // 16] |= 0x80
-    return Gen(grid, flags, things, extras, pushes, solids)
+    return Gen(grid, flags, things, extras, pushes, solids,
+               snake=int(bool(getattr(R.G, "snakePit", 0))),
+               dark=int(bool(getattr(R.G, "darkLevel", 0))))
 
 
 def tiles(G):
@@ -371,7 +379,7 @@ def image(LV):
 
 # the enemies the game runs (ET_* in src/enemies.asm); the rest are drawn as still sprites
 ENEMY_TYPES = {"oSnake": 1, "oBat": 2, "oSpiderHang": 3, "oCaveman": 5,
-               "oGiantSpiderHang": 6, "oScarab": 8}
+               "oGiantSpiderHang": 6, "oScarab": 8, "oShopkeeper": 9}
 # each enemy's state when made (its create event): xVel, facing
 ENEMY_START = {"oSnake": (2.5, 1), "oCaveman": (2.5, 1)}
 DIGITS = ["111101101101111", "010110010010111", "111001111100111", "111001111001111",
@@ -602,6 +610,8 @@ def runtime_image(G, LV, A):
     for k, e in enumerate(goff):
         g[0x1A40 + 6 * k:0x1A46 + 6 * k] = bytes(v & 0xFF for v in e)
     g[0x1E55] = len(goff)
+    g[0x1E67] = G.snake                        # GSNAKE, GDARK (the level's feelings)
+    g[0x1EC0] = G.dark
     # the overlays, as lb_overlays makes them
     tp = templates()
     ov = []

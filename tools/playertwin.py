@@ -30,7 +30,13 @@ FIELDS = ["left", "right", "up", "down", "jump", "attack", "run", "start"]
 # the logs' o field: the items the cart has (src/items.asm), by letter
 ITEM_LETTER = {"oRock": "R", "oJar": "J", "oSkull": "S", "oCrate": "C", "oChest": "T",
                "oLockedChest": "L", "oKey": "K", "oBombBag": "B", "oRopePile": "P",
-               "oBombBox": "X"}
+               "oBombBox": "X", "oShotgun": "G"}
+# the logs' d field: the damsel's sprites in the cart's order (src/damsel.asm DS_*)
+DAMSEL_SPR = ["sDamselLeft", "sDamselYellL", "sDamselRunL", "sDamselStunL", "sDamselDieLL",
+              "sDamselDieLR", "sDamselBounceL", "sDamselFallL", "sDamselDieL", "sDamselHoldL",
+              "sDamselExit", "sDamselExit2"]
+# the port's pay key in the messages (the original names its keyboard key: scrGetKey)
+PAYTXT = "PRESS UP + BUTTON 2 TO"
 PRESSED = ["left", "right", "up", "down", "jump", "attack", "bomb", "rope", "start", "item",
            "pay", "flare"]
 RELEASED = ["left", "right", "jump", "attack"]
@@ -65,6 +71,8 @@ def main():
     else:
         R = levelgen.generate(a.dump, a.level, a.seed)
     G = R.G
+    if os.environ.get("SPL_MONEY"):              # (a test's money, the cart's too)
+        G.money = int(os.environ["SPL_MONEY"])
     pad = R.ref(R.create(0, 0, R.res["oGamepad"]))
     G.gamepad = pad.id
     game = R.ref(R.res["oGame"])
@@ -82,16 +90,25 @@ def main():
             vx = player.x - 128
         if player.x > vx + 320 - 128:
             vx = player.x - (320 - 128)
-        if player.y < vy + 96:
-            vy = player.y - 96
-        if player.y > vy + 240 - 96:
-            vy = player.y - (240 - 96)
+        vb = 96                            # (view_vborder: oLevel's shake sets 0 near the
+        if isinstance(R.RV.__dict__.get("view_vborder"), dict):   # room's top and foot)
+            vb = R.aget(R.RV, "view_vborder", 0)
+        if player.y < vy + vb:
+            vy = player.y - vb
+        if player.y > vy + 240 - vb:
+            vy = player.y - (240 - vb)
         vx = max(0, min(R.RV.room_width - 320, vx))
         vy = max(0, min(R.RV.room_height - 240, vy))
         for n, v in (("view_xview", vx), ("view_yview", vy), ("view_wview", 320),
                      ("view_hview", 240)):
             R.aset(R.RV, n, (0, 0), v)
     follow()
+    # rLevel's view is enabled in the original: oLevel's step deactivates what is outside
+    # the view +-96 (solids, traps, bombs too) and shakes the view after a blast (docs/
+    # FINDINGS.md "The twin never deactivated anything", "Off-screen, as the original").
+    # SPL_VIEWOFF=1: the old twin, which never deactivated anything
+    if not os.environ.get("SPL_VIEWOFF"):
+        R.RV.view_enabled = 1
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     lines = ["step x y xVel yVel state sprite"]
@@ -172,6 +189,24 @@ def main():
                     if b2 and bb[0] < b2[2] and b2[0] < bb[2] and bb[1] < b2[3] and b2[1] < bb[3]:
                         R.event(o, 4, target, other=j)
 
+    def damsel_log():                 # the damsel: status, x, y, facing, sprite.frame,
+        out = []                      #   counter, hp; "HELP!": h x, y (drawn: floored)
+        for o in every():
+            if not o._alive:
+                continue
+            nm = R.objs[o.object_index]["name"]
+            if nm == "oDamsel":
+                sn = R.spr[o.sprite_index]["name"] if o.sprite_index >= 0 else "-"
+                nfr = max(1, R.spr[o.sprite_index]["frames"]) if o.sprite_index >= 0 else 1
+                sid = DAMSEL_SPR.index(sn) if sn in DAMSEL_SPR else sn
+                out.append(f"{o.status:g},{o.x:g},{o.y:g},{int(o.facing == 19)},{sid}.{int(math.floor(o.image_index)) % nfr},"
+                           f"{o.counter:g},{o.hp:g}"
+                           + (f",held{getattr(o, 'held', '?')},act{getattr(o, 'active', '?')},yv{o.yVel!r},t{R.G.__dict__.get('time', getattr(R, 'time', '?'))}"
+                              if os.environ.get("DBGD") else ""))
+            elif nm == "oYellHelp":
+                out.append(f"h{o.x:g},{math.floor(o.y):d}")
+        return ";".join(sorted(out))
+
     def enemy_log():
         slot = ["-"] * nslots
         for o in every():
@@ -179,6 +214,9 @@ def main():
             if kk is not None and o._alive:
                 name = R.objs[o.object_index]["name"][1:]
                 slot[kk] = f"{name},{o.x:g},{o.y:g},{getattr(o, 'status', 0):g}"
+                if os.environ.get("SPL_EDBG"):      # (debugging: counter, stream state)
+                    rs = o.__dict__.get("_rng")
+                    slot[kk] += f",c{getattr(o, 'counter', 0):g},r{rs.s if rs else 0:04x}"
         return "e" + ";".join(slot)
 
     # the port's controls: button 2 with down is the bomb (thrown; dropped if down was
@@ -220,6 +258,8 @@ def main():
             if f == "jump" and "down" in held and getattr(pl, "state", 0) == 12 and \
                     (holding or reach):
                 pad.attackPressed = 1             # ducking + button 1: pick up, put down
+            elif f == "attack" and "up" in held and holding and                     getattr(R.inst.get(pl.holdItem), "cost", 0) > 0:
+                pad.payPressed = 1                # up + button 2 holding goods for sale: pay
             elif f == "attack" and "up" in held and (holding or on_chest):
                 pad.attackPressed = 1             # up + button 2: throw up, open a chest
             elif f == "attack" and "down" in held:
@@ -282,6 +322,8 @@ def main():
         if i._alive:
             R.event(i, 8, 0)
             follow()
+        if getattr(G, "messageTimer", 0) > 0:   # (oLevel's draw, oScreen's in the dark:
+            G.messageTimer -= 1               #   drawn, then one less)
         spr = R.spr[i.sprite_index]["name"] if i.sprite_index >= 0 else "-"
         lines.append(f"{k} {i.x:g} {i.y:g} {getattr(i, 'xVel', 0):g} {getattr(i, 'yVel', 0):g} "
                      f"{getattr(i, 'state', 0):g} {spr} {i.image_index:.2f} {i.image_speed:.2f} "
@@ -307,6 +349,9 @@ def main():
                      + " v" + ";".join(f"{o.xVel:.3f},{o.yVel:.3f}" for o in every()
                                        if R.objs[o.object_index]["name"] in ("oBomb", "oArrow")
                                        and o._alive)
+                     + " g" + (f"{G.messageTimer:g}:{str(G.message).replace(' ', '_')}|"
+                              f"{str(G.message2).replace('PRESS UP ARR TO', PAYTXT).replace(' ', '_')}"
+                              if getattr(G, "messageTimer", 0) > 0 else "0")
                      + " o" + ";".join(sorted(
                          ("H" if getattr(i, "holdItem", 0) == o.id else "")
                          + ("t" if o.sprite_index == R.res["sChestOpen"] else ITEM_LETTER[
@@ -315,7 +360,8 @@ def main():
                          and R.objs[o.object_index]["name"] in ITEM_LETTER))
                      + " t" + ";".join(f"{x:g},{y:g}" for x, y in sorted(
                          (o.x, o.y) for o in every() if o._alive
-                         and R.res["oTreasure"] in R.anc[o.object_index])))
+                         and R.res["oTreasure"] in R.anc[o.object_index]))
+                     + " d" + damsel_log())
         if DBGV:                               # (DBGV=1: the cavemen's speeds, for debugging)
             lines[-1] += " w" + ";".join(f"{o.xVel:.4f},{o.yVel:.4f}" for o in every()
                                          if o._alive and R.objs[o.object_index]["name"] == "oCaveman")

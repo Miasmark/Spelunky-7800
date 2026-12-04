@@ -19,6 +19,7 @@ ET_CAVE    = 5                ; a caveman (src/mines.asm)
 ET_GSPH    = 6                ; a giant spider hanging (src/mines.asm, src/mines2.asm)
 ET_GSP     = 7                ; a giant spider loose (src/mines2.asm)
 ET_SCAR    = 8                ; a scarab (src/mines2.asm)
+ET_SHOP    = 9                ; the shopkeeper (the caveman's body, src/mines.asm; his own: src/shopkeeper.asm)
 ET_BOMB    = 16               ; things, not enemies (from here on): a bomb (src/mines.asm)
 ET_EXPL    = 17               ; an explosion (src/mines.asm)
 ET_ROPE    = 18               ; a thrown rope (17 is the explosion, src/mines.asm)
@@ -37,6 +38,13 @@ ET_KEY     = 30
 ET_BBAG    = 31
 ET_RPILE   = 32
 ET_BBOX    = 33
+ET_DAMSEL  = 34               ; the damsel (src/damsel.asm, bank 3; heavy: origin 8)
+ET_HELP    = 35               ; her "HELP!" (oYellHelp)
+EBURN      = $4D60            ; (EAL1) burning: steps left (oExplosion's 50): a caveman's or the
+                              ;   shopkeeper's body only (alarm 1 unused by them then)
+ET_GUN     = 37               ; a shotgun lying or flying (oShotgun: an item, kind 13)
+ET_BULLET  = 36               ; the shopkeeper's bullet (oBullet; src/shopkeeper.asm, bank 3;
+                              ;   the slot keeps x - 4, as a thing's origin)
 ET_OTHER   = $FF              ; an enemy not ported yet: in the static table, skipped here
 
 ; the area's bank (src/mines.asm for the Mines): in during play, selected at reset (a
@@ -65,6 +73,60 @@ AREA_CVWHIP = $8024           ; a whip meets a caveman (EWK: the whip's kind)
 AREA_EINIT = $8027            ; the area's enemies' own state at a level's start
 AREA_WEBJ  = $802A            ; the jump in a web (carry set: done)
 AREA_JWHIP = $802D            ; the whip's box (CPL .. CPB) breaks the jars it meets
+AREA_DMWHIP = $8030           ; the whip's box (CPL .. CPB) meets the damsel
+AREA_PBNC  = $8033            ; the player's first landing dead or stunned: bounced, blood
+AREA_PGIB  = $8036            ; ... life under -99: hidden, blood (Z clear after)
+AREA_PBLIF = $8039            ; ... blood if life is under 1 (the long drop)
+AREA_PBURN = $803C            ; ... burning's flame (its two numbers from the level stream)
+
+; the particles (src/mines2.asm, bank 4 through area2): blood, flames, smoke puffs and
+; burning's flames, a pool of 8 outside the slots, cosmetic only (their own random
+; numbers, never the level stream's). In the CPU's bank RAM the generator uses only while
+; it makes a level (GTMP, $7F00-$7F4F) and the gap after things.asm's TBS ($7F9C-), both
+; free in play; a level's start empties the pool (xm_build).
+DZ_STEP    = 45               ; area2's entries: the step, the draw, a spawn
+DZ_DRAW    = 48
+DZ_SPAWN   = 51               ;   (DZSN of kind DZSK at DZSX, DZSY: the original's pixels)
+DZ_BLOOD   = 1                ; the kinds: oBlood, oFlame, oSmokePuff, oBurn
+DZ_FLAME   = 2
+DZ_SMOKE   = 3
+DZ_BURN    = 4
+DZ_BLASTL  = 5                ;   the shotgun's flash, left and right (oShotgunBlastLeft, -Right)
+DZ_BLASTR  = 6
+DZK        = $7F00            ; each: its kind (0: none)
+DZXL       = $7F08            ;   x, its fraction
+DZXH       = $7F10
+DZXF       = $7F18
+DZYL       = $7F20            ;   y, its fraction
+DZYH       = $7F28
+DZYF       = $7F30
+DZVXL      = $7F38            ;   xVel, yVel (8.8)
+DZVXH      = $7F40
+DZVYL      = $7F48
+DZVYH      = $7F9C
+DZGR       = $7FA4            ;   grav (1/256)
+DZLF       = $7FAC            ;   life
+DZAN       = $7FB4            ;   image_index in 1/16
+DZNX       = $7FBC            ; the next in turn (the oldest made, when none is free)
+DZR0       = $7FBD            ; the random numbers (a 16-bit LFSR, taps $B400)
+DZR1       = $7FBE
+DZSXL      = $7FBF            ; a spawn's place, kind, count
+DZSXH      = $7FC0
+DZSYL      = $7FC1
+DZSYH      = $7FC2
+DZSK       = $7FC3
+DZSN       = $7FC4
+DZI        = $7FC5            ; the one being run
+DZTXL      = $7FC6            ; a point tested
+DZTXH      = $7FC7
+DZTYL      = $7FC8
+DZTYH      = $7FC9
+DZT0       = $7FCA            ; (temporaries)
+DZT1       = $7FCB
+DZU0       = $7FCC
+DZU1       = $7FCD
+DZU2       = $7FCE
+DZN        = $7FCF            ; the pool in use (0: none left; the step, the draw skipped)
 EWK        = $4E9B            ; the whip being tested (its kind)
 EBIG       = $4FBC            ; the slot loaded is a big one (32 pixels): the slow tests
 ELT        = $4FBD            ; (a line's last cell)
@@ -163,7 +225,8 @@ eni_done:
 
 ; ---- a step: oLevel's activation, then each active slot's own step ----
 en_step:
-    JSR en_activate
+    LDA #54                     ; oLevel's step (bank 4: the shake, the activation)
+    JSR area2
     LDA #31                    ;@PROF
     STA MARK                  ;@PROF
     LDX #0
@@ -176,6 +239,21 @@ ens_one:
     LDA EACT,X
     BEQ ens_next
     JSR en_load
+    LDX EK                      ; burning (oEnemy's, before its own: bank 4): a
+    LDA ETYP,X                  ;   caveman's or the shopkeeper's body
+    CMP #ET_CAVE
+    BEQ ens_bc
+    CMP #ET_SHOP
+    BNE ens_nb
+    LDA EHP,X                   ; (his: hp <= 0 only; alive, EAL1 is his firing)
+    BEQ ens_bc
+    BPL ens_nb
+ens_bc:
+    LDA EBURN,X
+    BEQ ens_nb
+    LDA #63
+    JSR area2
+ens_nb:
     LDX EK
     LDA ETYP,X                  ;@PROF  (100 + type: 101 snake, 102 bat, 103, 104 spiders,
     CLC                         ;@PROF   105 caveman, 124-133 items)
@@ -241,120 +319,14 @@ en_store:
 ; the types' bounds (setCollisionBounds): snake (2,0,14,16), bat (2,2,14,14),
 ; hanging spider (4,0,12,12), spider (1,5,15,16)
 ETBL:
-    .byte 0,2,2,4,1,2,0,2,4,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,4,2,2,2,4,2,2,2
+    .byte 0,2,2,4,1,2,0,2,4,2,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,4,2,2,2,4,2,2,2,4,0,2,4
 ETBT:
-    .byte 0,0,2,0,5,0,0,16,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,8,8,6,4,4,0,6
+    .byte 0,0,2,0,5,0,0,16,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,8,8,6,4,4,0,6,4,0,2,0
 ETBR:
-    .byte 0,14,14,12,15,14,32,30,12,0,0,0,0,0,0,0,8,0,8,8,4,8,15,8,8,8,12,14,14,14,12,14,14,14
+    .byte 0,14,14,12,15,14,32,30,12,14,0,0,0,0,0,0,8,0,8,8,4,8,15,8,8,8,12,14,14,14,12,14,14,14,12,0,6,12
 ETBB:
-    .byte 0,16,14,12,16,16,16,32,12,0,0,0,0,0,0,0,8,0,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16
-; the types' boxes for activation (their sprites' boxes): x0, y0 (to x+15, y+15)
-ETAX:
-    .byte 0,0,3,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,1,1,0,0,0,0,1,0,3,3,2,1,2,2,2,1
-ETAY:
-    .byte 0,3,0,0,5,0,0,0,2,0,0,0,0,0,0,0,1,0,1,1,0,0,6,3,1,1,5,6,8,6,4,0,1,5
-
-; ---- oLevel: active if the box meets the view +-96 (VX-96 .. VX+416, OVY-96 ..
-; OVY+336); the region in 16 pixels' steps is enough when the box is a 16 x 16 cell
-; at most: x + box > VX-96 and x < VX+416 (and the same for y) ----
-en_activate:
-    LDA VXL                     ; the activation region's corner: VX - 112, OVY - 112
-    SEC
-    SBC #112
-    STA AXBL
-    LDA VXH
-    SBC #0
-    STA AXBH
-    LDA OVYL
-    SEC
-    SBC #112
-    STA AYBL
-    LDA OVYH
-    SBC #0
-    STA AYBH
-    LDA VXL                     ; the view test's: VX - 19, OVY - 19
-    SEC
-    SBC #19
-    STA IVXL
-    LDA VXH
-    SBC #0
-    STA IVXH
-    LDA OVYL
-    SEC
-    SBC #19
-    STA IVYL
-    LDA OVYH
-    SBC #0
-    STA IVYH
-    LDA #0                      ; the push block candidates: on demand
-    STA VBV
-    LDX #0
-ena_l:
-    CPX NEN
-    BCC ena_one
-    RTS
-ena_one:
-    LDA #0
-    STA EACT,X
-    LDY ETYP,X
-    BEQ ena_next
-    CPY #ET_OTHER
-    BEQ ena_next
-    CPY #ET_SKULL               ; a skull or a jar on the level's first step: active
-    BCC ena_reg                 ;   wherever it is
-    CPY #ET_JAR+1
-    BCS ena_reg
-    LDA LSTEPL
-    ORA LSTEPH
-    BEQ ena_on
-ena_reg:
-    LDA EXL,X                   ; x + the box's left - (VX - 112) in 0 .. $20F
-    CLC
-    ADC ETAX,Y
-    STA ET0
-    LDA EXH,X
-    ADC #0
-    STA ET1
-    LDA ET0
-    SEC
-    SBC AXBL
-    STA ET0
-    LDA ET1
-    SBC AXBH
-    BMI ena_next
-    CMP #2
-    BCC ena_y
-    BNE ena_next
-    LDA ET0
-    CMP #$10
-    BCS ena_next
-ena_y:
-    LDA EYL,X                   ; y + the box's top - (OVY - 112) in 0 .. $1BF
-    CLC
-    ADC ETAY,Y
-    STA ET0
-    LDA EYH,X
-    ADC #0
-    STA ET1
-    LDA ET0
-    SEC
-    SBC AYBL
-    STA ET0
-    LDA ET1
-    SBC AYBH
-    BMI ena_next
-    BEQ ena_on
-    CMP #1
-    BNE ena_next
-    LDA ET0
-    CMP #$C0
-    BCS ena_next
-ena_on:
-    LDA #1
-    STA EACT,X
-ena_next:
-    INX
-    JMP ena_l
+    .byte 0,16,14,12,16,16,16,32,12,16,0,0,0,0,0,0,8,0,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,0,6,8
+; (the types' activation boxes and oLevel's activation: src/mines2.asm, lv_step)
 
 ; ---- the push blocks an in-view enemy could have near (blk_near's 40 about its middle):
 ; an in-view x is VX-19 .. VX+323, so a near block's x is VX-58 .. VX+362; y OVY-58 ..
@@ -980,7 +952,22 @@ nb_fill:
     INY
     LDA (PTR3),Y
     STA NB+8
+    LDA ACLO                    ; on the activation region's edge: the cells outside it
+    CMP ECX0                    ;   empty (bank 4: oLevel deactivated them)
+    BCS nbf_e
+    LDA ECX0
+    CMP ACHI
+    BCS nbf_e
+    LDA ARLO
+    CMP ECY0
+    BCS nbf_e
+    LDA ECY0
+    CMP ARHI
+    BCS nbf_e
     RTS
+nbf_e:
+    LDA #57
+    JMP area2
 
 ; a point (EX + A, EY + Y) against the solids: Z clear (A non-zero) if solid
 ept_solid:
@@ -1431,6 +1418,36 @@ eg_pos:
     LDA VGH
     STA MT1
 eg_t:
+    LDA MT1                     ; |v| 12 or more: past the tenths' signed byte
+    CMP #12
+    BCC eg_tn
+    BIT ET1
+    BMI eg_big
+    LDA VGCAP                   ; falling: at the cap (12.6 + the step is past every
+    SEC                         ;   cap: 10, 8 after for items, the player's after)
+    SBC #1
+    JMP eg_back
+eg_big:                         ; rising: + the step in 8.8 (no noise: rare)
+    LDA ET0
+    LDY #0
+egb_d:
+    CMP #10
+    BCC egb_q
+    SBC #10
+    INY
+    BNE egb_d
+egb_q:
+    TAX
+    LDA TENFR,X
+    CLC
+    ADC VGL
+    STA VGL
+    TYA
+    ADC VGH
+    STA VGH
+    LDX EK
+    RTS
+eg_tn:
     LDA #0                      ; lo * 10 = lo * 8 + lo * 2
     STA QX1H
     LDA MT0
@@ -1783,8 +1800,8 @@ eds_no:
 ; against the player's sprite's (mirrored by its last draw). Within 12 of the
 ; middle: a stomp (jumping or falling, above y + 8), or the hurt. ----
 EBOXB:
-    .byte 0,0,1,3,4,7,17,18,23   ; (the caveman's: 7 on; the giant spider's 17, 18 on;
-                                 ;   the scarab's 23)
+    .byte 0,0,1,3,4,7,17,18,23,24 ; (the caveman's: 7 on; the giant spider's 17, 18 on;
+                                 ;   the scarab's 23; the shopkeeper's 24 on)
 
 en_collide:
     LDA #0                      ; (the player's box: when an enemy is near)
@@ -1866,7 +1883,10 @@ ecl_a2:
     JMP ecl_next
 ecl_ncv:
     CMP #ET_CAVE
+    BEQ ecl_cv
+    CMP #ET_SHOP                ; (the shopkeeper: through the caveman's)
     BNE ecl_gen
+ecl_cv:
     JSR AREA_CVCOL              ; (the caveman's own)
     JMP ecl_next
 ecl_gen:
@@ -1887,12 +1907,14 @@ en_whip:
     JSR ew_box
     JSR ew_all
     JSR AREA_JWHIP
+    JSR AREA_DMWHIP
 ew_pre:
     LDA WPRE
     BEQ ew_r
     LDA WPK
     JSR ew_box
-    JMP ew_all
+    JSR ew_all
+    JMP AREA_DMWHIP
 ew_r:
     RTS
 ew_box:                         ; whip kind A: CPL, CPR from x, CPT, CPB from y
@@ -1966,7 +1988,10 @@ ewa_l:
     JMP ewa_n
 ewa_ncv:
     CMP #ET_CAVE
+    BEQ ewa_cv
+    CMP #ET_SHOP                ; (the shopkeeper: through the caveman's)
     BNE ewa_dec
+ewa_cv:
     JSR AREA_CVWHIP             ; (the caveman's own)
     JMP ewa_n
 ewa_dec:
@@ -2243,12 +2268,20 @@ end_l:
     JMP end_next
 end_gs:
     CMP #ET_GSP                 ; a giant spider: two parts (bank 4)
-    BNE end_one
+    BNE end_sk
     LDA #15
     JSR area2
     JMP end_next
+end_sk:
+    CMP #ET_SHOP                ; the shopkeeper: his throw's frames from x - 4 (bank 3)
+    BNE end_one
+    LDA #57
+    JSR dm_call
+    JMP end_next
 end_one:
-    CMP #ET_BAT+1               ; a snake or a bat: its frame first (bank 4)
+    CMP #ET_SPHANG              ; a snake, a bat or a dropped spider: its frame first
+    BEQ end_o2                  ;   (bank 4)
+    CMP #ET_SPIDER+1
     BCS end_o2
     LDA #42
     JSR area2

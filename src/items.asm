@@ -25,7 +25,7 @@ IMBI       = $4F13
 IMN        = $4E29            ; (a loop's count)
 IMI        = $4E2A            ; (an entry's number)
 WHOAMAX    = 30               ; whoaTimerMax
-IKN        = 12               ; the item kinds (IK* tables)
+IKN        = 14               ; the item kinds (IK* tables; 12 the damsel, 13 the shotgun)
 ECFL       = $4F20            ; (the caveman's flags, xVel's tenths, yVel's units: as in
 ECXS       = $4F40            ;   src/mines.asm)
 ECYL       = $4FC0
@@ -54,8 +54,14 @@ imk_wd:
     LDA #$FE
 imk_wr:
     STA EVXH,X
-    LDA ETYP,X                ; (an enemy: its tenths)
-    CMP #ET_BOMB
+    LDA ETYP,X                ; (the damsel: her scream)
+    CMP #ET_DAMSEL
+    BNE imk_we
+    LDA #SN_DAMSEL
+    JSR sfx_req
+    JMP imk_j
+imk_we:
+    CMP #ET_BOMB              ; (an enemy: its tenths)
     BCS imk_j
     JSR ien_xs
     JMP imk_j
@@ -91,7 +97,19 @@ imk_a:
     AND #K_D
     BNE imk_r                 ; (down: the bomb, held or not)
     LDA HOLD
-    BNE imk_cv
+    BEQ imk_nh
+    LDA KRAW                  ; holding goods for sale, with up: the pay key (kPay)
+    AND #K_U
+    BEQ imk_cv
+    LDX HOLD
+    LDA EFACE-1,X
+    BPL imk_cv
+    LDA KPRS
+    AND #$FF-K_A
+    ORA #K_P
+    STA KPRS
+    RTS
+imk_nh:
     LDA KRAW                  ; up, standing in a chest, a crate or a flare crate (oPlayer1
     AND #K_U                  ;   line 834): opening it
     BEQ imk_r
@@ -108,7 +126,25 @@ imk_r:
 ; ---- after the bomb: dead or stunned, the held item falls; the attack holding uses it
 ; (scrUseItem: thrown, or put down with down); not holding, with down: picked up ----
 im_use:
+    LDA #72                   ; goods held out of the shop: stolen (bank 4; carry
+    JSR area2                 ;   set: used up)
+    BCC imu_go
+    LDX HOLD
+    DEX
+    JSR im_gone
+imu_go:
     JSR imu_chain
+    JSR im_dmdoor
+    LDA KPRS                  ; the pay key (bank 3: sk_pay)
+    AND #K_P
+    BEQ imu_bg
+    LDA #66                   ; (bank 4: carry set, the goods used up)
+    JSR area2
+    BCC imu_bg
+    LDX HOLD
+    DEX
+    JSR im_gone
+imu_bg:
     JMP im_bags
 imu_chain:
     LDA HOLD
@@ -183,6 +219,12 @@ imu_hold:
     STA EVXH,X
     STA EVYL,X
     STA EVYH,X
+    LDA ETYP,X                ; (the damsel: sDamselHoldL)
+    CMP #ET_DAMSEL
+    BNE imu_wh
+    LDA #6
+    JSR dm_call
+imu_wh:
     LDA #WHOAMAX
     STA WHOAT
 imu_r:
@@ -206,6 +248,12 @@ im_throw:
     STX IMI
     JSR im_release
     JSR im_kind               ; heavy: 4 along, yVel -2, up -4; else 8, -3, -9
+    LDA ETYP,X                ; (the damsel: THROWN, stunned 120, y - 4)
+    CMP #ET_DAMSEL
+    BNE imt_nd
+    LDA #9
+    JSR dm_call
+imt_nd:
     LDY IMQK
     LDA #8
     STA IMQXL
@@ -263,6 +311,16 @@ imt_r:
     DEC EXH,X
 imt_y:
     LDX IMI
+    LDA ETYP,X                ; safe, alarm[2] 10 (scrUseItem line 606): ESTAT bit 0, and
+    CMP #ET_BOMB              ;   bits 1-4 the steps left (en_anim counts them). Not an
+    BCC imt_y1                ;   enemy (a caveman, the shopkeeper) or the damsel: their
+    CMP #ET_DAMSEL            ;   ESTAT is their status
+    BEQ imt_y1
+    LDA ESTAT,X
+    AND #$E0
+    ORA #$15
+    STA ESTAT,X
+imt_y1:
     LDA #0                    ; yVel -3; up: -9
     STA EVYL,X
     LDA IMQXH
@@ -296,7 +354,21 @@ imt_d1:
     LDY #5
     JSR vscale_mt
     LDX IMI
-    LDA MP0
+    LDA MP0                   ; (+-4 * 0.6 is just under 2.4 in the original's doubles:
+    LDY MP1                   ;   moveTo's round(1 / frac) is 3 there, as the fraction
+    CPY #2                    ;   101's; RINV takes 102 for 0.4 exactly, 2)
+    BNE imt_dn
+    CMP #102
+    BNE imt_d2
+    LDA #101
+    BNE imt_d2
+imt_dn:
+    CPY #$FD
+    BNE imt_d2
+    CMP #154
+    BNE imt_d2
+    LDA #155
+imt_d2:
     STA EVXL,X
     LDA MP1
     STA EVXH,X
@@ -446,6 +518,12 @@ im_exit:
     STY CARRY
     JMP im_gone
 imx_d:
+    LDA ETYP,X                ; the damsel: through the door with the player (line 1055)
+    CMP #ET_DAMSEL
+    BNE imx_d0
+    LDA #12
+    JMP dm_call
+imx_d0:
     LDA #0
     STA HOLD
 imx_r:
@@ -1123,6 +1201,14 @@ ims_l:
     CLC
     RTS
 ims_f:
+    CMP #ET_DAMSEL            ; (a damsel through the exit: canPickUp false)
+    BNE ims_f1
+    LDA ECFL,X
+    AND #16
+    BEQ ims_f1
+    CLC
+    RTS
+ims_f1:
     STY IMQK
     LDA EXL,X
     CLC
@@ -1146,7 +1232,9 @@ ims_f:
 ; sprite hidden. X the slot, carry clear; carry set: no slot ----
 im_conv:
     JSR en_new
-    BCS imcv_r
+    BCC imcv_go
+    RTS                       ; (no slot free: carry set)
+imcv_go:
     LDY IMQK
     LDA IKT,Y
     STA ETYP,X
@@ -1194,8 +1282,70 @@ im_conv:
     ROR MT0
     JSR obj_hide
     LDX IMI
+    LDA IMQK                  ; a shop's goods (bag, pile, box, shotgun) while the
+    CMP #9                    ;   shop deals: for sale (EFACE bit 7)
+    BCC imcv_c
+    CMP #12
+    BCC imcv_s
+    CMP #13
+    BNE imcv_c
+imcv_s:
+    JSR im_shopok
+    BCC imcv_c
+    LDA #$80
+    STA EFACE,X
+imcv_c:
     CLC
 imcv_r:
+    RTS
+
+; ---- (SH_IMFREE) a shopkeeper angered (oShopkeeper line 400: every item's cost 0): the
+; level's still bags, rope piles and bomb boxes (a shop's: never picked up while for sale)
+; made slots, picked up by touch from now on (im_bags) ----
+im_free:
+    LDX #0                    ; the goods' slots: no longer for sale
+imfs_l:
+    CPX NEN
+    BCS imfs_d
+    LDA EFACE,X
+    AND #$7F
+    STA EFACE,X
+    INX
+    JMP imfs_l
+imfs_d:
+    JSR im_first
+    BEQ imfb_r
+imfb_l:
+    LDY #0
+    LDA (PTR2),Y
+    LDX #9                    ; (their kinds: 9, 10, 11)
+    CMP #GO_BOMBBAG
+    BEQ imfb_k
+    INX
+    CMP #GO_ROPEPILE
+    BEQ imfb_k
+    INX
+    CMP #GO_BOMBBOX
+    BNE imfb_n
+imfb_k:
+    JSR iml_f
+    LDA PTR2                  ; (im_conv keeps neither PTR2 nor IMI)
+    PHA
+    LDA PTR2+1
+    PHA
+    LDA IMI
+    PHA
+    JSR im_conv
+    PLA
+    STA IMI
+    PLA
+    STA PTR2+1
+    PLA
+    STA PTR2
+imfb_n:
+    JSR im_next
+    BNE imfb_l
+imfb_r:
     RTS
 
 im_cvp:                       ; (SH_IMCVP) the thing at (PTR2) a slot: X, carry clear
@@ -1235,6 +1385,12 @@ imck_ld:
     BCS imck_go
     JMP imck_n
 imck_go:
+    LDY IMQK                  ; (the damsel: always a slot)
+    LDA IKFL,Y
+    AND #4
+    BEQ imck_g1
+    JMP imck_cv
+imck_g1:
     LDY IMQK                  ; its bounds at x, y less the origin: isCollisionBottom(1)
     LDA IMQXL
     SEC
@@ -1304,6 +1460,19 @@ imck_cv:
     LDA IMI
     PHA
     JSR im_conv
+    BCS imck_pl
+    LDY IMQK                  ; the damsel's slot: a shop's? then her create
+    LDA IKFL,Y
+    AND #4
+    BEQ imck_pl
+    LDA IMN
+    PHA
+    JSR im_dmshop
+    PLA
+    STA IMN
+    LDA #18
+    JSR dm_call
+imck_pl:
     PLA
     STA IMI
     PLA
@@ -1316,6 +1485,79 @@ imck_n:
     JMP imck_l
 imck_e:
 imck_r:
+    RTS
+
+; ---- the damsel slot X a shop's (the Kissing shop's: a shopkeeper in her room; shop
+; rooms hold nothing else): status SLAVE (5), as the room's maker sets it. X kept ----
+im_dmshop:
+    STX IMBI
+    LDA EXL,X                 ; her room: column (cx - 1) / 10, row (cy - 1) / 8
+    CLC
+    ADC #8
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    JSR cell_of
+    JSR imd_rx
+    STA IMBDL
+    LDX IMBI
+    LDA EYL,X
+    CLC
+    ADC #8
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    JSR cell_of
+    JSR imd_ry
+    STA IMBDH
+    JSR im_first
+    BEQ imd_r
+imd_l:
+    LDY #0
+    LDA (PTR2),Y
+    CMP #GO_SHOPKEEPER
+    BNE imd_n
+    LDY #2
+    LDA (PTR2),Y
+    JSR imd_rx
+    CMP IMBDL
+    BNE imd_n
+    LDY #3
+    LDA (PTR2),Y
+    JSR imd_ry
+    CMP IMBDH
+    BNE imd_n
+    LDX IMBI
+    LDA #5
+    STA ESTAT,X
+    RTS
+imd_n:
+    JSR im_next
+    BNE imd_l
+imd_r:
+    LDX IMBI
+    RTS
+imd_rx:                       ; A = (A - 1) / 10
+    SEC
+    SBC #1
+    LDY #0
+imdx_l:
+    CMP #10
+    BCC imdx_r
+    SBC #10
+    INY
+    BNE imdx_l
+imdx_r:
+    TYA
+    RTS
+imd_ry:                       ; A = (A - 1) / 8
+    SEC
+    SBC #1
+    LSR A
+    LSR A
+    LSR A
     RTS
 
 ; ==========================================================================
@@ -1719,6 +1961,8 @@ imcr_st:
     STA MT3
     JMP im_hidexy
 
+im_mkq:                       ; (SH_IMMAKE: im_make with the kind in IMQK)
+    LDA IMQK
 im_make:                      ; an item of kind A at IMQ: its slot, still, new this step
     STA IMQK
     JSR en_new
@@ -1755,6 +1999,7 @@ im_make:                      ; an item of kind A at IMQ: its slot, still, new t
     LDA IKPG,Y
     STA EN0PG,X
     INC NITEM
+    CLC                       ; (made: carry clear; none free: set, from en_new)
 imk_rr:
     RTS
 
@@ -1846,6 +2091,38 @@ imrs_n:
 imrs_r:
     RTS
 
+; ---- the held damsel, the player's x, y on an exit (oPlayer1 line 2338, dead or not):
+; through the door (bank 3) ----
+im_dmdoor:
+    LDX HOLD
+    BEQ imdd_r
+    DEX
+    LDA ETYP,X
+    CMP #ET_DAMSEL
+    BNE imdd_r
+    LDA #8
+    STA CMASK
+    LDA PXL
+    STA MT0
+    LDA PXH
+    STA MT1
+    JSR cell_of
+    STA CCOL
+    LDA PYL
+    STA MT0
+    LDA PYH
+    STA MT1
+    JSR cell_of
+    STA CROW
+    JSR cell_at
+    BEQ imdd_r
+    LDX HOLD
+    DEX
+    LDA #21
+    JMP dm_call
+imdd_r:
+    RTS
+
 ; ---- the touch pickups (oPlayer1 lines 2291-2335, not dead or stunned): the first bomb
 ; bag (+3 bombs), bomb box (+12), rope pile (+3 ropes) whose box meets x - 8 .. x + 8 by
 ; y - 8 .. y + 8, not held, its place not in a solid ----
@@ -1873,6 +2150,8 @@ imb_l:
     LDA ETYP,X
     CMP IMBDL
     BNE imb_n
+    LDA EFACE,X               ; (for sale: not by touch)
+    BMI imb_n
     STX IMBI
     INX
     CPX HOLD
@@ -1908,6 +2187,17 @@ imb_rope:
 imb_got:
     LDA #SN_PICKUP               ; (sound)
     JSR sfx_req
+    LDX #8                    ; YOU GOT ... (oPlayer1 lines 2301-2335; M_GOTPILE 8,
+    BIT IMN                   ;   M_GOTBAG 7, M_GOTBOX 9: tools/stbuild.py MESSAGES)
+    BMI imb_msg
+    DEX
+    LDA IMN
+    CMP #3
+    BEQ imb_msg
+    LDX #9
+imb_msg:
+    LDA #81                   ; (bank 4: msg_show)
+    JSR area2
     LDX IMBI
     JMP im_gone
 imb_n1:
@@ -2115,5 +2405,27 @@ imkm_y1:
     SEC
     RTS
 imkm_no:
+    CLC
+    RTS
+
+; ---- the shop deals (its goods for sale: oItem line 63): not angered, no murderer or thief,
+; a shopkeeper (a slot) about: carry set; X kept ----
+im_shopok:
+    LDA SKANG
+    ORA SKCRIME
+    BNE isok_n
+    LDY #0
+isok_l:
+    CPY NEN
+    BCS isok_n
+    LDA ETYP,Y
+    CMP #ET_SHOP
+    BEQ isok_y
+    INY
+    JMP isok_l
+isok_y:
+    SEC
+    RTS
+isok_n:
     CLC
     RTS

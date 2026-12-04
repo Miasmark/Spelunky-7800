@@ -6,7 +6,7 @@
     .org $8000
     JMP mn_step                 ; AREA_STEP: A = the slot's type
     JMP en_alarms               ; AREA_ALARMS
-    JMP en_anim                 ; AREA_ANIM
+    JMP an_dz                   ; AREA_ANIM (then the particles' step)
     JMP ex_all                  ; AREA_EXPL
     JMP ex_draw                 ; AREA_XDRAW
     JMP ex_player               ; AREA_BLAST
@@ -20,6 +20,11 @@
     JMP en_einit                ; AREA_EINIT
     JMP pl_webjump              ; AREA_WEBJ
     JMP jr_whip                 ; AREA_JWHIP
+    JMP dm_whipc                ; AREA_DMWHIP
+    JMP pl_bnc                  ; AREA_PBNC
+    JMP pl_gibd                 ; AREA_PGIB
+    JMP pl_blif                 ; AREA_PBLIF
+    JMP pl_burnf                ; AREA_PBURN
 
 mn_step:
     CMP #ET_SNAKE
@@ -40,7 +45,10 @@ mn_t4:
     JMP spider_step
 mn_t4c:
     CMP #ET_CAVE
+    BEQ mn_cv
+    CMP #ET_SHOP                ; (the shopkeeper: the caveman's body)
     BNE mn_t4g
+mn_cv:
     JMP cave_step
 mn_t4g:
     CMP #ET_GSPH                ; giant spiders: bank 4
@@ -65,7 +73,20 @@ mn_t5j:
     BCS mn_t5h
     JMP jar_step
 mn_t5h:
+    CMP #ET_DAMSEL              ; the damsel: oItem's step, then hers (bank 3); her
+    BCS mn_dm                   ;   "HELP!" (bank 3)
+mn_hv:
     JMP hv_step
+mn_dm:
+    BNE mn_hl
+    JSR hv_step
+    LDA #0
+    JMP dm_call
+mn_hl:
+    CMP #ET_GUN                 ; (a shotgun: oItem's flight)
+    BEQ mn_hv
+    LDA #15
+    JMP dm_call
 mn_t5t:
     CMP #ET_TRS                 ; moving treasure: bank 2
     BCC mn_t5b
@@ -122,9 +143,7 @@ snk_hp:
     BMI snk_die
     BNE snk_alive
 snk_die:
-    LDA #ET_NONE
-    STA ETYP,X
-    RTS
+    JMP en_bleed                ; gone, its blood
 snk_alive:
     JSR ecol_bot                ; on the ground: yVel = 0
     BEQ snk_st
@@ -312,9 +331,7 @@ sph_hp:
     BMI sph_die
     BNE sph_alive
 sph_die:
-    LDA #ET_NONE
-    STA ETYP,X
-    RTS
+    JMP en_bleed                ; gone, its blood
 sph_alive:
     LDA #0                      ; no ceiling above: drop
     LDY #$F0
@@ -392,9 +409,7 @@ spd_hp:
     BMI spd_die
     BNE spd_alive
 spd_die:
-    LDA #ET_NONE
-    STA ETYP,X
-    RTS
+    JMP en_bleed                ; gone, its blood
 spd_alive:
     JSR ecol_right              ; walls: xVel 1 off the right one, -1 off the left
     BEQ spd_w1
@@ -533,9 +548,10 @@ sph_left:
 
 ; ---- the alarm phase (before every step): alarm 0 of each active spider ----
 en_alarms:
-    LDA NSPID                   ; (only spiders, giant spiders and things have alarms here)
-    ORA NGSP
+    LDA NSPID                   ; (only spiders, giant spiders, the shopkeeper (NCAVE) and
+    ORA NGSP                    ;   things have alarms here)
     ORA NITEM
+    ORA NCAVE
     BNE eal_go
     RTS
 eal_go:
@@ -550,7 +566,10 @@ eal_one:
     BEQ eal_next
     LDA ETYP,X
     CMP #ET_TRS                 ; moving treasure: alarm[0] (canCollect at 0)
-    BCC eal_b
+    BCS eal_a0
+    CMP #ET_SHOP                ; the shopkeeper: alarm[0] (whipped at 0)
+    BNE eal_b
+eal_a0:
     LDA EAL0,X
     BEQ eal_next
     DEC EAL0,X
@@ -590,6 +609,145 @@ eal_next:
     JMP eal_l
 
 ; ---- the animation phase (after every step): a spider's flip ends after 9 frames ----
+; ---- the player's blood (the particles: bank 4) ----
+pl_bnc:                         ; the first landing dead or stunned: bounced, blood 3
+    LDA #1
+    STA BOUNCED
+    BNE pl_bleed3
+pl_gibd:                        ; life under -99, shown: hidden, blood 3 (Z clear after)
+    LDA #1
+    STA PHIDE
+    JSR pl_bleed3
+    LDA #1
+    RTS
+pl_blif:                        ; life under 1 (the long drop): blood 3
+    LDA PLIFE
+    BEQ pl_bleed3
+    BPL plb_r
+pl_bleed3:                      ; 3 drops at the player's (x, y)
+    LDA #3
+pl_bleedn:                      ; A drops ...
+    STA DZSN
+    LDA #DZ_BLOOD
+    STA DZSK
+    LDA PXL
+    STA DZSXL
+    LDA PXH
+    STA DZSXH
+    LDA PYL
+    STA DZSYL
+    LDA PYH
+    STA DZSYH
+    LDA #DZ_SPAWN
+    JMP area2
+plb_r:
+    RTS
+pl_burnf:                       ; burning: a flame at (x - 8 + rand(4,12), y - 8 + ...)
+    LDA #9                      ;   (x's number first: the level stream's)
+    JSR lr_rand
+    CLC
+    ADC PXL
+    STA DZSXL
+    LDA PXH
+    ADC #0
+    STA DZSXH
+    LDA DZSXL
+    SEC
+    SBC #4
+    STA DZSXL
+    BCS plf_x
+    DEC DZSXH
+plf_x:
+    LDA #9
+    JSR lr_rand
+    CLC
+    ADC PYL
+    STA DZSYL
+    LDA PYH
+    ADC #0
+    STA DZSYH
+    LDA DZSYL
+    SEC
+    SBC #4
+    STA DZSYL
+    BCS plf_y
+    DEC DZSYH
+plf_y:
+    LDA #DZ_BURN
+    STA DZSK
+    LDA #1
+    STA DZSN
+    LDA #DZ_SPAWN
+    JMP area2
+
+; ---- the animation phase, then the particles' step (bank 4) ----
+an_dz:
+    JSR en_anim
+    LDA DZN                     ; (none: nothing to do)
+    BEQ and_r
+    LDA #DZ_STEP
+    JMP area2
+and_r:
+    RTS
+
+; ---- the enemy being run (slot EK, its place in EXC/EYC) is dead: gone, and its blood,
+; 3 at (x + 8, y + 8) (the particles: bank 4); X: EK after ----
+en_bleed:
+    LDX EK
+    LDA #ET_NONE
+    STA ETYP,X
+    LDA #3
+    STA DZSN
+    LDA #DZ_BLOOD
+    STA DZSK
+    LDA #8
+    TAY
+dz_exc:                         ; DZSN of kind DZSK at (x + A, y + Y) of the one being run
+    CLC                         ;   (A, Y: 0 .. 127); X: EK after
+    ADC EXCL
+    STA DZSXL
+    LDA EXCH
+    ADC #0
+    STA DZSXH
+    TYA
+    CLC
+    ADC EYCL
+    STA DZSYL
+    LDA EYCH
+    ADC #0
+    STA DZSYH
+    LDA #DZ_SPAWN
+    JSR area2
+    LDX EK
+    RTS
+
+cv_bld1:                        ; a drop of blood at slot X's (x + 8, y + 8) (X kept)
+    LDA #1
+    STA DZSN
+    LDA #DZ_BLOOD
+    STA DZSK
+    LDA EXL,X
+    CLC
+    ADC #8
+    STA DZSXL
+    LDA EXH,X
+    ADC #0
+    STA DZSXH
+    LDA EYL,X
+    CLC
+    ADC #8
+    STA DZSYL
+    LDA EYH,X
+    ADC #0
+    STA DZSYH
+    TXA
+    PHA
+    LDA #DZ_SPAWN
+    JSR area2
+    PLA
+    TAX
+    RTS
+
 en_anim:
     LDA NSPID                   ; (spiders, cavemen, giant spiders, scarabs, things
     ORA NCAVE                   ;   animate here)
@@ -606,8 +764,44 @@ ean_l:
     RTS
 ean_one:
     LDA EACT,X
-    BEQ ean_next
+    BNE ean_act
+    JMP ean_next
+ean_act:
+    LDA ETYP,X                  ; a thrown thing's alarm[2] (src/items.asm im_throw: ESTAT
+    CMP #ET_BOMB                ;   bits 1-4): at 0, no longer safe (bit 0). Not the
+    BCC ean_t                   ;   damsel or HELP: their ESTAT is a status
+    CMP #ET_DAMSEL
+    BEQ ean_t
+    CMP #ET_HELP
+    BEQ ean_t
+    LDA ESTAT,X
+    AND #$1E
+    BEQ ean_t
+    LDA ESTAT,X
+    SEC
+    SBC #2
+    STA ESTAT,X
+    AND #$1E
+    BNE ean_t
+    LDA ESTAT,X
+    AND #$FE
+    STA ESTAT,X
+ean_t:
     LDA ETYP,X
+    CMP #ET_DAMSEL              ; the damsel, the shopkeeper (bank 3)
+    BEQ ean_dm
+    CMP #ET_SHOP
+    BNE ean_bm
+    LDA #39
+    BNE ean_dc
+ean_dm:
+    LDA #3
+ean_dc:
+    STX EK
+    JSR dm_call
+    LDX EK
+    JMP ean_next
+ean_bm:
     CMP #ET_BOMB
     BNE ean_ex
     JSR bomb_anim
@@ -639,19 +833,23 @@ ean_a2:
 ean_sp:
     CMP #ET_SPIDER
     BNE ean_next
-    LDA ESPR,X
-    BNE ean_next
     LDA EANL,X                  ; 0.4 a step
     CLC
     ADC #102
     STA EANL,X
     LDA EANH,X
     ADC #0
-    STA EANH,X
+    LDY ESPR,X
+    BNE ean_spw
     CMP #9
-    BCC ean_next
-    LDA #1                      ; Animation End: sSpider
-    STA ESPR,X
+    BCC ean_sps
+    SBC #9                      ; Animation End: sSpider (image_index wraps)
+    INC ESPR,X
+    BNE ean_sps
+ean_spw:
+    AND #3                      ; sSpider's 4 frames, looping
+ean_sps:
+    STA EANH,X
 ean_next:
     INX
     JMP ean_l
@@ -682,6 +880,10 @@ bomb_step:
     STA ESTAT,X
     RTS
 bm_old:
+    JSR bm_core                 ; oItem's step, then oBomb's: in a shop, near its
+    LDA #63                     ;   keeper: his anger (bank 3)
+    JMP dm_call
+bm_core:
     JSR it_inview
     BCS bm_go
     RTS
@@ -1078,6 +1280,20 @@ bh_go:
     LDA EYCH
     ADC #0
     STA CPBH
+    JSR bh_scan                 ; the enemies (line 313), then the damsel (line 420; not
+    PHP                         ;   itself): carry set if either was hit
+    LDA EK
+    JSR dm_meet
+    BCC bhd_n
+    LDA #30
+    JSR dm_call
+    BCC bhd_n
+    PLP
+    SEC
+    RTS
+bhd_n:
+    PLP
+    RTS
 bh_scan:                        ; (the box set: CPL .. CPB)
     LDA #0
     STA EXQ
@@ -1183,8 +1399,13 @@ bh_end:
     CMP #ET_BOMB                ; not ported ($FF): nothing yet
     BCS bh_hit
     CMP #ET_CAVE
-    BNE bh_gs
+    BNE bh_sk
     JSR cv_thrown               ; (the caveman's)
+    JMP bh_hit
+bh_sk:
+    CMP #ET_SHOP
+    BNE bh_gs
+    JSR sk_thrown               ; (the shopkeeper's)
     JMP bh_hit
 bh_gs:
     CMP #ET_GSP
@@ -1402,7 +1623,9 @@ rd_far:                         ; the ropes' draw: bank 4's rope_draw
 ; the 6 cells to the left (k = 1 .. 6; none: 7) gives x - 16k + 15 .. x - 2 (k 1:
 ; x - 16 .. x - 1). Right: k = 1 .. 6 (none: 6) gives x + 16 .. x + 16k - 1 (k 1:
 ; .. x + 31). Rows y + 1 .. y + 14. A moving thing in one: its trap fires (once), the
-; box goes. TTF: bit 0 facing right, 6 fired (or the trap gone), 7 the box gone.
+; box goes. TTF: bit 0 facing right, 6 fired (or the trap gone), 7 the box gone; this
+; step (lv_step, bank 4): 4 the box outside oLevel's region (not met), 3 the trap
+; outside it (a box met goes without firing).
 ; ==========================================================================
 TTMAX      = 12
 TTI        = $4E8F
@@ -1433,168 +1656,7 @@ TMY0H      = $4F0E
 TMY1L      = $4F0F
 TMY1H      = $4F10
 
-tt_build:                       ; the traps among the solids, in the order made (GSOL)
-    LDA #0
-    STA TTN
-    LDA #<GSOL
-    STA PTR2
-    LDA #>GSOL
-    STA PTR2+1
-    LDA GNSOL
-    STA TBCL
-    LDA GNSOLH
-    STA TBCH
-ttb_l:
-    LDA TBCL
-    ORA TBCH
-    BNE ttb_one
-    RTS
-ttb_one:
-    LDY #0
-    LDA (PTR2),Y
-    CMP #$FF
-    BEQ ttb_n
-    STA TBX
-    INY
-    LDA (PTR2),Y
-    STA TBY
-    TAX
-    LDA MGRL,X
-    STA PTR
-    LDA MGRH,X
-    STA PTR+1
-    LDY TBX
-    LDA (PTR),Y
-    AND #31
-    CMP #GK_ARROWL
-    BEQ ttb_add
-    CMP #GK_ARROWR
-    BNE ttb_n
-ttb_add:
-    JSR tt_add
-ttb_n:
-    LDA PTR2
-    CLC
-    ADC #2
-    STA PTR2
-    BCC ttb_c
-    INC PTR2+1
-ttb_c:
-    LDA TBCL
-    BNE ttb_c1
-    DEC TBCH
-ttb_c1:
-    DEC TBCL
-    JMP ttb_l
-
-tt_add:                         ; a trap of kind A at (TBX, TBY): its box
-    LDX TTN
-    CPX #TTMAX
-    BCC tta_go
-    RTS
-tta_go:
-    STA TBK
-    LDA TBX
-    STA TTC,X
-    LDA TBY
-    STA TTR,X
-    STA MT0                     ; y = row * 16
-    LSR A                       ; (its row pair: WRP bit 1)
-    STX TTI
-    TAX
-    LDA WRP,X
-    ORA #2
-    STA WRP,X
-    LDX TTI
-    LDA #0
-    STA MT1
-    JSR tt_x16
-    LDA MT0
-    STA TTYL,X
-    LDA MT1
-    STA TTYH,X
-    LDA TBX                     ; x = column * 16 (MT, kept for the box)
-    STA MT0
-    LDA #0
-    STA MT1
-    JSR tt_x16
-    LDA #1                      ; k: the first solid cell along the row
-    STA TBN
-tta_k:
-    LDA TBK
-    CMP #GK_ARROWR
-    BEQ tta_kr
-    LDA TBX
-    SEC
-    SBC TBN
-    BCC tta_kn
-    JMP tta_kt
-tta_kr:
-    LDA TBX
-    CLC
-    ADC TBN
-    CMP #LW
-    BCS tta_kn
-tta_kt:
-    TAY
-    JSR tt_solid
-    BNE tta_kd
-    INC TBN
-    LDA TBN
-    CMP #7
-    BCC tta_k
-tta_kn:
-    LDA #7                      ; none
-    STA TBN
-tta_kd:
-    LDX TTN
-    LDA TBK
-    CMP #GK_ARROWR
-    BEQ tta_r
-    LDA #0                      ; left
-    STA TTF,X
-    LDA TBN
-    CMP #1
-    BNE tta_l2
-    LDA #$F0                    ; k 1: x - 16 .. x - 1
-    JSR tt_x0
-    LDA #$FF
-    JMP tt_x1
-tta_l2:
-    LDA TBN                     ; x - 16k + 15 .. x - 2
-    ASL A
-    ASL A
-    ASL A
-    ASL A
-    EOR #$FF
-    CLC
-    ADC #16                     ; (-16k + 15, as a byte)
-    JSR tt_x0
-    LDA #$FE
-    JMP tt_x1
-tta_r:
-    LDA #1                      ; right
-    STA TTF,X
-    LDA #16
-    JSR tt_x0
-    LDA TBN
-    CMP #7
-    BCC tta_r6
-    LDA #6
-tta_r6:
-    CMP #1
-    BNE tta_r2
-    LDA #2                      ; k 1: .. x + 31
-tta_r2:
-    ASL A                       ; x + 16k - 1
-    ASL A
-    ASL A
-    ASL A
-    SEC
-    SBC #1
-    JSR tt_x1u
-    RTS
-
+; (tt_build, the boxes made on the level's first step: src/mines2.asm, entry 60)
 tt_x16:                         ; MT *= 16
     ASL MT0
     ROL MT1
@@ -1604,66 +1666,6 @@ tt_x16:                         ; MT *= 16
     ROL MT1
     ASL MT0
     ROL MT1
-    RTS
-tt_x0:                          ; box X's x0 = MT + A (signed)
-    LDY #0
-    CMP #$80
-    BCC ttx0_p
-    DEY
-ttx0_p:
-    CLC
-    ADC MT0
-    STA TTX0L,X
-    TYA
-    ADC MT1
-    STA TTX0H,X
-    RTS
-tt_x1:                          ; box X's x1 = MT + A (signed); the box made
-    LDY #0
-    CMP #$80
-    BCC ttx1_p
-    DEY
-ttx1_p:
-    CLC
-    ADC MT0
-    STA TTX1L,X
-    TYA
-    ADC MT1
-    STA TTX1H,X
-    INC TTN
-    RTS
-tt_x1u:                         ; box X's x1 = MT + A (0 .. 255); the box made
-    CLC
-    ADC MT0
-    STA TTX1L,X
-    LDA MT1
-    ADC #0
-    STA TTX1H,X
-    INC TTN
-    RTS
-
-tt_solid:                       ; cell (Y, TBY) solid (a solid, or a push block): Z clear
-    LDX TBY
-    LDA LMROWLO,X
-    STA PTR3
-    LDA LMROWHI,X
-    STA PTR3+1
-    LDA (PTR3),Y
-    AND #1
-    BNE tts_r
-    LDA MGRL,X
-    STA PTR3
-    LDA MGRH,X
-    STA PTR3+1
-    LDA (PTR3),Y
-    AND #31
-    CMP #GK_PUSH
-    BEQ tts_y
-    LDA #0
-tts_r:
-    RTS
-tts_y:
-    LDA #1
     RTS
 
 ; ---- the collision phase: each box still there, against a moving thing ----
@@ -1681,7 +1683,8 @@ traps_coll:
     LDA TTINIT
     BNE ttc_go
     INC TTINIT
-    JSR tt_build
+    LDA #60                     ; (the boxes made: bank 4)
+    JSR area2
 ttc_go:
     LDX TTN                     ; any box left?
 ttc_any:
@@ -1785,7 +1788,7 @@ ttc_one:
     LDA TTF,X
     EOR #$A0                    ; (bit 5 off, bit 7 on: gone)
     STA TTF,X
-    AND #$40
+    AND #$48                    ; (fired, or its trap deactivated: no arrow)
     BNE ttc_n
     LDA TTF,X
     ORA #$40
@@ -1826,7 +1829,7 @@ ttm_l:
     CPX TTN
     BCS ttm_r
     LDA TTF,X
-    AND #$A0
+    AND #$B0
     BNE ttm_n
     LDA TTYL,X                  ; y >= OC0 - 14
     CMP TMY0L
@@ -1883,17 +1886,17 @@ it_box:                         ; slot X's thing (type Y): its sprite's box in O
     LDA ITBY1,Y
     JMP ex_oc1
 ITBX0:                          ; from the slot (x - 4, y - 4): sBombArmed, -, sRopeEnd,
-    .byte 1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1 ; sArrowRight; treasure from x, y less its
+    .byte 1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1,2,0,2,2 ; sArrowRight; treasure from x, y less its
 ITBX1:                          ;   origin: small, big, the gold bars, a gold bar (its
-    .byte 7,0,7,7,3,7,15,7,7,7,12,14,13,14,13,13,13,14 ; sprite's box); a rock, a skull,
+    .byte 7,0,7,7,3,7,15,7,7,7,12,14,13,14,13,13,13,14,13,15,5,14 ; sprite's box); a rock, a skull,
 ITBY0:                          ;   a jar; a crate, a chest, a locked chest, a key, a
-    .byte 1,0,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5 ;   bomb bag, a rope pile, a bomb box
-ITBY1:
-    .byte 7,0,7,7,3,7,15,7,7,7,13,15,15,15,11,11,9,15
+    .byte 1,0,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5,0,0,2,1 ;   bomb bag, a rope pile, a bomb box;
+ITBY1:                          ;   a damsel, "HELP!", a bullet, a shotgun
+    .byte 7,0,7,7,3,7,15,7,7,7,13,15,15,15,11,11,9,15,15,15,5,7
 ITOX:                           ; the things' origins (types 16 on: the slot keeps x, y less
-    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,8,8,8 ;   them)
+    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,8,8,8,8,8,4,8 ;   them; a damsel, "HELP!", a bullet, a gun)
 ITOY:
-    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,6,5,8
+    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,6,5,8,8,8,0,4
 
 ar_box:                         ; slot X's arrow: its box in EXA .. EYA? no: OB, OC
     LDY #ET_ARROW
@@ -2332,6 +2335,7 @@ pla_l2:
     STA STUNNED
     LDA #20
     STA STUNT
+    JMP pl_bleed3               ; blood: 3
 pla_r:
     RTS
 
@@ -2418,6 +2422,12 @@ eei_gs:
     INC NGSP
     JMP eei_n
 eei_cv:
+    CMP #ET_SHOP                ; the shopkeeper (bank 3)
+    BNE eei_cv2
+    LDA #42
+    JSR dm_call
+    JMP eei_n
+eei_cv2:
     CMP #ET_CAVE
     BNE eei_n
     LDA #3
@@ -2434,6 +2444,11 @@ eei_n:
     INX
     JMP eei_l
 eei_r:
+    LDA SKCRIME                 ; a murderer or a thief: the shop's goods free
+    BEQ eei_rr
+    LDA #SH_IMFREE
+    JMP th_call
+eei_rr:
     RTS
 
 cave_step:
@@ -2519,11 +2534,17 @@ cv_in:
     LDA #8
     JSR ept_solid
     BEQ cv_alive
+    LDX EK
+    LDA ETYP,X
+    CMP #ET_SHOP
+    BNE cv_cry
+    LDA #45                     ; (the shopkeeper's: a murderer, his gun)
+    JSR dm_call
+    BCS cv_alive
+cv_cry:
     LDA #SN_CAVEMANDIE               ; (sound)
     JSR sfx_req
-    LDX EK
-    LDA #ET_NONE
-    STA ETYP,X
+    JSR en_bleed                ; gone, its blood (3)
     LDA CVHELD                  ; (held: the hold too)
     BEQ cv_gr
     LDA #0
@@ -2550,6 +2571,13 @@ cv_s1:
     JSR cv_yv0
 cv_s2:
     LDX EK
+    LDA ETYP,X                  ; the shopkeeper: his states (bank 3)
+    CMP #ET_SHOP
+    BNE cv_s2c
+    LDA #36
+    JSR dm_call
+    JMP cv_after
+cv_s2c:
     LDA ESTAT,X
     BNE cv_n0
     JSR cv_idle
@@ -2593,10 +2621,16 @@ cv_d2:
     STA ESTAT,X
 cv_fr:
     JSR cv_fric                 ; xVel 0.1 toward 0; under 0.5: 0
-    LDX EK                      ; alive: running or standing
-    LDA ESTAT,X
+    LDX EK                      ; alive: running or standing (the shopkeeper throwing:
+    LDA ESTAT,X                 ;   his throw)
     CMP #CV_STUN
     BCS cv_hs
+    CMP #3
+    BNE cv_sr
+    LDA ETYP,X
+    CMP #ET_SHOP
+    BEQ cv_hs
+cv_sr:
     LDA EVXL,X
     ORA EVXH,X
     BEQ cv_st
@@ -2905,8 +2939,19 @@ cs_lr:
     LDA #6
 cs_spr:
     STA ESPR,X
-    LDA BFB                     ; landing: bounced (its blood: not drawn)
+    LDA BFB                     ; landing: bounced (the first: a drop of blood)
     BEQ cs_hd
+    LDA ECFL,X
+    AND #1
+    BNE cs_b1
+    LDA #1
+    STA DZSN
+    LDA #DZ_BLOOD
+    STA DZSK
+    LDA #8
+    TAY
+    JSR dz_exc
+cs_b1:
     LDA ECFL,X
     ORA #1
     STA ECFL,X
@@ -3133,6 +3178,12 @@ cf_go:
     JSR abs_mt
     LDX EK
     LDA ECXS,X
+    CMP #$81                    ; (the shopkeeper's FOLLOW: its friction in the
+    BNE cf_n81                  ;   speed already: none this step)
+    LDA #$80
+    STA ECXS,X
+    RTS
+cf_n81:
     CMP #$80
     BNE mfb_015
     JMP cf_plain
@@ -3315,8 +3366,11 @@ cp_hit:
     BNE mfb_016
     JMP cp_r
 mfb_016:
+    CMP #ET_SHOP
+    BEQ cp_cv
     CMP #ET_CAVE
     BNE cp_dec
+cp_cv:
     LDA ESTAT,X                 ; a caveman: not stunned, its xVel this one's
     CMP #CV_STUN
     BCC mfb_017
@@ -3329,6 +3383,12 @@ mfb_017:
     STA EVXH,X
     LDA ECXS,Y
     STA ECXS,X
+    LDA ETYP,X                  ; the shopkeeper: his own (bank 3)
+    CMP #ET_SHOP
+    BNE cp_cvh
+    LDA #54
+    JMP dm_call
+cp_cvh:
     DEC EHP,X                   ; hp - 1, stunned, counter 200, yVel -6
     LDA #CV_STUN
     STA ESTAT,X
@@ -3662,6 +3722,12 @@ cva_n:
 ; it: yVel -6) ----
 cv_col:
     LDX EK
+    LDA ETYP,X                  ; (the shopkeeper's: bank 3)
+    CMP #ET_SHOP
+    BNE cvc_cv
+    LDA #48
+    JMP dm_call
+cvc_cv:
     LDA EXL,X
     CLC
     ADC #8
@@ -3825,6 +3891,12 @@ cvc_h2:
 ; for 200, yVel -3, xVel 2 away from the whip's x (the player's + WOFF) ----
 cv_whip:
     LDX EK
+    LDA ETYP,X                  ; (the shopkeeper's: bank 3)
+    CMP #ET_SHOP
+    BNE cwh_cv
+    LDA #51
+    JMP dm_call
+cwh_cv:
     LDA ESTAT,X
     CMP #CV_STUN
     BCC cwh_go
@@ -3833,6 +3905,7 @@ cwh_go:
     LDA #SN_HIT               ; (sound)
     JSR sfx_req
     DEC EHP,X
+    JSR cv_bld1                 ; a drop of blood
     LDA #CV_STUN
     STA ESTAT,X
     LDA #200
@@ -3881,6 +3954,7 @@ cv_thrown:
     CMP #CV_STUN
     BEQ cvt_x
     DEC EHP,X
+    JSR cv_bld1                 ; a drop of blood (oItem line 331)
     LDA #CV_STUN
     STA ESTAT,X
     LDA #200
@@ -3904,6 +3978,12 @@ cvt_x:
     LDA #$80
     STA ECXS,X
     RTS
+
+sk_thrown:                      ; (slot X) his own (bank 3), then xVel the thing's * 0.3
+    STX CVJ
+    LDA #54
+    JSR dm_call
+    JMP cvt_x
 
 ; ---- the animation (after the step): 0.5 a step (1 attacking), its sprite's frames; the
 ; frame drawn (mirrored facing right) ----
@@ -3997,6 +4077,12 @@ hv_old:
     BCS hv_go
     RTS
 hv_go:
+    LDX EK                      ; goods for sale (oItem line 63): bank 4
+    LDA EFACE,X
+    BPL hv_go2
+    LDA #75
+    JSR area2
+hv_go2:
     JSR it_held
     BCC hv_fly
     LDA #SH_IMHOLD
@@ -4006,6 +4092,17 @@ hv_fly:
     STA BGRT
     LDA #154
     STA BGRF
+    LDX EK                      ; (the damsel on spikes: myGrav 0 for a step; it_held
+    LDA ETYP,X                  ;   leaves X past the slot)
+    CMP #ET_DAMSEL
+    BNE hvf_g
+    LDA ECFL,X
+    AND #64
+    BEQ hvf_g
+    LDA #0
+    STA BGRT
+    STA BGRF
+hvf_g:
     JSR bm_body
     LDA #1
     JSR hv_shift
@@ -4339,14 +4436,35 @@ jr_hgo:
     ADC #0
     STA CPBH
     JSR bh_scan
+    BCC jr_dm
+    INC JBST
+jr_dm:
+    LDA EK                      ; the damsel (line 197): hit, it breaks
+    JSR dm_meet
     BCC jr_end
+    LDA #33
+    JSR dm_call
     INC JBST
 jr_end:
     LDA JBST
     BNE jr_brk
     RTS
 jr_brk:
-    JSR jr_mid                  ; broken: its pieces, its contents, gone
+    JSR jr_mid                  ; broken: its smoke puff, its pieces, its contents, gone
+    LDA JBXL
+    STA DZSXL
+    LDA JBXH
+    STA DZSXH
+    LDA JBYL
+    STA DZSYL
+    LDA JBYH
+    STA DZSYH
+    LDA #DZ_SMOKE
+    STA DZSK
+    LDA #1
+    STA DZSN
+    LDA #DZ_SPAWN
+    JSR area2
     LDX EK
     LDA EAL1,X
     STA JBF
@@ -4535,6 +4653,44 @@ jwb_l:
     BNE jwb_l
     JSR jb_cont
     JMP jar_break
+; ---- the damsel's slot (active, not slot A) whose box meets CPL .. CPB: X, carry set ----
+dm_meet:
+    STA EXR
+    LDX #0
+dmm_l:
+    CPX NEN
+    BCS dmm_no
+    LDA ETYP,X
+    CMP #ET_DAMSEL
+    BNE dmm_n
+    CPX EXR
+    BEQ dmm_n
+    LDA EACT,X
+    BEQ dmm_n
+    STX ARI
+    LDY #ET_DAMSEL
+    JSR it_box
+    JSR jw_meet
+    LDX ARI
+    BCS dmm_r
+dmm_n:
+    INX
+    BNE dmm_l
+dmm_no:
+    CLC
+dmm_r:
+    RTS
+
+; ---- the whip's box (CPL .. CPB, en_whip's) meeting the damsel: bank 3's dm_whipped ----
+dm_whipc:
+    LDA #$FF
+    JSR dm_meet
+    BCC dmw_r
+    LDA #24
+    JMP dm_call
+dmw_r:
+    RTS
+
 jw_meet:                        ; OB0 .. OB1, OC0 .. OC1 against CPL .. CPR, CPT .. CPB
     LDA CPRL                    ;   (inclusive): carry set if they meet
     CMP OB0L
@@ -5356,7 +5512,11 @@ pl_spkdead:
     JSR spk_at
     BCC psd_r
     LDA #8
-    JMP lr_rand
+    JSR lr_rand
+    CMP #0
+    BNE psd_r
+    LDA #1                      ; rand(1,8) == 1: a drop of blood
+    JMP pl_bleedn
 psd_r:
     RTS
 
@@ -5400,9 +5560,12 @@ ens_go:
     STA EVYL,X
     LDA #$FF
     STA ESTRT,X
-    LDA ETYP,X                  ; a caveman: status 99, myGrav 0
+    LDA ETYP,X                  ; a caveman (a shopkeeper): status 99, myGrav 0
     CMP #ET_CAVE
+    BEQ ens_cv
+    CMP #ET_SHOP
     BNE ens_r
+ens_cv:
     LDA #99
     STA ESTAT,X
     LDA #64                     ; (yVel 0.2: 64/320)
@@ -5574,6 +5737,12 @@ bomb_blow:
     BCS bb_r
     LDA #SN_EXPLOSION               ; (sound)
     JSR sfx_req
+    LDA SHAKE                   ; its create: scrShake(5)
+    CMP #5
+    BCS bb_sk
+    LDA #5
+    STA SHAKE
+bb_sk:
     LDA #ET_EXPL
     STA ETYP,X
     LDA #1                      ; active at once (a new instance is: the player's step
@@ -5586,6 +5755,26 @@ bomb_blow:
     STA EYL,X
     LDA OC0H
     STA EYH,X
+    LDA OB0L                    ; scrCreateFlame(x, y, 3): the bomb's middle, the
+    CLC                         ;   explosion's slot + 24 (particles: bank 4)
+    ADC #24
+    STA DZSXL
+    LDA OB0H
+    ADC #0
+    STA DZSXH
+    LDA OC0L
+    CLC
+    ADC #24
+    STA DZSYL
+    LDA OC0H
+    ADC #0
+    STA DZSYH
+    LDA #DZ_FLAME
+    STA DZSK
+    LDA #3
+    STA DZSN
+    LDA #DZ_SPAWN
+    JSR area2
     LDX EXI
     RTS
 bb_r:
@@ -5663,6 +5852,11 @@ exd_l:
 
 ; ---- the collision phase's explosions (AREA_EXPL, after en_collide) ----
 ex_all:
+    LDA SKBUL                   ; the shopkeeper's bullets' collision events (bank 3)
+    BEQ exa_0
+    LDA #60
+    JSR dm_call
+exa_0:
     LDA NITEM
     BNE exa_go
     RTS
@@ -5726,6 +5920,7 @@ ex_one:
     LDA #86                    ;@PROF
     STA MARK                  ;@PROF
     JSR ex_bombs
+    JSR ex_guns                 ; (a shotgun: an item with no level entry)
     LDA #87                    ;@PROF
     STA MARK                  ;@PROF
     JSR ex_enemies
@@ -6003,7 +6198,9 @@ exw_n:
 exw_r:
     RTS
 
-; ---- the damsel in it: thrown (a number; the cart's damsel stays) ----
+; ---- the damsel in it (oExplosion's collision with oDamsel; its oItem event is
+; ex_items'): her slot's box meeting it, bank 3's dm_blast. (Still in the level's list,
+; not a slot: its number only) ----
 ex_damsel:
     JSR exn_first
     LDA EXN
@@ -6011,6 +6208,7 @@ ex_damsel:
 exdm_l:
     LDY #0
     LDA (PTR2),Y
+    BMI exdm_mv
     TAY
     LDA TITEM,Y
     AND #4
@@ -6020,6 +6218,22 @@ exdm_l:
     BCC exdm_n
     LDA #3
     JSR lr_rand
+    JMP exdm_n
+exdm_mv:
+    LDY #1                      ; a moved one: her slot?
+    LDA (PTR2),Y
+    TAX
+    LDA ETYP,X
+    CMP #ET_DAMSEL
+    BNE exdm_n
+    STX ARI
+    TAY
+    JSR it_box
+    JSR ex_meet
+    BCC exdm_n
+    LDX ARI
+    LDA #27
+    JSR dm_call
 exdm_n:
     JSR exn_next
     BNE exdm_l
@@ -6465,6 +6679,51 @@ exb_n:
     INX
     JMP exb_l
 
+ex_anger:                       ; (bank 4's sk_anger, A why; the blast's registers kept)
+    PHA
+    TXA
+    PHA
+    TYA
+    PHA
+    TSX
+    LDA $0103,X
+    TAX
+    LDA #69
+    JSR area2
+    PLA
+    TAY
+    PLA
+    TAX
+    PLA
+    RTS
+
+; ---- shotguns in it (slots with no level entry: ex_items doesn't see them): thrown, as
+; oItem's are ----
+ex_guns:
+    LDX #0
+exgn_l:
+    CPX NEN
+    BCC exgn_1
+    RTS
+exgn_1:
+    LDA ETYP,X
+    CMP #ET_GUN
+    BNE exgn_n
+    LDA EACT,X
+    BEQ exgn_n
+    STX ARI
+    LDY #ET_GUN
+    JSR it_box
+    JSR ex_meet
+    BCC exgn_n0
+    LDX ARI
+    JSR ex_throw
+exgn_n0:
+    LDX ARI
+exgn_n:
+    INX
+    JMP exgn_l
+
 ; ---- enemies in it: hp - 30, thrown (rand(4,6)); one not ported is gone ----
 ex_enemies:
     LDX #0
@@ -6540,7 +6799,9 @@ exe_bx:                         ; the box from the slot: EBX0..EBX1, EBY0..EBY1 
 exe_test:
 exe_meet:
     JSR ex_meet
-    BCC exe_n
+    BCS exe_go
+    JMP exe_n
+exe_go:
     LDA #3                      ; rand(4,6)
     JSR lr_rand
     LDX EXI
@@ -6554,10 +6815,22 @@ exe_hit:
     CLC
     ADC #4
     STA MT0
-    LDA EHP,X                   ; hp - 30
-    SEC
+    LDA EHP,X                   ; hp - 30 (at -128 it stops: the original's is a float, and
+    SEC                         ;   an explosion hits every step it lasts), burning 50
     SBC #30
+    BVC exe_hp
+    LDA #$80
+exe_hp:
     STA EHP,X
+    LDA ETYP,X                  ; (a caveman, the shopkeeper: their bodies burn)
+    CMP #ET_CAVE
+    BEQ exe_bu
+    CMP #ET_SHOP
+    BNE exe_nb
+exe_bu:
+    LDA #50
+    STA EBURN,X
+exe_nb:
     LDA #0
     STA EVXL,X
     LDA #$FA                    ; yVel -6 (and in 1/320ths, a caveman's)
@@ -6983,6 +7256,12 @@ exs_nbl:
     BEQ mfb_007
     JMP exs_done
 mfb_007:
+    LDA (PTR),Y                 ; a shop's wall: the shopkeeper's anger (oSolid's
+    AND #2                      ;   destroy: a vandal)
+    BEQ exs_nw
+    LDA #1
+    JSR ex_anger
+exs_nw:
     LDA EXSL                    ; destroyed: GSOL's x $FF
     STA PTR2
     LDA EXSH

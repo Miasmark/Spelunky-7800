@@ -36,6 +36,9 @@ PKREF      = MT0
     JMP im_carry              ; SH_IMCARRY $2D
     JMP snd_fill              ; SH_SNDFILL $30 (src/sound.asm)
     JMP snd_start             ; SH_SNDSTART $33
+    JMP im_gone               ; SH_IMGONE $36 (an item's slot gone: slot X)
+    JMP im_free               ; SH_IMFREE $39 (a shopkeeper angered: the shop's bags free)
+    JMP im_mkq                ; SH_IMMAKE $3C (an item of kind IMQK at IMQ: the shotgun)
 
 ; ---- the boot: the two buttons, RAM and MARIA's RAM cleared, the preloaded level and
 ; the tables, POKEY; a test's seed. A = 1: on to the title; 0: a new game ----

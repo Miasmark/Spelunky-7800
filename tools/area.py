@@ -228,12 +228,53 @@ SCARAB_KEYS = [("sScarab", 1), ("sScarab", 2)]
 # the snake's walk (sSnakeWalkL, 4 frames; mirrored facing right, as oEnemy draws it) and
 # the bat's flight (sBatLeft, sBatRight: 3 each), in their things' palettes, in the fixed
 # half's blocks (the user's choice, 2026-12-03: the RAM block has no room); src/mines2.asm
-# an_look picks them (ANGLO: snake 0-7, bat 8-13, then the hanging bat's frame, 14)
+# an_look picks them (ANGLO: snake 0-7, bat 8-13, the dropped spider's flip 14-22 and
+# walk 23-26 (oSpider: sSpiderFlip once, then sSpider; never mirrored), then the hanging
+# bat's frame, 27)
 ANIM_KEYS = ([(("sSnakeWalkL", f), "sSnakeLeft") for f in range(4)]
              + [(("sSnakeWalkL", f, "R"), "sSnakeLeft") for f in range(4)]
              + [(("sBatLeft", f), "sBatHang") for f in range(3)]
-             + [(("sBatRight", f), "sBatHang") for f in range(3)])
+             + [(("sBatRight", f), "sBatHang") for f in range(3)]
+             + [(("sSpiderFlip", f), "sSpiderHang") for f in range(9)]
+             + [(("sSpider", f), "sSpiderHang") for f in range(4)])
+# the bank window's block ($A000-$AFFF of MARIA's half): the same image in every bank 0-6
+# (stbuild), so a switch at any moment changes nothing MARIA reads. Holey-16 zones read
+# $9000-$9FFF and $B000-$BFFF as zeros, so a straddle below the block reads nothing.
+WIN_BLOCK = 0xA0
+# the damsel (oDamsel): her sprites' frames, each facing (the original mirrors facing
+# right), in sDamselLeft's palette; equal images placed once (src/damsel.asm's DMLOOK)
+DAMSEL_SPRITES = [("sDamselLeft", 1), ("sDamselYellL", 10), ("sDamselRunL", 4),
+                  ("sDamselStunL", 5), ("sDamselDieLL", 1), ("sDamselDieLR", 1),
+                  ("sDamselBounceL", 1), ("sDamselFallL", 1), ("sDamselDieL", 1),
+                  ("sDamselHoldL", 1), ("sDamselExit", 16), ("sDamselExit2", 17)]
+DAMSEL_KEYS = [((n, f, "R") if flip else (n, f), "sDamselLeft")
+               for flip in (False, True) for n, c in DAMSEL_SPRITES for f in range(c)]
+# the shopkeeper (oShopkeeper, src/shopkeeper.asm): his sprites in the order of their
+# numbers (the caveman's 0-9, then the throw), each with the frame drawn for each of its
+# frames (frames cut to fit: the run whole, the throw's 7 to 4, the stars' 6 to 2); each
+# facing, in sShopLeft's palette
+SHOP_SPRITES = [("sShopLeft", [0]), ("sShopRunLeft", [0, 1, 2, 3, 4, 5]),
+                ("sShopStunL", [1, 1, 1, 3, 3, 3]), ("sShopBounceL", [0]),
+                ("sShopFallL", [0]), ("sShopDieLL", [0]), ("sShopDieLR", [0]),
+                ("sShopDieL", [0]), ("sShopHeldL", [1, 1, 1, 3, 3, 3]),
+                ("sShopDHeldL", [0]), ("sShopThrowL", [0, 0, 2, 2, 4, 4, 6])]
+SHOP_FRAMES = [(n, f) for n, fm in SHOP_SPRITES for f in fm]   # every frame, as drawn
+SHOP_KEYS = [((n, f, "R") if flip else (n, f), "sShopLeft")
+             for flip in (False, True) for n, fm in SHOP_SPRITES for f in sorted(set(fm))]
+# "HELP!" (oYellHelp), one facing
+WIN_KEYS = (DAMSEL_KEYS + [(("sYellHelp", 0), "sDamselLeft")]
+            + [k for k in SHOP_KEYS if k[0] != ("sShopLeft", 0)]
+            + [(("sShotgunLeft", 0), "sShotgunRight")])   # (his gun facing left)
+# the particles (src/mines2.asm's dz_*): blood 0-2, a flame 3, a smoke puff 4-11, burning's
+# flame 12-20 (DZBASE); in the window block, each frame in its closest palette
+PART_KEYS = ([("sBlood", k) for k in range(3)] + [("sFlame", 0)]
+             + [("sSmokePuff", k) for k in range(8)] + [("sBurn", k) for k in range(9)]
+             + [("sShotgunBlastLeft", k) for k in range(10)]       # the shotgun's flash,
+             + [("sShotgunBlastRight", k) for k in range(10)])     #   21-30 and 31-40
+# the shopkeeper's bullet (src/shopkeeper.asm): in the window block, its closest palette
+SHOT_KEYS = [("sBullet", 0)]
 BANK = 0x4000
+RED_RGB = (192, 0, 0)            # the blood's red (sBlood), kept in one sprite palette
 
 
 class Sprites:
@@ -309,6 +350,16 @@ class Sprites:
                 img = img.transpose(Image.FLIP_LEFT_RIGHT)
             self.frames[key] = halve(img)
             self.kin_keys[key] = kin
+        self.win_keys = []                      # the window block's (WIN_KEYS)
+        for key, kin in WIN_KEYS:
+            if key in self.frames:              # (the still damsel's own: where it was)
+                continue
+            img =Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
+            if len(key) > 2:
+                img = img.transpose(Image.FLIP_LEFT_RIGHT)
+            self.frames[key] = halve(img)
+            self.kin_keys[key] = kin
+            self.win_keys.append(key)
         # the whip: front right, front left, back (facing right), back (facing left); in
         # the player's palette, its pixels left out of the grouping
         self.whip_keys = [("sWhipRight", 0), ("sWhipLeft", 0), ("sWhipPreR", 0),
@@ -320,7 +371,8 @@ class Sprites:
         self.late_keys = [("sBombArmed", 0), ("sBombArmed", 1)] + [
             ("sExplosion", k) for k in range(10)] + [
             ("sRopeEnd", 0), ("sRopeTop", 0), ("sRope", 0), ("sRope2", 0)] + [
-            ("sArrowRot", k) for k in range(8)]
+            ("sArrowRot", k) for k in range(8)] + PART_KEYS + SHOT_KEYS
+        self.win_keys += PART_KEYS + SHOT_KEYS
         for key in self.late_keys:
             if key[0] == "sArrowRot":           # sArrowRight turned 45 * k degrees (image_angle)
                 img = Image.open(DUMP / "sprites" / "sArrowRight_0.png").convert("RGBA")
@@ -359,12 +411,45 @@ class Sprites:
             m = groups[a] + groups[b]
             groups = [g for i, g in enumerate(groups) if i not in (a, b)] + [m]
         self.groups = groups
+        # a red (the user, 2026-12-03: blood, flames, the HUD's heart): one group's
+        # palette keeps the blood's red as a colour, the group whose own frames lose
+        # least with it (its other two colours fitted again around it)
+        red = None if os.environ.get("SPL_NORED") else nearest7800(RED_RGB, avoid=[bg])
+
+        def fit(px, fixed):
+            # k-means with the colours in fixed kept: 3 colours in all
+            free = 3 - len(fixed)
+            cent = np.vstack([np.array(fixed, dtype=float).reshape(-1, 3),
+                              kmeans(px, free)]) if free < 3 else kmeans(px, 3)
+            for _ in range(20 if fixed else 0):     # (none fixed: k-means' own, as before)
+                lab = ((px[:, None, :] - cent[None]) ** 2).sum(axis=2).argmin(axis=1)
+                for j in range(len(fixed), 3):
+                    if (lab == j).any():
+                        cent[j] = px[lab == j].mean(axis=0)
+            q = [nearest7800(v, avoid=[bg]) for v in cent[len(fixed):]]
+            q = ([red] if fixed else []) + q
+            e = ((px[:, None, :] - NTSC[q][None]) ** 2).sum(axis=2).min(axis=1).sum()
+            return q, e
+        fits = []
+        for g in groups:
+            px = np.vstack([kpix[k] for k in g])
+            q0, e0 = fit(px, [])
+            q1, e1 = fit(px, [NTSC[red]]) if red is not None else (q0, e0)
+            fits.append((q0, e0, q1, e1, len(px)))
+        self.red_group = None
+        if red is not None:
+            # among the groups that keep a white beside it (the HUD's heart: red with a
+            # white rim, its digits white), else among all
+            white = [gi for gi, f in enumerate(fits) if NTSC[f[2]].min(axis=1).max() >= 200]
+            self.red_group = min(white or range(len(groups)), key=lambda gi: fits[gi][3] - fits[gi][1])
+            if os.environ.get("SPL_REDPAL"):       # (a trial: the red in palette N)
+                self.red_group = int(os.environ["SPL_REDPAL"]) - 2
+            self.red_costs = [(gi + 2, (f[3] - f[1]) / max(f[4], 1)) for gi, f in enumerate(fits)]
         self.pals = []
         kind_pal = {}
         for gi, g in enumerate(groups):
-            c = kmeans(np.vstack([kpix[k] for k in g]), 3)
-            self.pals.append(sorted((nearest7800(v, avoid=[bg]) for v in c),
-                                    key=lambda q: NTSC[q].sum()))
+            q = fits[gi][2] if gi == self.red_group else fits[gi][0]
+            self.pals.append(sorted(q, key=lambda v: NTSC[v].sum()))
             for k in g:
                 kind_pal[k] = gi + 2
         while len(self.pals) < 6:
@@ -373,8 +458,11 @@ class Sprites:
         # RAM block (self.ram: pages $60-$6F, for bank 4)
         self.maria = bytearray(BANK)
         self.ram = bytearray(0x1000)
+        self.win = bytearray(BANK)              # the window, $8000-$BFFF (block $A0's pages)
         self.col = {b: 0 for b in SPR_BLOCKS}
         self.col[RAM_BLOCK] = 0
+        self.col[WIN_BLOCK] = 0
+        win_seen = {}                           # a window frame's bytes -> its placing
         ram_names = set(RAM_NAMES) | {self.thing_key[n][0] for n in RAM_OBJS if n in self.thing_key}
         ram_names |= {n for n, _ in CAVE_SPRITES} | {k[0] for k in GSP_KEYS}
         self.placed = {}
@@ -398,9 +486,17 @@ class Sprites:
             wb = (w + 3) // 4
             wide = np.zeros((h, wb * 4), dtype=int)
             wide[:, :w] = idx
+            if key in self.win_keys:
+                sig = (pal, wide.tobytes(), wide.shape)
+                if sig in win_seen:
+                    self.placed[key] = win_seen[sig]
+                    continue
             parts = []
             for p0 in range(0, h, 16):
-                if key[0] in ram_names:
+                if key in self.win_keys:
+                    blk = WIN_BLOCK
+                    assert self.col[blk] + wb <= 256, "the window block is full"
+                elif key[0] in ram_names:
                     blk = RAM_BLOCK
                     assert self.col[blk] + wb <= RAM_COLS, "the RAM block is full"
                 else:
@@ -412,11 +508,16 @@ class Sprites:
                     if blk == RAM_BLOCK:
                         off = ((15 - r) << 8) + c0
                         self.ram[off:off + wb] = row
+                    elif blk == WIN_BLOCK:
+                        off = ((blk + 15 - r) << 8) + c0 - 0x8000
+                        self.win[off:off + wb] = row
                     else:
                         off = ((blk + 15 - r) << 8) + c0 - 0xC000
                         self.maria[off:off + wb] = row
                 parts.append((blk, c0))
             self.placed[key] = (pal, wb, parts)
+            if key in self.win_keys:
+                win_seen[sig] = self.placed[key]
 
     def header(self, key, part=0):
         """(graphics low byte, palette | width, page) of a frame's part."""
@@ -473,6 +574,11 @@ class Hud:
             for p, pal in enumerate(pals):
                 cols = NTSC[pal]              # every pixel left a colour of the palette (a
                 d = ((rgb[:, None, :] - cols[None]) ** 2).sum(axis=2)   # dark one too: the
+                # (and a grey kept grey: the chroma's difference counts twice, else the
+                # bomb's dark grey went to the red, 2026-12-03)
+                cr = rgb.max(axis=1) - rgb.min(axis=1)
+                cc = cols.max(axis=1) - cols.min(axis=1)
+                d = d + 2 * (cr[:, None] - cc[None]) ** 2
                 k = d.argmin(axis=1)          #   bomb's body is near the background's)
                 idx = np.zeros((16, 8), dtype=int)
                 idx[op] = k + 1

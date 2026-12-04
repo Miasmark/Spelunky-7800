@@ -29,6 +29,10 @@ def generate(dump, level, seed, quiet=True, graphics_high=True, cart_seed=None, 
     G.currLevel = level
     G.graphicsHigh = 1 if graphics_high else 0
     G.cleanSolids = 1  # left set by the previous level's exit (oPlayer1); scrEntityGen clears it
+    crime = os.environ.get("SPL_CRIME", "")   # (tests: a thief level; "m" first: a murderer)
+    if crime:
+        G.murderer = 1 if crime.startswith("m") else 0
+        G.thiefLevel = int(crime.lstrip("m") or 0)
     if no_dark is None and os.environ.get("SPL_DARK"):   # (tests: playercmp --dark)
         no_dark = False
     if no_dark is not None:              # noDarkLevel (the last level's time decides it)
@@ -41,6 +45,15 @@ def generate(dump, level, seed, quiet=True, graphics_high=True, cart_seed=None, 
         i = R.inst.get(iid)
         if i is not None:
             R.event(i, 7, 4)  # room start
+    dmat = os.environ.get("SPL_DMAT")    # (tests: playercmp --dmat x,y: the damsel moved
+    if dmat:                             #   there, for the twin and the cart alike)
+        dx, dy = (float(v) for v in dmat.split(","))
+        for i in R.inst.values():
+            if i._alive and R.objs[i.object_index]["name"] == "oDamsel":
+                i.x, i.y = dx, dy
+                break
+        else:                            # (none in the level: one made there)
+            R.create(dx, dy, R.res["oDamsel"])
     return R
 
 

@@ -41,10 +41,14 @@ CLOCK = 63921.0                    # POKEY's 64 kHz clock (NTSC)
 # the Mines' effects by voice, each voice's in priority order (a later one cuts an
 # earlier one on its voice): POKEY channel 4 the pitched sweeps, TIA 0 the short
 # impacts, TIA 1 the big ones. Ids: 1-15 POKEY, 16-31 TIA 0, 32-47 TIA 1.
-VOICES = {"p": ["climb1", "throw", "pickup", "coin", "gem", "jump", "chestopen", "die"],
+VOICES = {"p": ["climb1", "throw", "pickup", "coin", "gem", "jump", "chestopen", "die",
+               "damsel"],
           "t0": ["steps", "whip", "break", "arrowtrap", "hit", "hurt"],
           "t1": ["hat", "ohat", "snare", "kick", "kicksnare", "thump", "cavemandie",
-                 "explosion"]}
+                 "explosion", "shotgun"]}
+# effects added after the first set (the shopkeeper's, 2026-12-03): left out of the
+# loudness reference
+LATE = {"shotgun"}
 # the drums: made for the TIA, not measured (AUDC, AUDF, AUDV a frame); the music's drum
 # tracks play them on TIA 1 (src/sound.asm), under that voice's effects
 DRUMS = {
@@ -306,9 +310,9 @@ def main():
     src, out = Path(a.src), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     names = a.names or MINES
-    ref = 0.0                        # the loudest frame of all
-    for n in names:
-        if n in DRUMS:
+    ref = 0.0                        # the loudest frame of all (of the first effects:
+    for n in names:                  #   one added later is held under it, clipped at
+        if n in DRUMS or n in LATE:  #   15, so the others keep their levels)
             continue
         x, sr = read_wav(src / f"{n}.wav")
         for f in frames_of(x, sr):

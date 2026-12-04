@@ -442,10 +442,17 @@ class Runtime:
                 yield i
 
     def rv(self, n, S):
-        return getattr(self.RV, n)
+        v = getattr(self.RV, n)
+        if isinstance(v, dict):            # an array's bare name: its element 0 (GML's
+            return v.get((0, 0), 0)        #   view_yview += 3, oLevel's shake)
+        return v
 
     def setrv(self, n, S, v):
-        setattr(self.RV, n, v)
+        old = self.RV.__dict__.get(n)
+        if isinstance(old, dict):
+            old[(0, 0)] = v
+        else:
+            setattr(self.RV, n, v)
 
     # ---------- builtins ----------
     def b_random(self, S, O, n):

@@ -1041,3 +1041,443 @@ The user found a MIDI of the title "for concert orchestra"
 
 The user approved this arrangement the same day ("much better, that works about right"). The
 shaker (track 22) stays out.
+
+## The fast row test reaches one cell down, not two (2026-12-03)
+
+- `eline_h`'s fast path reads a 3 x 3 neighbourhood of cells around the slot's base cell
+  (`NB`, indexed through `DN`/`DN3`). A row offset plus the slot's y within its cell
+  (`EYF32` - 32, 0-15) of 32 or more is two cells down, and `DN3` clamps it to one cell
+  down: the test reads the wrong cell. So a row 17 below the slot works only while the
+  slot's y is under 15 into its cell.
+- It showed in the damsel's isCollisionBottom(2) (row y + 9 = slot row 17): at y 375 over
+  a floor at 384 the cart saw air, and her stun counter stepped a step late. Her rest y
+  (376) never meets it; a bounce through 375 does. She uses `elh_slow` (cell by pixel,
+  push blocks too) for that row now.
+- Rows up to 16 are safe (16 + 15 = 31). The giant spider's tests go through `elh_slow`
+  already (`EBIG`). Any new test of row 17 or more must use `elh_slow` too.
+- Found with `playerlog.lua`'s `DBGW=1` (each row test's row and base while her slot
+  runs) against the reference's `dmytrace.py` (her y when her counter stepped).
+
+## Gravity's tenths overflowed past 12.7 (2026-12-03)
+
+- `vgrav` (the fixed bank's gravity for enemies, things and the player) adds the step in
+  tenths in a signed byte: |yVel| * 10 + the step. From 12.2 up the sum passes 127 and
+  reads as negative, so a fall of 13.2 became a rise of about 13. A rock thrown down
+  by two blast steps (yVel 12.6) showed it (`rockbomb`): the original caps it at 8 the
+  next step; the cart sent it back up 13 pixels.
+- `rockbomb` had differed since it was written (a pixel of x from step 137). That was a
+  second fault hiding this one: `ex_damsel` read `TITEM` with a moved entry's bit 7
+  set (past the table), and where that byte had bit 2 it drew a random number for a
+  "damsel" that was a rock. With that gone (the damsel's step 5), the rock's blast
+  numbers matched and the overflow showed.
+- `vgrav` now takes |yVel| of 12 or more apart: falling, straight to the cap (as the sum
+  would have; items' 8 and the player's clamp come after); rising, + the step in 8.8.
+  `rockbomb` matches every step. 56 bytes of the fixed bank (code to $FF3A).
+- Found with `DBGW=1 DBGWT=24` (the rock's yVel writes with the PC: `en_grav` wrote -13)
+  and `dmytrace.py` with `DMOBJ=oRock DMTR=yVel,xVel`.
+
+## Particles: what the first look found (2026-12-03)
+
+- **A drop that hangs in the air is the original's.** rand(1,6) * 0.1 gives grav 0.1 for
+  one blood drop in six; with yVel -1.7 it rises for 17 steps and drifts at about a
+  pixel a step. It looked stuck in a contact sheet; `DZLOG=1` showed its numbers.
+- **Lua reads of the CPU's bank RAM at `frame_done` are not always the CPU's.** About
+  one step in three, `DZLOG`'s reads of $7F00-$7FCD came back $FF in every byte while
+  the steps on both sides were sane. A write tap on $7F00-$7F07 (`DZLOG=2`) saw no write
+  of $FF at all, so these are reads that missed, not the cart's state (the comparison
+  logs read console RAM and the slot tables, and never showed it).
+- **A wall is met one pixel further out than it looks.** With bounds -4 .. 4,
+  isCollisionLeft(1) tests x - 5 and isCollisionTop(1) y - 5, so moveTo, going left or
+  up, stops with that point just inside the wall: x (or y) = the cell's start + 20.
+  The first build put it at + 21, one pixel short, so the bounce tests never saw the
+  wall: a drop stayed pinned against a left wall with xVel -3.05 for 25 steps (the
+  log showed x 373.00 every step). Right and down were right (x + 4, y + 4: the cell's
+  start - 4).
+- **The side tests come free from the moves.** After that fix, the side a particle
+  moves to is solid exactly when its move was stopped, so the wall, floor and ceiling
+  tests reuse the two moves' results (two map tests a particle instead of six; a wall
+  on the side it isn't moving to is missed). A step with two particles went from
+  3,018 to 1,453 cycles (CPU time, `--nodma`); drawing one costs about 300-450.
+- **`--prof` no longer fits the fixed bank** (74 marked lines, about 185 bytes, against
+  72 free): it failed before the particles too. `SPL_PROFBANKED=1` builds a `--prof`
+  cart with the fixed bank's marks left out, keeping the banked ones (the particles'
+  80 step, 81 draw).
+- **The palettes have no red.** The original's blood is (192, 0, 0) on a (64, 0, 0)
+  to (255, 64, 64) ramp; the closest of the six sprite palettes is an orange-brown, and
+  the HUD's heart is grey for the same reason. A red would have to come from the
+  palettes' grouping (`area.Sprites`), at some other sprite's expense. (Done the same
+  day: "Making room for a red" below.)
+
+## Making room for a red (2026-12-03)
+
+- **The fork's NTSC table has no strong red.** The reddest mid colours are $34
+  (130, 42, 13), a brick red, and $44 (131, 32, 60), which leans to purple.
+  `nearest7800((192, 0, 0))` gives $34. On the Pocket's RGB palette it may look
+  different (not checked).
+- **The cheapest place for it isn't the useful one.** Fixed in P3 (spiders, push
+  blocks, chests), the red costs 107 a pixel against 219 in P5. But P3's brightest is a
+  mid grey ($06), so the HUD's heart couldn't use it: the digits are drawn in colour 3,
+  and the chooser stayed on the grey palette. The rule now takes the cheapest group
+  among those that keep a white (P5: $34, $08, $0D).
+- **A dead end on the way:** with the red in P5, the HUD's bomb icon turned red-brown.
+  Its dark grey body (about 64, 64, 64) is about as near to $34 as to $08 in plain RGB
+  distance. Adding twice the chroma difference to the distance keeps greys grey; the
+  bomb moved to P6 ($03 body).
+- **The grey sprites barely change:** P3 lost $04, then (with the red in P5 instead)
+  P5 lost a grey step. In the snapshots webs, bones and push blocks read the same.
+
+## The shopkeeper's first comparisons (2026-12-03)
+
+- **His name costs a random number.** The original's IDLE step, when not yet welcomed and
+  with the player in his room's cell (`scrGetRoomX`/`scrGetRoomY`: columns of 160 and
+  rows of 128 from 16), sets "WELCOME TO <name>'S ... SHOP!". `scrGetName` is
+  `rand(1,32)` from his own stream, so his stream runs one number ahead of a cart that
+  has no message yet. Every later draw (the bullets, the patrol's `rand(20,50)`) was then
+  one off: the twin's patrols lasted 50, 40, 50 steps and the cart's 38, 27, 39. The
+  cart now makes the draw and keeps the number in `SKWEL` ($7FDE; 0 = not welcomed yet),
+  ready for the HUD-row message. Every Mines shop draws it (only the Ankh shop doesn't,
+  and the Mines have none). Found with `build/harness/rngwho.py`: it stacks the twin's
+  events and scripts and prints the stack at each draw from one stream (here:
+  `oShopkeeper step > scrGetName > rand`).
+- **A sign test on another routine's flags.** `sk_xv` (xVel from tenths) stored A twice
+  and then branched on `BPL`. Stores don't set flags, so the sign came from whatever ran
+  before; in `sk_walk` that was `LDX EK`, slot 0, "plus". Walking left at -1.5 ($F1)
+  became +24.1, negated to -24.1: he jumped 16 pixels into the wall (222 to 206 in one
+  step). The first patrols walked right, so it showed only on the first left walk. A
+  `CMP #0` before the branch fixes it.
+- **The twin never deactivated anything.** Its view followed the player but
+  `view_enabled` was 0, so oLevel's step skipped the whole `if (view_enabled)` block:
+  the deactivation outside the view +-96 and the screen shake. The enemies matched
+  anyway because their own steps test the view. The damsel's IDLE counter doesn't: in
+  the twin she counted down from 200 at (600,344) while the cart's slot sat inactive.
+  Found with `build/harness/viewen.py`, `deactcount.py`, `dmwho.py`.
+  - **Turning it on (`SPL_VIEWEN=1`) was made opt-in at first** (it was the default for
+    a run, then opt-in; since "Off-screen, as the original" below it is the default again,
+    `SPL_VIEWOFF=1` the old twin). The full regression with it on
+    (`build/runs/fullreg_shop.txt` against `fullreg_red.txt`) showed what the old twin
+    had hidden (27 runs' summaries changed):
+    - **the screen shake:** oLevel's `view_yview += 3` after a blast fails in the twin
+      (the view is an array there; GML reads it as element 0), so 4 bomb runs (dmbomb,
+      jarbomb, rockbomb, gemfree) stopped. The cart has no shake at all, and in the
+      original it moves the view, the activation region and the enemies' view tests;
+    - **solids are deactivated too** (oLevel reactivates only characters, ropes,
+      explosions and a few others): a jar or skull whose box meets the region while the
+      floor under it doesn't falls a pixel, then leaves the region itself (jar
+      440,362 -> 363 at step 2 in skull1, skull2, crate1 and others);
+    - **a bomb outside the region** is deactivated in the original: the cart's goes on
+      (`a494,244` from step 204 in two runs; the twin's log lists only active
+      instances, so whether it freezes or just isn't logged is not yet checked).
+  - Until the cart models these (and the twin's shake works), the twin keeps the old
+    default, so the damsel's counter out of view is the one known twin gap: the cart's
+    (inactive out of view, like the original's) is right.
+- **The damsel takes the level's first step wherever she is.** She is made before oLevel
+  (`build/harness/order0.py` lists what is), so her step runs before the first
+  deactivation: 200 becomes 199 at step 0, then she stops. `en_activate` keeps her active
+  on step 0, as it does skulls and jars.
+- `SPL_EDBG=1` adds each enemy's counter and stream state (`c`, `r`) to both logs
+  (`tools/playertwin.py`, `tools/playerlog.lua`), so playercmp compares them too.
+- Result: seed 17 level 2, start 236,120, script `20:-;2:l;6:a;170:-` (whipped, he
+  fires, the player dies, he patrols): with `SPL_VIEWEN=1` everything matches on all 197
+  steps, the damsel's counter and his stream included. Without it, everything but the
+  damsel's counter (the twin's, out of view, keeps counting).
+- **The full regression** with these fixes and the twin at its default
+  (`build/runs/fullreg_shop2.txt`) is the same as `fullreg_red.txt` but for one line: the
+  battery's `default` run compares 237 steps, not 238. Its cart log stops a step early
+  (the Lua exits once the script runs out, before the last step's line is written); the
+  237 steps match as before. Checkpoint `build/KEEP_shop1`.
+
+## The screen shake: what the original does, and Triangulum's jolt (2026-12-03)
+
+The user pointed at Triangulum Privateer's jolt (its FINDINGS "A one-line jolt of the whole
+picture" and "The order fix, the nearest hit and the jolt, built", from Tomcat's `$EE87`):
+the blank DLL entries above and below the picture trade lines, so the picture moves by
+whole lines with no rebuild, four stores when it changes.
+
+- **The original's shake is a camera move, not a picture move.** oLevel's step, while
+  `global.shake` > 0: `view_yview` -= 3 or += 3, alternating by `global.shakeToggle`
+  (+3 also whenever the view is at the room's top), one a step, and `view_vborder` 0
+  within 96 of the room's top or foot. The toggle is cleared only at a new game
+  (`scrClearGlobals`) and carries over from shake to shake. The view shows 3 other lines
+  of the room; the HUD, drawn at the view's corner, stays put. An odd count (an
+  explosion's `scrShake(5)`) ends 3 pixels up, and the view stays there until the follow
+  moves it (the next odd shake starts +3 and takes it back).
+- **It is logic too:** the moved view is the activation region (oLevel's deactivation,
+  right after) and every view test of that step (the enemies', the items').
+- **In the Mines:** explosions 5 steps; the idol's boulder trap 20 and its thump 10
+  (oPlayer1 lines 1532, 1550); Kali's altar 10 (a sacrifice: oEnemy, oDamsel,
+  oSacAltarLeft). Others (Olmec, trap blocks, barrier emitters) are later areas'.
+- **The cart already has the route:** looking up or down (`pl_look`) moves `OVY` 4 a step
+  and the screen's camera with it, through the normal fine scroll (the zone heights,
+  `FINE`) and row steps. A shake is the same move, 3 a step, so it needs no new display
+  code, and the logic (`OVY`) and the picture both stay the original's, the 3-pixel
+  leftover included.
+- **The jolt for Spelunky, weighed:**
+  - it moves the picture, not the view: no new lines at one edge, a blank band at the
+    other;
+  - the HUD sits right on the playfield (rasters 41-56 and 57-232); the blanks are above
+    the HUD and below the playfield, so the HUD would shake with it;
+  - 3 lines either way leave the 192-line safe area (rasters 41-232);
+  - it is cheaper: no row step when the shake crosses a row boundary (a fine scroll
+    within a row is already cheap).
+  So it is the fallback if the camera route makes blast steps too slow, not the first
+  choice.
+- **The twin's shake** fails on `view_yview += 3`: GML reads a bare array name as its
+  element 0, gmrun doesn't yet.
+
+## Off-screen, as the original: the shake and oLevel's deactivation, built (2026-12-03)
+
+The user: "yes build it in now, then back to the shopkeeper." (After the jolt was
+weighed: the camera route was built, as the section above recommends.)
+
+- **The shake** (`lv_shake`, bank 4): `SHAKE` ($7F8B) is set to 5 where a bomb's alarm
+  makes an explosion (its create's `scrShake(5)`, bank 1). Each step, at oLevel's place
+  (the start of `en_step`, after the player's step), OVY and the screen's camera CY move
+  3 (+ with `SHTOG` or at the room's top, else -), and the count drops. During a shake,
+  the original view's follow (`camera`) uses border 0 (`OVB`/`OVD`/`OVS`) with the
+  player within 96 of the room's top or foot. `SHTOG` lasts the whole game ($5FFF);
+  `game_new` clears it (and `SKCRIME`, the shopkeeper's pending item). dmbomb and cvbomb
+  match every step with the twin's shake.
+- **The twin's shake:** gmrun now reads and writes a bare array name as its element 0
+  (`view_yview += 3`), and the twin's follow honours `view_vborder`.
+- **RAM: three overlaps found on the way, all fixed:**
+  - `WRP` ($7FD3) is a 28-byte table, to $7FEE (a row pair's web and trap bits), not a
+    byte. The shopkeeper's bytes put there this morning (`SKANG`, `SKBUL`, the bullet
+    box, `SKWEL`, $7FD4-$7FDE) were inside it: each corrupted the web and trap flags, and
+    `wb_init` wiped them at the level's start. The first try at the shake's bytes
+    ($7FE0-$7FE5) was inside it too (found when a snake moved at step 0: `OVS` read 0).
+  - The explosion's near list (`XNLL`/`XNLH`/`XNLI`, $7FA0-$7FCF) overlapped the
+    particles' tables ($7F9C-$7FCF): a particle made during a blast's pass could change
+    the list. Both are in use in the same steps.
+  - On a preloaded-level cart (every comparison's `--fixed`), the shell copies bank 3's
+    image over all of $6000-$7FFF after `sh_clear`, so nothing there survives a level
+    there, and per-level values must be set after the load.
+  - **Now:** `GEXT` ($7F50-$7F8F, the generator's 20 extras: free once the level is
+    built) holds the near list ($7F50-$7F7F) and the shopkeeper's and the shake's bytes
+    ($7F80-$7F8F), set at each level's start in `xm_build` (bank 4, after the load).
+    `SHTOG` is at $5FFF, above the RAM tables (4,060 bytes): the build now checks they
+    end below $5FF8. The cell range is at $7FFB-$7FFE, `NBT0` $7FFF, `LVOY` $7FF0 (the
+    generator's trace byte, written only while a level is made). Free $7Fxx bytes in
+    play are now none; the next ones should come from the RAM tables' 28 spare bytes or
+    a measured gap.
+  - Found with `build/harness/peek/wtap.lua` (a write tap naming the PC and `CURBANK`)
+    and the symbol file, which now lists banks 1 and 4 too (`b1.`, `b4.`).
+- **The activation, exact** (`lv_step`, bank 4: `en_activate` moved out of the fixed
+  bank, which went from $FF72 to $FE68, 280 bytes free): a slot is active if its box
+  meets VX-96 .. VX+416 by OVY-96 .. OVY+336, the box GM's: the sprite's bounding box,
+  right and bottom exclusive (`ETAX`/`ETAY`/`ETAR`/`ETAB`, measured by
+  `build/harness/actbox.py`). The old test assumed a 16 x 16 box at the left and top
+  edges, so an arrow (8 x 5) stayed active 12 pixels too far.
+- **Deactivated solids, webs, spikes and ladders:** the things' neighbourhood cache (`NB`,
+  filled by `ebase`) reads a cell outside the region as empty (`nb_edge`, bank 4, from the
+  fixed bank's `nb_fill` only when the base cell is on the edge). The region's cells
+  (`ACLO`..`ARHI`) are set each step; the level's first step and its start use every
+  cell (the original's things made before oLevel step before its first deactivation).
+- **The arrow traps:** each step, `TTF` bit 4 marks a trigger box (`oArrowTrapTest`) out of
+  the region (it can't be met) and bit 3 a trap out of it: a box met then goes without
+  firing (GM8's `with trapID` does nothing for a deactivated trap), and the trap stays
+  unfired, so a blast still drops its arrow. dm2's arrow at 494,244 (step 204) is gone:
+  dm2 matches.
+- **A thing whose floor is outside the region:** when OVY changes, the row above the
+  region's foot joins the loose re-check (`BRX0`..`BRY1`, `TRCHK`), and a rock, skull or
+  jar there with its floor outside becomes a slot and falls a pixel, as the original's.
+  Only the foot can take a floor away (a side edge always leaves part of the support
+  cell inside).
+- **Still not the original's (known):** its timing at the edge. The original's level
+  objects (made before oLevel) step before each step's oLevel, so with the previous
+  step's activity and floors; things made in play (bombs, arrows, explosions) step after
+  it, with this step's (and only if active at both). The cart uses this step's for all.
+  So a jar at the foot falls 2 steps late (crate1, skull1, skull2: J440 362 -> 363 at
+  step 4, not 2), and jars at the edge while the camera scrolls rise and fall a pixel
+  on other steps than the original's (batlr, spfall, spwalk, dmarrow's skull). All are
+  96 pixels or more off the screen. Fixing it means two activity results a slot (the
+  previous step's for level objects) and the cell range likewise: a change to the step
+  loop, not made.
+- **The twin's view is on by default now** (`SPL_VIEWOFF=1`: the old twin, which never
+  deactivated anything).
+- **The cost, measured** (real step time against `KEEP_shop1`, `build/harness/
+  headroom.py` on the same three runs, the checkpoint run from a scratch copy that links
+  `build/gmk` and the toolkit): the first build lost 2,500-4,300 cycles a step (four
+  16-bit tests a slot, and the cell range, the traps' pass and the neighbourhood's reset
+  every step). After the high-byte test and the "view moved" gate it is faster than the
+  checkpoint on all three medians and on a moving view (lookdn: -245 a step on
+  average). The foot's re-check waits a step while a blast's cells are pending, so the
+  two never make one rectangle over both.
+- **`--prof` builds don't fit bank 1** (16,453 bytes with the marks) since the
+  shopkeeper's hooks filled it: use `steps.txt` for timing until bank 1 has room.
+
+## The shotgun as an item, and what testing it turned up (2026-12-03)
+
+- **Testing a drop needs him dead or stunned:** in all 80 level-2 seeds scanned
+  (`build/harness/shopopen.py`) the shop's template puts him at the door under a
+  one-tile ceiling, so he can't be stomped there. A bomb *dropped* next to him (down
+  held 4 steps, then down + button 2; one step of it throws) kills him: seed 17 level 2,
+  `--start 240,120 --script "20:-;5:d;1:da;180:-"`.
+- **His anger at a bomb** (oBomb's step, line 52) was needed first: an armed bomb in the
+  shop's room (room path 4 or 5: in the Mines only the shop's) within 96 of him
+  (`distance_to_object`) makes him attack, thiefLevel + 2 (+ 3 if a thief). Brought
+  forward from step 3 (`sk_bomb`, bank 3 entry 63, called after every bomb's step; the
+  shop's room is his start room, `SKROOM` = `EN0RL`).
+- **Enemies burn after a blast** (oEnemy's step, line 120, in its view test, before the
+  enemy's own step): `burning` 50, each step `rand(1,5)` and on a 1 a flame at
+  (x + rand(0, sprite_width), y + rand(0, sprite_height)), all from the enemy's own
+  stream. The cart had none, so a dead shopkeeper's nuggets (`rand(1,4)`, in the step
+  after the blast) came out 4, not 2. A blast kills every Mines enemy (30 against at
+  most 20 hp), and only cavemen and the shopkeeper leave bodies, so the counter is
+  `EAL1` for those two (`EBURN`; the shopkeeper's only with hp <= 0: alive, `EAL1` is his
+  firing). `en_burn`, bank 4 entry 63.
+- **A dead enemy's hp wrapped:** an explosion lasts 13 steps and takes 30 hp each step an
+  enemy is in it; the cart's signed byte went -10, -40, ... -100, then +126. A positive hp
+  on a dead body stopped its burning (and could have stood him up again: STUNNED with
+  hp > 0 goes back to ATTACK). It now stops at -128, as the damsel's does.
+- **`im_make` returned carry set on success** (its last subtraction's), so the first
+  `sk_gun` read "no slot free" and the gun kept no speed. It now clears carry when it
+  makes the slot.
+- ~~A trap: the start table isn't 32 bytes a field.~~ **Corrected the same day:** in game
+  builds the start tables (`EN0T` .. `EN0PG`) are in the level block's fixed layout
+  (`levelbuild.LEVEL_LAYOUT`, `ENMAX` each: `EN0F` $51C7, `EN0RL` $51E7, `EN0RH` $5207),
+  so every slot has its byte. The variable-length tables are the scroll test's
+  (`stbuild`'s `tab()` path). The burn counter's move to `EAL1` stands (it works), but
+  the reason given was wrong.
+- **The blast's items:** `ex_items` reaches only things in the level's list (still, or
+  moved with their slot linked), so the gun (and a crate's contents, made by `im_make`
+  with no entry) were never thrown. `ex_guns` throws gun slots; a crate's bags and boxes
+  are still missed (not yet).
+- **Bank 1 was full** (15 bytes): the arrow traps' box builder (`tt_build` .. `tt_solid`,
+  once a level) moved to bank 4 (entry 60) with its own copy of the grid's row tables
+  (`MGRL`/`MGRH`); bank 1 has 339 bytes free now (16,045 used).
+- **Result:** the drop, its speeds, the blast's throw, the nuggets, the burning and his
+  stream match the original to the last step; his bouncing body is a pixel higher for
+  5 steps (182-186), and a jar at the region's foot sinks a step early (the edge
+  timing). Not yet seen in a comparison: him taking the gun back (he needs to be stunned
+  and alive: every stun reachable here kills him) and the player carrying or throwing it
+  (he shoots the player first).
+
+## Selling, theft and crime: step 3 (2026-12-03)
+
+The user's choice: only the goods the cart has as items (bomb bags, rope piles, bomb boxes,
+the shotgun) are sold now; the shops' equipment waits for its own step.
+
+- **For sale** is bit 7 of a goods slot's `EFACE` (bags, piles, boxes and the gun don't use
+  `EFACE`; `en_new` clears it). The shop's still goods became pickable (`IGO`); picked up
+  while the shop deals (not angered, no crime, a shopkeeper about: `im_shopok`) they are
+  for sale, and touch doesn't take them (`im_bags`). Anger (`im_free`) clears every bit.
+- **The pay key** (`K_P`, KPRS bit 7: up + button 2 holding goods for sale; a free item
+  is still thrown) runs `sk_pay` (bank 4): cost = base + a tenth of it a level past 2
+  (BCD: bag 2,500, pile 2,500, box 10,000, shotgun 15,000); short of money, let go; else
+  paid and `scrStealItem` (a bag 3 bombs, a box 12, a pile 3 ropes, gone; the shotgun
+  free, still held). The twin maps the same press to `payPressed`.
+- **FOLLOW's speed** is `dist / 16 * 1.5`, minus the friction's 0.1. In doubles 1.5 - 0.1
+  is just under 1.4, so moveTo's `round(1 / frac)` is 3, where the cart's 8.8 value gave
+  2 (one pixel off at step 32). At a whole distance (always, with the player level with
+  him) the speed now comes from a build-time table (`SKFVL`/`SKFVH`, d = 12 .. 31) made
+  in doubles and matched to `RINV`, and `cv_fric` skips that step's friction (`ECXS`
+  $81). Other distances use an 8.8 square root (`sk_sqrt`, bank 4).
+- **Theft:** the player out of the shop's room holding goods for sale (oPlayer1 line
+  816: `sk_theft`, first in `im_use`), or goods for sale out of it (oItem line 63:
+  `sk_goods`, from `hv_step`): `scrShopkeeperAnger(0)` (`sk_anger`, bank 4: not dead,
+  not angered: ATTACK, thiefLevel + 2, + 3 a thief already). A shop wall destroyed by a
+  blast (`GFLG` bit 1, `ex_solid`): the same, a vandal.
+- **Crime across levels:** a murderer or thief at a level's start meets a shopkeeper at
+  the exit (`sk_exitman`, bank 4: the logic map's bit 8; made after the level's
+  enemies, PATROL, his stream `lfsr_seed(slot)`, his room no shop), and the shop's goods
+  are free (`im_free` from `en_einit`). The thief level drops by one at each exit. The
+  level builder leaves the twin's exit shopkeeper out of the preloaded test levels, so
+  the comparisons run the cart's own code.
+- **Test hooks** (both sides): `SPL_MONEY` (a new game's money), `SPL_CRIME` (a thief
+  level, `m` first for a murderer).
+- **Bugs met on the way:** `sk_gnum` (the goods' number, split out of `sk_pay`) branched
+  to the caller's label for a bag or a pile and returned into the pay twice (5,000
+  spent, 6 bombs); `im_conv`'s early exit went out of range; bank 3 overflowed twice
+  (its code may only run $A400 .. $BFFF: below are the test carts' preloaded level):
+  `sk_pay` and `sk_sqrt` moved to bank 4.
+- **Results:** idle, whipped, bombed, bought, too poor, stolen, a thief's level start
+  and the exit shopkeeper attacking all match the original (`fullreg.sh`'s shop and
+  crime runs), but the exit shopkeeper's jump falls a pixel low for 5 steps (doubles
+  noise in a -rand(7,8) jump) and the bombed run's two known small differences.
+- **Not yet:** the shop's messages (step 4); the posters on the shop's back wall for a
+  wanted player (`bgWanted`); goods made free when the shopkeeper dies unangered (a
+  crush); the nearest shopkeeper (not the first) angered when there are two; the
+  equipment for sale.
+
+## The messages in the HUD row: step 4 (2026-12-03)
+
+The user's choice: the original's two-line messages (`oGame.message`, `message2`,
+`messageTimer`) are text in the HUD row.
+
+- **The display:** while a message shows (`MSGS`, the timer copied before its countdown),
+  the built set's DLL gets two 8-line zones for the HUD row ($87 to `MSGL1` $1918, $07 to
+  `MSGL2` $1924), each list a 320A character header over its 40-byte buffer (`MSGB1`
+  $18A8, `MSGB2` $18D4). The font is the title's `sFontSmall` at $D0. The HUD's DLI sets
+  CHARBASE $D0, CTRL $43, palette 6 white and palette 7 yellow, and arms the way back.
+  The way back sets CHARBASE $40 at once, then CTRL and the two palettes after two
+  WSYNCs, at the playfield's first line. Each set keeps whether it was built with a
+  message (`DLMA`/`DLMB`), and the flip copies that to `NMSG` for the DLI.
+- **The DLL cache** was keyed on `FINE` alone, so a message that came up with the view
+  still showed nothing. The key is now `FINE | $80` while a message shows.
+- **The timer:** the original counts `messageTimer` down in oGame's step before the
+  player moves. The cart counted it after, and every message ended a step late. The
+  countdown now runs before `PDONE`.
+- **The texts** (`MESSAGES` in `tools/stbuild.py`, streams in bank 4): the welcome
+  (`WELCOME TO <name>'S <shop>!`), the price (`<goods> FOR $<cost>.`, line 2 the pay
+  key; the user's mapping replaces the original's "PRESS <key> TO PURCHASE"), the anger
+  (thief, vandal, terrorist, crimes), too poor, the four "YOU GOT", and the level's
+  feelings (dark, snakes). The log has a `g<timer>:<line 1>|<line 2>` field and
+  `playercmp.py` compares it ("messages match every step").
+- **A hang, found by the user (fixed):** the game froze while the player fell or jumped
+  over a few rows, but never when the view was moved by looking up or down. The main loop
+  was waiting in `idl1` for `FRAMEC`, which the HUD's DLI counts, and it never moved
+  again. The cause was `$41`, which marked the message's way back in `DLIV`. The bottom
+  zone's CHARBASE is `$50 - FINE`, so at `FINE` = 15 the bottom DLI's value is also
+  `$41`. That DLI then took the way back and stored `DLIS` (`$41`) again, so every later
+  NMI did the same and the HUD's DLI never ran. Looking up or down moves the view two
+  lines a frame and never lands on an odd `FINE`; a fall moves it by odd amounts. The
+  token is now `$80` (tested with `BPL`), which no CHARBASE can be. Found with
+  `build/harness/peek/hangpc.lua` (playerlog, plus the PC each frame), from the
+  regression's rockbomb and scar3 runs, which had timed out the same way.
+- **Lesson:** a sentinel in a byte that holds a hardware value must be outside every
+  value that byte can take, computed ones included.
+- **"YOU GOT" on touch too:** the original also posts "YOU GOT 3 MORE BOMBS!", "12 MORE
+  BOMBS!" and "3 MORE ROPES!" (timer 120) when a free bag, box or pile is picked up by
+  touch (oPlayer1 lines 2291-2337), not only when goods are bought. The regression showed
+  it (shopwhip, shopbomb: the freed goods; crate1: a crate's rope pile). `im_bags` (bank 2)
+  now calls `msg_show`.
+- **The whip's sound while dead (the user's report, fixed):** the cart plays the whip
+  sound as the attack is pressed (`pl_attack`), but the original plays it when the attack
+  animation passes frame 4 (oPlayer1 lines 696-750). Dead or stunned, line 2019 stops the
+  whipping in the same step, so the original never plays it then. The cart's sound is now
+  skipped while `DEAD` or `STUNNED`.
+- **Results:** the full regression (`build/runs/fullreg_fix.txt`, then the three reruns)
+  matches the step-3 baseline (`fullreg_shop4.txt`) everywhere, and the messages match
+  in every run. The hang runs (rockbomb, scar3, the generated level at cartseed $1234)
+  now finish. Checkpoint `build/KEEP_msg`.
+
+## A thrown arrow hit the thrower (2026-12-03)
+
+The user: throwing a dart (a trap's arrow, picked up) always hit the player.
+
+- **The original** makes every thrown or put-down item `safe` for 10 steps
+  (scrUseItem line 606: `safe = true`, `alarm[2] = 10`, whose event clears it). An arrow
+  hurts the player only when it isn't safe (oPlayer1 line 1789). Fast rocks (line 1814)
+  and the damsel's hit (oItem line 425) read the flag too.
+- **The cart** kept `safe` (`ESTAT` bit 0) only for bombs. Only `pl_bomb` set it, and only
+  the bomb's own `ECNT` cleared it. `im_throw` never set it. A thrown arrow starts 8 px
+  a step inside the player's box, so the arrow check (`pla_end`, which does test bit 0)
+  hit the player at once.
+- **The fix:** `im_throw` (bank 2) sets bit 0 and a count of 10 in `ESTAT` bits 1-4, for
+  things only (types 16 and up), not the damsel. An enemy's and the damsel's `ESTAT` is
+  their status. The first build set the bits on a carried caveman too, so his stunned 98
+  read 117 after the throw. The regression's carry runs caught it. `en_anim` (bank 1) runs once a
+  step over the active slots, as the original's alarms do. It counts the bits down and
+  clears bit 0 at 0, skipping the damsel and HELP. Items use only bits 5-7 otherwise
+  (the arrow's stuck and flown, treasure at rest, new this step).
+- **Test** (`fullreg.sh` arrthrow; level 1 seed 79191):
+  `--start 432,104 --script "30:-;30:l;6:-;6:d;1:dj;5:-;1:ra;15:-;6:d;1:dj;5:-;1:a;30:-"`.
+  The player falls past the trap's line, the arrow misses and comes to rest at
+  (342,172). The player walks over, throws away the crate lying there, picks up the arrow
+  and throws it. Life stays 4 and the arrow's flight matches on every step. The only
+  differences are the known edge timing: the jar 1 px, a snake active a step early.
+- **Regression:** `fullreg_safe.txt` with the carry runs rerun after the fix: the same as
+  before (`fullreg_spider.txt`) apart from the new arrthrow run. Checkpoint
+  `build/KEEP_safe`.
+- **Not changed:** the damsel's own check (`dm_struck`, bank 3) still treats only a bomb
+  as safe. It matters only when the player holds the damsel and throws something at her.

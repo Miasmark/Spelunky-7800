@@ -35,9 +35,13 @@ def load(path):
         qfield = next((w[1:] for w in v[6:] if w.startswith("q")), "")
         tfield = next((w[1:] for w in v[6:] if w.startswith("t")), "")
         ofield = next((w[1:] for w in v[6:] if w.startswith("o")), "")
+        dfield = next((w[1:] for w in v[6:] if w.startswith("d")), "")
+        gfield = next((w[1:] for w in v[6:] if w.startswith("g")), "")
+        if int(v[0]) in rows and int(v[0]) >= 0:   # (a later level's rows: the step count starts
+            continue                             #   again after the exit)
         rows[int(v[0])] = (float(v[1]), float(v[2]), float(v[3]), float(v[4]), int(float(v[5])),
                            blocks, enemies, pfield, mfield, ifield, kfield, qfield, tfield,
-                           ofield)
+                           ofield, dfield, gfield)
     return rows
 
 
@@ -52,6 +56,7 @@ def main():
     ap.add_argument("--nodma", action="store_true", help="a --nodma --prof cart: the CPU's own phase times")
     ap.add_argument("--seed", type=int, default=79191, help="another seed builds a test cart")
     ap.add_argument("--dark", action="store_true", help="a dark level allowed (noDarkLevel 0)")
+    ap.add_argument("--dmat", default="", help="x,y: the level's damsel moved there (a test)")
     ap.add_argument("--cartseed", type=lambda v: int(v, 0), default=None,
                     help="the level the cart's generator makes from this seed (the game cart, "
                          "no preloaded level)")
@@ -60,6 +65,8 @@ def main():
     a = ap.parse_args()
     if a.dark:                     # the generator's noDarkLevel, for the twin and the build
         os.environ["SPL_DARK"] = "1"
+    if a.dmat:                     # the damsel moved (levelgen.generate), for both
+        os.environ["SPL_DMAT"] = a.dmat
     rd = ROOT / "build" / "runs" / ("pl_" + a.tag)
     shutil.rmtree(rd, ignore_errors=True)
     rd.mkdir(parents=True)
@@ -131,6 +138,12 @@ def main():
               f"original {t[pdiff[0]][7]} cart {c[pdiff[0]][7]}")
     else:
         print("life and hurt (plife, invincible, stunned, dead, fallTimer) match every step")
+    gdiff = [s for s in steps if t[s][15] != c[s][15]]   # the messages (timer:line1|line2)
+    if gdiff:
+        print(f"messages differ on {len(gdiff)} steps; first at step {gdiff[0]}: original "
+              f"{t[gdiff[0]][15]} cart {c[gdiff[0]][15]}")
+    elif any(t[s][15] != '0' for s in steps):
+        print("messages match every step")
     mdiff = [s for s in steps if t[s][8] != c[s][8]]
     mseen = sorted({t[s][8] for s in steps})
     if mdiff:
@@ -165,6 +178,35 @@ def main():
               f"{t[odiff[0]][13]} cart {c[odiff[0]][13]}")
     elif steps and t[steps[0]][13] != t[steps[-1]][13]:
         print(f"items match every step ({t[steps[-1]][13]})")
+    def dm_noframe(f):                # (her animation frame left out: image_index's 0.8
+        return ";".join(",".join(w.split(",")[:4] + [w.split(",")[4].split(".")[0]]
+                                 + w.split(",")[5:]) if not w.startswith("h") else w
+                        for w in f.split(";")) if f else f
+    def dm_hp128(f):                  # (her hp is a signed byte on the cart, stopped at
+        def one(w):                   #   -128; the original's goes on down, -100 a blast
+            if w.startswith("h"):     #   step: only hp > 0 counts, so read it as -128)
+                return w
+            p = w.split(",")
+            if len(p) > 6 and float(p[6]) < -128:
+                p[6] = "-128"
+            return ",".join(p)
+        return ";".join(one(w) for w in f.split(";")) if f else f
+    hp128 = [s for s in steps if t[s][14] != dm_hp128(t[s][14])]
+    for s in hp128:
+        t[s] = t[s][:14] + (dm_hp128(t[s][14]),) + t[s][15:]
+    ddiff = [s for s in steps if dm_noframe(t[s][14]) != dm_noframe(c[s][14])]
+    dfr = [s for s in steps if t[s][14] != c[s][14] and s not in ddiff]
+    if ddiff:
+        print(f"the damsel differs on {len(ddiff)} steps; first at step {ddiff[0]}: original "
+              f"{t[ddiff[0]][14]} cart {c[ddiff[0]][14]}")
+    elif steps and t[steps[0]][14]:
+        print(f"the damsel matches every step ({t[steps[-1]][14]})")
+    if hp128:
+        print(f"  her hp under -128 on {len(hp128)} steps of the original, read as -128 (the "
+              f"cart's signed byte; first at step {hp128[0]})")
+    if dfr:                           #   steps are exact tenths on the cart, doubles there)
+        print(f"  her animation frame alone differs on {len(dfr)} steps (the original's "
+              f"doubles; first at step {dfr[0]}: original {t[dfr[0]][14]} cart {c[dfr[0]][14]})")
     tdiff = [s for s in steps if t[s][12] != c[s][12]]
     if tdiff:
         print(f"treasure differs on {len(tdiff)} steps; first at step {tdiff[0]}: original "

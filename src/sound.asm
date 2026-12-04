@@ -7,9 +7,9 @@
 ; TIA's at TSH), and each frame goes into two rings of eight frames (SNBUF: 8
 ; bytes a frame, POKEY's AUDF1 .. AUDC4; TBUF: 6, the TIA's AUDC0 .. AUDV1) that
 ; the HUD's DLI plays out, one frame a frame (src/game.asm nmi). snd_fill runs
-; at each step's end (frame_done) and fills them to four frames: the frames'
+; at each step's end (frame_done) and fills them to seven frames: the frames'
 ; timing is the DLI's, so the music keeps time while a step runs late (up to
-; four frames); a longer hitch holds a note.
+; seven frames: a blast's steps); a longer hitch holds a note.
 ;
 ; The effects: a voice each by id (src/sfxids.asm: 1-15 POKEY, 16-31 TIA 0,
 ; 32-47 TIA 1); an effect never changes chip. A request (sfx_req, fixed bank)
@@ -116,7 +116,7 @@ drp_r:
     RTS
 
 ; ---- each step's end (SH_SNDFILL): new effects into the frames queued, then the rings
-; up to four frames (of eight) ----
+; up to seven frames (of eight) ----
 snd_fill:
     LDX #2
 sf_n:
@@ -127,7 +127,7 @@ sf_n:
     BPL sf_n
 sf_l:
     LDA SNCNT
-    CMP #4
+    CMP #7
     BCS sf_r
     JSR MU_TICK
     JSR dr_tick

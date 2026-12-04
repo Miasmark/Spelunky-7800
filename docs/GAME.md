@@ -534,8 +534,10 @@ writes it. Life below 0 shows 0. The money is six BCD digits.
   - colourful pixels are weighted up, or the heart's white rim picks a grey palette;
   - the digits are drawn in colour 3, so each palette also pays for its colour 3's
     distance from white.
-  - Chosen: heart palette 4 ($35 red, gold digits), bomb 6 (greys), rope 6 (grey: its
-    brown lost), dollar 4.
+  - Chosen (then): heart palette 4 ($35 red, gold digits), bomb 6 (greys), rope 6
+    (grey: its brown lost), dollar 4. The palettes changed since; with the red
+    (2026-12-03) it is heart 5, bomb, rope and dollar 6, and grey pixels are kept grey
+    (see "A red in the sprite palettes").
 - **Written once a level:** `hud_init` puts the headers into zone 0 of both list sets
   ($1900, $2200), and the icons into the HUD's row. The frame builder only steps over
   them (`ZFILL` = 20) instead of writing a header every frame. `hud` rewrites the
@@ -1538,11 +1540,12 @@ converted from the original's.
 - **The driver** (`src/sound.asm`, bank 2; the ring's player in the fixed bank's NMI):
   - **The ring:** each step's end (`frame_done`, `SH_SNDFILL`) ticks the music and the
     effect into the shadow a frame at a time, into a ring of eight frames at
-    $2000-$203F, filled to four. The HUD's DLI plays one frame a frame: eight bytes to
-    POKEY, about 110 cycles.
+    $2000-$203F, filled to seven (four until 2026-12-03). The HUD's DLI plays one frame
+    a frame: eight bytes to POKEY, about 110 cycles.
   - **Timing:** the music keeps the DLI's time when a step runs late. In the crowded
     scene (3-4 frames a step) the cart's channels 1-3 matched the model on all 1,432
-    frames. A hitch longer than four frames holds a note.
+    frames. A hitch longer than the queue (seven frames now) holds a note: see "The
+    sound queue deepened" below.
   - **Effects:** one voice, channel 4. `sfx_req` (fixed; A the id) keeps the step's
     highest id; the ids are in priority order, a later one cutting an earlier one. A new
     effect is written into the frames already queued, from the next the DLI plays: it
@@ -1624,7 +1627,8 @@ The user chose drums on a TIA voice while it's free (option 1).
     `MU_START` starts the player's, so its rows fall on the same frames;
   - a hit starts on TIA 1 in the frame being made (`sfx_start`, shared with the game's
     requests).
-  - Its state is at $213A-$213F and `DRSONG` $27FC.
+  - Its state was at $213A-$213F and `DRSONG` $27FC. (Corrected 2026-12-03: since part 4
+    the six bytes are in the CPU's bank RAM, $7FF5-$7FFA; see below.)
   - `sound/music.json` names a song's drum track and its notes' sounds; the cave's
     MIDI drums (kick 35, snare 38, pedal hi-hat 44, open hi-hat 46) give 286 hits in 575
     bytes.
@@ -1729,6 +1733,19 @@ the same (left for the shared MARIA window image: the user's choice).
     (`docs/img/anim_snake.png`, `docs/img/anim_bat.png`).
 - **Room:** fixed code to $FECF; bank 4 5,652 bytes.
 - **On the Pocket** (the user, 2026-12-03): the game tests good.
+- **The dropped spider, animated too** (the user asked, 2026-12-03). The original's
+  oSpider plays `sSpiderFlip` (9 frames) once at 0.4 a step. Its Animation End then sets
+  `sSpider` (4 frames, looping), and the index carries over the wrap. It is never mirrored.
+  - Frames: the 13 frames joined `ANIM_KEYS` (14-26; the hanging bat's frame moved to 27),
+    in the hanging spider's palette. Block $E0 is now at 237 of 256 columns.
+  - Code: the step's counter (`ean_sp`, bank 1) now runs on in the walk: 9 subtracted at
+    the flip's end, then 0-3 looping. `an_look` picks 14 + the frame, + 9 in the walk.
+    `en_draw` calls it for type 4 too, and skips the hanging spider (type 3, one frame).
+  - Checked: the spider, snake and bat runs match as before. The snapshots show the flip
+    as it drops and the walk (`docs/img/anim_spider.png`).
+  - The giant spider was animated already (`GSP_KEYS`, since step 5c): its flip on every
+    other frame, its walk, jump and crawl, and the squirt drawn with the walk's frames
+    (`GSFB`).
 
 ## The player solid on a ladder (2026-12-03)
 
@@ -1754,3 +1771,582 @@ The user: the player looks very see-through on the ladder.
   - The ladder climb (`--start 56,248`) in the game, old and new
     (`docs/img/climb_before_after.png`).
   - The comparison matches on every step (129).
+
+## The damsel (started 2026-12-03)
+
+The original: `oDamsel` (an `oItem`, heavy, hp 4), `oItem`'s step first (her physics),
+then her own. oPlayer1: the pickup (line 1557: `sDamselHoldL` while held), the exit with
+her held (line 1055), the whoa's sound (line 432), the throw (line 1994: status THROWN).
+The reward is oTransition's: with `xdamsels` over 0 it makes `oDamselKiss`, whose
+room-end event adds one life (one a level, however many were saved).
+
+**Her states** (`status`): IDLE (counter 200 down, then YELL: `sDamselYellL`, 10 frames
+at 0.5, "HELP!" (`oYellHelp`) at frame 4, back to IDLE at the animation's end); THROWN
+(the stun: `counter` down on the ground, then RUN; the sprite by speed: stun, bounce,
+fall, flying left or right); RUN (1.5 the way she faces, turning at walls 2 away; 0.8 a
+frame); EXIT (at the exit, not held, not thrown: `sDamselExit2`, 17 frames, then gone);
+DEAD. Falling faster than 2 makes her THROWN with a scream; inside a solid she dies;
+spikes kill her landing; the whip makes her hop (yVel -2).
+
+**The plan, in steps:**
+1. **Art:** a third sprite block, `$A0` in the bank window, the same image in every
+   bank's MARIA half (banks 0-6), so no bank switch changes what MARIA reads. Her frames
+   go there, each facing (16 wide, so 2 columns a frame).
+2. **Her slot and step:** a slot of her own from the level's start (type 34), her step
+   in bank 3 (free so far; things every area has: a fixed-bank wrapper as `th_call`).
+   IDLE, YELL, THROWN, RUN, falling, dying in a solid and on spikes.
+3. **The player and her:** picked up, held, put down, thrown (the heavy item's code);
+   the exit with her held or on her own; the whoa's sound.
+4. **The reward:** a life at the next level's start if one was saved.
+5. **Sounds** (`sndDamsel`, `sndSteps`), the whip, the blast (now only its numbers:
+   `ex_damsel`), Kali's altar later.
+
+Each step is compared with the original (her place, speed, status and sprite in the
+logs' o field).
+
+### Step 1: the window block (2026-12-03)
+
+- **Block `$A0`** (`area.WIN_BLOCK`): `$A000-$AFFF` of MARIA's half, the same image in
+  banks 0-6 (`stbuild`). The playfield's zones are holey-16, so `$9000-$9FFF` and
+  `$B000-$BFFF` read zeros: a straddle below the block reads nothing, and the gaps'
+  headers (`$90xx`) still read zeros. The build checks the banks are equal and that the
+  window has nothing outside the block.
+- **Her frames** (`area.DAMSEL_KEYS`): 59 frames each facing, plus "HELP!", 118 keys;
+  equal images are placed once (the yell repeats frames, the exits share theirs, a few
+  are the same mirrored): 52 placed, 104 of the block's 256 columns. Her still frame
+  stays where it was, so the CPU's half and bank 7 are byte for byte `KEEP_solid`'s.
+- **Her palette** is the still damsel's, which the grouping shares with the gold bars and
+  others: browns and pink, no yellow hair or red dress (`docs/img/damsel_frames.png`:
+  the original over the cart's, from `build/harness/winshow.py`).
+- **Checked:** the fork runs a game from the title with no rules warnings
+  (`build/harness/gate.lua`, 1,800 frames of play, its bank switches included).
+
+### Steps 2-4: her slot, the player and her, the reward (2026-12-03)
+
+**Where it lives.** `src/damsel.asm` in bank 3 from `$A400` (a fixed build's preloaded
+level fills `$8000-$A3FF`; the generator's builds leave the bank empty otherwise), 1,766
+bytes with her look tables. The fixed bank's `dm_call` (A: an entry's offset in the
+header at `$A400`, X kept) has the bank in and the caller's back after, as `th_call`
+does for the shell; her code reaches the shell's `im_gone` through `th_call`
+(`SH_IMGONE`, `$36`). Entries: 0 her step, 3 her animation, 6 picked up, 9 thrown or put
+down, 12 carried through the door (press up), 15 "HELP!"'s step, 18 her create, 21
+carried onto the door.
+
+**Her slot** (type `ET_DAMSEL` 34; "HELP!" is type 35, `ET_HELP`): made at the level's
+start by the loose pass (`im_check`: item kind 12, flags bit 2 "always a slot"), x - 8,
+y - 8 as the heavy items. Fields: ESTAT status, EHP hp, EFACE facing, EANL image_index
+in tenths (0.5 and 0.8 are exact), ERNL counter, ERNH hit, EAL1 her sprite (`DS_*`, the
+order of `area.DAMSEL_SPRITES`), ECFL flags (bounced, dead, image_speed 0.8, invincible,
+through the door, myGrav 0 for the next step). Her look: `DMBASE[sprite] + frame` (+59
+facing right) into `DMGLO`/`DMPW`/`DMPG`, built by `stbuild`.
+
+**The step**, in the original's order: oItem's (the Mines' `hv_step`), then hers: the
+door (her x, y on an exit cell, not held, not thrown: `sDamselExit2`, `DMSAVED` + 1),
+invincible while exiting, hit down, in a solid (not held): gone; spikes at (x, y + 6)
+with yVel over 2: dead, the spikes bloodied, myGrav 0 for one step (`hv_fly` reads the
+flag), yVel 0.2; falling faster than 2: THROWN; held: the player's facing; then the
+state (IDLE, YELL with "HELP!" at frame 4, RUN, THROWN, SLAVE).
+
+**The player and her:** picked up (`sDamselHoldL`), held (y as the idol's), thrown or
+put down (THROWN, counter 120, y - 4, before the heavy throw's speeds), carried through
+the door by pressing up (`sDamselExit`), and carried onto the door (below).
+
+**The reward:** `DMSAVED` (`$213E`, RAM a level's load leaves alone) counts her through
+the door; the next level's start adds a life if it is over 0 (oDamselKiss's room end:
+one a level) and clears it. A new game clears it.
+
+**Compared with the original** (playercmp's new `d` field: status, x, y, facing,
+sprite.frame, counter, hp; `h` for "HELP!"):
+
+| test | what | result |
+|---|---|---|
+| dm1 | idle, yell, "HELP!" rising, idle (260 steps) | every step |
+| dm2 | picked up, thrown, stunned, runs, falls off a ledge, bounces | every step; her run's frame differs on 5 (below) |
+| dm3 | picked up, put down, stunned, runs | every step |
+| dmexa | carried onto the door (`--dmat` moves her there) | every step to the player's exit |
+| dmexb | put down by the door, runs in by herself, gone after `sDamselExit2` | every step |
+| dmspk | falls onto spikes, dies, sinks to the floor | every step |
+| keylock | a shop's damsel (SLAVE) in view | every step |
+
+All six damsel tests are in `build/harness/fullreg.sh`.
+
+**What the comparisons found:**
+- **Carried onto the door, she goes in at once.** oPlayer1 line 2338 (the step's end):
+  the player's x, y on an exit while holding her (active, hp left) puts her through it
+  (`sDamselExit2`, status EXIT, active off, no longer held), with no button pressed;
+  the press-up exit (line 1055, `sDamselExit`) then finds nothing held. The cart does
+  it in `im_dmdoor` after the item presses (`SH_IMUSE`), dead or not, as the original.
+- **A stunned or dead player only lets her go.** Line 606 clears `held` and `holdItem`
+  first, so line 1987's "THROWN, xVel, yVel -6" never runs for anything: no change of
+  status. (This corrects the plan above, which had her THROWN.)
+- **A shop's damsel** (the Kissing shop: `scrRoomGen`'s "D" tile) starts as SLAVE, for
+  sale, facing the player. The cart can't tell her from the level's list, but shop rooms
+  hold only the shop, so a damsel in a room with a shopkeeper is the shop's: `im_dmshop`
+  sets SLAVE at her create. Her sale is the shop's work, later.
+- **"HELP!" rises 0.1 a step in doubles**, drawn floored: a pixel up at step 1, then at
+  11, 21, 31 where its y is 5-16 or 65-256, else at 10, 20, 30. The slot picks the
+  pattern at its making (EVYH).
+- **Her run's frame** (image_speed 0.8) is exact tenths on the cart and doubles in the
+  original: where the sum lands on a whole frame the original's is just under it, a
+  frame later for one step (5 steps in dm2). Accepted as the doubles' noise;
+  playercmp reports it apart ("her animation frame alone differs").
+- **The heavy put-down's speed:** 4 x 0.6 is just under 2.4 in doubles, so moveTo
+  spreads it 1 in 3, not 1 in 2 as `RINV` reads 0.4. `im_throw` now writes the fraction
+  101 for +-2.4 (crates and chests too: no test covered a heavy put-down before).
+- **After the spikes**, her yVel runs 0.2, (myGrav 0), 0.8, 1.4 ... in the same doubles
+  as an arrow's run, so her `ESTRT` is the arrow's row (17) and the x.4 step spreads as
+  the original's. Each time it passes 2 the spikes catch her again: she sinks a pixel
+  or two at a time.
+- **Test aids:** `playercmp --dmat x,y` moves the level's damsel there (or makes one) in
+  `levelgen.generate`, for the reference run and the cart alike. The cart's log starts
+  its step count again after the player's exit (the next level): the loader keeps each
+  step's first row, so a comparison ends at the exit.
+
+### Step 5: the whip, blasts, thrown things, her scream (2026-12-03)
+
+**What the original does to her** (each as its event has it):
+- **The whip** (oDamsel's collision with oWhip and oWhipPre, no machete): not THROWN,
+  status under EXIT (or SLAVE), hit 0: yVel -2, hit 10, `sndHit` and her scream.
+- **An explosion** (oExplosion's collision with oDamsel): not invincible: hp - 100, xVel
+  rand(4,6) away from the explosion's x (equal: left), yVel -6, burning 50, THROWN.
+  oExplosion's collision with oItem runs for her too, after (she is an oItem): yVel -+ 6
+  more, xVel -+ rand(4,6) more, let go if held. Both draw from the level stream.
+- **Burning** (her step, not invincible): rand(1,5) == 1 makes a flame at rand(4,12),
+  rand(4,12), 50 steps. The flames' numbers are the level stream's.
+- **A thrown thing** (oItem line 420, inside the "|xVel| or |yVel| over 2" block, after
+  the enemy hit): its box x-2 .. x+2 meeting hers (not itself), she not invincible, not
+  dead, hit 0, and not (held and the thing safe): let go, hp - 1, yVel -6, THROWN,
+  counter 120, hit 10, xVel the thing's * 0.3, `sndHit`; an arrow goes.
+- **A thrown jar or skull** (oJar, oSkull line 197; they don't run oItem's step): fast,
+  its box x-3 .. x+3 meeting hers: the same hit with no tests at all (not even
+  invincible) and no hit 10; the jar breaks.
+- **Her scream** (`sndDamsel`): dying in a solid, falling fast (THROWN), the yell, the
+  whip, thrown or put down (scrUseItem), and let go by the whoa (line 432).
+
+**The cart:**
+- Bank 3 entries 24 `dm_whipped`, 27 `dm_blast`, 30 `dm_struck` (carry set: hit), 33
+  `dm_jarhit`; `dm_hitcore` is the shared hit, `dm_burn` the flames' numbers (EANH her
+  burning). hp stops at -128 (a signed byte).
+- Bank 1: `dm_meet` (her slot, active, not slot A, whose sprite's box meets CPL .. CPB);
+  `dm_whipc` (the area header's `AREA_DMWHIP`, $8030), called by the fixed bank's
+  `en_whip` after each whip's enemies; `bomb_hits` runs `bh_scan` (the enemies) then
+  her; the jar's flight tests her after its enemy; `ex_damsel` takes her slot (her
+  level entry is a moved one) to `dm_blast`. It read `TITEM` with the moved bit set
+  before (past the table).
+- Her scream: `sndDamsel` (0.09 s) converted by `sfxconv.py` as the ninth POKEY effect
+  (`SN_DAMSEL` 9, 6 frames, 13 bytes; the other effects unchanged). `dm_scream` plays
+  it; the whoa's let-go in `im_keys` too.
+- **Not in the cart:** a shop damsel's shopkeeper anger (no shopkeeper logic yet),
+  "safe" on thrown things other than bombs (an item the player threw less than 10 steps
+  before picking her up would hit her; only bombs keep `safe`), the flames and blood.
+- Sizes: fixed bank to $FF02 (+6; $FF3A with the `vgrav` fix below), bank 1 15,812 (+141),
+  bank 2 15,900, bank 3 2,141.
+
+| test | what happens | matches |
+|---|---|---|
+| dmbomb | a bomb beside her: thrown, burning, dead | every step (her hp read as -128 below that) |
+| dmwhip | whipped: the hop | every step |
+| dmrock | a rock thrown at her: stunned, bounces | every step but one (8.8, below) |
+| dmjar | a jar thrown at her: stunned | to step 63 (8.8, below) |
+| dmarrow | an arrow trap's arrow hits her | every step |
+
+**What the comparisons found:**
+- **Her ground test missed a pixel** (in `dm_thr` since step 2): isCollisionBottom(2)
+  is row y + 9, slot row 17, and from a slot y of 15 into its cell that is two cells
+  down, outside `eline_h`'s 3 x 3 cells (its `DN3` table stops at one cell down). So at
+  y 375 above a floor at 384 the cart saw air, and her stun counter stepped a step late
+  (dmrock). Her rest y (376) never meets it; a bounce through 375 does. She now uses
+  `elh_slow` for that row. (Any test of row 17 or more through `eline_h` has the same
+  limit.)
+- **`rockbomb` now matches** (it differed from the start): `ex_damsel` had drawn a random
+  number for moved entries whose out-of-range `TITEM` byte had bit 2, and without it a
+  fault in `vgrav` showed (FINDINGS: "Gravity's tenths overflowed past 12.7").
+- **The original's hp goes on down**: 4, -96, -196 in two blast steps. The cart's byte
+  stops at -128; only hp > 0 matters to her. playercmp reads the original's under -128
+  as -128 and says so.
+- **8.8 against doubles, twice:** dmrock's xVel after a bounce (-0.2241 in the
+  original) spreads 1 in 4 or 5 by one 8.8 step, a pixel for one step. dmjar's last
+  slide is -0.0324: no 8.8 fraction gives moveTo's 31 (8/256 gives 32), so she moves on
+  another step and stays a pixel off while stunned. Both are the accepted 8.8 noise.
+- **Writing these tests:** the player starts facing right (`sStandLeft` drawn
+  mirrored), picks up only what is within about 8 pixels, and a snake on the row breaks
+  a thrown jar first. `build/harness/jartrace.py` (who destroys a jar) and
+  `dmytrace.py` (her y, counter or xVel writes with the event stack; `DMTR=xVel`) find
+  such things in the reference; `playerlog.lua` with `DBGW=1` writes the cart's side
+  (her y and counter writes with the PC, and each row test's inputs) to `dbgw.txt`.
+
+## Blood, flames and smoke: the particles (2026-12-03)
+
+The user asked whether flames and blood were doable; the plan was a separate pool of
+cosmetic particles, simplified flight, trails off at first, then a measurement.
+
+**What the original has** (oDetritus and its children, `scrCreateBlood`,
+`scrCreateFlame`):
+- **oBlood, oFlame** (parent oDetritus): xVel random(4) - random(4), yVel -1 -
+  random(2), grav rand(1,6) * 0.1, life 60 (20 once on the floor), bounds -4 .. 4.
+  moveTo, then (bounce) yVel += grav below 6, a ceiling while rising: yVel * -0.8, a
+  wall: xVel * -0.5, the floor: yVel * -0.5 over 1, else 0. yVel past 6, out of the
+  view or more than 32 detritus: gone. Blood animates (3 frames at 0.3) and leaves
+  oBloodTrail every 4 steps when `graphicsHigh`; a flame leaves oFlameTrail every 2 and
+  an oSmokePuff when it goes. `scrCreateBlood`/`scrCreateFlame` make one only while
+  fewer than 16 detritus exist.
+- **oSmokePuff**: up 0.1 a step, 8 frames at 0.4, gone at the end. **oBurn** (burning's
+  flame): up 0.1, 9 frames at 0.4, gone at the end or inside a solid.
+- **Who makes them, in the Mines:** a bomb's blast (3 flames at its middle); an enemy's
+  death (snake, spiders, bat: 3 blood at x + 8, y + 8; a giant spider 4 at x + 16,
+  y + 24); the caveman (in a solid: 3; its first landing stunned: 1; the whip: 1; a
+  thrown thing: 1); the player (the first landing dead or stunned: 3; life under -99:
+  3; a fatal long drop: 3; an arrow's hit: 3; dead on spikes: rand(1,8) == 1 gives 1;
+  burning: a flame at rand(4,12) - 8 each way); the damsel (in a solid: 3; spikes: 3; a
+  thrown thing or jar: 1; burning: a flame at x + rand(4,12)); a jar or skull broken: a
+  smoke puff.
+- **None of it matters to play** in the Mines: only the Kapala (not in the Mines)
+  collects blood. The reference twin draws their numbers from Python's own generator,
+  not the level stream, so the comparisons never see them.
+
+**The cart** (`src/mines2.asm`, bank 4, `dz_*`; RAM `DZ*` in `src/enemies.asm`):
+- **A pool of 8**, outside the 32 slots, in the CPU's bank RAM the generator uses only
+  while it makes a level: its room template (`GTMP`, $7F00-$7F4F) and the gap after
+  `things.asm`'s `TBS` ($7F9C-$7FCD). A level's start (`xm_build`) empties it. A new one
+  takes a free entry from the next in turn, else the next in turn (the oldest made).
+- **Their own random numbers**: a 16-bit LFSR (taps $B400) in `DZR0/DZR1`, 8 shifts a
+  byte. The level stream is untouched; the burning flames' two positions still come
+  from it, as before (they were drawn and thrown away).
+- **Flight, simplified:** x, y in 8.8 with a fraction byte each; after each axis's
+  move, the side it moves to is tested at one point (x + 4, x - 5, y + 4, y - 5, from
+  the bounds) and, in a solid map cell or off the map, it goes back to that cell's edge
+  (moveTo stops there: x + 4 at the cell's start, x - 5 at its end, so x = start - 4
+  or start + 20; y the same). Then the original's gravity and bounces; the wall, floor
+  and ceiling they test are the ones the two moves met (no more map tests; a wall on
+  the side it isn't moving to is missed). * 0.8 is 0.8125 (v - v/4 + v/16). Push
+  blocks are not looked at. No trails and no view test (the draw leaves out what is
+  off screen); life does the rest.
+- **Cost** (CPU time, `--nodma`, `SPL_PROFBANKED=1`, marks 80 step and 81 draw): about
+  100 cycles a step each for an empty pool; about 700 a particle to step (2 map tests)
+  and 300-450 to draw.
+- **A flame gone becomes a smoke puff** in its own entry. Blood animates; smoke and
+  burning's flames rise 0.1 and step their frames by 6/16 (0.375 for 0.4).
+- **Drawn** after the enemies (`DZ_DRAW` through `area2` from the sprite phase), at
+  ((x - 4) / 2, y - 4), one byte wide; the step runs after the animation phase (bank
+  1's `AREA_ANIM` entry is `an_dz`: `en_anim`, then `DZ_STEP`).
+- **Art:** `area.PART_KEYS` (sBlood 0-2, sFlame, sSmokePuff 0-7, sBurn 0-8: 21 frames,
+  one column each) in the window block, each frame in its closest palette, as the late
+  frames are; `stbuild.mines2_tables` writes `DZGLO/DZPW/DZPG` and the map's size.
+- **The hooks:** bank 1 `en_bleed` (the snake's, the spiders' and the caveman's deaths),
+  `dz_exc` (the slot being run, + A, + Y), `cv_bld1` (slot X + 8), `pl_bleed3` and the
+  header's `AREA_PBNC`, `AREA_PGIB`, `AREA_PBLIF`, `AREA_PBURN` ($8033-$803C) for the
+  fixed bank's player sites; bank 4 `dz_bleed`/`dz_gsbleed` (the bat, the giant
+  spider); bank 3 `dm_blood`, `dm_bloodx`, `dm_dz`.
+- **The pool in use** (`DZN`): a spawn sets it, the step clears it when none is left,
+  and the step and the draw are skipped while it is 0. Without it the empty pool's two
+  `area2` calls and loops cost a few hundred cycles every step, and a busy scene's
+  borderline steps went late (dm1, which makes no particles: 23 late steps before, 39
+  with the empty pool running, 24 with `DZN`).
+- **Late steps** (the 66 comparison runs, `headroom.py`, DMA on): 25.6% before; 27.4%
+  with the first build (six map tests a particle, no `DZN`); 27.1% with two map tests;
+  **26.5%** with `DZN`. Median spare 11,092 -> 10,960; the worst blast step 8 frames ->
+  9 (webbomb). The full regression is as before in all three.
+- **Sizes:** fixed bank to $FF3C (3 bytes fewer than before: the player's sites became
+  JSRs into bank 1, the draw's `DZN` test added 5), bank 1 16,208 (+396), bank 4 6,932
+  (+1,275), bank 3 2,284 (+143). Checkpoint `build/KEEP_particles`.
+- **Not done:** trails, the enemies' own burning (no enemy burns in the cart yet), the
+  jar's hits on enemies, a shopkeeper's blood, lava and water.
+- **Checked:** the full regression is unchanged (`fullreg_dz3.txt` against
+  `fullreg_dm6.txt`: only drop's run ends a step sooner, same result); the snapshots
+  (`build/harness/dzsheet.py`, a contact sheet of a run's `SNAPEVERY` snapshots) show
+  the blast's flames bouncing and turning to smoke, the player's blood on spikes, the
+  damsel's burning flames. `playerlog.lua` with `DZLOG=1` writes the pool each step to
+  `dz.txt`. A drop that seemed stuck in the air had grav 0.1 (rand(1,6) * 0.1 allows
+  it): it rose for 17 steps and landed on a ledge, as the original's would.
+- **Colour:** at first blood came out brown-orange: none of the eight palettes had a
+  red, and the HUD's heart was grey for the same reason. See "A red in the sprite
+  palettes" below.
+
+## A red in the sprite palettes (2026-12-03)
+
+The user: "Red is kind of an important color. Try making room for it." Blood, the HUD's
+heart and the damsel's wounds want one red, so one sprite palette keeps it.
+- **How it is placed** (`area.Sprites`, after the groups are made): the red is
+  `nearest7800((192, 0, 0))`, sBlood's main colour, which is **$34** (130, 42, 13) in
+  the fork's NTSC table. That table has no saturated red at this brightness; $44
+  (131, 32, 60) leans to purple. For each group, its three colours are fitted twice:
+  - free (k-means, as before);
+  - with the red fixed and the other two fitted around it (20 Lloyd steps).
+  The red goes to the group that loses least, **among the groups whose palette keeps a
+  white** (the HUD's heart is red with a white rim, and its digits are colour 3). If no
+  group keeps a white, it goes to the cheapest group overall.
+- **The cost a pixel** (the frames' squared RGB error, with the red minus without): P2
+  550, P3 107, P4 1,267, **P5 219**, P6 1,046, P7 302.
+  - The cheapest, P3 (the spiders, push blocks, chests, Kali's and the tiki's heads),
+    was tried first: $02,$04,$06 became $03,$34,$06. Its brightest colour is a mid
+    grey, so the heart could not use it with readable digits.
+  - P5 (webs, bones, skulls, rocks, dice, paste, the bomb bag, the compass) takes it:
+    $06,$0B,$0F becomes **$34,$08,$0D**. Its greys lose a step (two greys, not three);
+    in the snapshots webs and bones still read as grey.
+- **The HUD:** with the red in P5, the heart picks P5, red with a white rim and white
+  digits. The bomb's dark grey then went to the red, because $34 is about as near to
+  it as $08. So the HUD's chooser now adds the difference in chroma (max - min channel)
+  twice to each pixel's distance, and a grey stays grey. Chosen: heart P5, bomb P6 (its
+  body $03, dark; its digits $3C, a pale peach), rope P6, dollar P6.
+- **The particles' and late frames** pick their nearest palette as before: blood and
+  the damsel's wounds now land on the red. Flames, burns and smoke are unchanged
+  (orange and grey).
+- `SPL_NORED=1` builds without the red; `SPL_REDPAL=n` forces it into palette n (a
+  trial knob).
+- **Sizes:** unchanged (bank 2 15,900; the packed sprite image was 100 bytes smaller
+  with the red in P3).
+- **Checked:** the comparisons are unchanged (spike, gsp, cvbomb, dmbomb with
+  `SNAPEVERY`), and the full regression is the same (`fullreg_red.txt` =
+  `fullreg_dz3.txt`); checkpoint `build/KEEP_red`. Images: `build/dz/red3way.png` (no red, red in P3, red in P5), `red_hud.png`,
+  `red5_blast_cmp.png` (the damsel's blast before and after: her blood is red now).
+
+## The shopkeeper (started 2026-12-03)
+
+The original: `oShopkeeper` (an `oEnemy`, hp 20, `hasGun`), made by the room generator
+with `style` (the shop's type). His states (`status`): IDLE, WALK, ATTACK, THROW,
+PATROL, FOLLOW, STUNNED (98), DEAD (99). The user's choices: buying is **up + button 2**
+(as opening a chest), and the shop's messages are **text in the HUD row**.
+
+**The plan, in steps:**
+1. **Him as an enemy** (bank 3, after the damsel): his body, his states, stomped,
+   whipped, hit by thrown things, crushed, dying (gold nuggets, the murderer flag).
+2. **The shotgun:** the blast (the flash, six bullets), and the dropped gun as an item he
+   can take back. *2a and 2b built.*
+3. **Selling:** prices, FOLLOW, buying, theft, what angers him; murderer and thief
+   meeting later shopkeepers at the exits. *Built (the goods the cart has as items:
+   bags, rope piles, bomb boxes, the shotgun; the user's choice).*
+4. **The messages** in the HUD row (the welcome, prices, "THIEF!").
+5. **The dice house and the kissing parlour.**
+
+### Step 1: his body and his states (2026-12-03)
+
+- **His slot:** type `ET_SHOP` = 9. Bank 1's `cave_step` runs his body as a caveman's
+  (in view, held, spikes, thrown things, moveTo, gravity, the collisions `BFL`..`BFT`,
+  crushed, dead), then `dm_call 36` (`sk_step`, bank 3) for his states, then `cv_after`
+  (the friction; while throwing he keeps his throw's sprite).
+- **Bank 3's entries** (`src/damsel.asm`'s header): 36 `sk_step`, 39 `sk_anim`, 42
+  `sk_init`, 45 `sk_crush` (carry set: not crushed, held and not stunned), 48 `sk_col`
+  (the player meets him: a stomp, a hurt), 51 `sk_whip`, 54 `sk_hit` (a thrown thing or
+  a flying enemy), 57 `sk_draw`, 60 `sk_bcol` (the bullets' collisions); entry 15
+  (`dm_t35`) steps "HELP!" and the bullets.
+- **IDLE:** pushed out of a wall, facing the player, PATROL for a murderer or thief
+  (`SKCRIME`), else the welcome: with the player in his room's cell (`sk_cellx`,
+  `sk_celly`), his name's number `rand(1,32)` into `SKWEL` (the message comes with step
+  4; the draw matters now: see FINDINGS "The shopkeeper's first comparisons").
+- **PATROL / WALK:** the counter down on the ground, then WALK with `facing = rand(0,1)`;
+  WALK turns at walls, pauses (`rand(20,50)`) where the floor ends, at 1.5 a step, and
+  pauses at `rand(1,100) == 1`. The player near (alive, within 64, not far below) or
+  right under him: ATTACK.
+- **ATTACK:** the first time, `SKANG` = 1 and `SH_IMFREE` (bank 2's `im_free`) makes the
+  shop's bags, rope piles and bomb boxes free slots (picked up by touch). turnTimer,
+  walls, xVel +-3, the gun, jumps at walls and gaps, +-1.5 in the air with the player
+  below; the player dead: WALK.
+- **STUNNED / DEAD:** the stun's counter; dead: the murderer bit, `rand(1,4)` gold
+  nuggets (`th_call SH_TRMAKE`), his cry. The gun's two random numbers are drawn when he
+  drops it; the gun itself is step 2b.
+- **RAM:** `SKCRIME` $213F (murderer bit 7, thiefLevel bits 0-6; kept across a load;
+  `game_new` clears it), `SKANG` $7F80, `SKBUL` $7F81, the bullet box $7F82-$7F89,
+  `SKWEL` $7F8A (in `GEXT`, set at a level's start by `xm_build`; they were first put at
+  $7FD4-$7FDE, inside `WRP`: FINDINGS "Off-screen, as the original"), `SKTURN` = `EN0F`
+  (the start table, free after `en_init`).
+
+### Step 2a: the shotgun's blasts (2026-12-03)
+
+- **Firing** (in ATTACK after xVel +-3; `sk_gunfire`): with the gun, firing at 0, the
+  player within 32 of his y + 8, the distance under 96 and the player on the side he
+  faces. The flash is a particle (`DZ_BLASTL`/`R` = 5/6, bank 4) at (x, y + 9) or
+  (x + 16, y + 9). Six bullets: xVel -+(rand(6,8) + 3), yVel random(1) - random(1) in
+  8.8; one made inside a solid is skipped, its numbers drawn all the same. Then yVel -1,
+  xVel 0, firing 30, `SN_SHOTGUN` (40, TIA 1).
+- **Bullets** (`ET_BULLET` = 36, slots; the slot keeps x - 4): x + xVel, y + yVel. Their
+  collisions run from bank 1's `ex_all` (`dm_call 60` while `SKBUL` is set): the damsel
+  (hp - 4), then the player (life - 4, knocked, stunned 20, blood), then a solid (a
+  puff of smoke). They are `safe`: they never hit enemies.
+- A bullet made during the steps is marked `ESTAT` $80 and steps from the next step, as
+  the original's instances made in the step phase do (they collide in that step's
+  collision phase, after older ones).
+
+### Step 2b: the shotgun as an item (2026-12-03)
+
+- **The type and kind:** slot type `ET_GUN` (37), item kind 13 (`sShotgunRight`, light:
+  held at y + 2, carried and thrown as a key is; oItem's flight, bank 1's `hv_step`;
+  origin 8, 4). Both logs list guns as `G` (the shops' still ones too: thing code 17).
+- **Dropped** (`sk_gun`: stunned, dead or crushed, with the gun): an oShotgun at (x + 8,
+  y + 8), yVel `rand(4,6)`, xVel `rand(4,6)`, minus with his xVel below 0, through the
+  shell's `im_make` (new entry `SH_IMMAKE`). `SKBUL` now means bullets or a gun lie about.
+- **Taken back** (`skc_gun`, in the bullets' pass): attacking, hp left, no gun, his box
+  (16 x 16) meeting the gun's: the gun goes (let go if held), `hasGun`.
+- **A blast throws it** (`ex_guns`, bank 1: the gun has no level entry, so `ex_items`
+  doesn't see it).
+- **Brought forward from step 3:** a bomb in his shop within 96 of him angers him
+  (`sk_bomb`; FINDINGS "The shotgun as an item").
+- **Also built on the way:** enemies' burning after a blast (cavemen's and his bodies:
+  `en_burn`, bank 4), a dead enemy's hp stopping at -128, `im_make` clearing carry when
+  it makes a slot, the arrow traps' builder moved to bank 4.
+
+### Step 3: selling, theft and crime (2026-12-03)
+
+- **Goods:** the shop's bags, rope piles, bomb boxes and shotguns can be picked up (duck +
+  button 1). Picked up while the shop deals they are for sale (`EFACE` bit 7): he follows
+  a player holding one in his room (FOLLOW), and touch doesn't take them.
+- **Buying** (the user's mapping: up + button 2 holding goods for sale is the pay key;
+  a free item is still thrown): cost base + 10% a level past 2; short of money, the goods
+  drop; else paid: a bag 3 bombs, a box 12, a pile 3 ropes, the shotgun kept.
+- **FOLLOW** (`sk_follow`, bank 3): turned at walls, faces the player (turnTimer 10),
+  speed `dist / 16 * 1.5` (at most 3; 0 under 12 or with the player above); the player
+  no longer holding goods for sale: IDLE.
+- **Theft and anger:** goods carried or thrown out of the shop's room, or a shop wall
+  blasted: he attacks, thiefLevel + 2 (+ 3); his first attack frees every good.
+- **Crime across levels:** a murderer or thief meets a patrolling shopkeeper at the exit,
+  finds the shop's goods free, and the shopkeeper in the shop patrols; the thief level
+  drops by one at each exit.
+- **Banks:** selling, theft and the anger in bank 4 (`sk_pay`, `sk_anger`, `sk_theft`,
+  `sk_goods`, `sk_exitman`, `sk_sqrt`: entries 66-78); bank 3 has FOLLOW (7,020 of
+  7,168 bytes). Details and the test hooks: FINDINGS "Selling, theft and crime".
+
+### Step 4: messages in the HUD row (2026-12-03)
+
+- While the original's `messageTimer` runs, the HUD row shows its two lines as white and
+  yellow 320A text, in the title's small font. Details: FINDINGS "The messages in the HUD
+  row".
+- **Messages:** the welcome on entering a shop, the price and the pay key, "YOU GOT ...",
+  too poor, the shopkeeper's anger (thief, vandal, terrorist, crimes), and the level
+  feelings (dark, snakes).
+- **Code:** composer and texts in bank 4 (`msg_show`, `msg_anger`, `lv_feel`); the DLL's
+  two message zones, the HUD's DLI and its way back in the fixed bank.
+- A hang at `FINE` = 15 (the DLI's way-back token was a CHARBASE value) is fixed: see
+  FINDINGS.
+- The messages match the original in the whole regression (checkpoint `build/KEEP_msg`).
+
+### Checks (2026-12-03)
+
+- Seed 17 level 2 (a Bomb shop; he stands at its left end under a one-tile ceiling, with
+  a wall to his left, so he can't be stomped there):
+  - `--start 256,120 --script "40:-;30:l;30:r"` (idle): everything matches.
+  - `--start 236,120 --script "20:-;2:l;6:a;170:-"` (whipped, he fires, the player dies,
+    he patrols): everything matches on all 197 steps with the twin's view on
+    (now the twin's default), after the three fixes in FINDINGS "The shopkeeper's first
+    comparisons".
+- The full regression is unchanged (`fullreg_shop2.txt`); checkpoint `build/KEEP_shop1`.
+- Seed 17 level 2, `--start 240,120 --script "20:-;5:d;1:da;180:-"` (a bomb dropped
+  beside him: he's angered, shoots the player, the blast kills him, the gun drops and is
+  thrown): everything matches but his bouncing body (a pixel, steps 182-186) and a jar
+  at the region's foot (the edge timing, the last step).
+- `fullreg.sh`'s shop runs (seed 17 level 2: idle, whipped, bombed, bought with
+  `SPL_MONEY=5000`, too poor with 2,000, stolen) and crime runs (`SPL_CRIME=2`: the
+  level's start, the exit's shopkeeper attacking) match, but for a pixel in the exit
+  shopkeeper's jump (5 steps) and the bombed run's two.
+- **Not yet:** him taking the gun back and the player carrying it, compared; the stomp,
+  a thrown rock and the crush compared; the player's wallHurt;
+  the throw dropping his held item with speed; carrying him stunned; a murderer or thief making the items free at a level's start; step 2b
+  onwards.
+
+## Off-screen: oLevel's deactivation and the screen shake (2026-12-03)
+
+oLevel's step (after the player's): the shake, then everything outside the view +-96
+deactivated and everything inside it activated. The cart's `lv_step` (bank 4, entry 54,
+called first in `en_step`) does the same:
+- **The shake:** while `SHAKE` > 0 (an explosion sets 5), OVY and the screen's camera move
+  3 a step, alternating by `SHTOG` (+3 at the room's top), and the original view's follow
+  uses border 0 within 96 of the room's top or foot. The picture scrolls as for looking
+  up or down (no jolt: FINDINGS "The screen shake: what the original does").
+- **Slots:** active if their box (the sprite's bounding box: `ETAX`, `ETAY`, `ETAR`,
+  `ETAB`) meets VX-96 .. VX+416 by OVY-96 .. OVY+336. Skulls, jars and the damsel take
+  the level's first step wherever they are.
+- **The map:** cells outside the region read empty in the things' neighbourhood (`NB`,
+  `nb_edge`), as the original's deactivated solids, webs, spikes and ladders; the region's
+  cells `ACLO`..`ARHI`, every cell on the first step.
+- **Arrow traps:** a trigger box outside the region can't be met; a box met whose trap is
+  outside goes without an arrow (`TTF` bits 4 and 3).
+- **Still things at the foot:** when OVY changes, the row above the region's foot is
+  checked for loose things (a floor outside the region: it falls a pixel).
+- **Known difference:** the edge's timing. The original's level objects step with the
+  previous step's activity and floors, the things made in play with this step's; the
+  cart uses this step's for all (FINDINGS "Off-screen, as the original").
+- **RAM:** `SHAKE`, `SHVB`, `OVB`, `OVD`, `OVS` $7F8B-$7F8F; `SHTOG` $5FFF (above the RAM
+  tables, kept from level to level); `ACLO`..`ARHI` $7FFB-$7FFE, `NBT0` $7FFF, `LVOY`
+  $7FF0, `LVX` $7FF1.
+- **Cost** (real step time, DMA on, `steps.txt`, against `KEEP_shop1` on the same runs):
+  median spare default run 11,524 -> 12,442, snakes 14,975 -> 15,224, a blast -17,661 ->
+  -16,613; looking down (the view moving every step) 245 cycles a step faster on
+  average, with a rare spike of about 8,000 when the foot's re-check runs. The first
+  try cost 2,500-4,300 a step (four 16-bit tests a slot, the traps and the cell range
+  every step); the activation now decides on the high byte of x - (VX - 96) and
+  y - (OVY - 96) and reads the box tables only at the edges, and the cell range, the
+  traps and the neighbourhood's reset run only when the view moved (`LVX`, `LVOY`).
+- **Sizes:** fixed bank $FE68 (280 bytes free: `en_activate` and its tables moved to
+  bank 4), bank 4 8,079, bank 1 16,369 (15 free). `--prof` builds no longer fit bank 1
+  (16,453 with the marks, since the shopkeeper's hooks): `SPL_PROFBANKED=1` doesn't help
+  there; time with `steps.txt` instead.
+
+## The sound queue deepened: seven frames (2026-12-03)
+
+The user asked whether the game's speed affects the music, then: "okay, fix it."
+- **Why:** the music is queued at each step's end and played by the HUD's DLI one frame a
+  frame, so it keeps time while a step is late, as long as the queue lasts. At four
+  frames, a blast's steps (6-9 frames) ran it dry and the notes held.
+- **Now:** `snd_fill` tops the rings up to seven frames of eight (`CMP #7`). An effect's
+  latency is unchanged: a new effect is written into the frames already queued, from the
+  next the DLI plays.
+- **Measured** (`SNDHOLD=1` in `tools/playerlog.lua`: frames in play where the DLI took
+  no queued frame, as runs of length@step, into `sndhold.txt`; the level's start, when
+  the DLI isn't running yet, always shows one run of 65-68):
+  - cvbomb: 2 held frames -> 0;
+  - webbomb (back-to-back 8-9 frame blast steps): 39 held frames in runs of 2-6 -> 13
+    in runs of 1-3;
+  - the default run and the snakes: none either way.
+- **Cost:** the same music ticks, in bigger lumps after a long step: medians unchanged
+  (webbomb -25,132 -> -25,159, cvbomb -16,613 -> -16,658), the worst blast step about
+  2.6% longer.
+- **Checked:** the title song on the cart is the model's on all 1,179 frames and its
+  drums all 60 on their frames (`sndcmp.py --song 1`, `drumcheck.py`); the four timing
+  runs match the original every step.
+
+## Saving: the High Score Cart and the SaveKey (planned, 2026-12-03)
+
+The user raised it for later. Nothing is built yet.
+
+- **The ID:** $53,$50 ("SP"), the user's choice. The user checked AtariAge's "High Score
+  Cart values" list (2026-12-03). The list may move to a github.io page if its keeper,
+  pacmanplus, agrees, so look for it there as well as in the thread. Bit 7 of the first
+  byte is the HSC's "score x 10" flag; $53 has it clear.
+- **What the original keeps** (scrUpdateHighscores, scrWriteStats): its best money, its
+  best time (only when no shortcut was used), its kills and damsels saved; the tunnel
+  man's progress (`tunnel1`, `tunnel2`), and the three mini-game records. It also keeps
+  extended stats (crates, chests, idols, damsels, kisses, ...). The cart has no tunnel
+  man or mini-games yet.
+- **Already in place:** port 2 is free (the two-button setup writes CTLSWB $04, port 1
+  only), so a SaveKey or AtariVox can sit there. Nothing uses $1000-$17FF, the HSC's RAM.
+- **Both devices store the same data** (the user, 2026-12-03). The HSC's format differs,
+  but it holds the same structure: the same save can go to either.
+- **To reuse:** Triangulum's `src/save.asm`. Triangulum has no high score list: its HSC
+  slot holds its save, laid out as 7800basic's `includes/hiscore.asm` lays out a table.
+  Its SaveKey records go in the SaveKey's 7800basic area at $6000-$7FDF (32-byte
+  records: the ID, the difficulty, 29 bytes).
+  Notes: Triangulum FINDINGS "Step 6a: the save", "The save packed into one high score
+  table, for the HSC too".
+- **Open:** whether to use the HSC's own name-entry screen for the money (through its ROM
+  at $3FF7/$3FFA/$3FFD). That needs its DLL fragment copied into console RAM, our NMI
+  kept out of its way, and fixed-bank callbacks (the `7800-game-shell` skill). The other
+  choice is to keep the scores as data in its RAM, as Triangulum keeps its save.
+- **What to save** (the user, 2026-12-03): everything the original keeps, and maybe
+  more, if the game spans several carts. The Mines alone fill this one; AREAS.md projects
+  far more code than a cart holds.
+- **A game on several carts (an idea, not decided):**
+  - **Where to break:** at an area's end (after 1-4, 8 and 12). There the original
+    already moves the player through the tunnel man's room. A later cart can also start
+    on its own: the original's shortcuts start a run at the Jungle, the Ice Caves or the
+    Temple with fresh supplies, opened by paying the tunnel man (`tunnel1`, `tunnel2`
+    saved).
+  - **The hand-off** carries a run on from one cart to the next: the level, life, bombs,
+    ropes, money, time, kills, damsels, the 16 `has*` equipment flags, the held item
+    (`pickupItem`), the thief level and murderer flag, Kali's favour, gift and
+    punishment, the Udjat eye, the black market and the City of Gold, `usedShortcut`, and
+    the treasure counts. That is roughly 40-60 bytes, two 7800basic SaveKey records.
+    Loading it should mark it used, so a run can't be replayed from it.
+  - **The records:** the four high scores, the tunnel man, the mini-games and the
+    extended stats take about 2 more records, all under one ID ($53,$50) shared by every
+    cart. The HSC or the SaveKey can hold all of it. With neither, a password at the
+    break could carry the hand-off, as Triangulum's passwords do.
+  - **The Pocket:** its 7800 core supports both the HSC and the SaveKey (the user,
+    2026-12-03).

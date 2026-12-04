@@ -28,6 +28,7 @@ K_U        = $04
 K_D        = $08
 K_J        = $10
 K_I        = $40              ; (KPRS) the original's attack on an item: src/items.asm
+K_P        = $80              ; (KPRS) the pay key: up + button 2 holding goods for sale
 
 ; the player's other variables, in RAM
 HANGC      = $1F00            ; hangCount
@@ -2769,28 +2770,28 @@ cam_y1:
     LDA #$70
     STA CYL
 cam_y2:
-    LDA PYL                     ; the original's view (320 x 240, border 96): its y
-    SEC                         ;   decides which push blocks fall
-    SBC OVYL
+    LDA PYL                     ; the original's view (320 x 240, border OVB: 96, or 0
+    SEC                         ;   in a shake near the room's top or foot): its y
+    SBC OVYL                    ;   decides which push blocks fall
     STA MT0
     LDA PYH
     SBC OVYH
     BMI ov_u
     BNE ov_d
     LDA MT0
-    CMP #96
+    CMP OVB
     BCS ov_d
 ov_u:
     LDA PYL
     SEC
-    SBC #96
+    SBC OVB
     STA OVYL
     LDA PYH
     SBC #0
     STA OVYH
     JMP ov_c
 ov_d:
-    LDA PYL                     ; y > OVY + 144: OVY = y - 144
+    LDA PYL                     ; y > OVY + 240 - border: OVY = y - (240 - border)
     SEC
     SBC OVYL
     STA MT0
@@ -2798,12 +2799,12 @@ ov_d:
     SBC OVYH
     BNE ov_d2
     LDA MT0
-    CMP #145
+    CMP OVD
     BCC ov_c
 ov_d2:
     LDA PYL
     SEC
-    SBC #144
+    SBC OVS
     STA OVYL
     LDA PYH
     SBC #0
@@ -2906,7 +2907,10 @@ pl_attack:
     STA PSPR
     LDA #1
     STA WHIP
-    LDA #SN_WHIP               ; (sound)
+    LDA STUNNED                ; (sound: not dead or stunned, whose whipping stops this
+    ORA DEAD                   ;   step, before the original's sound at frame 4)
+    BNE pk_end
+    LDA #SN_WHIP
     JSR sfx_req
 pk_end:
     LDA STUNNED
@@ -3329,7 +3333,7 @@ rb_point:                       ; RB = the point tested (PTX, PTY)
     RTS
 
 ; ---- line 462: burning (50 steps after an explosion): rand(1,5) == 1 makes a flame at
-; rand(4,12), rand(4,12). The cart makes no flame, but draws its numbers (the level
+; rand(4,12), rand(4,12) (a particle; its numbers from the level
 ; stream's, as the reference's) ----
 pl_burn:
     LDA BURN
@@ -3338,10 +3342,7 @@ pl_burn:
     JSR lr_rand
     CMP #0
     BNE pbu_d
-    LDA #9
-    JSR lr_rand
-    LDA #9
-    JSR lr_rand
+    JSR AREA_PBURN              ; a flame at rand(4,12), rand(4,12) (bank 1)
 pbu_d:
     DEC BURN
 pbu_r:
@@ -3469,6 +3470,7 @@ pa_hurt:
     SEC
     SBC T1
     STA PLIFE
+    JSR AREA_PBLIF              ; life under 1: blood (3, bank 1)
     LDA STUNT                   ; stunTimer += 60
     CLC
     ADC #60
@@ -3761,8 +3763,7 @@ phs_set:
     BNE phs_done
     JSR col_bot
     BEQ phs_done
-    LDA #1
-    STA BOUNCED
+    JSR AREA_PBNC               ; bounced (and blood: 3, bank 1)
 phs_done:
     RTS
 
@@ -3784,7 +3785,7 @@ pl_hidden:
 phd_r:
     RTS
 
-; ---- line 1757: life under -99 (-128..-100), shown: hidden (and blood: not yet).
+; ---- line 1757: life under -99 (-128..-100), shown: hidden, and blood.
 ; Returns Z clear when hidden (line 1763's test: the hazards skipped) ----
 pl_gib:
     LDA PHIDE
@@ -3793,8 +3794,7 @@ pl_gib:
     BPL pg_shown
     CMP #$9D                    ; -100 and below: $80..$9C
     BCS pg_shown
-    LDA #1
-    STA PHIDE
+    JMP AREA_PGIB               ; hidden (and blood: 3, bank 1)
 pg_r:
     RTS
 pg_shown:

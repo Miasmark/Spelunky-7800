@@ -42,7 +42,7 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   end
   -- e: the enemy slots (src/enemies.asm): name,x,y,status; - gone, ? not ported
   local names = {[1] = "Snake", [2] = "Bat", [3] = "SpiderHang", [4] = "Spider", [5] = "Caveman",
-                 [6] = "GiantSpiderHang", [7] = "GiantSpider", [8] = "Scarab"}
+                 [6] = "GiantSpiderHang", [7] = "GiantSpider", [8] = "Scarab", [9] = "Shopkeeper"}
   local en = {}
   for k = 0, mem:read_u8(0x1FC0) - 1 do
     local t = mem:read_u8(0x4B00 + k)
@@ -52,6 +52,14 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
       en[#en + 1] = string.format("%s,%d,%d,%d", names[t] or "T" .. t,
         mem:read_u8(0x4B20 + k) + 256 * mem:read_u8(0x4B40 + k),
         mem:read_u8(0x4B60 + k) + 256 * mem:read_u8(0x4B80 + k), mem:read_u8(0x4C20 + k))
+      if os.getenv("SPL_EDBG") then          -- (debugging: counter, stream state)
+        en[#en] = en[#en] .. string.format(",c%d,r%02x%02x", mem:read_u8(0x4C40 + k),
+          mem:read_u8(0x4CC0 + k), mem:read_u8(0x4CA0 + k))
+        if os.getenv("SPL_EDBG") == "2" then  -- (2: active, hp, alarm 1 too: the cart only)
+          en[#en] = en[#en] .. string.format(",a%d,h%d,b%d,v%02x%02x", mem:read_u8(0x4D20 + k),
+            mem:read_u8(0x4C80 + k), mem:read_u8(0x4D60 + k), mem:read_u8(0x4BC0 + k), mem:read_u8(0x4BA0 + k))
+        end
+      end
     end
   end
   -- s: the last step's spare idle loops (SHLO/SHHI, 14 cycles each)
@@ -132,7 +140,7 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   for e = 0, mem:read_u8(0x7E55) - 1 do
     local a = 0x7A40 + 6 * e
     local k = ({[34] = "R", [35] = "J", [41] = "S", [37] = "C", [2] = "T", [38] = "L",
-                [49] = "K", [33] = "B", [32] = "P", [28] = "X"})[mem:read_u8(a)]
+                [49] = "K", [33] = "B", [32] = "P", [28] = "X", [17] = "G"})[mem:read_u8(a)]
     if k == "T" and mem:read_u8(a + 1) == 0x80 then k = "t" end
     if k then
       ol[#ol + 1] = string.format("%s%d,%d", k, mem:read_u8(a + 2) * 16 + sb(mem:read_u8(a + 4)),
@@ -143,11 +151,11 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   for s = 0, mem:read_u8(0x1FC0) - 1 do
     local ty = mem:read_u8(0x4B00 + s)
     local k = ({[24] = "R", [25] = "S", [26] = "J", [27] = "C", [28] = "T", [29] = "L",
-                [30] = "K", [31] = "B", [32] = "P", [33] = "X"})[ty]
+                [30] = "K", [31] = "B", [32] = "P", [33] = "X", [37] = "G"})[ty]
     if k == "T" and mem:read_u8(0x4C60 + s) == 1 then k = "t" end
     if k then
       local o = (ty >= 26) and 8 or 4
-      local oy = ({[31] = 6, [32] = 5})[ty] or o
+      local oy = ({[31] = 6, [32] = 5, [37] = 4})[ty] or o
       ol[#ol + 1] = string.format("%s%s%d,%d", (hold == s + 1) and "H" or "", k,
         mem:read_u8(0x4B20 + s) + 256 * mem:read_u8(0x4B40 + s) + o,
         mem:read_u8(0x4B60 + s) + 256 * mem:read_u8(0x4B80 + s) + oy)
@@ -155,6 +163,52 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   end
   table.sort(ol)
   pf = pf .. " o" .. table.concat(ol, ";")
+  -- d: the damsel (slot type 34, src/damsel.asm): status, x, y, facing, sprite.frame
+  -- (EAL1; EANL tenths), counter (ERNL), hp; "HELP!" (type 35): h x, y
+  local dl = {}
+  local DMNF = {1, 10, 4, 5, 1, 1, 1, 1, 1, 1, 16, 17}
+  for s = 0, mem:read_u8(0x1FC0) - 1 do
+    local ty = mem:read_u8(0x4B00 + s)
+    local x = mem:read_u8(0x4B20 + s) + 256 * mem:read_u8(0x4B40 + s) + 8
+    local y = mem:read_u8(0x4B60 + s) + 256 * mem:read_u8(0x4B80 + s) + 8
+    if y >= 32768 then y = y - 65536 end
+    if ty == 34 then
+      local sp = mem:read_u8(0x4D60 + s)
+      local hp = mem:read_u8(0x4C80 + s)
+      if hp >= 128 then hp = hp - 256 end
+      dl[#dl + 1] = string.format("%d,%d,%d,%d,%d.%d,%d,%d", mem:read_u8(0x4C20 + s) & 0x7F, x, y,
+        mem:read_u8(0x4C60 + s), sp, (mem:read_u8(0x4CE0 + s) // 10) % (DMNF[sp + 1] or 1),
+        mem:read_u8(0x4CA0 + s), hp)
+      if os.getenv("DBGD") then             -- (DBGD=1: her yVel, ESTRT, flags)
+        dl[#dl] = dl[#dl] .. string.format(",yv%.4f,r%d,f%d",
+          s16(mem:read_u8(0x4BE0 + s), mem:read_u8(0x4C00 + s)) / 256,
+          mem:read_u8(0x4DA0 + s), mem:read_u8(0x4F20 + s))
+      end
+    elseif ty == 35 then
+      dl[#dl + 1] = string.format("h%d,%d", x, y)
+    end
+  end
+  table.sort(dl)
+  pf = pf .. " d" .. table.concat(dl, ";")
+  -- g: the message (src/mines2.asm msg_show): MSGT ($1F9B), then each line read back from
+  -- its list's headers (MSGL1 $1918, MSGL2 $1924: address, width; glyph code + 32)
+  local function mline(o)
+    local s = ""
+    for _ = 1, 2 do
+      if mem:read_u8(o + 1) == 0 then break end
+      local a = mem:read_u8(o) + 256 * mem:read_u8(o + 2)
+      local w = 32 - (mem:read_u8(o + 3) & 31)
+      for k = 0, w - 1 do s = s .. string.char(mem:read_u8(a + k) + 32) end
+      o = o + 5
+    end
+    return (s:gsub(" ", "_"))
+  end
+  local mt = mem:read_u8(0x1F9B)
+  if mt > 0 then
+    pf = pf .. string.format(" g%d:%s|%s", mt, mline(0x1918), mline(0x1924))
+  else
+    pf = pf .. " g0"
+  end
   if os.getenv("DBGV") then                -- (DBGV=1: the cavemen's speeds, for debugging)
     local wl = {}
     for s = 0, mem:read_u8(0x1FC0) - 1 do
@@ -172,11 +226,101 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
     mem:read_u8(0x1F98) + 256 * mem:read_u8(0x1F99), table.concat(en, ";"), pf))
   return d
 end)
+-- DBGW=1: every write to the damsel's y (EYL, $4B60+), counter (ERNL, $4CA0+) and yVel's
+-- high byte (EVYH, $4C00+), with the step, the PC and the slot's y then, into dbgw.txt
+-- (for debugging); DBGWT=n: slots of type n instead (34, the damsel)
+if os.getenv("DBGW") then
+  local wf = io.open("dbgw.txt", "w")
+  local wt = tonumber(os.getenv("DBGWT") or "") or 34
+  local cpu = M.devices[":maincpu"]
+  local function dmw(base, nm)
+    return mem:install_write_tap(base, base + 31, "dbgw" .. nm, function(a, d)
+      local k = a - base
+      if mem:read_u8(0x4B00 + k) == wt then
+        wf:write(string.format("%d %s <- %d (y %d) pc %04X\n", time(), nm, d,
+                               mem:read_u8(0x4B60 + k) + 256 * mem:read_u8(0x4B80 + k) + 8,
+                               cpu.state["PC"].value))
+        wf:flush()
+      end
+      return d
+    end)
+  end
+  TAP_W1 = dmw(0x4B60, "y")
+  TAP_W2 = dmw(0x4CA0, "counter")
+  TAP_W4 = dmw(0x4C00, "yvh")
+  -- the row tests (eline_h: ELA $1FED) while her slot (EK $1FC1) runs: the row, her
+  -- y copy (EYC $1FC4), the base's y (ECKY $1FE7, EYF32 $1FEA)
+  TAP_W3 = mem:install_write_tap(0x1FED, 0x1FED, "dbgwela", function(a, d)
+    local k = mem:read_u8(0x1FC1)
+    if k < 32 and mem:read_u8(0x4B00 + k) == wt then
+      wf:write(string.format("%d row %d eyc %d ecky %d eyf32 %d excl %d eckx %d pc %04X\n", time(), d,
+                             mem:read_u8(0x1FC4) + 256 * mem:read_u8(0x1FC5),
+                             mem:read_u8(0x1FE7) + 256 * mem:read_u8(0x1FE8), mem:read_u8(0x1FEA),
+                             mem:read_u8(0x1FC2), mem:read_u8(0x1FE5), cpu.state["PC"].value))
+      wf:flush()
+    end
+    return d
+  end)
+end
+-- DZLOG=1: the particles (src/enemies.asm's DZ*, the CPU's bank RAM) at each step's first
+-- frame into dz.txt: the step, then each live one's slot:kind,x,y,xVel,yVel,life,anim
+if os.getenv("DZLOG") then
+  local zf, zlast = io.open("dz.txt", "w"), -1
+  if os.getenv("DZLOG") == "2" then
+    local cpu = M.devices[":maincpu"]
+    TAP_DZ = mem:install_write_tap(0x7F00, 0x7F07, "dzk", function(a, d)
+      zf:write(string.format("  w %d %04X=%d pc %04X bank %d\n", time(), a, d,
+        cpu.state["PC"].value, mem:read_u8(0x4DDB)))
+    end)
+  end
+  local function zv(lo, hi) local v = lo + 256 * hi if v >= 32768 then v = v - 65536 end return v end
+  FDZ = emu.register_frame_done(function()
+    local ts = time()
+    if ts == zlast then return end
+    zlast = ts
+    local out = {}
+    for k = 0, 7 do
+      local kd = mem:read_u8(0x7F00 + k)
+      if kd ~= 0 then
+        out[#out + 1] = string.format("%d:%d,%.2f,%.2f,%.2f,%.2f,%d,%d", k, kd,
+          zv(mem:read_u8(0x7F08 + k), mem:read_u8(0x7F10 + k)) + mem:read_u8(0x7F18 + k) / 256,
+          zv(mem:read_u8(0x7F20 + k), mem:read_u8(0x7F28 + k)) + mem:read_u8(0x7F30 + k) / 256,
+          zv(mem:read_u8(0x7F38 + k), mem:read_u8(0x7F40 + k)) / 256,
+          zv(mem:read_u8(0x7F48 + k), mem:read_u8(0x7F9C + k)) / 256,
+          mem:read_u8(0x7FAC + k), mem:read_u8(0x7FB4 + k))
+      end
+    end
+    zf:write(ts, " ", table.concat(out, " "), "\n")
+    zf:flush()
+  end)
+end
 -- SNAPEVERY=n: a snapshot on the first frame of every nth step (it shows the lists the
 -- step before built), into snap/ under the run's folder, in order
 local snapevery, snaplast = tonumber(os.getenv("SNAPEVERY") or ""), -1
+-- SNDHOLD=1: frames in play where the HUD's DLI took no queued sound frame (SNRD $213C
+-- unmoved: the ring ran dry, the notes held), into sndhold.txt beside the log
+local sndhold, hold_n, hold_play, hold_rd, hold_run, hold_max = os.getenv("SNDHOLD"), 0, 0, -1, 0, 0
+local hold_runs = {}  -- (each run of held frames: length@step)
 FD = emu.register_frame_done(function()
   local ts = time()
+  if sndhold and ts >= 0 then
+    local rd = mem:read_u8(0x213C)
+    hold_play = hold_play + 1
+    if rd == hold_rd then
+      hold_n, hold_run = hold_n + 1, hold_run + 1
+      if hold_run > hold_max then hold_max = hold_run end
+    else
+      if hold_run > 0 then hold_runs[#hold_runs + 1] = string.format("%d@%d", hold_run, ts) end
+      hold_run = 0
+    end
+    hold_rd = rd
+    if steps[ts + 1] == nil then
+      local hf = io.open((os.getenv("O") or "player.log"):gsub("[^/\\]*$", "") .. "sndhold.txt", "w")
+      hf:write(string.format("frames %d held %d longest %d\n", hold_play, hold_n, hold_max))
+      hf:write(table.concat(hold_runs, " "), "\n")
+      hf:close()
+    end
+  end
   if snapevery and ts ~= snaplast then
     snaplast = ts
     if ts % snapevery == 0 then M.video:snapshot() end
