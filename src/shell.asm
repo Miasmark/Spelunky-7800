@@ -404,9 +404,9 @@ ss_ent:
     STA GINH
     STA TIMEL                 ; oGame.time starts at 1 (oGame's create event)
     STA GRAVF                 ; grav = 1 (src/player.asm)
-    LDA #$E1                  ; the level stream (gmrun.LEVEL_SEED $ACE1); no things yet
-    STA LRNL
-    LDA #$AC
+    LDA #GLRL                 ; the level stream (gmrun.LEVEL_SEED $ACE1; tests:
+    STA LRNL                  ;   SPL_LRSEED); no things yet
+    LDA #GLRH
     STA LRNH
     LDA #0
     STA NITEM

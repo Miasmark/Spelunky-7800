@@ -33,6 +33,12 @@ def generate(dump, level, seed, quiet=True, graphics_high=True, cart_seed=None, 
     if crime:
         G.murderer = 1 if crime.startswith("m") else 0
         G.thiefLevel = int(crime.lstrip("m") or 0)
+    import g1kinds                       # (tests: SPL_CARRY, an item carried in: oLevel's
+    _, ptype = g1kinds.carry(os.environ.get("SPL_CARRY", ""))   # create re-makes it;
+    if ptype:                            #   SPL_EQUIP, the equipment had)
+        G.pickupItem = ptype
+    for g, v in g1kinds.equip(os.environ.get("SPL_EQUIP", ""))[1].items():
+        setattr(G, g, v)
     if no_dark is None and os.environ.get("SPL_DARK"):   # (tests: playercmp --dark)
         no_dark = False
     if no_dark is not None:              # noDarkLevel (the last level's time decides it)

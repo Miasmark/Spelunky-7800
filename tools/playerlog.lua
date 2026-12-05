@@ -71,7 +71,7 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   -- m: the money and the collected (global.money, global.collect; BCD on the cart)
   local function bcd(a) return tonumber(string.format("%02X%02X%02X", mem:read_u8(a + 2),
     mem:read_u8(a + 1), mem:read_u8(a)), 10) end
-  pf = pf .. string.format(" m%d,%d,%X,%X", bcd(0x4E08), bcd(0x4E0B), mem:read_u8(0x4E06),
+  pf = pf .. string.format(" m%d,%d,%d,%d", bcd(0x4E08), bcd(0x4E0B), mem:read_u8(0x4E06),
     mem:read_u8(0x4E07))
   -- i: the bombs (slot type 5) and thrown ropes (7, "r"), x,y (the slot keeps x - 4,
   -- y - 4), in slot order
@@ -139,8 +139,7 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   local function sb(v) if v >= 128 then return v - 256 end return v end
   for e = 0, mem:read_u8(0x7E55) - 1 do
     local a = 0x7A40 + 6 * e
-    local k = ({[34] = "R", [35] = "J", [41] = "S", [37] = "C", [2] = "T", [38] = "L",
-                [49] = "K", [33] = "B", [32] = "P", [28] = "X", [17] = "G"})[mem:read_u8(a)]
+    local k = ({[2] = "T", [14] = "N", [15] = "j", [16] = "c", [17] = "G", [18] = "Y", [19] = "g", [20] = "s", [21] = "W", [22] = "F", [23] = "m", [24] = "p", [25] = "b", [26] = "k", [27] = "M", [28] = "X", [29] = "A", [30] = "o", [31] = "a", [32] = "P", [33] = "B", [34] = "R", [35] = "J", [37] = "C", [38] = "L", [41] = "S", [49] = "K"})[mem:read_u8(a)]   -- (tools/g1kinds.py)
     if k == "T" and mem:read_u8(a + 1) == 0x80 then k = "t" end
     if k then
       ol[#ol + 1] = string.format("%s%d,%d", k, mem:read_u8(a + 2) * 16 + sb(mem:read_u8(a + 4)),
@@ -150,18 +149,24 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   local hold = mem:read_u8(0x4DFD)
   for s = 0, mem:read_u8(0x1FC0) - 1 do
     local ty = mem:read_u8(0x4B00 + s)
-    local k = ({[24] = "R", [25] = "S", [26] = "J", [27] = "C", [28] = "T", [29] = "L",
-                [30] = "K", [31] = "B", [32] = "P", [33] = "X", [37] = "G"})[ty]
+    local k = ({[24] = "R", [25] = "S", [26] = "J", [27] = "C", [28] = "T", [29] = "L", [30] = "K", [31] = "B", [32] = "P", [33] = "X", [37] = "G", [38] = "N", [39] = "j", [40] = "c", [41] = "Y", [42] = "g", [43] = "s", [44] = "W", [45] = "F", [46] = "m", [47] = "p", [48] = "b", [49] = "k", [50] = "M", [51] = "A", [52] = "o", [53] = "a", [54] = "U", [55] = "Z"})[ty]   -- (tools/g1kinds.py)
     if k == "T" and mem:read_u8(0x4C60 + s) == 1 then k = "t" end
     if k then
       local o = (ty >= 26) and 8 or 4
-      local oy = ({[31] = 6, [32] = 5, [37] = 4})[ty] or o
+      local oy = ({[31] = 6, [32] = 5, [37] = 4, [38] = 6, [41] = 12, [43] = 6, [44] = 4, [45] = 4, [47] = 6, [48] = 6, [49] = 6, [50] = 6, [52] = 6, [53] = 6, [54] = 6})[ty] or o   -- (origin y: g1kinds.py)
       ol[#ol + 1] = string.format("%s%s%d,%d", (hold == s + 1) and "H" or "", k,
         mem:read_u8(0x4B20 + s) + 256 * mem:read_u8(0x4B40 + s) + o,
         mem:read_u8(0x4B60 + s) + 256 * mem:read_u8(0x4B80 + s) + oy)
     end
   end
-  table.sort(ol)
+  table.sort(ol, function(a, b)          -- (byte order, as the twin's Python sort:
+    local n = math.min(#a, #b)           --   Lua's < follows the locale)
+    for i = 1, n do
+      local x, y = a:byte(i), b:byte(i)
+      if x ~= y then return x < y end
+    end
+    return #a < #b
+  end)
   pf = pf .. " o" .. table.concat(ol, ";")
   -- d: the damsel (slot type 34, src/damsel.asm): status, x, y, facing, sprite.frame
   -- (EAL1; EANL tenths), counter (ERNL), hp; "HELP!" (type 35): h x, y

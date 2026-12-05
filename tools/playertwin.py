@@ -28,9 +28,8 @@ KEYS = {"l": "left", "r": "right", "u": "up", "d": "down", "j": "jump", "a": "at
         "n": "run", "b": "bomb", "o": "rope"}
 FIELDS = ["left", "right", "up", "down", "jump", "attack", "run", "start"]
 # the logs' o field: the items the cart has (src/items.asm), by letter
-ITEM_LETTER = {"oRock": "R", "oJar": "J", "oSkull": "S", "oCrate": "C", "oChest": "T",
-               "oLockedChest": "L", "oKey": "K", "oBombBag": "B", "oRopePile": "P",
-               "oBombBox": "X", "oShotgun": "G"}
+import g1kinds  # noqa: E402
+ITEM_LETTER = g1kinds.letters_by_object()      # (tools/g1kinds.py: G1's kinds too)
 # the logs' d field: the damsel's sprites in the cart's order (src/damsel.asm DS_*)
 DAMSEL_SPR = ["sDamselLeft", "sDamselYellL", "sDamselRunL", "sDamselStunL", "sDamselDieLL",
               "sDamselDieLR", "sDamselBounceL", "sDamselFallL", "sDamselDieL", "sDamselHoldL",
@@ -149,7 +148,7 @@ def main():
             e.counter = 10 + ((e._rng.next() * 21) >> 16)
     nslots = len(enemies)
     # the level stream (the cart's too): the player, bombs, explosions, solids
-    R.level_rng = gmrun.Lfsr(gmrun.LEVEL_SEED)
+    R.level_rng = gmrun.Lfsr(int(os.environ.get("SPL_LRSEED", "%04X" % gmrun.LEVEL_SEED), 16))
     R.level_objs = {k for k, o in R.objs.items()
                     if o["name"] in ("oPlayer1", "oBomb", "oExplosion")
                     or R.res["oSolid"] in R.anc.get(k, ())

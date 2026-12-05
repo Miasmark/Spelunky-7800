@@ -33,6 +33,18 @@ ECYH       = $4FE0
 
 ; ---- the step's start (pl_pad's end): the presses that are the original's attack ----
 im_keys:
+    LDA BOMBS                 ; bombs and ropes at most 99 (oPlayer1 lines 283-284, the
+    CMP #100                  ;   step's start)
+    BCC imk_b
+    LDA #99
+    STA BOMBS
+imk_b:
+    LDA ROPES
+    CMP #100
+    BCC imk_rp
+    LDA #99
+    STA ROPES
+imk_rp:
     LDA PSPR                  ; WHOA (line 425): teetering for whoaTimer steps drops it
     CMP #SP_WHOA
     BNE imk_w0
@@ -2161,7 +2173,7 @@ imb_pt:
     LDY #3
     JSR imb_one
     LDA #ET_BBOX
-    LDY #$12
+    LDY #12
     JSR imb_one
     LDA #ET_RPILE
     LDY #$83                  ; (bit 7: ropes)
@@ -2195,20 +2207,17 @@ imb_l:
     STA MT3
     JSR im_solid
     BCS imb_n1
-    LDA IMN                   ; its count, BCD
-    AND #$7F
-    SED
+    LDA IMN                   ; its count (binary: the throws and the HUD's; capped at
+    AND #$7F                  ;   99 at the next step's start, im_keys)
     CLC
     BIT IMN
     BMI imb_rope
     ADC BOMBS
     STA BOMBS
-    CLD
     JMP imb_got
 imb_rope:
     ADC ROPES
     STA ROPES
-    CLD
 imb_got:
     LDA #SN_PICKUP               ; (sound)
     JSR sfx_req

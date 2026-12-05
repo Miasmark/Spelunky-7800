@@ -2679,8 +2679,7 @@ sk_stealit:                     ; scrStealItem (goods number SKT3): YOU GOT ...,
     CLC
     RTS
 skpy_b:
-    SED                         ; a bag 3 bombs, a box 12, a pile 3 ropes
-    CLC
+    CLC                         ; a bag 3 bombs, a box 12, a pile 3 ropes (binary)
     LDY SKT3
     CPY #1
     BEQ skpy_rp
@@ -2693,7 +2692,6 @@ skpy_rp:
     ADC #3
     STA ROPES
 skpy_g2:
-    CLD
     SEC                         ; (gone: bank 2's im_use takes it away)
     RTS
 SKCB0:                          ; the bases (BCD, low to high): 2500, 2500, 10000, 15000
@@ -2708,8 +2706,8 @@ SKCI1:
     .byte $02,$02,$10,$15
 SKCI2:
     .byte $00,$00,$00,$00
-SKGOT:                          ; bombs got: a bag 3, (a pile), a box 12 (BCD)
-    .byte $03,$00,$12
+SKGOT:                          ; bombs got: a bag 3, (a pile), a box 12
+    .byte 3,0,12
 
 ; ==========================================================================
 ; Theft and anger (step 3b).

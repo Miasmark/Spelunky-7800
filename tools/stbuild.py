@@ -313,7 +313,10 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
           for k in range(3)],
         f"GSTART     = ${1 if (start and game and not fixed) else 0:02X}",  # a test's start
         # a new game's carried item (tests: SPL_CARRY, the kind + 1: 14 the shotgun)
-        "GSCARRY    = $%02X" % int(os.environ.get("SPL_CARRY", "0")),
+        "GSCARRY    = $%02X" % __import__("g1kinds").carry(os.environ.get("SPL_CARRY", ""))[0],
+        # the level stream's seed (tests: SPL_LRSEED, hex; the original's $ACE1 else)
+        "GLRL       = $%02X" % (int(os.environ.get("SPL_LRSEED", "ACE1"), 16) & 255),
+        "GLRH       = $%02X" % (int(os.environ.get("SPL_LRSEED", "ACE1"), 16) >> 8),
         f"SKCTL      = $080F",
         f"RANDOM     = $080A",
         f"PL_GLO     = ${player[2]:02X}",

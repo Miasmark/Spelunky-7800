@@ -2541,3 +2541,15 @@ to $7E48-$7E4F), patch_g0c.py (the player's region in fl_act, after the review).
 - **New regression runs** (fullreg.sh, at its end): g0dark41, g0dark14p, g0gun, g0mur,
   g0sgun (injected through PC_TWIN/PC_LUA), p_t160, p_j39a, p_j39b, p_d17, p_j102.
 
+## G1: the item framework (started 2026-12-05)
+
+The plan: build/team/g1/plan.md (steps G1-0 .. G1-11) with build/team/g1/critique.md's
+fixes; the surveys beside them (original.md: the original's items; cart.md: the cart's
+extension points; art.md: the columns). The user's decisions: docs/PLAN.md G1. Patch
+scripts: build/harness/patch_g1_*.py.
+
+| Step | What | Test |
+|---|---|---|
+| G1-0 | tools/g1kinds.py: one kind list (18 new kinds 14-31, slot types 38-55, log letters, type strings, origins, equipment flags); the twin's and playerlog's item letters from it (playerlog's list now sorted by bytes, as the twin's: Lua's sort followed the locale); SPL_LRSEED (the level stream's seed: twin and cart, GLRL/GLRH), SPL_CARRY (an object name or kind + 1: the twin's pickupItem), SPL_EQUIP (the twin's has* flags; the cart's in G1-7). Game ROM unchanged | fullreg: 17 runs only list more items (still equipment both sides); keylock shows the original's Udjat eye (G1-7) and the giant spider runs its paste drop (G5, W17) |
+| G1-1 | bombs and ropes binary: im_bags and sk_stealit added BCD while the throws and the HUD are binary (4 bombs and a box showed 22); the box's count 12, not $12 (critique H2); capped at 99 at the step's start in im_keys, as oPlayer1:283-284; the log prints them decimal. Bank 2 +21, bank 3 -2 | g1_bcdbox (SPL_LRSEED=090D: the crate's bomb box): 4 -> 16 on step 10, both |
+
