@@ -198,6 +198,20 @@ imu_k:
     AND #K_D
     BNE imu_r1
 imu_t:
+    LDX HOLD                  ; a weapon (IKFL bit 3): its own branch, not the throw
+    DEX
+    JSR im_kind
+    LDY IMQK
+    LDA IKFL,Y
+    AND #8
+    BEQ imu_t2
+    LDA KRAW                  ; down (ducking): put down; else its use
+    AND #K_D
+    BEQ imu_use
+    JMP im_wput
+imu_use:                      ; (G2/G5: X the held slot, IMQK its kind; nothing yet)
+    RTS
+imu_t2:
     JSR im_throw
     LDA #SN_THROW               ; (sound)
     JSR sfx_req
@@ -209,6 +223,9 @@ imu_t:
 imu_r1:
     RTS
 imu_free:
+    LDA DEAD                  ; (dead or stunned: nothing picked up, oPlayer1 line 1223)
+    ORA STUNNED
+    BNE imu_r1
     LDA KPRS
     AND #K_I
     BEQ imu_r1
@@ -277,6 +294,58 @@ imu_en:
 im_release:                   ; slot X no longer held
     LDA #0
     STA HOLD
+    RTS
+
+; ---- a weapon put down (scrUseItem 123-145, each weapon's copy): no longer held, safe
+; 10 steps, xVel = (+-8, heavy +-4, + the player's xVel) * 0.4, yVel 0.5; no y - 2, no
+; wall nudge, no sound (the throw's down case has them) ----
+im_wput:
+    LDX HOLD
+    DEX
+    STX IMI
+    JSR im_release
+    JSR im_kind
+    LDY IMQK
+    LDA #8
+    LDX IKHV,Y
+    BEQ imwp_l
+    LDA #4
+imwp_l:
+    LDY PFACE                 ; facing left: -8 + xVel; right: 8 + xVel (8.8: MT0/MT1)
+    BNE imwp_r
+    STA MT2
+    LDA XVL
+    STA MT0
+    LDA XVH
+    SEC
+    SBC MT2
+    STA MT1
+    JMP imwp_s
+imwp_r:
+    CLC
+    ADC XVH
+    STA MT1
+    LDA XVL
+    STA MT0
+imwp_s:
+    LDA #2                    ; * 0.4
+    LDY #5
+    JSR vscale_mt
+    LDX IMI
+    LDA MP0
+    STA EVXL,X
+    LDA MP1
+    STA EVXH,X
+    LDA #128                  ; yVel 0.5
+    STA EVYL,X
+    LDA #0
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+    LDA ESTAT,X               ; safe, alarm[2] 10 (ESTAT bit 0, bits 1-4 the steps: as
+    AND #$E0                  ;   im_throw)
+    ORA #$15
+    STA ESTAT,X
     RTS
 
 ; ---- scrUseItem's last branch: the held item (slot HOLD - 1) thrown: 8 the way the
