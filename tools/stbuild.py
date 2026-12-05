@@ -713,11 +713,22 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
               ("sDamselLeft", 34, 0, 2, 1, 4, "oDamsel"),
               # (the shotgun: a shopkeeper's dropped; the shops' still ones are later)
               ("sShotgunRight", 37, 2, 4, 0, 2, None)]
+        # flags: bit 3 a weapon (scrUseItem's branches), bit 4 not re-made at the exit
+        # (scrHoldItem's list lacks it): G1 (tools/g1kinds.py)
+        import g1kinds
+        fl_extra = {3: 16, 9: 16, 10: 16, 11: 16, 13: 8}       # the bomb, bag, pile, box; the gun
+        ik = [(s, t, a, b, c, f | fl_extra.get(k, 0), o) for k, (s, t, a, b, c, f, o) in enumerate(ik)]
+        for o, t, l_, ts, oyy, w, eqf in g1kinds.KINDS[g1kinds.NEW_FIRST:]:
+            hv_ = int(o == "oJetpack")                          # (oItem: heavy held lower)
+            spr = g1kinds.sprite_of(o)
+            ik.append((spr, t, -4 if hv_ else 2, -2 if hv_ else 4, hv_, 8 if w else 16,
+                       o if o in A.sprites.thing_key else None))
+        assert len(ik) == 32
         rows = []
         for spr, ty, hy, hd, hv, fl, obj in ik:
             (ox, oy), (l, r, b, t) = sinfo2[spr]["origin"], sinfo2[spr]["bbox_lrbt"]
             h = (A.sprites.header(A.sprites.thing_key[obj]) if obj else
-                 A.sprites.header((spr, 0)) if ty == 37 else (0, 0, 0))
+                 A.sprites.header((spr, 0)) if (spr, 0) in A.sprites.placed else (0, 0, 0))
             rows.append((ox, oy, l - ox, r - ox, t - oy, b - oy, ty, hy, hd, hv, fl,
                          h[0], h[1], h[2]))
         for k, nm in enumerate(("IKOX", "IKOY", "IKX0", "IKX1", "IKY0", "IKY1", "IKT", "IKHY",
@@ -730,7 +741,13 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         igo = ([_lb.THING_CODE[n] for n in ("oRock", "oSkull", "oJar")] + [255, 255]
                + [_lb.THING_CODE[n] for n in ("oCrate", "oChest", "oLockedChest", "oKey")]
                + [_lb.THING_CODE[n] for n in ("oBombBag", "oRopePile", "oBombBox")]
-               + [_lb.THING_CODE["oDamsel"], _lb.THING_CODE["oShotgun"]])
+               + [_lb.THING_CODE["oDamsel"], _lb.THING_CODE["oShotgun"]]
+               + [_lb.THING_CODE.get(k[0], 255) for k in g1kinds.KINDS[g1kinds.NEW_FIRST:]])
+        # a slot type's kind (16-55; $FF none): im_kind, im_sload
+        tyk = [255] * 40
+        for k, row_ in enumerate(ik):
+            tyk[row_[1] - 16] = k
+        stab("TYK", tyk)
         igok = [0] * len(_lb.THINGS)
         for k, c in enumerate(igo):
             if c != 255:

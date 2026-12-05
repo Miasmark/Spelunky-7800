@@ -1841,3 +1841,11 @@ has shown that; the Pocket hasn't.
 - **On the Pocket:** look above and below the gun for stray pixels or a smear while it moves
   across zone lines. Clean: $80 is proved for the G1-10 frames and the later art.
 
+
+## Items in bricks are drawn on the cart (confirmed 2026-12-05, G1-2)
+
+A snapshot of seed 6 level 2's test cart (`--start 392,440`, frame 90; build/team/g1/
+brick_shot_g1_2.png) shows the machete inside its brick at 408,472, drawn over the brick.
+The original draws oItem and oTreasure at depth 101, behind bricks (depth 100), until the
+player has spectacles (oItem lines 43-44; the Udjat eye for treasure). The user's
+decision (docs/PLAN.md G1, D4): fixed with spectacles in G5. Gems in bricks are the same.

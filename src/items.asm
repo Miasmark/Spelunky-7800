@@ -25,7 +25,8 @@ IMBI       = $4F13
 IMN        = $4E29            ; (a loop's count)
 IMI        = $4E2A            ; (an entry's number)
 WHOAMAX    = 30               ; whoaTimerMax
-IKN        = 14               ; the item kinds (IK* tables; 12 the damsel, 13 the shotgun)
+IKN        = 32               ; the item kinds (IK* tables; 12 the damsel, 13 the shotgun,
+                              ;   14-31 G1's: tools/g1kinds.py; TYK: a slot type's kind)
 ECFL       = $4F20            ; (the caveman's flags, xVel's tenths, yVel's units: as in
 ECXS       = $4F40            ;   src/mines.asm)
 ECYL       = $4FC0
@@ -189,13 +190,13 @@ imu_hk:
 imu_k:
     LDA KPRS
     AND #K_I
-    BEQ imu_r
+    BEQ imu_r1
     LDA KPRS                  ; (the bomb this step: the chain's earlier branch)
     AND #K_A
     BEQ imu_t
     LDA KRAW
     AND #K_D
-    BNE imu_r
+    BNE imu_r1
 imu_t:
     JSR im_throw
     LDA #SN_THROW               ; (sound)
@@ -203,33 +204,52 @@ imu_t:
     LDX IMI                   ; (an enemy: its speeds in the caveman's units)
     LDA ETYP,X
     CMP #ET_BOMB
-    BCS imu_r
+    BCS imu_r1
     JMP im_enthr
+imu_r1:
+    RTS
 imu_free:
     LDA KPRS
     AND #K_I
-    BEQ imu_r
+    BEQ imu_r1
     LDA KRAW
     AND #K_D
-    BEQ imu_r
+    BEQ imu_r1
     JSR im_reach              ; (line 1479: an item's box in x - 8 .. x + 8, y .. y + 8)
     BCC imu_en
     JSR im_nearest            ; the nearest item (instance_nearest), if it can be held
-    BCC imu_r
+    BCC imu_r1
     JSR im_qsolid             ; (not in a solid)
-    BCS imu_r
+    BCS imu_r1
     LDA IMBI
     BMI imu_slot
     STA IMI                   ; a level thing (entry IMBI): its slot now
     JSR im_ptr
     JSR im_load
-    BCC imu_r
+    BCC imu_r1
+    LDA IMQK                  ; (until G1-9: goods of G1's kinds can't be had while the
+    CMP #14                   ;   shop deals)
+    BCC imu_cv
+    LDY #1
+    LDA (PTR2),Y
+    BEQ imu_cv
+    JSR im_shopok
+    BCC imu_cv
+    JMP imu_r
+imu_cv:
     JSR im_conv
     BCS imu_r
     JMP imu_hold
 imu_slot:
     AND #$7F
     TAX
+    LDA EFACE,X               ; (until G1-9: G1's kinds for sale can't be had)
+    BPL imu_hold
+    JSR im_kind               ; (X kept)
+    LDA IMQK
+    CMP #14
+    BCC imu_hold
+    JMP imu_r
 imu_hold:
     INX
     STX HOLD
@@ -808,12 +828,13 @@ im_kind:                      ; slot X's item kind: IMQK (0 rock, 1 skull, 2 jar
     LDY #5                    ;   bag, 10 rope pile, 11 bomb box); an enemy: 5 (heavy)
     CMP #ET_BOMB
     BCC imkd_f
-    LDY #IKN-1
-imkd_l:
-    CMP IKT,Y
-    BEQ imkd_f
-    DEY
-    BPL imkd_l
+    CMP #ET_BOMB+40           ; (TYK: the type's kind, 16-55; $FF or past it: 0)
+    BCS imkd_0
+    TAY
+    LDA TYK-ET_BOMB,Y
+    TAY
+    BPL imkd_f
+imkd_0:
     LDY #0
 imkd_f:
     STY IMQK
@@ -1216,12 +1237,17 @@ imay_p:
 
 im_sload:                     ; slot X an item (rock, skull, jar, bomb, arrow): IMQ,
     LDA ETYP,X                ;   carry set
-    LDY #IKN-1
-ims_l:
-    CMP IKT,Y
-    BEQ ims_f
-    DEY
-    BPL ims_l
+    CMP #ET_BOMB
+    BCC isl_no
+    CMP #ET_BOMB+40
+    BCS isl_no
+    TAY                       ; (TYK: the type's kind)
+    LDA TYK-ET_BOMB,Y
+    BMI isl_no
+    TAY
+    LDA ETYP,X
+    JMP ims_f
+isl_no:
     CLC
     RTS
 ims_f:

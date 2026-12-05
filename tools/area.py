@@ -389,7 +389,8 @@ class Sprites:
         self.late_keys = [("sBombArmed", 0), ("sBombArmed", 1)] + [
             ("sExplosion", k) for k in range(10)] + [
             ("sRopeEnd", 0), ("sRopeTop", 0), ("sRope", 0), ("sRope2", 0)] + [
-            ("sArrowRot", k) for k in range(8)] + PART_KEYS + SHOT_KEYS
+            ("sArrowRot", k) for k in range(8)] + PART_KEYS + SHOT_KEYS + [
+            ("sUdjatEye", 0)]                  # (G1: the Udjat eye, made in play)
         self.win_keys += PART_KEYS + SHOT_KEYS
         for key in self.late_keys:
             if key[0] == "sArrowRot":           # sArrowRight turned 45 * k degrees (image_angle)

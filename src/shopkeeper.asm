@@ -2834,8 +2834,8 @@ skth_n:
 ; EXC, EYC): the shop not dealing (no shopkeeper, a thief, a murderer; angered): free;
 ; else out of the shop's room (its x, y: the slot + 8, + its origin's y): the anger (a
 ; thief), free ----
-SKGOY:                          ; the goods' origin y: a bag, a pile, a box (31-33)
-    .byte 6,5,8
+SKGOY:                          ; the goods' origin y by type, 31-55: a bag, a pile, a box,
+    .byte 6,5,8,8,8,0,4,6,8,8,12,8,6,4,4,8,6,6,6,6,8,6,6,6,8 ;   (34-37 as ITOY), G1's kinds (38-55)
 sk_goods:
     LDA SKANG
     ORA SKCRIME

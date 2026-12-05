@@ -61,6 +61,15 @@ EQUIP = {"hasSpectacles": (0, 0), "hasGloves": (0, 1), "hasMitt": (0, 2),
 BY_OBJECT = {k[0]: n for n, k in enumerate(KINDS) if k[0]}
 
 
+def sprite_of(obj):
+    """an object's sprite (its .txt in the dump's objects)."""
+    import re
+    from pathlib import Path
+    t = (Path(__file__).resolve().parent.parent / "build" / "gmk" / "objects"
+         / f"{obj}.txt").read_text(errors="replace")
+    return re.search(r"^sprite (\S+)", t, re.M).group(1)
+
+
 def letters_by_object():
     """object -> the o field's letter (the twin's ITEM_LETTER)."""
     return {k[0]: k[2] for k in KINDS if k[0] and k[2]}

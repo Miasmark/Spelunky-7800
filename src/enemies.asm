@@ -45,6 +45,25 @@ EBURN      = $4D60            ; (EAL1) burning: steps left (oExplosion's 50): a 
 ET_GUN     = 37               ; a shotgun lying or flying (oShotgun: an item, kind 13)
 ET_BULLET  = 36               ; the shopkeeper's bullet (oBullet; src/shopkeeper.asm, bank 3;
                               ;   the slot keeps x - 4, as a thing's origin)
+ET_MATTOCK = 38               ; oMattock (kind 14: G1, tools/g1kinds.py)
+ET_JETPACK = 39               ; oJetpack (kind 15: G1, tools/g1kinds.py)
+ET_CAPE    = 40               ; oCapePickup (kind 16: G1, tools/g1kinds.py)
+ET_TELE    = 41               ; oTeleporter (kind 17: G1, tools/g1kinds.py)
+ET_GLOVES  = 42               ; oGloves (kind 18: G1, tools/g1kinds.py)
+ET_SPECS   = 43               ; oSpectacles (kind 19: G1, tools/g1kinds.py)
+ET_WEB     = 44               ; oWebCannon (kind 20: G1, tools/g1kinds.py)
+ET_PISTOL  = 45               ; oPistol (kind 21: G1, tools/g1kinds.py)
+ET_MITT    = 46               ; oMitt (kind 22: G1, tools/g1kinds.py)
+ET_PASTE   = 47               ; oPaste (kind 23: G1, tools/g1kinds.py)
+ET_SPRING  = 48               ; oSpringShoes (kind 24: G1, tools/g1kinds.py)
+ET_SPIKE   = 49               ; oSpikeShoes (kind 25: G1, tools/g1kinds.py)
+ET_MACHETE = 50               ; oMachete (kind 26: G1, tools/g1kinds.py)
+ET_BOW     = 51               ; oBow (kind 27: G1, tools/g1kinds.py)
+ET_COMPASS = 52               ; oCompass (kind 28: G1, tools/g1kinds.py)
+ET_PARA    = 53               ; oParaPickup (kind 29: G1, tools/g1kinds.py)
+ET_UDJAT   = 54               ; oUdjatEye (kind 30: G1, tools/g1kinds.py)
+ET_KAPALA  = 55               ; oKapala (kind 31: G1, tools/g1kinds.py)
+                              ; (56 the dice: G2; 57 the flare: darkness)
 ET_OTHER   = $FF              ; an enemy not ported yet: in the static table, skipped here
 
 ; the area's bank (src/mines.asm for the Mines): in during play, selected at reset (a
@@ -268,13 +287,13 @@ en_store:
 ; the types' bounds (setCollisionBounds): snake (2,0,14,16), bat (2,2,14,14),
 ; hanging spider (4,0,12,12), spider (1,5,15,16)
 ETBL:
-    .byte 0,2,2,4,1,2,0,2,4,2,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,4,2,2,2,4,2,2,2,4,0,2,4
+    .byte 0,2,2,4,1,2,0,2,4,2,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,4,2,2,2,4,2,2,2,4,0,2,4,4,3,2,4,2,2,4,4,2,2,2,2,4,4,2,2,2,2
 ETBT:
-    .byte 0,0,2,0,5,0,0,16,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,8,8,6,4,4,0,6,4,0,2,0
+    .byte 0,0,2,0,5,0,0,16,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,8,8,6,4,4,0,6,4,0,2,0,0,3,2,8,2,0,0,0,2,4,0,0,2,4,0,0,0,2
 ETBR:
-    .byte 0,14,14,12,15,14,32,30,12,14,0,0,0,0,0,0,8,0,8,8,4,8,15,8,8,8,12,14,14,14,12,14,14,14,12,0,6,12
+    .byte 0,14,14,12,15,14,32,30,12,14,0,0,0,0,0,0,8,0,8,8,4,8,15,8,8,8,12,14,14,14,12,14,14,14,12,0,6,12,12,13,14,12,14,14,12,12,14,14,14,14,12,12,14,14,14,14
 ETBB:
-    .byte 0,16,14,12,16,16,16,32,12,16,0,0,0,0,0,0,8,0,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,0,6,8
+    .byte 0,16,14,12,16,16,16,32,12,16,0,0,0,0,0,0,8,0,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,0,6,8,12,16,14,16,16,12,8,8,16,12,12,12,10,12,12,12,12,16
 ; (the types' activation boxes and oLevel's activation: src/mines2.asm, lv_step)
 
 ; ---- the push blocks an in-view enemy could have near (blk_near's 40 about its middle):
