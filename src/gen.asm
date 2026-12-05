@@ -59,6 +59,10 @@ GRY        = $7E60
 GPX        = $7E61
 GPY        = $7E62
 GD         = $7E63            ; d
+GPKIL      = $7E69            ; gsol_pack: the entry read, the entries kept (16 bits each)
+GPKIH      = $7E6A
+GPKWL      = $7E6B
+GPKWH      = $7E6C
 GSTART     = $7E64            ; startRoomX (startRoomY is 0)
 GENDX      = $7E65            ; endRoomX, endRoomY
 GENDY      = $7E66
@@ -468,11 +472,10 @@ gcell:                        ; GPTR = the address of cell (GCX, GCY) in GGRID; 
     RTS
 
 gsol_add:                     ; the cell at GPTR (in GGRID) joins the solids' list
-    LDA GNSOLH                ; (full: stop)
-    CMP #>SOLMAX
+    JSR gsol_full             ; (full: the destroyed ones out; still full: stop)
     BCC gsa_ok
-    LDA GNSOL
-    CMP #<SOLMAX
+    JSR gsol_pack
+    JSR gsol_full
     BCC gsa_ok
     BRK
 gsa_ok:
@@ -499,6 +502,103 @@ gsa_ok:
     BNE gsa_d
     INC GNSOLH
 gsa_d:
+    RTS
+gsol_full:                    ; carry set: SOLMAX entries made
+    LDA GNSOLH
+    CMP #>SOLMAX
+    BNE gsf_r
+    LDA GNSOL
+    CMP #<SOLMAX
+gsf_r:
+    RTS
+gsol_pack:                    ; the destroyed entries ($FF x) out of GSOL, the order kept;
+    LDA GPTR                  ;   the loops' places follow: ESI (the one being worked
+    PHA                       ;   on: the kept ones up to it, less 1) and ENS (a bound:
+    LDA GPTR+1                ;   the kept ones before it)
+    PHA
+    LDA #<GSOL                ; GPT2 reads, GPTR writes
+    STA GPT2
+    STA GPTR
+    LDA #>GSOL
+    STA GPT2+1
+    STA GPTR+1
+    LDA #0
+    STA GPKIL
+    STA GPKIH
+    STA GPKWL
+    STA GPKWH
+gpk_l:
+    LDA GPKIL                 ; ENS at this entry: the kept ones before it
+    CMP ENSL
+    BNE gpk_1
+    LDA GPKIH
+    CMP ENSH
+    BNE gpk_1
+    LDA GPKWL
+    STA ENSL
+    LDA GPKWH
+    STA ENSH
+gpk_1:
+    LDA GPKIL                 ; all read?
+    CMP GNSOL
+    BNE gpk_2
+    LDA GPKIH
+    CMP GNSOLH
+    BEQ gpk_d
+gpk_2:
+    LDY #0
+    LDA (GPT2),Y
+    CMP #$FF
+    BEQ gpk_3
+    STA (GPTR),Y              ; kept
+    INY
+    LDA (GPT2),Y
+    STA (GPTR),Y
+    LDA GPTR
+    CLC
+    ADC #2
+    STA GPTR
+    BCC gpk_w
+    INC GPTR+1
+gpk_w:
+    INC GPKWL
+    BNE gpk_3
+    INC GPKWH
+gpk_3:
+    LDA GPKIL                 ; ESI this entry: the kept ones so far, less 1
+    CMP ESIL
+    BNE gpk_4
+    LDA GPKIH
+    CMP ESIH
+    BNE gpk_4
+    LDA GPKWL
+    SEC
+    SBC #1
+    STA ESIL
+    LDA GPKWH
+    SBC #0
+    STA ESIH
+gpk_4:
+    LDA GPT2
+    CLC
+    ADC #2
+    STA GPT2
+    BCC gpk_i
+    INC GPT2+1
+gpk_i:
+    INC GPKIL
+    BNE gpk_l
+    INC GPKIH
+    JMP gpk_l
+gpk_d:
+    LDA GPKWL
+    STA GNSOL
+    LDA GPKWH
+    STA GNSOLH
+    PLA
+    STA GPTR+1
+    PLA
+    STA GPTR
     RTS
 
 ; ---- oBrick at (GCX, GCY): its create event's rolls; GVAR = its sprite ----

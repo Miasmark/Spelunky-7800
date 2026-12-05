@@ -1695,6 +1695,7 @@ skb_yp:
 sk_bcol:
     LDA #0
     STA SKBUL
+    JSR sk_sgs                  ; (the level's still shotguns first: older than the slots)
     LDX #0
 skc_l:
     CPX NEN
@@ -1937,6 +1938,170 @@ IMQXH      = $4F0D
 IMQYL      = $4F0E
 IMQYH      = $4F0F
 IMQK       = $4F10
+
+IMI        = $4E2A            ; (src/items.asm's: an entry's number, im_conv's)
+
+; ---- a still shotgun (a GOFF thing not moved: a shop's, the ash grave's) and an angry
+; gunless shopkeeper (oShopkeeper's collision with oShotgun: every shotgun): his box
+; (x .. x+15 by y .. y+15) meeting the gun's (x-6 .. x+6 by y-3 .. y+3: sShotgunRight's
+; about its place) makes it his: the thing made a slot and gone. SGNONE set: none left ----
+sk_sgs:
+    LDA SGNONE
+    BNE sgs_r
+    LDY #0
+sgs_k:
+    CPY NEN
+    BCS sgs_r
+    LDA ETYP,Y
+    CMP #ET_SHOP
+    BNE sgs_kn
+    LDA EHP,Y                   ; hp > 0, ATTACK, no gun
+    BEQ sgs_kn
+    BMI sgs_kn
+    LDA ESTAT,Y
+    CMP #SK_ATTACK
+    BNE sgs_kn
+    LDA ECFL,Y
+    BMI sgs_kn
+    STY SGK
+    JSR sgs_walk
+    LDY SGK
+    LDA SGNONE                  ; (still shotguns left for him: this pass again next step)
+    BNE sgs_kn
+    LDA #1
+    STA SKBUL
+sgs_kn:
+    INY
+    JMP sgs_k
+sgs_r:
+    RTS
+sgs_walk:
+    LDA PTR2                    ; (PTR2 kept for the caller)
+    PHA
+    LDA PTR2+1
+    PHA
+    LDA #<GOFF
+    STA PTR2
+    LDA #>GOFF
+    STA PTR2+1
+    LDA #1                      ; (none seen yet)
+    STA SGNONE
+    LDA #0
+    STA IMI
+sgw_l:
+    LDA IMI
+    CMP GNOFF
+    BCC sgw_go
+    JMP sgw_d
+sgw_go:
+    LDY #0
+    LDA (PTR2),Y
+    CMP #GO_SHOTGUN
+    BNE sgw_n0
+    LDA #0
+    STA SGNONE
+    LDY #2                      ; D = 16 cx + dx - his x, in -6 .. 21
+    LDA #4                      ;   (A: the offset's index)
+    JSR sgw_pix
+    LDX SGK
+    SEC
+    SBC EXL,X
+    STA SKT0
+    TYA
+    SBC EXH,X
+    TAY
+    LDA SKT0
+    CLC
+    ADC #6
+    BCC sgw_x1
+    INY
+sgw_x1:
+    CPY #0
+    BNE sgw_n0
+    CMP #28
+    BCS sgw_n0
+    JMP sgw_yt
+sgw_n0:
+    JMP sgw_n
+sgw_yt:
+    LDY #3                      ; E = 16 cy + dy - his y, in -3 .. 18
+    LDA #5
+    JSR sgw_pix
+    LDX SGK
+    SEC
+    SBC EYL,X
+    STA SKT0
+    TYA
+    SBC EYH,X
+    TAY
+    LDA SKT0
+    CLC
+    ADC #3
+    BCC sgw_y1
+    INY
+sgw_y1:
+    CPY #0
+    BNE sgw_n
+    CMP #22
+    BCS sgw_n
+    LDA #SH_IMCVP               ; the thing made a slot (X; none free: not yet, the next
+    JSR th_call                 ;   step again), then his: hasGun, the slot gone
+    BCS sgw_d
+    TXA
+    PHA
+    LDX SGK
+    LDA ECFL,X
+    ORA #SKF_GUN
+    STA ECFL,X
+    PLA
+    TAX
+    LDA #SH_IMGONE
+    JSR th_call
+    JMP sgw_d
+sgw_n:
+    LDA PTR2
+    CLC
+    ADC #6
+    STA PTR2
+    BCC sgw_c
+    INC PTR2+1
+sgw_c:
+    INC IMI
+    JMP sgw_l
+sgw_d:
+    PLA
+    STA PTR2+1
+    PLA
+    STA PTR2
+    RTS
+sgw_pix:                        ; 16 (PTR2),Y + (PTR2),A (signed): A low, Y high
+    PHA
+    LDA (PTR2),Y
+    STA SKT0
+    LDA #0
+    STA SKT1
+    ASL SKT0
+    ROL SKT1
+    ASL SKT0
+    ROL SKT1
+    ASL SKT0
+    ROL SKT1
+    ASL SKT0
+    ROL SKT1
+    PLA
+    TAY
+    LDA (PTR2),Y
+    LDY SKT1
+    ORA #0
+    BPL sgp_p
+    DEY
+sgp_p:
+    CLC
+    ADC SKT0
+    BCC sgp_r
+    INY
+sgp_r:
+    RTS
 
 ; ---- a gun (slot EK) and the shopkeeper (oShopkeeper's collision with oShotgun): hp
 ; left, attacking, no gun, his box (x .. x + 15 by y .. y + 15: sShopRunLeft's) meeting

@@ -1664,3 +1664,134 @@ calls; the original's 5,572nd call is oBlock's at 496,384; one cell differs (29,
 original a push block), the solids 788 against 789 from the 720th, 75 cells, and the
 extras. The build from before G0 (the worktree at 5112cda) gives the same. Not yet
 looked into; queued in docs/PLAN.md's G0.
+
+- **The cause** (a scout agent, build/team/g0x): the solids' list (GSOL, `SOLMAX` 800)
+  was full and `gsol_add` stopped at its BRK (gencmp prints "the cart reached a part not
+  ported yet (BRK)"; GDONE $EE). GSOL keeps every solid made, a destroyed one as a dead
+  entry (x $FF): the traps' and the push blocks' blocks (ge_traps, gen_blocks) are
+  destroyed and made again. 800 entries, 12 dead, 788 live; the 801st is the push block
+  at 29,28. The original's live solids peak at 789 over 60 seeds each of levels 2-4
+  (731 on level 1); only the dead entries pass 800. GOFF follows GSOL at $7A40, so the
+  cap can't grow.
+- **The fix** (build/harness/patch_g0f_pack.py, the agent's patch_pack.py): when full,
+  `gsol_pack` takes the dead entries out in place, the order kept, and moves the loops'
+  places (ESI: the kept ones up to it, less 1; ENS: the kept ones before it); still
+  full: the BRK. Its counters at $7E69-$7E6C (generator only). Bank 5 +196 (15,196).
+  Checked: gencmp level 2 x 40 from 0x12345678, 40 of 40 (39 before); level 1 x 10;
+  level 2 dark x 10 from 0x2ca7e1a7; a stress build packing on every add (so the loop
+  places move inside ge_traps and gen_blocks): level 2 x 40, level 1 x 20, level 3 x 10.
+  The margin to a level needing 801 live solids is 11.
+
+## oLevel's player region for the slots, the cells, the traps and the push blocks (2026-12-04)
+
+The G0 review found the region (x-16 .. 2x by y-16 .. 2y, above); the flare crate took it
+first. A scout agent (build/team/g0x: allcases.py, pr.py, scan.py) ran the twin with the
+player's call on and off (build/harness/pregion.py) over all 89 regression runs and new
+spots:
+- **No enemy steps because of it:** every enemy's step has its own view test (the view
+  +-20, the giant spider +-32, oEnemy's `active` the caveman needs), tighter than +-96.
+  In 3 regression runs it woke a snake that stayed still.
+- **It matters through three things with no view test:** a jar or skull whose box crosses
+  2y wakes while its floor below stays asleep, and sinks into it (b_batlr from step 204;
+  seed 39 `--start 392,248`; seed 102 `--start 312,40`; seed 39 `--start 248,88`, where
+  the floor is a push block at 480,176); the damsel's counter runs and she yells (seed 17
+  level 2 `--start 344,232`, "HELP!" at step 208); an arrow trap fires on a snake that has
+  never stepped (its create's xVel 2.5 counts as moving: seed 160 `--start 392,248`,
+  seed 106, seed 12 level 2, seed 47, seed 73 level 2 dark).
+- **Built** (build/harness/patch_g0d.py, g0e.py, g0g.py; bank 4, RAM the generator's
+  $7ED9-$7EE7):
+  - `lv_preg` (each step, in `lv_step` after the player's step): PX0..PX1 by PY0..PY1,
+    its cells PCLO..PRHI, LVPF (it reaches past the view's region: else it lies inside,
+    the player being on the screen), LVPC (its cells changed);
+  - the slots: one outside the view's region is tested against the player's (`lva_pl`);
+  - the cells: `nb_edge` empties a cell outside both (`nb_fill` already calls it for any
+    cell not inside the view's);
+  - the traps: a trap or trigger box outside both (`lvt_pc`, `lvt_pb`); `lv_traps` and the
+    neighbourhoods run again when LVPC is set, as when the view moves;
+  - the foot: `lv_pfoot` puts the player's region's last row into the loose re-check, after
+    the view's foot and never on the level's first step (every cell is active then, so
+    the re-check found the floor and the event was lost: the first try);
+  - the push blocks: BKV bit 7 marks one asleep (`lv_bkact`, at `lvs_nb`), and `blk_near`
+    leaves it out (the fixed bank, +5). This was missing for the view's region too.
+- **A hang on the way:** `lva_on` fell into `lva_yo`, which now jumps to the player's test,
+  so a slot in both regions looped (69 of 81 regression runs timed out). `lva_on` now
+  jumps to the next slot.
+- **Checked:** the trap (seed 160) and the damsel (seed 17, 220 steps) match every step;
+  the jars fall 2-3 steps late and come to rest where the original's do (the edge's known
+  timing: the cart decides with this step's activity); b_bat now matches every step
+  (O14: items from step 192); b_batlr differs on 43 steps (O14 44), all a pixel at the
+  edge. Seed 102's jar at 88,330 ends at 342 against 340 on the committed build too (the
+  view's foot, older).
+- **Room:** bank 4 13,586 (2,798 free); the fixed bank $F7B2.
+
+## An angry gunless shopkeeper takes a shop's shotgun (2026-12-04, G0 sk-shop-gun)
+
+- **The original:** oShopkeeper's collision with oShotgun (hp > 0, ATTACK, no gun) takes
+  any shotgun: a slot dropped, or a shop's still one for sale. The cart's `skc_gun` saw
+  only the gun slots (the G0 review's finding, older than G0).
+- **Now** (build/harness/patch_g0h.py; bank 3 +302): `sk_sgs`, first in `sk_bcol` (the
+  level's things are older than any slot), walks the still shotguns (GOFF entries of
+  GO_SHOTGUN, not moved) for each angry gunless shopkeeper; one meeting his box (x - hx
+  in -6 .. 21, y - hy in -3 .. 18: `skc_gun`'s test moved to the thing's place) is his:
+  made a slot (SH_IMCVP) and gone (SH_IMGONE), as `skg_hit` does. SGNONE ($7EE8, reset
+  in `fl_init`) says the level has none left, so the walk stops; while there are and such
+  a shopkeeper exists, `sk_sgs` keeps SKBUL set so `sk_bcol` keeps running (it runs only
+  while SKBUL says bullets or guns exist; `sk_gun`'s drop sets it). GO_SHOTGUN is now
+  among the generator's names every bank gets (stbuild's `want`).
+- **Test:** seed 87 level 2 (scan: build/team/g0x/sgscan.py, a Weapon shop's shotgun at
+  232,124 beside the shopkeeper at 208,112): whipped, then his gun taken at step 30 on
+  both sides (`MUR_WHAT=nogun MUR_STEP=30` with murtwin.py / murcart.lua, which also sets
+  SKBUL as a drop would). Tag g0sgun: every step matches; the shotgun goes at step 30.
+  Before the SKBUL change the cart never ran the pass after the injection.
+
+## The player region's cost, and the second review (2026-12-05)
+
+- **The cost, measured** (build/harness/headroom.py over the regression's runs against
+  build/o1/headroom_o14.txt, the same 89 runs): the first build of the region work cost
+  the runs' medians 893 cycles and added 453 late steps (6,018 -> 6,471 of 21,803).
+  - `--nodma` profiles (playercmp's `--prof` build, phases.txt by MARK) of b_batlr against
+    the 007c128 worktree: phase 30 (`en_step`) 21,835 -> 28,762 a step. Mark 125 (type 25,
+    a skull: 100 + type) ran 201 times instead of once, about 3,400 cycles each: the skull
+    at 647,248 is active through the player's region, as in the original, and the jar's
+    and skull's step has no at-rest shortcut. That cost is the original's behaviour at the
+    cart's price; a shortcut for them is queued (docs/PLAN.md, opt-jar-rest).
+  - Trimmed (patch_g0i.py, g0j.py, g0k.py): the cells only when the player moved or LVPF
+    changed; the player's change redoes the traps, the push blocks and the
+    neighbourhoods, not the push block candidates; push blocks by cells (a block at rest on
+    the grid meets a region exactly when its cell is in the region's cells), only when
+    those change; the slots' second test only for those failing the view's to the right or
+    below; the foot's re-check only for a moved foot row or new columns: the runs'
+    medians -453, late steps +229 (6,247). After the review's fixes (below): -565, late
+    steps +280 (6,298 of 21,803; build/o1/headroom_g0l.txt), about 1.3 points.
+- **The second review** (build/harness/g0x.diff, three lenses, every finding checked by a
+  refuter; nine findings, all confirmed, several the same) and the fixes
+  (build/harness/patch_g0l.py):
+  1. `sk_sgs` set hasGun before making the shotgun a slot; with all 32 slots taken the
+     shotgun stayed on the level as well. hasGun now follows a made slot.
+  2. LVPC missed the region's left and top cells (PCLO, PRLO), which below or right of
+     the view's region only the player's region holds; and the traps' box test is by
+     pixels, so a move inside the camera's dead zone could leave a trap box's flag stale.
+     PCLO and PRLO now count, and while LVPF is set a move of the player redoes the traps
+     and the off-grid push blocks (LVPM).
+  3. **LSTEP wraps to 0 every 2000 steps** (the level's time, older): every "level's first
+     step" test fired again about every 66 seconds, waking every skull, jar and the
+     damsel for a step and every cell. lv_step's tests now use LVF1, set in `fl_init` and
+     cleared at the end of lv_step. Other readers of LSTEP as a time (the big gems' 20
+     steps, things.asm) are unchanged: they compare with 20, so a wrap shows only at
+     2000 + 20 (older; noted).
+  4. When the region drew back inside the view's (LVPF 1 -> 0) in the same step its foot
+     left row ARHI + 1, row ARHI wasn't re-checked: `lv_pfoot` now re-checks it over
+     PCLO .. PCHI.
+  5. Push blocks can rest off the grid (pushed part-way, or stopped by gravity leaving the
+     view): those are tested by pixels (`lvb_px`), again on any step the view or the
+     player moved while there are any (`lv_bkoff`; NBOFF counted when ENVG changes).
+  6. oLevel activates oExplosion and the ropes every step wherever they are (older): ET_EXPL
+     and ET_ROPE slots are now always active.
+- **RAM** (all the generator's work bytes, used only by src/gen.asm): $7E50 LVF1, $7E56
+  NBOFF, $7E57 LENVG, $7E58 LVPM, $7ED9-$7EEF (the region, LVPC, LVPP, SGNONE, SGK, LAC0-3,
+  LPCO, LVPE), and gsol_pack's $7E69-$7E6C.
+- **Checked:** the full regression (build/runs/fullreg_g0l.txt) matches the run before the
+  fixes but for dmexa's count of steps compared (104, not 103; its difference is O14's);
+  gencmp level 2 x 40: 40 of 40. Room: bank 4 14,114 (2,270 free), bank 3 11,141 (5,243),
+  the fixed bank $F7B2, bank 5 15,196.
+

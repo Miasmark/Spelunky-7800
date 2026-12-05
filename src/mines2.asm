@@ -3546,9 +3546,10 @@ lv_step:
     LDA OVYH
     SBC #0
     STA IVYH
-    LDA LSTEPL                  ; the level's first step: every cell (the original's
-    ORA LSTEPH                  ;   things made before oLevel step before its first
-    BNE lvs_ft                  ;   deactivation); the next sets the region's
+    JSR lv_preg                 ; oLevel's player region (x-16 .. 2x by y-16 .. 2y)
+    LDA LVF1                    ; the level's first step: every cell (the original's
+    BEQ lvs_ft                  ;   things made before oLevel step before its first
+                                ;   deactivation); the next sets the region's
     JSR lv_all
     LDA OVYL
     EOR #$FF
@@ -3561,6 +3562,20 @@ lvs_ft:
     LDA VXL
     CMP LVX
     BNE lvs_mv
+    LDA LVPC                    ; the view unmoved, the player's region's cells moved: the
+    BEQ lvs_a0                  ;   traps, the push blocks and the neighbourhoods again
+    JSR lv_traps                ;   (not the push block candidates: the view's)
+    JSR lv_bkact
+    LDA #$FF
+    STA NBCX
+    JMP lvs_act
+lvs_a0:
+    LDA LVPM                    ; only the player moved: the traps' boxes (by pixels) and
+    AND LVPF                    ;   the push blocks off the grid, against his region
+    BEQ lvs_a1
+    JSR lv_traps
+    JSR lv_bkoff
+lvs_a1:
     JMP lvs_act
 lvs_mv:
     LDA VXL
@@ -3593,6 +3608,8 @@ lvs_mv:
     TXA
     JSR lv_cell
     STA ARHI
+    JSR lv_bkac                 ; (the push blocks again if the cells changed; off the grid:
+    JSR lv_bkoff                ;   by pixels, every time the view moves)
     LDA OVYL                    ; the view's y moved: the row above the region's foot
     CMP LVOY                    ;   into the loose re-check (a thing there may have
     BEQ lvs_tr                  ;   its floor outside the region: it falls); a blast's
@@ -3630,6 +3647,7 @@ lvs_nb:
     LDA ENVG                    ; the push block candidates made again (VBV = ENVG is
     STA VBV                     ;   never ENVG + 1, even at $FF)
 lvs_act:
+    JSR lv_pfoot
     JSR fl_act
     LDX #0
     JMP lva_l
@@ -3638,6 +3656,8 @@ lva_skip:
 lva_l:
     CPX NEN
     BCC lva_one
+    LDA #0                      ; (the level's first step done)
+    STA LVF1
     RTS
 lva_one:
     LDA #0
@@ -3646,6 +3666,10 @@ lva_one:
     BEQ lva_skip
     CPY #ET_OTHER
     BEQ lva_skip
+    CPY #ET_EXPL                ; an explosion, a thrown rope: always (oLevel activates
+    BEQ lva_ex                  ;   oExplosion and the ropes every step)
+    CPY #ET_ROPE
+    BEQ lva_ex
     CPY #ET_DAMSEL              ; a skull, a jar or the damsel on the level's first step:
     BEQ lva_s0                  ;   active wherever it is
     CPY #ET_SKULL
@@ -3653,9 +3677,10 @@ lva_one:
     CPY #ET_JAR+1
     BCS lva_reg
 lva_s0:
-    LDA LSTEPL
-    ORA LSTEPH
-    BEQ lva_on
+    LDA LVF1
+    BEQ lva_reg
+lva_ex:
+    JMP lva_on
 lva_reg:
     LDA EXL,X                   ; D = x - (VX - 96): 0 .. 255 in; 256 .. 511 in if
     SEC                         ;   D + left < 512; -256 .. -1 in if D + right > 0
@@ -3670,15 +3695,19 @@ lva_reg:
     CLC
     ADC ETAX,Y
     BCC lva_y
-    BCS lva_skip
+    BCS lva_pl
 lva_xn:
-    CMP #$FF
-    BNE lva_skip
+    CMP #$FF                    ; (left of the view's region: not in the player's either;
+    BEQ lva_xm                  ;   right of it: maybe)
+    CMP #$80
+    BCS lva_sk
+    BCC lva_pl
+lva_xm:
     LDA ET0
     CLC
     ADC ETAR,Y
-    BCC lva_skip
-    BEQ lva_skip
+    BCC lva_sk
+    BEQ lva_sk
 lva_y:
     LDA EYL,X                   ; D = y - (OVY - 96): 0 .. 255 in; 256 .. 431 in if
     SEC                         ;   D + top < 432; -256 .. -1 in if D + bottom > 0
@@ -3697,17 +3726,81 @@ lva_y:
     BCS lva_yo
     BCC lva_on
 lva_yn:
-    CMP #$FF
-    BNE lva_yo
+    CMP #$FF                    ; (above: not in the player's either; below: maybe)
+    BEQ lva_ym
+    CMP #$80
+    BCS lva_sk
+    BCC lva_yo
+lva_ym:
     LDA ET0
     CLC
     ADC ETAB,Y
-    BCC lva_yo
-    BEQ lva_yo
+    BCC lva_sk
+    BEQ lva_sk
 lva_on:
     LDA #1
     STA EACT,X
+lva_sk:
+    JMP lva_skip                ; (on: the next slot; lva_on fell into lva_yo before)
 lva_yo:
+    JMP lva_pl
+lva_pl:                         ; outside the view's region: the player's (LVPF: past it)
+    LDA LVPF
+    BEQ lva_pn
+    LDA EXL,X                   ; left (x + ETAX) < 2 PX
+    CLC
+    ADC ETAX,Y
+    STA ET0
+    LDA EXH,X
+    ADC #0
+    CMP PX1H
+    BCC lva_p1
+    BNE lva_pn
+    LDA ET0
+    CMP PX1L
+    BCS lva_pn
+lva_p1:
+    LDA EXL,X                   ; PX - 16 < right (x + ETAR)
+    CLC
+    ADC ETAR,Y
+    STA ET0
+    LDA EXH,X
+    ADC #0
+    CMP PX0H
+    BCC lva_pn
+    BNE lva_p2
+    LDA PX0L
+    CMP ET0
+    BCS lva_pn
+lva_p2:
+    LDA EYL,X                   ; top (y + ETAY) < 2 PY
+    CLC
+    ADC ETAY,Y
+    STA ET0
+    LDA EYH,X
+    ADC #0
+    CMP PY1H
+    BCC lva_p3
+    BNE lva_pn
+    LDA ET0
+    CMP PY1L
+    BCS lva_pn
+lva_p3:
+    LDA EYL,X                   ; PY - 16 < bottom (y + ETAB)
+    CLC
+    ADC ETAB,Y
+    STA ET0
+    LDA EYH,X
+    ADC #0
+    CMP PY0H
+    BCC lva_pn
+    BNE lva_p4
+    LDA PY0L
+    CMP ET0
+    BCS lva_pn
+lva_p4:
+    JMP lva_on
+lva_pn:
     JMP lva_skip
 
 ; ---- the flare crate (W1): active for the next step's alarm phase if its box meets the
@@ -3814,8 +3907,12 @@ fla_pl:                         ; the player's region: left < 2 PX and PX - 16 <
 ; alarm[0] 1 (oFlareCrate's create event), active (made before oLevel), its box's corner
 ; (x - 7, y - 6); none: FLAL 0 ----
 fl_init:
+    LDA #1                      ; (lv_step: the level's first step to come)
+    STA LVF1
     LDA #0
     STA FLAL
+    STA NBOFF
+    STA SGNONE                  ; (bank 3's sk_sgs: still shotguns to look for)
     LDA #1
     STA FLACT
     JSR w4_first
@@ -3878,7 +3975,469 @@ flpa_p:
     STA FLT1
     RTS
 
+; ---- oLevel's player region: PX0 = PX - 16, PX1 = 2 PX (and y); LVPF set if it reaches
+; past the view's (2 PX > VX - 96 + 512 or 2 PY > OVY - 96 + 432: its left and top are
+; inside, the player being on the screen); its cells (a cell meets it: PX0 >> 4 ..
+; (PX1 - 1) >> 4) when the player moved or LVPF changed, and not while it lies inside the
+; view's region; LVPC set if its right or bottom cells or LVPF changed ----
+lv_preg:
+    LDA LVPF                    ; (the last step's, for a moment)
+    STA LVPC
+    LDA PXL
+    SEC
+    SBC #16
+    TAY
+    EOR PX0L
+    STA ET1                     ; (ET1: the player moved)
+    STY PX0L
+    LDA PXH
+    SBC #0
+    TAY
+    EOR PX0H
+    ORA ET1
+    STA ET1
+    STY PX0H
+    LDA PYL
+    SEC
+    SBC #16
+    TAY
+    EOR PY0L
+    ORA ET1
+    STA ET1
+    STY PY0L
+    LDA PYH
+    SBC #0
+    TAY
+    EOR PY0H
+    ORA ET1
+    STA ET1
+    STY PY0H
+    LDA ET1                     ; (LVPM: 0 or 1)
+    BEQ lvp_m0
+    LDA #1
+lvp_m0:
+    STA LVPM
+    LDA PXL
+    ASL A
+    STA PX1L
+    LDA PXH
+    ROL A
+    STA PX1H
+    LDA PYL
+    ASL A
+    STA PY1L
+    LDA PYH
+    ROL A
+    STA PY1H
+    LDY #0                      ; LVPF: 2 PX - (VX - 96) > 512, or 2 PY - (OVY - 96) > 432
+    LDA PX1L
+    SEC
+    SBC AXBL
+    STA ET0
+    LDA PX1H
+    SBC AXBH
+    CMP #2
+    BCC lvp_y
+    BNE lvp_on
+    LDA ET0
+    BNE lvp_on
+lvp_y:
+    LDA PY1L
+    SEC
+    SBC AYBL
+    STA ET0
+    LDA PY1H
+    SBC AYBH
+    CMP #1
+    BCC lvp_f
+    BNE lvp_on
+    LDA ET0
+    CMP #$B1
+    BCC lvp_f
+lvp_on:
+    INY
+lvp_f:
+    STY LVPF
+    TYA                         ; inside the view's region now and before: nothing to do
+    ORA LVPC
+    BNE lvp_nz
+    JMP lvp_0
+lvp_nz:
+    TYA
+    EOR LVPC
+    STA LVPC                    ; (LVPC: LVPF changed; then its foot's whole row)
+    BEQ lvp_m
+    LDA LVPE
+    ORA #1
+    STA LVPE
+    BNE lvp_c
+lvp_m:
+    LDA ET1                     ; the player unmoved: as it was
+    BNE lvp_c
+    JMP lvp_4
+lvp_c:
+    LDA PX0L
+    LDY PX0H
+    JSR lv_cell
+    CMP PCLO
+    BEQ lvp_c1
+    STA PCLO
+    INC LVPC
+lvp_c1:
+    LDY PX1H                    ; (2 PX - 1)
+    LDA PX1L
+    SEC
+    SBC #1
+    BCS lvp_1b
+    DEY
+lvp_1b:
+    JSR lv_cell
+    CMP PCHI
+    BEQ lvp_2
+    BCC lvp_1s                  ; (grew: its foot's new columns, from the first old one)
+    PHA
+    LDA LVPE
+    AND #2
+    BNE lvp_1k
+    LDA PCHI
+    STA LPCO
+    LDA LVPE
+    ORA #2
+    STA LVPE
+lvp_1k:
+    PLA
+lvp_1s:
+    STA PCHI
+    INC LVPC
+lvp_2:
+    LDA PY0L
+    LDY PY0H
+    JSR lv_cell
+    CMP PRLO
+    BEQ lvp_c2
+    STA PRLO
+    INC LVPC
+    LDA LVPE                    ; (its top row moved: a row's floor may have gone, re-check
+    ORA #1                      ;   its foot's whole row: cheap and exact enough)
+    STA LVPE
+lvp_c2:
+    LDY PY1H
+    LDA PY1L
+    SEC
+    SBC #1
+    BCS lvp_3b
+    DEY
+lvp_3b:
+    JSR lv_cell
+    CMP PRHI
+    BEQ lvp_4
+    STA PRHI
+    INC LVPC
+    LDA LVPE                    ; (the foot row moved: its whole row)
+    ORA #1
+    STA LVPE
+    JMP lvp_4
+lvp_0:
+    STA LVPC
+lvp_4:
+    LDA LVPC                    ; (its foot: lv_pfoot, at the step's activation)
+    ORA LVPP
+    STA LVPP
+    RTS
+
+; ---- the player's region's foot (row PRHI, columns PCLO .. PCHI) into the loose re-check
+; when its cells changed (LVPP), past the view's foot: a jar there may have its floor
+; asleep (it falls). After the view's foot (lvs_mv), which goes first as before; not on
+; the level's first step (every cell active: the re-check would find the floor); a
+; blast's or the view's cells waiting: the next step ----
+lv_pfoot:
+    LDA LVPP
+    BEQ lvp_r
+    LDA LVF1                    ; (not on the level's first step: every cell is active)
+    BNE lvp_r
+    LDX BRX0                    ; (a blast's or the view's cells waiting: the next step)
+    INX
+    BNE lvp_r
+    STX LVPP
+    LDA LVPF
+    BNE lvpf_1
+    LDA LVPE                    ; inside the view's region now: if it just drew back (bit 0),
+    LSR A                       ;   row ARHI over PCLO .. PCHI (their floor below may have
+    BCC lvpf_d                  ;   gone to sleep)
+    LDA ARHI
+    JMP lvpf_row
+lvpf_1:
+    LDA LVPE                    ; the whole row, the new columns, or nothing
+    LSR A
+    BCS lvpf_w
+    LSR A
+    BCC lvpf_d
+    LDX LPCO
+    INX
+    STX BRX0
+    JMP lvpf_r
+lvpf_w:
+    LDA PRHI
+lvpf_row:
+    STA BRY0
+    STA BRY1
+    LDA PCLO
+    STA BRX0
+    JMP lvpf_s
+lvpf_r:
+    LDA PRHI
+    STA BRY0
+    STA BRY1
+lvpf_s:
+    LDA PCHI
+    STA BRX1
+    LDA #1
+    STA TRCHK
+lvpf_d:
+    LDA #0
+    STA LVPE
+lvp_r:
+    RTS
+
+; ---- the push blocks: BKV bit 7 set if the block meets neither region. A block at rest
+; is on the grid, and its box (x .. x+16 by y .. y+16) meets a region exactly when its cell
+; is in the region's cells (ACLO .. ARHI; PCLO .. PRHI with LVPF); off the grid it is
+; moving, so in the view: awake. The level's first step: all awake. lv_bkac: only if the
+; view's cells changed since (LAC0 .. LAC3) ----
+lv_bkac:
+    LDA LVPC                    ; (or the player's region's cells changed)
+    BNE lvbc_1
+    LDA ACLO
+    CMP LAC0
+    BNE lvbc_1
+    LDA ACHI
+    CMP LAC1
+    BNE lvbc_1
+    LDA ARLO
+    CMP LAC2
+    BNE lvbc_1
+    LDA ARHI
+    CMP LAC3
+    BNE lvbc_1
+    RTS
+lvbc_1:
+    LDA ACLO
+    STA LAC0
+    LDA ACHI
+    STA LAC1
+    LDA ARLO
+    STA LAC2
+    LDA ARHI
+    STA LAC3
+lv_bkact:
+    LDA #0                      ; (NBOFF: the blocks off the grid, counted now)
+    STA NBOFF
+    LDA ENVG
+    STA LENVG
+    LDX NBK
+lvb_l:
+    DEX
+    BPL lvb_1
+    RTS
+lvb_1:
+    LDA BKV,X
+    AND #$7F
+    STA BKV,X
+    LDA LVF1
+    BNE lvb_l
+    LDA BKXL,X                  ; off the grid: by pixels (lvb_px)
+    ORA BKYL,X
+    AND #15
+    BEQ lvb_g
+    INC NBOFF
+    JSR lvb_px
+    JMP lvb_l
+lvb_g:
+    LDA BKXH,X                  ; its cell: column ET0, row ET1
+    STA ET1
+    LDA BKXL,X
+    LSR ET1
+    ROR A
+    LSR ET1
+    ROR A
+    LSR ET1
+    ROR A
+    LSR ET1
+    ROR A
+    STA ET0
+    LDA BKYH,X
+    STA ET1
+    LDA BKYL,X
+    LSR ET1
+    ROR A
+    LSR ET1
+    ROR A
+    LSR ET1
+    ROR A
+    LSR ET1
+    ROR A
+    STA ET1
+    CMP ARLO                    ; the view's cells
+    BCC lvb_p
+    LDA ARHI
+    CMP ET1
+    BCC lvb_p
+    LDA ET0
+    CMP ACLO
+    BCC lvb_p
+    LDA ACHI
+    CMP ET0
+    BCS lvb_in
+lvb_p:
+    LDA LVPF                    ; the player's
+    BEQ lvb_off
+    LDA ET1
+    CMP PRLO
+    BCC lvb_off
+    LDA PRHI
+    CMP ET1
+    BCC lvb_off
+    LDA ET0
+    CMP PCLO
+    BCC lvb_off
+    LDA PCHI
+    CMP ET0
+    BCS lvb_in
+lvb_off:
+    LDA BKV,X
+    ORA #$80
+    STA BKV,X
+    JMP lvb_l
+lvb_in:
+    JMP lvb_l
+
+; ---- the push blocks off the grid again (by pixels), when the view or the player moved:
+; only while there are any (NBOFF, counted again when ENVG changed: a block moved) ----
+lv_bkoff:
+    LDA LVF1
+    BNE lvbo_r
+    LDA ENVG
+    CMP LENVG
+    BEQ lvbo_c
+    STA LENVG
+    LDA #0
+    STA NBOFF
+    LDX NBK
+lvbo_n:
+    DEX
+    BMI lvbo_c
+    LDA BKXL,X
+    ORA BKYL,X
+    AND #15
+    BEQ lvbo_n
+    INC NBOFF
+    JMP lvbo_n
+lvbo_c:
+    LDA NBOFF
+    BEQ lvbo_r
+    LDX NBK
+lvbo_l:
+    DEX
+    BMI lvbo_r
+    LDA BKXL,X
+    ORA BKYL,X
+    AND #15
+    BEQ lvbo_l
+    JSR lvb_px
+    JMP lvbo_l
+lvbo_r:
+    RTS
+
+; ---- block X's BKV bit 7 by pixels: its box (x .. x+16 by y .. y+16) against the view's
+; region (VX-96 .. +512 by OVY-96 .. +432) and the player's (PX0 .. PX1 by PY0 .. PY1) ----
+lvb_px:
+    LDA BKV,X
+    AND #$7F
+    STA BKV,X
+    LDA BKXL,X                  ; the view's: D = x - (VX - 96) in -15 .. 511
+    SEC
+    SBC AXBL
+    STA ET0
+    LDA BKXH,X
+    SBC AXBH
+    BMI lvx_xn
+    CMP #2
+    BCS lvx_p
+    BCC lvx_y
+lvx_xn:
+    CMP #$FF
+    BNE lvx_p
+    LDA ET0
+    CMP #$F1
+    BCC lvx_p
+lvx_y:
+    LDA BKYL,X                  ; E = y - (OVY - 96) in -15 .. 431
+    SEC
+    SBC AYBL
+    STA ET0
+    LDA BKYH,X
+    SBC AYBH
+    BMI lvx_yn
+    BEQ lvx_in
+    CMP #1
+    BNE lvx_p
+    LDA ET0
+    CMP #$B0
+    BCC lvx_in
+    BCS lvx_p
+lvx_yn:
+    CMP #$FF
+    BNE lvx_p
+    LDA ET0
+    CMP #$F1
+    BCS lvx_in
+lvx_p:
+    LDA LVPF                    ; the player's: x < PX1, PX0 < x + 16, y < PY1, PY0 < y + 16
+    BEQ lvx_off
+    LDA BKXL,X
+    CMP PX1L
+    LDA BKXH,X
+    SBC PX1H
+    BCS lvx_off
+    LDA BKXL,X
+    CLC
+    ADC #16
+    STA ET0
+    LDA BKXH,X
+    ADC #0
+    STA ET1
+    LDA PX0L
+    CMP ET0
+    LDA PX0H
+    SBC ET1
+    BCS lvx_off
+    LDA BKYL,X
+    CMP PY1L
+    LDA BKYH,X
+    SBC PY1H
+    BCS lvx_off
+    LDA BKYL,X
+    CLC
+    ADC #16
+    STA ET0
+    LDA BKYH,X
+    ADC #0
+    STA ET1
+    LDA PY0L
+    CMP ET0
+    LDA PY0H
+    SBC ET1
+    BCC lvx_in
+lvx_off:
+    LDA BKV,X
+    ORA #$80
+    STA BKV,X
+lvx_in:
+    RTS
+
 lv_all:                         ; every cell active (a level's start, its first step)
+    LDA #$FE                    ; (lv_bkac: the next step's cells read changed)
+    STA LAC0
     LDA #0
     STA ACLO
     STA ARLO
@@ -3919,34 +4478,39 @@ nb_edge:
 nbe_r:
     LDY ECX0
     DEY
-    LDA NBT0
-    CMP ARLO
-    BCC nbe_z3
-    LDA ARHI
-    CMP NBT0
-    BCC nbe_z3
     JSR nbe_c
     JSR nbe_c
     JSR nbe_c
-    JMP nbe_n
-nbe_z3:
-    LDA #0
-    STA NB,X
-    STA NB+1,X
-    STA NB+2,X
-    INX
-    INX
-    INX
-nbe_n:
     INC NBT0
     CPX #9
     BCC nbe_r
     RTS
-nbe_c:
+nbe_c:                          ; the cell (Y, NBT0): in the view's region's cells or the
+    LDA NBT0                    ;   player's (LVPF), else empty
+    CMP ARLO
+    BCC nbe_p
+    LDA ARHI
+    CMP NBT0
+    BCC nbe_p
     CPY ACLO
-    BCC nbe_cz
+    BCC nbe_p
     TYA
     CMP ACHI
+    BEQ nbe_cn
+    BCC nbe_cn
+nbe_p:
+    LDA LVPF
+    BEQ nbe_cz
+    LDA NBT0
+    CMP PRLO
+    BCC nbe_cz
+    LDA PRHI
+    CMP NBT0
+    BCC nbe_cz
+    CPY PCLO
+    BCC nbe_cz
+    TYA
+    CMP PCHI
     BEQ nbe_cn
     BCC nbe_cn
 nbe_cz:
@@ -4003,6 +4567,8 @@ lvt_1:
     CMP TTR,X
     BCS lvt_b
 lvt_t:
+    JSR lvt_pc                  ; (the player's region's cells: carry set if in them)
+    BCS lvt_b
     LDA TTF,X
     ORA #8
     STA TTF,X
@@ -4056,11 +4622,72 @@ lvt_y:
     CMP #$B0
     BCC lvt_n
 lvt_o:
+    JSR lvt_pb                  ; (the player's region: carry set if the box meets it)
+    BCS lvt_n
     LDA TTF,X
     ORA #$10
     STA TTF,X
 lvt_n:
     JMP lvt_l
+lvt_pc:                         ; the trap's cell (TTC, TTR) in PCLO .. PCHI by PRLO .. PRHI
+    LDA LVPF
+    BEQ lvtp_n
+    LDA TTC,X
+    CMP PCLO
+    BCC lvtp_n
+    LDA PCHI
+    CMP TTC,X
+    BCC lvtp_n
+    LDA TTR,X
+    CMP PRLO
+    BCC lvtp_n
+    LDA PRHI
+    CMP TTR,X
+    BCC lvtp_n
+    SEC
+    RTS
+lvtp_n:
+    CLC
+    RTS
+lvt_pb:                         ; the box (x0 .. x1 inclusive, rows y+1 .. y+14) meets the
+    LDA LVPF                    ;   player's region: x0 < PX1, PX0 <= x1, y+1 < PY1,
+    BEQ lvtp_n                  ;   PY0 < y+15
+    LDA TTX0L,X
+    CMP PX1L
+    LDA TTX0H,X
+    SBC PX1H
+    BCS lvtp_n
+    LDA TTX1L,X
+    CMP PX0L
+    LDA TTX1H,X
+    SBC PX0H
+    BCC lvtp_n
+    LDA TTYL,X
+    CLC
+    ADC #1
+    STA ET0
+    LDA TTYH,X
+    ADC #0
+    STA ET1
+    LDA ET0
+    CMP PY1L
+    LDA ET1
+    SBC PY1H
+    BCS lvtp_n
+    LDA TTYL,X
+    CLC
+    ADC #15
+    STA ET0
+    LDA TTYH,X
+    ADC #0
+    STA ET1
+    LDA PY0L
+    CMP ET0
+    LDA PY0H
+    SBC ET1
+    BCS lvtp_n
+    SEC
+    RTS
 
 ; ==========================================================================
 ; The arrow traps' trigger boxes, made on the level's first step (bank 1's traps_coll;

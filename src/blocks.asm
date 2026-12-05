@@ -324,6 +324,8 @@ blk_near:
 kbn_l:
     CPX NBK
     BCS kbn_done
+    LDA BKV,X                   ; (bit 7: asleep, outside oLevel's regions: lv_bkact)
+    BMI kbn_n
     LDA BKXL,X                  ; |x + 8 - px| < 40: x - px + 47 in 0..78
     SEC
     SBC PXL

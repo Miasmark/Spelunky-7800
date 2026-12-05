@@ -2521,3 +2521,23 @@ to $7E48-$7E4F), patch_g0c.py (the player's region in fl_act, after the review).
   build/harness/flwho.py (the twin's level-stream draws by step and object),
   flprobe.lua, flprobe2.lua, murtwin.py, murcart.lua.
 
+### After G0: the generator's full list and oLevel's player region (2026-12-04)
+
+- **The generator** stopped at its BRK on level 2 seed 0x2ca7e1a7: the solids' list
+  (800) was full of dead entries. `gsol_pack` takes them out when it fills (bank 5
+  +196). gencmp level 2 x 40: 40 of 40.
+- **oLevel's player region** (x-16 .. 2x by y-16 .. 2y) now counts for the slots, the
+  cells, the traps, the loose re-check's foot and the push blocks (BKV bit 7: asleep),
+  as the view's region does; explosions and thrown ropes are always active, and lv_step's
+  "first step" is a flag (LSTEP wraps at 2000). Details, tests, the hang on the way, the
+  cost and the second review: FINDINGS "oLevel's player region for the slots, the cells,
+  the traps and the push blocks" and "The player region's cost, and the second review".
+- **A shop's still shotgun** goes to an angry gunless shopkeeper (`sk_sgs`, bank 3).
+- **Cost:** against O14 over the same 89 runs, the runs' medians -565 cycles, late steps
+  +280 (6,298 of 21,803). Most is jars and skulls the player's region makes active (as
+  the original), whose step has no at-rest shortcut (PLAN opt-jar-rest).
+- **Room:** bank 4 14,114 (2,270 free), bank 3 11,141 (5,243), bank 5 15,196, fixed bank
+  $F7B2 (1,997 free below $FF80).
+- **New regression runs** (fullreg.sh, at its end): g0dark41, g0dark14p, g0gun, g0mur,
+  g0sgun (injected through PC_TWIN/PC_LUA), p_t160, p_j39a, p_j39b, p_d17, p_j102.
+
