@@ -1861,9 +1861,14 @@ sg_n:
     LDX RN
     LDA SG_K,X
     LDY SG_Y,X
-si_put:                       ; an item at (8, Y)
+si_put:                       ; an item at (8, Y), for sale: OVAR 1 (obj.forSale = true;
+    STA OKIND                 ;   the cart's EFACE bit 7, src/items.asm im_conv)
     LDX #8
-    JMP off_at
+    STX ODX
+    STY ODY
+    LDA #1
+    STA OVAR
+    JMP off_add
 SG_K:
     .byte GO_BOMBBAG,GO_ROPEPILE,GO_PARAPICKUP
 SG_Y:

@@ -3630,6 +3630,7 @@ lvs_nb:
     LDA ENVG                    ; the push block candidates made again (VBV = ENVG is
     STA VBV                     ;   never ENVG + 1, even at $FF)
 lvs_act:
+    JSR fl_act
     LDX #0
     JMP lva_l
 lva_skip:
@@ -3708,6 +3709,174 @@ lva_on:
     STA EACT,X
 lva_yo:
     JMP lva_skip
+
+; ---- the flare crate (W1): active for the next step's alarm phase if its box meets the
+; region, as a slot's would (left < VX-96+512, left + 14 > VX-96; the same with 432), or
+; oLevel's player region (x-16 .. 2x by y-16 .. 2y: instance_activate_region's width and
+; height given as a corner; FINDINGS "G0: the gun, the murder, the flare crate") ----
+fl_act:
+    LDA FLAL
+    BEQ fla_r
+    LDY #0
+    LDA FLXL                    ; D = left - (VX - 96)
+    SEC
+    SBC AXBL
+    STA FLT0
+    LDA FLXH
+    SBC AXBH
+    BMI fla_xn
+    CMP #2                      ; 512 or more: out
+    BCS fla_pl
+    BCC fla_y
+fla_xn:
+    CMP #$FF                    ; below 0: in from -13 (D + 14 > 0)
+    BNE fla_pl
+    LDA FLT0
+    CMP #$F3
+    BCC fla_pl
+fla_y:
+    LDA FLYL                    ; E = top - (OVY - 96)
+    SEC
+    SBC AYBL
+    STA FLT0
+    LDA FLYH
+    SBC AYBH
+    BMI fla_yn
+    BEQ fla_in
+    CMP #1                      ; 256 .. 431: in
+    BNE fla_pl
+    LDA FLT0
+    CMP #$B0
+    BCS fla_pl
+    BCC fla_in
+fla_yn:
+    CMP #$FF
+    BNE fla_pl
+    LDA FLT0
+    CMP #$F3
+    BCC fla_pl
+fla_in:
+    INY
+fla_o:
+    STY FLACT
+fla_r:
+    RTS
+fla_pl:                         ; the player's region: left < 2 PX and PX - 16 < left + 14
+    LDA PXL                     ;   (PX < left + 30); the same with PY and top
+    ASL A
+    STA FLT0
+    LDA PXH
+    ROL A
+    STA FLT1
+    LDA FLXL
+    CMP FLT0
+    LDA FLXH
+    SBC FLT1
+    BCS fla_o
+    LDA FLXL
+    CLC
+    ADC #30
+    STA FLT0
+    LDA FLXH
+    ADC #0
+    STA FLT1
+    LDA PXL
+    CMP FLT0
+    LDA PXH
+    SBC FLT1
+    BCS fla_o
+    LDA PYL
+    ASL A
+    STA FLT0
+    LDA PYH
+    ROL A
+    STA FLT1
+    LDA FLYL
+    CMP FLT0
+    LDA FLYH
+    SBC FLT1
+    BCS fla_o
+    LDA FLYL
+    CLC
+    ADC #30
+    STA FLT0
+    LDA FLYH
+    ADC #0
+    STA FLT1
+    LDA PYL
+    CMP FLT0
+    LDA PYH
+    SBC FLT1
+    BCS fla_o
+    JMP fla_in
+
+; ---- a level's start: the flare crate (one, by the entrance, on a dark level): its
+; alarm[0] 1 (oFlareCrate's create event), active (made before oLevel), its box's corner
+; (x - 7, y - 6); none: FLAL 0 ----
+fl_init:
+    LDA #0
+    STA FLAL
+    LDA #1
+    STA FLACT
+    JSR w4_first
+    BEQ fli_r
+fli_l:
+    LDY #0
+    LDA (PTR2),Y
+    CMP #GO_FLARECRATE
+    BEQ fli_f
+    JSR w4_next
+    BNE fli_l
+fli_r:
+    RTS
+fli_f:
+    LDY #2                      ; x = 16 cx + dx, less 7
+    LDA #$F9
+    JSR fl_pix
+    STA FLXL
+    STY FLXH
+    LDY #3                      ; y = 16 cy + dy, less 6
+    LDA #$FA
+    JSR fl_pix
+    STA FLYL
+    STY FLYH
+    LDA #1
+    STA FLAL
+    RTS
+fl_pix:                         ; 16 (PTR2),Y + (PTR2),Y+2 + A (both signed): A low, Y high
+    PHA
+    LDA (PTR2),Y
+    STA FLT0
+    LDA #0
+    STA FLT1
+    LDX #4
+flp_s:
+    ASL FLT0
+    ROL FLT1
+    DEX
+    BNE flp_s
+    INY
+    INY
+    LDA (PTR2),Y
+    JSR flp_add
+    PLA
+    JSR flp_add
+    LDA FLT0
+    LDY FLT1
+    RTS
+flp_add:                        ; FLT += A (signed)
+    LDX #0
+    ORA #0
+    BPL flpa_p
+    DEX
+flpa_p:
+    CLC
+    ADC FLT0
+    STA FLT0
+    TXA
+    ADC FLT1
+    STA FLT1
+    RTS
 
 lv_all:                         ; every cell active (a level's start, its first step)
     LDA #0
@@ -5308,6 +5477,7 @@ NGSP       = $4FBB
 NWEB       = $4FBF
 ; ==== the level's start (from bank 1, O12; the w4_ helpers copy bank 1's wb_) ====
 en_einit:                       ; a level's start: the cavemen's hp, flags, xVel's run
+    JSR fl_init
     JSR wb_init
     JSR xm_build                ; GSOL's chunk masks
     LDA #0

@@ -2492,3 +2492,32 @@ The user raised it for later. Nothing is built yet.
     break could carry the hand-off, as Triangulum's passwords do.
   - **The Pocket:** its 7800 core supports both the HSC and the SaveKey (the user,
     2026-12-03).
+
+## G0: four bugs in what was built (2026-12-04)
+
+docs/PLAN.md's G0, after the room work (commit a157bed). Details and tests: FINDINGS "A
+loose shotgun taken for a shop's goods" (Fixed) and "G0: the gun, the murder, the flare
+crate". Patch scripts: build/harness/patch_g0a.py, patch_g0b.py (its FL bytes then moved
+to $7E48-$7E4F), patch_g0c.py (the player's region in fl_act, after the review).
+
+| Bug | Fix | Test |
+|---|---|---|
+| Loose bags, piles, boxes and shotguns were taken for goods on a shop level | the generator's `si_put` sets the thing's var to 1 (scrShopItemsGen's forSale); `im_conv` takes EFACE bit 7 from it; from_twin, gentwin and gencmp carry it | loopcrime2.lua (build/o1/lt_g0a); gencmp L2 x 40 |
+| The exit shopkeeper never took his gun back on a crime level | `skg_no` goes on to the next shopkeeper | g0gun |
+| A shopkeeper killed before any anger left the still bags for sale | `sk_murd`: the murderer bit, SH_IMFREE unless SKANG | g0mur (an injected death: PC_TWIN/PC_LUA) |
+| The flare crate's sparks drew no numbers (dark levels' level stream drifted) | `en_alarms` steps the LFSR 4 times every 2nd active step; `fl_act` (lv_step) the last step's activity, the view's region or oLevel's player region (x-16 .. 2x by y-16 .. 2y); `fl_init` (en_einit); opening clears FLAL | g0dark41, g0dark14, g0dark14p, g0dark14w |
+
+- **Reviewed:** a workflow (three lenses, each finding checked by a refuter): the player's
+  activation region (fixed for the crate; the slots' queued), a shop shotgun for an angry
+  gunless shopkeeper (older, queued), one claim refuted.
+- **Checked:** the full regression identical to O14's (build/runs/fullreg_g0b.txt, then g0c);
+  gencmp level 1 x 20, level 2 x 40 (39: the 40th an older difference), level 3 dark x
+  20; no rules warnings.
+- **Room after G0:** fixed bank unchanged ($F7AD); bank 1 13,845 (2,539 free), bank 2
+  11,917 (4,467), bank 3 10,835 (5,549), bank 4 12,769 (3,615), the generator 15,000,
+  bank 6 3,722 free.
+- **RAM:** FLAL, FLACT, FLXL/H, FLYL/H, FLT0/1 at $7E48-$7E4F (the generator's GU0-GP1).
+- **New tool hooks:** playercmp's `PC_TWIN` and `PC_LUA` (wrappers for injected tests);
+  build/harness/flwho.py (the twin's level-stream draws by step and object),
+  flprobe.lua, flprobe2.lua, murtwin.py, murcart.lua.
+

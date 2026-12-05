@@ -277,9 +277,11 @@ def compare(level, seed, rd, quiet=False, no_dark=True):
         sx = e[4] - 256 if e[4] > 127 else e[4]
         sy = e[5] - 256 if e[5] > 127 else e[5]
         name = THINGS[e[0]] if e[0] < len(THINGS) else f"?{e[0]}"
-        extra = f"sKaliHead{e[1] + 1}" if name == "oKaliHead" else ""
+        extra = (f"sKaliHead{e[1] + 1}" if name == "oKaliHead" else
+                 "forSale" if e[1] == 1 and name not in ("oShopkeeper", "oDice", "oGiantTikiHead") else "")
         ct.append((name, e[2] * 16 + sx, e[3] * 16 + sy, extra))
-    tt = [(o[0], int(o[2]), int(o[3]), o[1] if o[0] == "oKaliHead" else "") for o in t["things"]
+    tt = [(o[0], int(o[2]), int(o[3]), o[1] if o[0] == "oKaliHead" else
+           "forSale" if len(o) > 4 and o[4] else "") for o in t["things"]
           if o[0] not in ("oRubble", "oRubbleSmall")]     # (the cart keeps only rubble's rolls)
     first = next((k for k in range(min(len(ct), len(tt))) if ct[k] != tt[k]), None)
     out.append(f"things: cart {len(ct)} original {len(tt)}"

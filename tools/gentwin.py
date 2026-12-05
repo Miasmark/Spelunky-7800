@@ -47,8 +47,10 @@ def snapshot(R):
                 sol.append(f"{int(i.x) // 16},{int(i.y) // 16}")
         else:
             off.append([name, spr, i.x, i.y])
-        if name not in TERRAIN:
-            things.append([name, spr, i.x, i.y])
+        if name not in TERRAIN:                 # (5th: a shop's goods, the GOFF var's 1)
+            things.append([name, spr, i.x, i.y,
+                           int(R.res["oItem"] in R.anc[i.object_index] and name != "oDamsel"
+                               and bool(getattr(i, "forSale", 0)))])
     path = [[R.aget(R.G, "roomPath", x, y) for x in range(4)] for y in range(5)]
     tiles = [[R.idx["backgrounds"][t[0]], t[1], t[2], t[5], t[6]] for t in R.tiles]
     return dict(calls=R.rng.calls, state=R.rng.x, path=path, grid=grid, off=off, sol=sol,

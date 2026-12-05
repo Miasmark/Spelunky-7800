@@ -636,9 +636,7 @@ sk_dead:
     LDA ECFL,X
     ORA #SKF_DEAD
     STA ECFL,X
-    LDA SKCRIME
-    ORA #$80
-    STA SKCRIME
+    JSR sk_murd
     LDA #4
     JSR en_rand
     CLC
@@ -776,15 +774,28 @@ sk_crush:
     SEC
     RTS
 skc_m:
-    LDA SKCRIME
-    ORA #$80
-    STA SKCRIME
+    JSR sk_murd
     LDA ESTAT,X
     CMP #SK_STUN
     BCS skc_r
     JSR sk_gun
 skc_r:
     CLC
+    RTS
+
+; ---- a murder (sk_dead's first time, sk_crush): global.murderer; not angered before:
+; the goods free (oItem line 63: cost 0, not for sale, once there is no shopkeeper or a
+; murderer; the still bags made slots, as the first ATTACK's im_free does). X: EK ----
+sk_murd:
+    LDA SKCRIME
+    ORA #$80
+    STA SKCRIME
+    LDA SKANG
+    BNE skm_r
+    LDA #SH_IMFREE
+    JSR th_call
+skm_r:
+    LDX EK
     RTS
 
 ; ---- the player meets him (oShopkeeper's collision with oCharacter; slot EK): not
@@ -1994,8 +2005,9 @@ skg_hit:
     STA ECFL,Y
     LDA #SH_IMGONE              ; (let go if held)
     JMP th_call
-skg_no:
-    RTS
+skg_no:                         ; (not this one: the next shopkeeper)
+    INY
+    JMP skg_l
 
 SKROOM     = EN0RL            ; his shop's room (column + row * 4; the start table, free
                               ;   after en_init)

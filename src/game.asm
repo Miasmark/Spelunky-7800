@@ -267,6 +267,15 @@ SHTOG      = $5FFF            ; global.shakeToggle (a game's start: 0; kept from
 ; is built; set at a level's start by xm_build, bank 4): the explosion's near list
 ; (XNLL/XNLH/XNLI $7F50-$7F7F: tools/stbuild.py), then these
 SKANG      = $7F80            ; the shopkeeper angered this level (every item's cost 0)
+FLAL       = $7E48            ; the flare crate's alarm[0] (0: no crate; W1, bank 1's
+FLACT      = $7E49            ;   en_alarms), active (the last step's lv_step: fl_act),
+FLXL       = $7E4A            ;   its box's left and top (x - 7, y - 6: sFlareCrate's
+FLXH       = $7E4B            ;   bounding box, 14 by 14 from there); set by fl_init
+FLYL       = $7E4C            ;   (bank 4, a level's start). In the generator's GU0-GP1
+                              ;   (src/gen.asm's rng_step and rnd_n work bytes: free in play)
+FLYH       = $7E4D
+FLT0       = $7E4E            ; (fl_init's)
+FLT1       = $7E4F
 SKBUL      = $7F81            ; his bullets: any (bank 1's AREA_EXPL calls their collisions)
 BB0L       = $7F82            ; a bullet's box (inclusive): left, right, top, bottom
 BB0H       = $7F83

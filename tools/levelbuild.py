@@ -177,6 +177,10 @@ def from_twin(R):
             elif name == "oGiantTikiHead":
                 xp, yp = int(i.x) - 16, int(i.y) - 12
                 var = tiki.get((xp + 32, yp + 32), 0) | tiki.get((xp - 16, yp + 32), 0) << 4
+            elif (R.res["oItem"] in R.anc[i.object_index] and name != "oDamsel"
+                  and getattr(i, "forSale", 0)):
+                var = 1                            # a shop's goods (scrShopItemsGen; the
+                                                   #   parlour's damsel: im_dmshop, by room)
             things.append((THING_CODE[name], var, int(i.x), int(i.y)))
     extras = []
     for t in R.tiles:

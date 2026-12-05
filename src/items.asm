@@ -1266,8 +1266,13 @@ imcv_go:
     LDA IKPG,Y
     STA EN0PG,X
     INC NITEM
+    LDY #1                    ; its var: 1 one of a shop's goods (scrShopItemsGen's
+    LDA (PTR2),Y              ;   forSale), kept in EFACE bit 7 (cleared below unless
+    LSR A                     ;   the shop deals)
+    LDA #0
+    ROR A
+    STA EFACE,X
     TXA                       ; the entry: moved, its slot
-    LDY #1
     STA (PTR2),Y
     LDY #0
     LDA (PTR2),Y
@@ -1279,17 +1284,11 @@ imcv_go:
     LDA #24
     JSR b0_call
     LDX IMI
-    LDA IMQK                  ; a shop's goods (bag, pile, box, shotgun) while the
-    CMP #9                    ;   shop deals: for sale (EFACE bit 7)
-    BCC imcv_c
-    CMP #12
-    BCC imcv_s
-    CMP #13
-    BNE imcv_c
-imcv_s:
+    LDA EFACE,X               ; a shop's goods: for sale while the shop deals
+    BPL imcv_c
     JSR im_shopok
-    BCC imcv_c
-    LDA #$80
+    BCS imcv_c
+    LDA #0
     STA EFACE,X
 imcv_c:
     CLC
@@ -1785,9 +1784,10 @@ imof_l:
     JSR lr_rand
     DEC IMN
     BNE imof_l
-    LDY #0                    ; gone (its flares not made yet)
+    LDY #0                    ; gone (its flares not made yet; its alarm too: W1)
     TYA
     STA (PTR2),Y
+    STA FLAL
     LDA #$F8
     STA MT2
     STA MT3

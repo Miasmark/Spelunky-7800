@@ -70,7 +70,9 @@ def main():
     rd = ROOT / "build" / "runs" / ("pl_" + a.tag)
     shutil.rmtree(rd, ignore_errors=True)
     rd.mkdir(parents=True)
-    twin = [sys.executable, "-I", str(ROOT / "tools" / "playertwin.py"),
+    # (PC_TWIN, PC_LUA: wrappers of playertwin.py and playerlog.lua for injected tests,
+    #  e.g. build/harness/murtwin.py and murcart.lua; PL gives the wrapper playerlog.lua)
+    twin = [sys.executable, "-I", os.environ.get("PC_TWIN", str(ROOT / "tools" / "playertwin.py")),
             "--script", a.script, "-o", str(rd / "twin.log"),
             "--level", str(a.level), "--seed", str(a.seed)]
     if True:                       # its own cart: the original's level, preloaded
@@ -93,11 +95,12 @@ def main():
         subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True)
     subprocess.run(twin, cwd=ROOT, check=True, capture_output=True)
     (rd / "ui.ini").write_text("skip_warnings 1\n")
-    env = dict(os.environ, SCRIPT=a.script, O="cart.log")
+    plog = str(ROOT / "tools" / "playerlog.lua")
+    env = dict(os.environ, SCRIPT=a.script, O="cart.log", PL=plog)
     r = subprocess.run([MAME, "a7800", "-cart", a.cart, "-bios", "skip", "-skip_gameinfo",
                         "-video", "none", "-sound", "none", "-nothrottle", "-inipath", ".",
                         "-cfg_directory", "cfg", "-nvram_directory", "nv",
-                        "-autoboot_script", str(ROOT / "tools" / "playerlog.lua")],
+                        "-autoboot_script", os.environ.get("PC_LUA", plog)],
                        cwd=rd, env=env, capture_output=True, text=True, timeout=600)
     warn = [ln for ln in (r.stdout + r.stderr).splitlines() if "bankset" in ln.lower()]
     if warn:

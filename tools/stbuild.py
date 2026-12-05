@@ -717,8 +717,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         for k, nm in enumerate(("IKOX", "IKOY", "IKX0", "IKX1", "IKY0", "IKY1", "IKT", "IKHY",
                                 "IKHD", "IKHV", "IKFL", "IKGLO", "IKPW", "IKPG")):
             stab(nm, [v[k] for v in rows])
-        # the level's things each kind is (none: $FF; the bags, piles, boxes and shotguns
-        # in a level are a shop's goods: picked up, for sale while the shop deals)
+        # the level's things each kind is (none: $FF; a thing with var 1 is a shop's goods,
+        # for sale while the shop deals: src/items.asm im_conv)
         # (by thing code: IGOK = its kind + 1, 0 none; where two kinds share a code the
         # higher wins, as the search from IKN-1 down did; O7 in docs/PLAN.md)
         igo = ([_lb.THING_CODE[n] for n in ("oRock", "oSkull", "oJar")] + [255, 255]

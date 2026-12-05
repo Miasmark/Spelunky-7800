@@ -550,6 +550,26 @@ sph_left:
 
 ; ---- the alarm phase (before every step): alarm 0 of each active spider ----
 en_alarms:
+    LDA FLAL                    ; the flare crate (W1: oFlareCrate's alarm 0, a level
+    BEQ eal_f                   ;   object's: before every slot), active (the last step's
+    LDA FLACT                   ;   activation): every 2nd step a spark, its 4 rand(0,3)
+    BEQ eal_f                   ;   from the level stream (the spark itself cosmetic: not
+    DEC FLAL                    ;   made)
+    BNE eal_f
+    LDA #2
+    STA FLAL
+    LDX #4
+eal_fs:
+    LSR LRNH                    ; (lr_rand's LFSR step)
+    ROR LRNL
+    BCC eal_fn
+    LDA LRNH
+    EOR #$B4
+    STA LRNH
+eal_fn:
+    DEX
+    BNE eal_fs
+eal_f:
     LDA NSPID                   ; (only spiders, giant spiders, the shopkeeper (NCAVE) and
     ORA NGSP                    ;   things have alarms here)
     ORA NITEM

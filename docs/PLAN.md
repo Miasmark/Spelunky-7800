@@ -116,7 +116,8 @@ Candidates:
 - $7E48-$7E51: the generator's GU0-GP3 bytes, referenced only in gen.asm.
 - EN0VXH: free after en_init.
 - $2134-$2139.
-- $7FD0-$7FEE: to confirm.
+- ~~$7FD0-$7FEE~~: **not free** (XNN/XNI/XNX $7FD0-$7FD2, then WRP's 28 bytes $7FD3-$7FEE; FINDINGS "G0: the gun, the murder, the flare crate").
+- $7E48-$7E4F (GU0-GP1) taken by W1's flare crate (FLAL..FLT1, 2026-12-04); $7E50-$7E51 (GP2, GP3) left.
 
 Two places that are **not** free:
 - EN0F is SKTURN.
@@ -135,13 +136,19 @@ Placement corrections to the designs:
 
 #### G0: bugs in what is already built (do first)
 
+**Done 2026-12-04** (uncommitted after a157bed): the four rows below (W1 with the player's activation region, after the review); FINDINGS "A loose shotgun taken for a shop's goods" (its Fixed bullet) and "G0: the gun, the murder, the flare crate". Found on the way: the generator's level-2 difference (row added) and an older message order (bag collected on the feeling's step; low).
+
 | Gap | Status | Bank: bytes | Art/sound | Test |
 |---|---|---|---|---|
-| shop-multi-keeper, part 1: skc_gun goes on past the first ET_SHOP slot (skg_no is an RTS at shopkeeper.asm:2000) | **bug, measured**: in the original the stomped exit shopkeeper takes his gun back at step 70; the cart never does | 3: about 3 | - | SPL_CRIME=2, seed 17 L2, --start 632,400, '10:-;20:l;50:-': the gun must go at step 70 in both |
-| shop-murder-frees: sk_murder calls SH_IMFREE when he dies or is crushed without being angered first | partial (im_free is called only at the first ATTACK and at a crime level's start) | 3: about 10 net | - | twin scan: a bomb into the doorway from outside the room, seed 17 L2; then walk over the bags |
-| W1: the flare crate's alarm draws 4 level-stream numbers every 2 steps while it is active | **bug, measured**: dark levels' level stream drifts. tag gap-world-dark1: treasure differs from step 71 | 2: about 45 | - | `--seed 41 --level 2 --dark --script "40:-;6:r;20:-;1:a;80:-"`, then seed 14 L2 dark; rngwho_dark.py for the draw counts |
+| shop-multi-keeper, part 1: skc_gun goes on past the first ET_SHOP slot (skg_no is an RTS at shopkeeper.asm:2000) | **bug, measured**: in the original the stomped exit shopkeeper takes his gun back at step 70; the cart never does | 3: about 3 | - | SPL_CRIME=2, seed 17 L2, --start 632,400, '10:-;20:l;50:-': the gun must go at step 70 in both. **Done** (tag g0gun) |
+| shop-murder-frees: sk_murder calls SH_IMFREE when he dies or is crushed without being angered first | partial (im_free is called only at the first ATTACK and at a crime level's start) | 3: about 10 net | - | twin scan: a bomb into the doorway from outside the room, seed 17 L2; then walk over the bags. **Done** by an injected death (no natural blast exists there: tag g0mur, murtwin.py/murcart.lua) |
+| W1: the flare crate's alarm draws 4 level-stream numbers every 2 steps while it is active | **bug, measured**: dark levels' level stream drifts. tag gap-world-dark1: treasure differs from step 71 | 2: about 45 | - | `--seed 41 --level 2 --dark --script "40:-;6:r;20:-;1:a;80:-"`, then seed 14 L2 dark; rngwho_dark.py for the draw counts. **Done**: bank 1 +41, bank 4 +220 (fl_init, fl_act), bank 2 +2; RAM $7E48-$7E4F |
 
-| shop-loose-goods: a shotgun (or bag, pile, box) lying outside a shop is taken for goods | **bug, measured 2026-12-04** (found by the loop test): every shotgun, bag, pile and box in a level with a shop gets EFACE bit 7; cart seed level 2 after $12345678's level 1 (generator state $45D318CD) has a loose oShotgun at 216,168 (forSale 0 in the original) and a Weapon shop at 48,368; three steps in, sk_goods finds the "goods" outside the shop's room: thiefLevel 2, "COME BACK HERE, THIEF!" | the build/generator: forSale per thing (the original's shop room sets it), not by kind | - | build/o1/loopcrime2.lua on a --genseed 0x12345678 cart; then a playercmp on that level |
+| shop-loose-goods: a shotgun (or bag, pile, box) lying outside a shop is taken for goods | **bug, measured 2026-12-04** (found by the loop test): every shotgun, bag, pile and box in a level with a shop gets EFACE bit 7; cart seed level 2 after $12345678's level 1 (generator state $45D318CD) has a loose oShotgun at 216,168 (forSale 0 in the original) and a Weapon shop at 48,368; three steps in, sk_goods finds the "goods" outside the shop's room: thiefLevel 2, "COME BACK HERE, THIEF!" | the build/generator: forSale per thing (the original's shop room sets it), not by kind | - | build/o1/loopcrime2.lua on a --genseed 0x12345678 cart; then a playercmp on that level. **Done** (generator var 1 from si_put; im_conv) |
+| gen-l2-seed: gencmp level 2 seed 0x2ca7e1a7: the cart's walls/end stages read 0 calls; one cell (29,28 a push block in the original), solids 788/789 | **bug, measured 2026-12-04** (older: the 5112cda build too) | 5: ? | - | `gencmp.py --level 2 --seed 0x2ca7e1a7` |
+| act-player-region: the slots, the cells (nb_edge) and the traps' boxes take oLevel's player region too (x-16 .. 2x by y-16 .. 2y: FINDINGS "G0: the gun, the murder, the flare crate"); the flare crate already does (fl_act) | **gap, measured 2026-12-04**: nine regression scenarios unchanged in the twin with the call skipped (pregion.py); it activates terrain and still things there; an enemy in it would differ | 4: about 150-250; cycles: a P-rect test for slots outside the view, nb_edge's second rectangle, the neighbourhoods remade when the player moves | - | find a twin case first: pregion.py over the regression's runs and cart seeds (a snake right of the view with x > 256) |
+| sk-shop-gun: an angry gunless shopkeeper takes a shop's still shotgun (oShopkeeper's collision with oShotgun: every shotgun) | gap (the review's, confirmed, older): skc_gun sees only gun slots | 3: about 40 (a pass over the still shotguns in his box) | - | a Weapon shop with a shotgun: stomp him, throw his gun away, let him run over the shop's |
+| msg-order: a bag collected on the step oLevel posts the feeling: the original shows the bag's message (collision phase after oLevel's step), the cart the feeling (im_bags in the player's step) | known, low | - | - | tag g0mur step 9 |
 
 #### G1: the item framework (priority 1; everything else with equipment needs it)
 

@@ -1528,6 +1528,22 @@ The user: throwing a dart (a trap's arrow, picked up) always hit the player.
 - **Not new:** the build from before the parlour (af08c55) does the same; not from the
   room work. Fix: carry forSale per thing from the generator (the shop's room makes it),
   queued in docs/PLAN.md's G0.
+- **Fixed (G0, 2026-12-04).** The original sets `forSale = true` only in scrShopItemsGen
+  (the shop room's "i" tiles) and on the parlour's damsel ("D"); every other item is made
+  with it false (scrGenerateItem's sets, the ash grave's shotgun, scrCreateTileObj, the
+  dice house's prizes). So:
+  - the generator's `si_put` gives a shop item var 1 (the GOFF entry's second byte, until
+    now used only by the Kali head, the tiki, the shopkeeper and the dice);
+  - `im_conv` takes EFACE bit 7 from that var when the thing becomes a slot (read before
+    the slot number overwrites the byte), then clears it unless the shop deals
+    (`im_shopok`), instead of deciding by kind;
+  - `levelbuild.from_twin` gives an oItem with forSale (not the damsel, whose sale is
+    decided by her room in `im_dmshop`) var 1, and gentwin/gencmp compare it ("forSale"
+    beside the thing).
+  - Checked: the loop test's level 2 (loopcrime2.lua, build/o1/lt_g0a): the shotgun's
+    slot has EFACE $00 and SKCRIME stays 0; gencmp level 2, 40 seeds: 39 match, forSale
+    included (the 40th is an older generator difference, below); the full regression is
+    identical to O14's. Generator +3 bytes, bank 2 -1.
 
 ## Comparing two builds with the loop test (2026-12-04)
 
@@ -1554,3 +1570,97 @@ CLD. tr_bank and the treasure counting run SED .. CLD with DLIs on; an NMI in th
 would do its ADCs (the sound ring's pointer, NMIT) in decimal. The window is a few dozen
 cycles at the exit and while counting. Not seen in any run; the fix is one CLD at the
 NMI's start (fixed bank, 1 byte, 2 cycles a DLI).
+Fixed in O12 (N1): `nmi` starts with CLD.
+
+## G0: the gun, the murder, the flare crate (2026-12-04)
+
+- **The stomped exit shopkeeper's gun** (skc_gun): on a crime level two shopkeepers are
+  about, and the search for one that can take a gun back stopped at the first ET_SHOP
+  slot (`skg_no` was an RTS). It now goes on to the next. Checked: SPL_CRIME=2, seed 17
+  level 2, `--start 632,400`, `10:-;20:l;50:-` (tag g0gun): the gun goes on the same
+  step in both; the items differ on one step only (step 36, the gun 1 px lower on the
+  cart) and the shopkeeper's x by 1 from step 12 (the stomp's 1 px lead, docs/PLAN.md
+  2.6).
+- **A murder frees the goods.** oItem's step (line 63) frees every item in view once
+  there is no shopkeeper, a thief or a murderer; the cart's still bags can be picked up
+  by touch only as slots, made by `im_free` at the first ATTACK or a crime level's start.
+  A shopkeeper killed before any anger left them for sale for good. `sk_murd` (bank 3)
+  now sets the murderer bit for sk_dead's first time and sk_crush, and runs SH_IMFREE
+  unless SKANG says it already ran (`im_free` is safe twice: a converted entry's kind has
+  bit 7).
+  - **No natural test on seed 17 level 2:** a blast reaches him (sExplosion's box,
+    x-24..x+23) only from a bomb at x 187 or more, inside his room and within 96 of him,
+    where oBomb's step angers him first; a blast from outside throws the bags out of the
+    shop, and those angers him as a theft. So the test injects the death:
+    `PC_TWIN=build/harness/murtwin.py PC_LUA=build/harness/murcart.lua playercmp.py
+    --level 2 --seed 17 --start 240,120 --script "20:-;40:r;40:l;20:-"` (tag g0mur)
+    sets his hp to 0 as step 10 begins on both sides (`MUR_STEP`). playercmp's new
+    `PC_TWIN`/`PC_LUA` run wrappers of playertwin.py and playerlog.lua (the Lua one gets
+    `PL`, playerlog's path).
+  - Result: the bombs are picked up on the same steps (4 -> 7 -> 10), and everything
+    matches but one step's message: at step 9 the twin shows "YOU GOT 3 MORE BOMBS!",
+    the cart the level's "I HEAR SNAKES" (both posted that step). In the original the bag
+    is collected in the collision phase, after oLevel's step posted the feeling; the
+    cart's `im_bags` runs in the player's step, before `lv_feel`. An older ordering,
+    seen only when a bag is taken on the feeling's step.
+- **The flare crate's alarm** (W1): oFlareCrate's create event sets alarm[0] = 1 and its
+  alarm makes a spark every 2 steps with four rand(0,3), from the level stream (the
+  spark draws nothing). The cart drew none, so dark levels' level stream fell behind
+  (tag gap-world-dark1: a jar's treasure lost at step 71).
+  - Now `en_alarms` (bank 1) steps the level stream's LFSR 4 times every 2nd step the
+    crate is active, before the slots' alarms (a level object: older than any slot).
+    "Active" is the last step's activation, as for the original's level objects: `fl_act`
+    in `lv_step` (bank 4) tests the crate's box (sFlareCrate's, x-7 .. x+7 by y-6 .. y+8)
+    against the region as a slot's, for the next alarm phase. `fl_init` (bank 4, from
+    en_einit) finds the crate and its box; opening it clears FLAL. GM8 counts no alarm
+    while an instance is deactivated, so the phase moves only on active steps.
+  - Checked: `build/harness/flwho.py` lists the twin's level-stream draws by step (the
+    crate's on every odd step, 1-147, on seed 41); `flprobe.lua` and `flprobe2.lua` log
+    the cart's alarm and stream. Seed 41 level 2 dark, `40:-;6:r;20:-;1:a;80:-`: every
+    step matches, the jar's treasure included; seed 14, `200:-`: every step matches.
+- **The player's activation region** (found by the G0 review, build/harness/g0.diff,
+  three lenses each checked by a refuter): oLevel's step ends with
+  `instance_activate_region(oPlayer1.x-16, oPlayer1.y-16, oPlayer1.x+16, oPlayer1.y+16,
+  true)`, and GM8 reads the last two as width and height, so the region is x-16 .. 2x by
+  y-16 .. 2y (the twin's `in_region` does the same). The view's region reaches about
+  x+256 and y+216, so the player's sticks out to the right whenever x > 256 and below
+  whenever y > 216. The crate's first fix tested only the view's: on seed 14 level 2 dark
+  with the player at 290,72 the original's crate drew every odd step and the cart's only
+  at step 1. `fl_act` now tests the player's region when the view's misses (whole pixels
+  of PX, PY: the original's 2x can be a half; the accepted 8.8 noise). Checked: tags
+  g0dark14p (`--start 290,72`, `60:-`), g0dark14w (`--start 584,72`, `10:-;40:l;60:-`)
+  and g0dark41 match every step; flprobe.lua on g0dark14p: 104 draws by step 52, the
+  twin's 26 firings. Bank 4 +113.
+  - **The slots, the cells and the traps don't use it yet** (an older gap of the
+    off-screen work). build/harness/pregion.py runs the twin with the player's call
+    skipped (`PREGION_OFF=1`): over nine regression scenarios (def, cave1, snake, gsp1,
+    trapwalk, rock1, lookdn, spkspd, crime2) the logs are the same either way; what the
+    region activates there is terrain and still things (snake: oBrick 3,697, oBlock 177,
+    oRock 100, oGoldBar 82, oPushBlock 27; spkspd: oBrick, oBlock, oJar 150, oRoom; gsp1:
+    oBrick, oBlock, oExit, oGoldBars). An enemy in it would step in the original and not
+    on the cart. Queued in docs/PLAN.md's G0 (act-player-region).
+- **Refuted by the review's checker:** "the crate's box is fixed though the crate can be
+  carried or blown away" (the cart's crate can't move until G1 makes it an item; then
+  FLXL/FLYL must follow it). **Confirmed, older:** an angry shopkeeper without a gun
+  never picks up a shop's still shotgun (oShopkeeper's collision with oShotgun covers
+  every shotgun; `skc_gun` sees only gun slots). Queued in PLAN.
+- **$7FD0-$7FEE is not free** (docs/PLAN.md 2.1 had it as a candidate, though this file
+  already said so on 2026-12-03 in "Off-screen, as the original": "Free $7Fxx bytes in
+  play are now none"; PLAN's list was stale). The first try put the crate's bytes at
+  $7FD4 and still drifted: `wb_init` clears WRP ($7FD3, 28
+  bytes: one a row pair) and `tta_go` sets bits in it, so FLAL was zeroed at the level's
+  start and set to 2 by an arrow trap. The symbol table shows only where a table starts.
+  The bytes are now at $7E48-$7E4F, the generator's GU0-GP1 (rng_step's and rnd_n's work
+  bytes, used only by src/gen.asm, before the level's start). A write tap on the bytes
+  (flprobe2.lua) found it; a RAM checker that logs every writer of every byte over the
+  regression's runs is still wanted (PLAN 2.1).
+
+## The generator on level 2, seed 0x2ca7e1a7: an older difference (2026-12-04)
+
+gencmp over 40 level-2 seeds from 0x12345678 (wider than the docs' earlier sweeps: level 1
+and level 3 x 20, level 2's dice and Kali seeds) matches 39. On seed 0x2ca7e1a7 the stages
+match to `entities` (5,227 calls), then the cart's `walls` and `end` snapshots read 0
+calls; the original's 5,572nd call is oBlock's at 496,384; one cell differs (29,28: the
+original a push block), the solids 788 against 789 from the 720th, 75 cells, and the
+extras. The build from before G0 (the worktree at 5112cda) gives the same. Not yet
+looked into; queued in docs/PLAN.md's G0.
