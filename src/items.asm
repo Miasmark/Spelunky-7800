@@ -222,6 +222,10 @@ imu_t2:
     JMP im_enthr
 imu_r1:
     RTS
+imu_en:
+    JSR im_enlift             ; (line 1573: no item; an enemy, stunned or dead)
+    BCC imu_r1
+    JMP imu_hold
 imu_free:
     LDA DEAD                  ; (dead or stunned: nothing picked up, oPlayer1 line 1223)
     ORA STUNNED
@@ -255,7 +259,7 @@ imu_free:
     JMP imu_r
 imu_cv:
     JSR im_conv
-    BCS imu_r
+    BCS imu_r1
     JMP imu_hold
 imu_slot:
     AND #$7F
@@ -284,12 +288,21 @@ imu_hold:
 imu_wh:
     LDA #WHOAMAX
     STA WHOAT
+    LDX HOLD                  ; picked up at cost 0 (oPlayer1 line 1570): scrStealItem
+    DEX                       ;   (bank 3's sk_got: used up, it's gone)
+    LDA ETYP,X
+    CMP #ET_BBAG
+    BCC imu_r
+    LDA EFACE,X
+    BMI imu_r
+    LDA #105
+    JSR dm_call
+    BCC imu_r
+    LDX HOLD
+    DEX
+    JMP im_gone
 imu_r:
     RTS
-imu_en:
-    JSR im_enlift             ; (line 1573: no item; an enemy, stunned or dead)
-    BCC imu_r
-    JMP imu_hold
 
 im_release:                   ; slot X no longer held
     LDA #0

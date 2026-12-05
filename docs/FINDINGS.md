@@ -1849,3 +1849,26 @@ brick_shot_g1_2.png) shows the machete inside its brick at 408,472, drawn over t
 The original draws oItem and oTreasure at depth 101, behind bricks (depth 100), until the
 player has spectacles (oItem lines 43-44; the Udjat eye for treasure). The user's
 decision (docs/PLAN.md G1, D4): fixed with spectacles in G5. Gems in bricks are the same.
+
+
+## Two build pitfalls met in G1-8 (2026-12-05)
+
+- **`a` in stbuild's `build()` is the fixed bank's assembler.** G1-8's table loop for
+  SKACT first used `a` for the action number; the bank 3 assembly then failed far away
+  (`da.sym.update(a.sym)`: an int has no `sym`). The loop's name is `ac`. Any code added
+  inside `build()` must not rebind `a`, `A`, `sa` or `da`.
+- **asm.py reports only a line number** for a branch out of range, counted over the whole
+  concatenated source (the equates, then shell.asm, things.asm, items.asm ...).
+  build/harness/asmline.py runs stbuild with the same arguments and prints the failing line
+  with its neighbours. G1-8's hook before `imu_r` pushed `BCC imu_en` out of range; the
+  short `imu_en` block now sits beside `imu_r1`, above `imu_free`, so the branch is short
+  and backward.
+- **The review's one finding** (a workflow: fidelity, 6502 and tables lenses, each finding
+  checked by a skeptic; the fidelity and tables lenses found nothing): sk_got's swap
+  cleared the worn jetpack's (or cape's) bit before th_call SH_IMMAKE. im_make fails only
+  when en_new finds no slot (NEN 32 and slot 31 taken: slots emptied mid-pool aren't
+  reused), and the held cape's own slot is freed only after sk_got returns, so a full pool
+  lost the worn item for good. The bit is now cleared after the make; with no slot both
+  bits stay set (the original's instance_create can't fail, so it always drops the worn
+  one). Tested by build/harness/fullcart.lua (PC_LUA: the pool filled at step 45):
+  EQF $60, no item made, the run carries on.

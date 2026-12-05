@@ -2660,39 +2660,132 @@ skco_l:
     CLD
 skco_r:
     RTS
-sk_stealit:                     ; scrStealItem (goods number SKT3): YOU GOT ..., the sound;
-    LDA SKT3                    ;   the shotgun no longer for sale (carry clear); the rest
-    CLC                         ;   used up
-    ADC #M_GOTBAG
+sk_stealit:                     ; (pay, theft: the held goods)
+; ---- scrStealItem (dm_call 105) for the held slot by its type (SKACT, SKMSG, SKFM:
+; tools/stbuild.py): carry set: used up (bank 2 takes it away); clear: still held (a
+; weapon, no longer for sale) or nothing (a weapon at cost 0; the damsel, HELP, a bullet).
+; The swap's item is made last: IMQ shares bytes with SKT0-SKT3 ----
+sk_got:
+    LDX HOLD
+    DEX
+    LDA ETYP,X
+    SEC
+    SBC #ET_BBAG
+    CMP #25
+    BCS skgt_no
+    TAY
+    LDA SKACT,Y
+    BEQ skgt_no
+    STA SKGA
+    CMP #4                      ; a weapon at cost 0: nothing at all (scrStealItem's branches
+    BNE skgt_go                 ;   need cost > 0)
+    LDA EFACE,X
+    BMI skgt_go
+skgt_no:
+    CLC
+    RTS
+skgt_go:
+    STY SKGY
+    LDA SKMSG,Y                 ; YOU GOT ..., the sound
     TAX
     JSR msg_show
     LDA #SN_PICKUP
     JSR sfx_req
-    LDX HOLD
+    LDY SKGY
+    LDA SKGA
+    CMP #4
+    BNE skgt_1
+    LDX HOLD                    ; a weapon: its cost 0, still held
     DEX
-    LDA SKT3
-    CMP #3
-    BNE skpy_b
-    LDA EFACE,X                 ; the shotgun: its cost 0, still held
+    LDA EFACE,X
     AND #$7F
     STA EFACE,X
     CLC
     RTS
-skpy_b:
-    CLC                         ; a bag 3 bombs, a box 12, a pile 3 ropes (binary)
-    LDY SKT3
-    CPY #1
-    BEQ skpy_rp
-    LDA BOMBS
-    ADC SKGOT,Y
+skgt_1:
+    CMP #2
+    BEQ skgt_rp
+    BCS skgt_2
+    LDA #3                      ; a bag: 3 bombs (binary; capped at the step's start)
+skgt_b:
+    CLC
+    ADC BOMBS
     STA BOMBS
-    JMP skpy_g2
-skpy_rp:
-    LDA ROPES
+    SEC
+    RTS
+skgt_rp:
+    LDA ROPES                   ; a pile: 3 ropes
+    CLC
     ADC #3
     STA ROPES
-skpy_g2:
-    SEC                         ; (gone: bank 2's im_use takes it away)
+    SEC
+    RTS
+skgt_2:
+    CMP #3
+    BNE skgt_3
+    LDA #12                     ; a box: 12 bombs
+    BNE skgt_b
+skgt_3:
+    CMP #5
+    BNE skgt_4
+    LDA EQF                     ; EQF's flag
+    ORA SKFM,Y
+    STA EQF
+    SEC
+    RTS
+skgt_4:
+    CMP #6
+    BNE skgt_5
+    LDA EQF2                    ; EQF2's flag
+    ORA SKFM,Y
+    STA EQF2
+    SEC
+    RTS
+skgt_5:
+    CMP #7                      ; the cape: had a jetpack, it's made at the player
+    BNE skgt_6
+    LDA EQF
+    ORA #$20
+    STA EQF
+    AND #$40
+    BEQ skgt_d
+    LDA #15                     ; (kind 15: the jetpack)
+    BNE skgt_sw
+skgt_6:
+    LDA EQF                     ; the jetpack: had a cape, it's made at the player
+    ORA #$40
+    STA EQF
+    AND #$20
+    BEQ skgt_d
+    LDA #16                     ; (kind 16: the cape; the worn cape's G5)
+skgt_sw:
+    STA IMQK                    ; (IMQ: SKT0-SKT3's bytes, read no more)
+    LDA PXL
+    STA IMQXL
+    LDA PXH
+    STA IMQXH
+    LDA PYL
+    STA IMQYL
+    LDA PYH
+    STA IMQYH
+    LDA #SH_IMMAKE
+    JSR th_call
+    BCS skgt_d                  ; (no slot free: the worn one's bit kept, nothing lost)
+    LDA #0                      ; yVel -1, cost 0
+    STA EVYL,X
+    LDA #$FF
+    STA EVYH,X
+    STA ESTRT,X
+    LDA #$BF                    ; made: the worn one's bit cleared (the cape: the jetpack's)
+    LDY SKGA
+    CPY #7
+    BEQ skgt_c
+    LDA #$DF                    ;   (the jetpack: the cape's)
+skgt_c:
+    AND EQF
+    STA EQF
+skgt_d:
+    SEC
     RTS
 SKCB0:                          ; the bases (BCD, low to high): 2500, 2500, 10000, 15000
     .byte $00,$00,$00,$00
@@ -2706,8 +2799,8 @@ SKCI1:
     .byte $02,$02,$10,$15
 SKCI2:
     .byte $00,$00,$00,$00
-SKGOT:                          ; bombs got: a bag 3, (a pile), a box 12
-    .byte 3,0,12
+SKGA       = $4F11            ; (sk_got's action, its type's index; IMBDL, IMBDH: not in
+SKGY       = $4F12            ;   use while sk_got runs)
 
 ; ==========================================================================
 ; Theft and anger (step 3b).

@@ -87,6 +87,8 @@ DMCY       = $4F0F
     JMP kz_hsale                ; 96: carry set: something for sale held (bank 3)
     JMP kz_art                  ; 99: the parlour's frames (bank 4's xm_build)
     JMP sk_exitman              ; 102: the exit's shopkeeper (bank 4's xm_build)
+    JMP sk_got                  ; 105: scrStealItem for the held item (bank 2's im_use: carry
+                                ;   set, used up)
 ; (let go by a dead or stunned player: only no longer held, oPlayer1 line 606; line
 ; 1987's THROWN and yVel -6 never run, the held item already let go there)
 

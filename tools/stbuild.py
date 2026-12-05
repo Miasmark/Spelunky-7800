@@ -805,6 +805,40 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                 DT.append("    .byte " + ",".join(f"${v & 0xFF:02X}" for v in vals[i:i + 16]))
         nfk = nf + [10]                     # (DS_KISS: her kiss, its look bank 4's)
         dtab("DMNF", nfk)
+        # sk_got (scrStealItem) by type 31-55: the action, the message, the flag's mask
+        import g1kinds
+        mnum = {m[0]: k for k, m in enumerate(MESSAGES)}
+        act, msg, fm = [], [], []
+        by_type = {k[1]: k for k in g1kinds.KINDS}
+        got = {"oBombBag": "GOTBAG", "oRopePile": "GOTPILE", "oBombBox": "GOTBOX",
+               "oShotgun": "GOTGUN"}
+        got.update({o: n for n, o, a, b in [('GOTMAT', 'oMattock', 'YOU GOT A MATTOCK!', 'IT SEEMS A BIT RUSTY.'), ('GOTJET', 'oJetpack', 'YOU GOT A JETPACK!', ''), ('GOTCAPE', 'oCapePickup', 'YOU GOT A CAPE!', ''), ('GOTTELE', 'oTeleporter', 'YOU GOT A TELEPORTER!', ''), ('GOTGLOVE', 'oGloves', 'YOU GOT CLIMBING GLOVES!', ''), ('GOTSPECS', 'oSpectacles', 'YOU GOT SPECTACLES!', 'YOUR EYESIGHT SEEMS IMPROVED...'), ('GOTWEB', 'oWebCannon', 'YOU GOT A WEB CANNON!', ''), ('GOTPISTOL', 'oPistol', 'YOU GOT A PISTOL!', ''), ('GOTMITT', 'oMitt', "YOU GOT A PITCHER'S MITT!", ''), ('GOTPASTE', 'oPaste', 'YOU GOT STICKY BOMBS!', ''), ('GOTSPRING', 'oSpringShoes', 'YOU GOT SPRING SHOES!', 'YOU FEEL BOUNCY.'), ('GOTSPIKE', 'oSpikeShoes', 'YOU GOT SPIKE SHOES!', ''), ('GOTMACH', 'oMachete', 'YOU GOT A MACHETE!', ''), ('GOTBOW', 'oBow', 'YOU GOT THE BOW AND ARROWS!', ''), ('GOTCOMP', 'oCompass', 'YOU GOT A COMPASS!', ''), ('GOTPARA', 'oParaPickup', 'YOU GOT A PARACHUTE!', 'IT WILL DEPLOY AUTOMATICALLY.'), ('GOTEYE', 'oUdjatEye', 'YOU GOT THE UDJAT EYE!', 'YOU FEEL AWAKENED.')]})
+        for t in range(31, 56):
+            k = by_type.get(t)
+            o = k[0] if k else None
+            eqf = k[6] if k else None
+            if o in (None, "oDamsel", "oKapala"):
+                ac = 0
+            elif o == "oBombBag":
+                ac = 1
+            elif o == "oRopePile":
+                ac = 2
+            elif o == "oBombBox":
+                ac = 3
+            elif k[5]:
+                ac = 4
+            elif o == "oCapePickup":
+                ac = 7
+            elif o == "oJetpack":
+                ac = 8
+            else:
+                ac = 5 + g1kinds.EQUIP[eqf][0]
+            act.append(ac)
+            msg.append(mnum[got[o]] if ac else 0)
+            fm.append(1 << g1kinds.EQUIP[eqf][1] if eqf else 0)
+        dtab("SKACT", act)
+        dtab("SKMSG", msg)
+        dtab("SKFM", fm)
         dtab("DMNF10", [10 * c for c in nfk])
         dtab("DMBASE", [sum(nf[:k]) for k in range(len(nf))])
         # GLO by frame; PW and PG by (sprite, facing): every frame of a sprite and facing
@@ -1254,6 +1288,24 @@ MESSAGES = [  # (name, timer, line 1, line 2)
      ["PRESS UP + BUTTON 2 TO PURCHASE."]),
     ("LOVE", 120, ["YOU MUST BE IN LOVE!"], []),
     ("ONLYI", 80, ["HEY, ONLY I CAN DO THAT!"], []),
+    # G1-8: scrStealItem's lines for G1's kinds (shopkeeper.asm sk_got: SKMSG by type)
+    ("GOTMAT", 120, ["YOU GOT A MATTOCK!"], ["IT SEEMS A BIT RUSTY."]),
+    ("GOTJET", 120, ["YOU GOT A JETPACK!"], []),
+    ("GOTCAPE", 120, ["YOU GOT A CAPE!"], []),
+    ("GOTTELE", 120, ["YOU GOT A TELEPORTER!"], []),
+    ("GOTGLOVE", 120, ["YOU GOT CLIMBING GLOVES!"], []),
+    ("GOTSPECS", 120, ["YOU GOT SPECTACLES!"], ["YOUR EYESIGHT SEEMS IMPROVED..."]),
+    ("GOTWEB", 120, ["YOU GOT A WEB CANNON!"], []),
+    ("GOTPISTOL", 120, ["YOU GOT A PISTOL!"], []),
+    ("GOTMITT", 120, ["YOU GOT A PITCHER'S MITT!"], []),
+    ("GOTPASTE", 120, ["YOU GOT STICKY BOMBS!"], []),
+    ("GOTSPRING", 120, ["YOU GOT SPRING SHOES!"], ["YOU FEEL BOUNCY."]),
+    ("GOTSPIKE", 120, ["YOU GOT SPIKE SHOES!"], []),
+    ("GOTMACH", 120, ["YOU GOT A MACHETE!"], []),
+    ("GOTBOW", 120, ["YOU GOT THE BOW AND ARROWS!"], []),
+    ("GOTCOMP", 120, ["YOU GOT A COMPASS!"], []),
+    ("GOTPARA", 120, ["YOU GOT A PARACHUTE!"], ["IT WILL DEPLOY AUTOMATICALLY."]),
+    ("GOTEYE", 120, ["YOU GOT THE UDJAT EYE!"], ["YOU FEEL AWAKENED."]),
 ]
 
 
