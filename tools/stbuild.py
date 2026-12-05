@@ -312,6 +312,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         *["GSM%d       = $%s" % (k, ("%06d" % int(os.environ.get("SPL_MONEY", "0")))[4 - 2 * k:6 - 2 * k])
           for k in range(3)],
         f"GSTART     = ${1 if (start and game and not fixed) else 0:02X}",  # a test's start
+        # a new game's carried item (tests: SPL_CARRY, the kind + 1: 14 the shotgun)
+        "GSCARRY    = $%02X" % int(os.environ.get("SPL_CARRY", "0")),
         f"SKCTL      = $080F",
         f"RANDOM     = $080A",
         f"PL_GLO     = ${player[2]:02X}",
@@ -679,7 +681,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     # the gaps' headers ($9000-$9FFF) and the holes read zeros
     for k in range(1, 7):
         assert maria[k * BANK:(k + 1) * BANK] == maria[0:BANK], f"MARIA's bank {k} differs"
-    assert not any(maria[0:0x2000]) and not any(maria[0x3000:BANK]), \
+    assert (os.environ.get("SPL_W80") or not any(maria[0:0x1000])) and not any(maria[0x1000:0x2000]) \
+        and not any(maria[0x3000:BANK]), \
         "the window has bytes outside block $A0 ($8000-$9FFF and $B000-$BFFF are zeros)"
 
     # ---- the shell (bank 2; the game only): assembled at $8000 with the fixed bank's
@@ -730,6 +733,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             if c != 255:
                 igok[c] = k + 1
         stab("IGOK", igok)
+        stab("GNHB", list(A.sprites.header(("sShotgunLeft", 0)))    # the held shotgun's
+             + list(A.sprites.header(("sShotgunRight", 0))))         #   looks (im_hold)
         SH.append(f"IGOKN      = {len(_lb.THINGS)}")
         oh = A.sprites.header(("sChestOpen", 0))             # an open chest's look
         stab("CHOPEN", list(oh))

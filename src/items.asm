@@ -701,6 +701,22 @@ ien_st:
 im_hold:
     LDX EK
     JSR im_kind
+    LDA IMQK                  ; the shotgun held faces as the player does (oShotgun's
+    CMP #13                   ;   step: sShotgunLeft, sShotgunRight; let go, as it was)
+    BNE imh_g
+    LDX EK
+    LDY #0
+    LDA PFACE
+    BEQ imh_gl
+    LDY #3
+imh_gl:
+    LDA GNHB,Y
+    STA EN0GLO,X
+    LDA GNHB+1,Y
+    STA EN0PW,X
+    LDA GNHB+2,Y
+    STA EN0PG,X
+imh_g:
     LDA PXL
     LDY PFACE
     BNE imh_r

@@ -396,6 +396,8 @@ gn_init:
     STA CARRY                 ; (global.pickupItem "")
     STA DMSAVED
     STA SHTOG                 ; (global.shakeToggle false)
+    LDA #GSCARRY              ; (a test's carried item: SPL_CARRY, the kind + 1)
+    STA CARRY
     LDA #GSCRIME              ; (not a murderer, no thief; a test's: SPL_CRIME)
     STA SKCRIME
     RTS

@@ -512,6 +512,15 @@ class Sprites:
                     self.placed[key] = win_seen[sig]
                     continue
             parts = []
+            w80 = os.environ.get("SPL_W80")
+            if w80 and key == ("sShotgunLeft", 0):     # (the window $80 straddle test)
+                assert h <= 16 and int(w80) + wb <= 214
+                for r in range(h):
+                    off = ((0x80 + 15 - r) << 8) + int(w80) - 0x8000
+                    self.win[off:off + wb] = bytes(pack160a(wide[r]))
+                self.placed[key] = (pal, wb, [(0x80, int(w80))])
+                win_seen[sig] = self.placed[key]
+                continue
             for p0 in range(0, h, 16):
                 if key in self.win_keys:
                     blk = WIN_BLOCK

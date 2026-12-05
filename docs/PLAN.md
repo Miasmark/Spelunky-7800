@@ -154,6 +154,12 @@ Placement corrections to the designs:
 
 #### G1: the item framework (priority 1; everything else with equipment needs it)
 
+**Planned 2026-12-05** (a workflow: build/team/g1/original.md, cart.md, art.md, plan.md, critique.md; steps G1-0 .. G1-11, the critique's fixes to be folded in). **The user's decisions (2026-12-05):**
+- **Crate luck (critique M3, D12): vary the level stream per level** in game builds (seeded from something that varies, e.g. the generator's state after the level); test carts keep $ACE1 (or SPL_LRSEED), so the comparisons don't change.
+- **Items and gems drawn over their brick (D4): fixed with spectacles in G5**, not in G1.
+- **Held weapons facing left (D2): window block $80, after a Pocket straddle test.** The test cart: build/w80/spelunky_w80.a78 (FINDINGS "Window $80's straddle test cart"). G1-10 waits for the result; if it fails, G5.
+- Taken as the plan recommends (no question needed): D1 Kapala reserved (kind 31, type 55) until G3; D3 the eye's frame in $E0; D5 pop-ups and D6 the teleporter's animation later; D7 the texts in bank 3; D8 interim checkpoints aren't play builds; D9 the older deviations fixed on purpose; D10 the gloves' spider-sense line left out (unreachable); D11 no HUD icons in G1.
+
 | Gap | Status | Bank: bytes (est.) | Art/sound | Test |
 |---|---|---|---|---|
 | items-kinds: 21 equipment kinds as items (pick up, carry, throw, drop, blasts, bricks, exit). im_sload indexed by ETYP-38 | partial: placed and drawn, not usable (IKN 14; IGO covers 12 objects) | 2: about 500; 1: about 150 | held left-facing frames 22 cols; Udjat and Kapala 4 cols | seed 8 L2, SPL_MONEY=20000, --start 72,120 (pistol): buy, walk out, put down. Seed 6 L2: the machete in a brick at 408,472, bombed |
@@ -248,6 +254,7 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 |---|---|---|---|---|---|---|---|
 | O1-O14 | 1,775 | 12,570 | 2,580 | 4,546 | 5,564 | 3,910 | 3,722 |
 | G0 bugs | 1,775 | 12,570 | 2,580 | 4,501 | 5,549 | 3,910 | 3,722 |
+| G0 + extras, opt-jar-rest (measured 2026-12-05) | 1,997 | 12,570 | 2,354 | 4,467 | 5,243 | 2,261 | 3,722 |
 | G1 item framework | 1,769 | 11,920 | 2,430 | 3,831 | 4,949 | 3,890 | 3,722 |
 | G2 shop P1 | 1,769 | 11,920 | 2,350 | 3,651 | 3,829 | 3,890 | 3,722 |
 | G3 Mines P1 | 1,580 | 7,220 | 2,188 | 3,376 | 3,747 | 2,360 | 1,457 |
@@ -255,6 +262,8 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 | G4 shop P2 | 1,565 | 5,220 | 1,963 | 3,376 | 2,987 | 2,160 | 1,457 |
 | G5 items P2 | 1,341 | 3,560 | 1,743 | 3,376 | 2,967 | 1,860 | 1,357 |
 | G6 Mines P2 | 1,240 | 2,910 | 1,703 | 3,341 | 2,697 | 1,160 | 1,293 |
+
+**Bank 4 after G0 (2026-12-05):** the player region's work took about 1,650 bytes of bank 4 (2,261 free), the room this ledger kept there for the boulder (G3, about 1,300-1,600 next to ex_solids). Before G3: move lv_step's region code (lv_preg, lv_pfoot, lv_bkact/lv_bkoff/lvb_px, the traps' and slots' second tests) to bank 0 through b0_call, or place the boulder there.
 
 **Plainly:**
 - **Code: all of priority 1 and 2 fits, with saving, at these estimates.** About 14.3K is left over, in seven pieces.

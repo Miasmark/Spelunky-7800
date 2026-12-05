@@ -1816,3 +1816,28 @@ spots:
   far as their own view test (mark 101, 345 -> 460 calls); the trap boxes against moving
   things (traps_coll, mark 79, +550). All three are what the original does with those
   things awake (a never-stepped snake's xVel fires a trap: p_t160), so they stay.
+
+## Window $80's straddle test cart (2026-12-05)
+
+The user chose window block $80 for the held weapons' left-facing frames, after a Pocket
+test (docs/PLAN.md G1, D2). $80 is the window's other block: the same image in every bank's
+MARIA half, no CPU room, 214 safe columns, never used. A sprite across a zone line reads up
+to 15 pages beyond its block: above $80 are holes ($90-$9E), below it MARIA's RAM
+$7100-$7FFF, which is zero only in columns 0-213 (the map's rows from 214). Only the fork
+has shown that; the Pocket hasn't.
+- **The cart** (build/w80/spelunky_w80.a78 and -signed; build/harness/patch_g1_w80.py):
+  - the held shotgun now faces as the player does (oShotgun's step: sShotgunLeft held
+    facing left; let go it keeps its last look): `im_hold`, table GNHB, bank 2 +42. This is
+    G1-10's first piece, in every build;
+  - `SPL_CARRY=14`: a new game starts holding the shotgun (game_new's CARRY = GSCARRY,
+    bank 0 +5; the G1 plan's hook);
+  - `SPL_W80=212`: sShotgunLeft in block $80 at columns 212-213, the edge of the safe range
+    (test builds only; tools/area.py);
+  - level 1, seed 48, `--fixed --start 600,120`: a ledge with a 22-row
+    shaft on its left. Press left: the player turns, walks off and falls the shaft holding
+    the left-facing gun while the screen scrolls; then jump about facing left.
+- **On the fork** (build/w80/w80shot.lua, snapshots in build/w80/snap): the gun faces right
+  standing, left through the whole fall, no stray pixels; no rules warnings.
+- **On the Pocket:** look above and below the gun for stray pixels or a smear while it moves
+  across zone lines. Clean: $80 is proved for the G1-10 frames and the later art.
+
