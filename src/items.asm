@@ -623,6 +623,13 @@ im_exit:
     LDY IMQK
     LDA IKHV,Y
     BNE imx_d
+    LDA IKFL,Y                ; not re-made (bit 4): the bomb let go (armed), the rest
+    AND #16                   ;   gone, nothing carried (oPlayer1 lines 1094-1122)
+    BEQ imx_cy
+    CPY #3
+    BEQ imx_d0
+    JMP im_gone
+imx_cy:
     INY
     STY CARRY
     JMP im_gone
@@ -2056,15 +2063,8 @@ imcr_n:
     LDA #9                    ; (the last: a bomb bag)
     JMP imcr_mk
 imcr_hit:
-    LDA IMN
-    CMP #18
-    BNE imcr_bx
-    LDA #10                   ; rand(1,2) == 1: a rope pile
-    JMP imcr_mk
-imcr_bx:
-    CMP #14
-    BNE imcr_gone
-    LDA #11                   ; a bomb box
+    LDX IMN                   ; the roll's kind (CRTK: the jetpack .. the parachute, a
+    LDA CRTK,X                ;   rope pile)
 imcr_mk:
     JSR im_make
 imcr_gone:

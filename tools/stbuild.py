@@ -762,6 +762,12 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         crn = [500, 200, 100, 100, 100, 90, 90, 80, 80, 80, 60, 60, 60, 60, 40, 40, 20, 10, 2]
         stab("CRTL", [(65535 // n) & 0xFF for n in crn])
         stab("CRTH", [(65535 // n) >> 8 for n in crn])
+        import g1kinds                        # each roll's kind (oPlayer1 lines 889-907)
+        stab("CRTK", [g1kinds.BY_OBJECT[o] for o in (
+            "oJetpack", "oCapePickup", "oShotgun", "oMattock", "oTeleporter", "oGloves",
+            "oSpectacles", "oWebCannon", "oPistol", "oMitt", "oPaste", "oSpringShoes",
+            "oSpikeShoes", "oMachete", "oBombBox", "oBow", "oCompass", "oParaPickup",
+            "oRopePile")])
         shell = bytes(sa.assemble(mines_equates(A)
                                   + (ROOT / "src" / "shell.asm").read_text().splitlines()
                                   + (ROOT / "src" / "things.asm").read_text().splitlines()
@@ -1286,7 +1292,8 @@ def message_tables():
 
 def mines_tables(A, R):
     """The Mines' bank's tables for the explosion: the grid's rows, each thing's part
-    (TITEM: bit 0 a thing thrown, bit 1 one that breaks (jar, skull), bit 2 the damsel),
+    (TITEM: bit 0 a thing thrown, bit 1 one that breaks (jar, skull), bit 2 the damsel,
+    bit 3 an item kind: a blast makes it a slot and throws it),
     box from its place (inclusive) and sprite origin; the explosion's frames."""
     import levelbuild
     anc = levelbuild.ancestry()
@@ -1322,6 +1329,8 @@ def mines_tables(A, R):
             v |= 2 if n in ("oJar", "oSkull") else 1
         if n == "oDamsel":
             v |= 4
+        if v & 1 and n in __import__("g1kinds").BY_OBJECT and n != "oDamsel":
+            v |= 8                    # (bit 3: an item kind: a blast makes it a slot, throws it)
         ti.append(v)
         spr = A.sprites.thing_key[n][0]
         (ox, oy), (l, r, bt, t) = sinfo[spr]["origin"], sinfo[spr]["bbox_lrbt"]

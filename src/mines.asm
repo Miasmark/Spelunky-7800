@@ -6155,16 +6155,10 @@ exi_s2:
     BEQ exi_brk
     CMP #GO_SKULL
     BEQ exi_brk
-    CMP #GO_ROCK                ; a rock (a crate, a chest, a locked chest, a key): its
-    BEQ exi_rock                ;   slot made, thrown
-    CMP #GO_CRATE
-    BEQ exi_rock
-    CMP #GO_CHEST
-    BEQ exi_rock
-    CMP #GO_LOCKEDCHEST
-    BEQ exi_rock
-    CMP #GO_KEY
-    BEQ exi_rock
+    TAY                         ; an item kind (TITEM bit 3: a rock, crate, chest, bag,
+    LDA TITEM,Y                 ;   pile, box, shotgun, G1's kinds): its slot made, thrown
+    AND #8
+    BNE exi_rock
     LDA #3                      ; (another item: its number; not yet a slot)
     JSR lr_rand
     JMP exi_n
@@ -6571,13 +6565,25 @@ exgn_l:
     BCC exgn_1
     RTS
 exgn_1:
-    LDA ETYP,X
+    LDA ETYP,X                  ; an item slot with no level entry (ECNT $FF: im_make's):
+    CMP #ET_ROCK                ;   24, 27-33, 37 on (not the jar and skull, 34-36)
+    BCC exgn_n
+    CMP #ET_SKULL
+    BEQ exgn_n
+    CMP #ET_JAR
+    BEQ exgn_n
+    CMP #ET_DAMSEL
+    BCC exgn_it
     CMP #ET_GUN
+    BCC exgn_n
+exgn_it:
+    LDA ECNT,X
+    CMP #$FF
     BNE exgn_n
     LDA EACT,X
     BEQ exgn_n
     STX ARI
-    LDY #ET_GUN
+    LDY ETYP,X
     JSR it_box
     JSR ex_meet
     BCC exgn_n0

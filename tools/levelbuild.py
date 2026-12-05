@@ -170,6 +170,9 @@ def from_twin(R):
                 pushes.append((cx, cy))
             flags[cy * GW + cx] = (int(bool(getattr(i, "invincible", 0)))
                                    | 2 * int(bool(getattr(i, "shopWall", 0))))
+        elif name in THING_CODE and getattr(i, "held", 0):
+            continue                       # (the carried item: oLevel's create makes it
+                                           #   held; the cart's im_carry makes its own)
         elif name in THING_CODE:
             var = 0
             if name == "oKaliHead":
