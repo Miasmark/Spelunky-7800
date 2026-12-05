@@ -292,7 +292,10 @@ LVPC       = $7EE6
 LVF1       = $7E50            ; the level's first lv_step to come (fl_init; LSTEP wraps at 2000)
 NBOFF      = $7E56            ; push blocks off the grid (lv_bkact counts them; lv_bkoff)
 LENVG      = $7E57            ; ENVG when NBOFF was counted
-LVPM       = $7E58            ; the player moved this step (lv_preg)
+LVPM       = $7E58
+RGV        = $7E5B            ; the activity's version: up when lv_bkact, lv_bkoff's pass or lv_all
+                              ;   run (bank 1's jar_step: at rest while ENVG + RGV holds)
+JRS        = $7E5C            ; (jar_step: the step began moving, 0 still)            ; the player moved this step (lv_preg)
 LPCO       = $7EEE            ; the player's region's right cell before it grew (lv_pfoot)
 LVPE       = $7EEF            ;   its foot to re-check: bit 0 the row, bit 1 LPCO+1 .. PCHI
 LAC0       = $7EEA            ; the view's region's cells as lv_bkact last saw them (ACLO ..

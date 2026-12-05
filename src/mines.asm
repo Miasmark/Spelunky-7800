@@ -4129,9 +4129,50 @@ rk_fly:
 jar_step:
     JSR it_held
     BCC jr_free
+    LDX EK                      ; (held: no longer at rest)
+    LDA ESTAT,X
+    AND #$BF
+    STA ESTAT,X
     LDA #SH_IMHOLD
     JMP th_call
 jr_free:
+    LDX EK                      ; at rest (bit 6), nothing about it changed (ENVG + RGV as
+    LDA ESTAT,X                 ;   then, still): this step would end as it began
+    AND #$40
+    BEQ jr_go
+    LDA ENVG
+    CLC
+    ADC RGV
+    CMP EANL,X
+    BNE jr_unr
+    LDA EVXL,X
+    ORA EVXH,X
+    ORA EVYL,X
+    ORA EVYH,X
+    BNE jr_unr
+    RTS
+jr_unr:
+    LDA ESTAT,X
+    AND #$BF
+    STA ESTAT,X
+jr_go:
+    LDA EVXL,X                  ; (JRS: began moving; HVS0-3: its place as it began)
+    ORA EVXH,X
+    ORA EVYL,X
+    ORA EVYH,X
+    STA JRS
+    LDA ESTRT,X
+    EOR #$FF
+    ORA JRS
+    STA JRS
+    LDA EXCL
+    STA HVS0
+    LDA EXCH
+    STA HVS1
+    LDA EYCL
+    STA HVS2
+    LDA EYCH
+    STA HVS3
     LDA #0
     STA JBST
     JSR en_near                 ; (no view test: the push blocks about it found here)
@@ -4392,6 +4433,37 @@ jr_dm:
 jr_end:
     LDA JBST
     BNE jr_brk
+    LDA JRS                     ; began and ended still, unmoved: at rest
+    BNE jr_er
+    LDA EXCL
+    CMP HVS0
+    BNE jr_er
+    LDA EXCH
+    CMP HVS1
+    BNE jr_er
+    LDA EYCL
+    CMP HVS2
+    BNE jr_er
+    LDA EYCH
+    CMP HVS3
+    BNE jr_er
+    LDX EK
+    LDA EVXL,X
+    ORA EVXH,X
+    ORA EVYL,X
+    ORA EVYH,X
+    BNE jr_er
+    LDA ESTRT,X
+    CMP #$FF
+    BNE jr_er
+    LDA ESTAT,X
+    ORA #$40
+    STA ESTAT,X
+    LDA ENVG
+    CLC
+    ADC RGV
+    STA EANL,X
+jr_er:
     RTS
 jr_brk:
     JSR jr_mid                  ; broken: its smoke puff, its pieces, its contents, gone

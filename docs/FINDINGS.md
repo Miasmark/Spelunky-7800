@@ -1795,3 +1795,24 @@ spots:
   gencmp level 2 x 40: 40 of 40. Room: bank 4 14,114 (2,270 free), bank 3 11,141 (5,243),
   the fixed bank $F7B2, bank 5 15,196.
 
+
+## The jar's and skull's rest (opt-jar-rest, 2026-12-05)
+
+- **What it does** (build/harness/patch_jarrest.py; bank 1 +189, bank 4 +9): a jar or skull
+  whose full step began and ended still (speeds 0, ESTRT $FF, the place unchanged) is at
+  rest: ESTAT bit 6, EANL = ENVG + RGV. Its next steps return at once while ENVG + RGV and
+  its speeds hold. RGV (the activity's version, $7E5B) goes up whenever lv_bkact runs
+  (every change of the view's or the player's cell ranges), lv_bkoff's pass runs, or
+  lv_all; ENVG covers the push blocks and the map. Holding it clears the bit (a throw
+  follows). ESTAT's other bits for these types (0-4 the safe count, 7 the skipped step)
+  are always masked by their readers.
+- **Checked:** the full regression identical to the build before (fullreg_jr.txt);
+  headroom (build/o1/headroom_jr.txt): b_batlr's median 2,204 -> 6,438 (O14 8,111); over
+  the regression's runs against O14 the medians -452, late steps 6,018 -> 6,285 (against
+  the region work's 6,298).
+- **What is left of the region work's cost** (jar1, `--nodma` profiles against 007c128:
+  -2,360 a step): lv_step's second test for the slots right of or below the view's region
+  (mark 30, +1,170 a step: jar1's level has a snake pit within 2y); those snakes stepping as
+  far as their own view test (mark 101, 345 -> 460 calls); the trap boxes against moving
+  things (traps_coll, mark 79, +550). All three are what the original does with those
+  things awake (a never-stepped snake's xVel fires a trap: p_t160), so they stay.

@@ -4230,6 +4230,7 @@ lvbc_1:
     LDA ARHI
     STA LAC3
 lv_bkact:
+    INC RGV                     ; (the activity changed: resting jars and skulls step again)
     LDA #0                      ; (NBOFF: the blocks off the grid, counted now)
     STA NBOFF
     LDA ENVG
@@ -4335,6 +4336,7 @@ lvbo_n:
 lvbo_c:
     LDA NBOFF
     BEQ lvbo_r
+    INC RGV
     LDX NBK
 lvbo_l:
     DEX
@@ -4436,6 +4438,7 @@ lvx_in:
     RTS
 
 lv_all:                         ; every cell active (a level's start, its first step)
+    INC RGV
     LDA #$FE                    ; (lv_bkac: the next step's cells read changed)
     STA LAC0
     LDA #0
