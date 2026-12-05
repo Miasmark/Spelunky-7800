@@ -95,6 +95,8 @@ GHADDARK   = $7EC1
 GUDJAT     = $7EC2
 GNODARK    = $7EC3            ; noDarkLevel (an input: set by the last level's time)
 ELOCK      = $7EC4            ; scrEntityGen: LockedChest, Key, giantSpider, genGiantSpider,
+GEQF2      = $5FF9            ; the game's EQF2 (src/game.asm): bit 4 madeUdjatEye, kept
+                              ;   across levels (above the RAM tables)
 EKEY       = $7EC5            ;   lockedChestChance
 EGIANT     = $7EC6
 EGENG      = $7EC7
@@ -2136,6 +2138,9 @@ gen_flags:
     STA GDARK
     STA GHADDARK
 gf_u:
+    LDA GEQF2                 ; (madeUdjatEye: no roll at all; scrInitLevel 178)
+    AND #$10
+    BNE gf_d
     LDA GLEVEL                ; level 2 one in 3, 3 one in 2, 4 always
     CMP #2
     BNE gf_u3
@@ -3419,6 +3424,9 @@ ks_k:
     STA (GPT2),Y
     LDA #1
     STA EKEY
+    LDA GEQF2                 ; madeUdjatEye (scrEntityGen 143: a key made)
+    ORA #$10
+    STA GEQF2
     LDA #GO_KEY
     STA OKIND
     JMP mk_q

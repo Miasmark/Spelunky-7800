@@ -71,8 +71,8 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   -- m: the money and the collected (global.money, global.collect; BCD on the cart)
   local function bcd(a) return tonumber(string.format("%02X%02X%02X", mem:read_u8(a + 2),
     mem:read_u8(a + 1), mem:read_u8(a)), 10) end
-  pf = pf .. string.format(" m%d,%d,%d,%d", bcd(0x4E08), bcd(0x4E0B), mem:read_u8(0x4E06),
-    mem:read_u8(0x4E07))
+  pf = pf .. string.format(" m%d,%d,%d,%d,%02X%02X", bcd(0x4E08), bcd(0x4E0B), mem:read_u8(0x4E06),
+    mem:read_u8(0x4E07), mem:read_u8(0x5FF9), mem:read_u8(0x5FF8))   -- (EQF2 EQF: G1-7)
   -- i: the bombs (slot type 5) and thrown ropes (7, "r"), x,y (the slot keeps x - 4,
   -- y - 4), in slot order
   local it = {}

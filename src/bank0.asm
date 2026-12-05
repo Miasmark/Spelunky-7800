@@ -398,6 +398,10 @@ gn_init:
     STA SHTOG                 ; (global.shakeToggle false)
     LDA #GSCARRY              ; (a test's carried item: SPL_CARRY, the kind + 1)
     STA CARRY
+    LDA #GSEQ0                ; (the equipment: none; a test's: SPL_EQUIP)
+    STA EQF
+    LDA #GSEQ1
+    STA EQF2
     LDA #GSCRIME              ; (not a murderer, no thief; a test's: SPL_CRIME)
     STA SKCRIME
     RTS

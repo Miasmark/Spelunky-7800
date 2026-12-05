@@ -2467,10 +2467,37 @@ imlk_hit:
     STA PTR2+1
     PLA
     STA PTR2
-    LDA #4                    ; the Udjat eye's xVel: rand(0,3) - rand(0,3)
-    JSR lr_rand
+    LDA #4                    ; the Udjat eye (oLockedChest's collision with oKey): at the
+    JSR lr_rand               ;   chest's place (IMQ), xVel rand(0,3) - rand(0,3), yVel
+    PHA                       ;   -2; made before the chest goes
     LDA #4
     JSR lr_rand
+    STA MT2
+    PLA
+    SEC
+    SBC MT2
+    PHA
+    LDA NITEM
+    STA IMT0
+    LDA #30                   ; (kind 30: the Udjat eye)
+    JSR im_make
+    PLA
+    TAY
+    LDA NITEM
+    CMP IMT0
+    BEQ imlk_ne               ; (no slot)
+    TYA
+    STA EVXH,X
+    LDA #0
+    STA EVXL,X
+    STA EVYL,X
+    LDA #$FE
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+    LDA #0                    ; (made in the collision phase: it steps from the next step,
+    STA ESTAT,X               ;   not a step later as im_make's player-step things)
+imlk_ne:
     LDX IMN                   ; the chest gone
     CPX #$FF
     BEQ imlk_st

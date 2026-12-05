@@ -135,7 +135,8 @@ def build(level, seed, out, no_dark=True, fixed_src="gentest.asm", banks=None):
     gen, gsym = assemble_gen()
     fx = equates(ROOT / "src" / "gen.asm") + [
         f"GSEED{k} = ${(seed >> (8 * k)) & 0xFF:02X}" for k in range(4)] + [
-        f"GLEV = ${level:02X}", f"GNOD = ${1 if no_dark else 0:02X}"]
+        f"GLEV = ${level:02X}", f"GNOD = ${1 if no_dark else 0:02X}",
+        f"GSEQ1 = ${__import__('g1kinds').equip(os.environ.get('SPL_EQUIP', ''))[0][1]:02X}"]
     fx += (ROOT / "src" / fixed_src).read_text().splitlines()
     af = asm.Assembler()
     fixed = bytes(af.assemble(fx))

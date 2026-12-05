@@ -314,6 +314,12 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         f"GSTART     = ${1 if (start and game and not fixed) else 0:02X}",  # a test's start
         # a new game's carried item (tests: SPL_CARRY, the kind + 1: 14 the shotgun)
         "GSCARRY    = $%02X" % __import__("g1kinds").carry(os.environ.get("SPL_CARRY", ""))[0],
+        # a new game's equipment (tests: SPL_EQUIP: names or 4 hex digits)
+        "GSEQ0      = $%02X" % __import__("g1kinds").equip(os.environ.get("SPL_EQUIP", ""))[0][0],
+        "GSEQ1      = $%02X" % (__import__("g1kinds").equip(os.environ.get("SPL_EQUIP", ""))[0][1]
+                                # (a preloaded level: the twin's generator set madeUdjatEye
+                                #   if it made a key; the cart's generator doesn't run)
+                                | (0x10 if fixed and getattr(R.G, "madeUdjatEye", 0) else 0)),
         # the level stream's seed (tests: SPL_LRSEED, hex; the original's $ACE1 else)
         "GLRL       = $%02X" % (int(os.environ.get("SPL_LRSEED", "ACE1"), 16) & 255),
         "GLRH       = $%02X" % (int(os.environ.get("SPL_LRSEED", "ACE1"), 16) >> 8),

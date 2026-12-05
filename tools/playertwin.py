@@ -71,6 +71,15 @@ def parse(script):
     return steps
 
 
+def eq_bits(G):
+    """the equipment had, as the cart's EQF2 EQF (tools/g1kinds.py's EQUIP)"""
+    v = 0
+    for g, (r, b) in g1kinds.EQUIP.items():
+        if getattr(G, g, 0):
+            v |= 1 << (8 * r + b)
+    return v
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dump", default="build/gmk")
@@ -354,7 +363,8 @@ def main():
                        f"{int(bool(getattr(i, 'stunned', 0)))},{int(bool(getattr(i, 'dead', 0)))},"
                        f"{getattr(i, 'fallTimer', 0):g}"
                      + f" m{getattr(R.G, 'money', 0):g},{getattr(R.G, 'collect', 0):g},"
-                       f"{getattr(R.G, 'bombs', 0):g},{getattr(R.G, 'rope', 0):g}"
+                       f"{getattr(R.G, 'bombs', 0):g},{getattr(R.G, 'rope', 0):g},"
+                       + "%04X" % eq_bits(R.G)
                      + " i" + ";".join({"oRopeThrow": "r", "oArrow": "a"}.get(
                                             R.objs[o.object_index]["name"], "")
                                         + f"{o.x:g},{o.y:g}" for o in every()

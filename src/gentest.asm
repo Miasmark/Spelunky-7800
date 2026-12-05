@@ -37,6 +37,8 @@ reset:
     STA GLEVEL
     LDA #GNOD                 ; noDarkLevel (true at a game's start: scrClearGlobals)
     STA GNODARK
+    LDA #GSEQ1                ; EQF2 (SPL_EQUIP: madeUdjatEye's bit 4)
+    STA GEQF2
     JSR GEN
 done:
     JMP done
