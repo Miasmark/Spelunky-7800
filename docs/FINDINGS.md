@@ -1897,3 +1897,42 @@ leaves it on purpose (it must survive a level change), and sh_boot only called s
   read is real.
 - **The fix:** sh_boot zeroes both blocks once (a 64-step loop, bank 2 +11). The probe
   then finds none read first. The full regression is unchanged.
+
+
+## A hang on the user's flash cart in long drops (2026-12-08, open)
+
+The game hangs on the user's flash cart, mostly in long drops; every diagnostic patched
+into the image so far (the user's samedump and nodump: a detour on the NMI vector that adds
+85 cycles to the HUD's DLI after its STA DLIV, nothing moved) cures it. MAME and the Pocket
+don't hang.
+
+- **The cart's CPU bank RAM was never cleared** (found with build/harness/ramprobe.lua,
+  which watches the zero page, the stack page, all console RAM and $4000-$7FFF from
+  power-on; MAME starts it at zero, a flash cart with what was there). Read before written:
+  LVPE and LVPP (the foot's re-check), ENVG, PVGL (the view's key), DOWNT, the slots' ECFL,
+  the builder's STK+2/3, 12 bytes of the generator's at $7D00, the random states XS0-3 and
+  DZR0/1. sh_boot now zeroes $4000-$7FFF (then CURBANK again; bank 2 +14); nothing is read
+  first after it but the stack's dummy reads (PLA, PLP, RTS read the free slot). fullreg
+  unchanged.
+- **Dead ends, for the record:**
+  - a junk-RAM run (ramprobe.lua JUNK=n: everything filled, then a soft reset from a frame
+    callback) stalls MAME itself a few frames after the reset (build/harness/junktest.lua),
+    with either build, so its results aren't evidence. It did print the fork's "fetched an
+    instruction from bankset cart RAM ($4E00)" for the build without the clear on all four
+    seeds and never with it, but no history could be taken;
+  - the MCP's MAME (mame-src) debugger `load` writes the fixed bank's ROM at $C000-$FFFF
+    (not MARIA's RAM), and neither `load` nor the MCP's memory writes reach the CPU's bank
+    RAM there;
+  - under `-debug -debugger none` the fork runs too slowly for these runs, and a read tap
+    can't spot an opcode fetch by PC == address (MAME's PC state is the previous
+    instruction's then).
+- **The sound ring is safe from the DLI:** every index is masked to the ring and sfx_new's
+  counts stay at 7 or under, so a DLI between its reads of SNCNT and SNRD only misplaces a
+  frame of sound.
+- **The HUD's DLI is the one thing the cures share:** its 85 extra cycles delay INC FRAMEC
+  and the sound: eight POKEY stores ($0800-$0807, the cart's POKEY on the flash cart) and
+  six TIA stores, every frame; in play nothing else writes POKEY. A same-layout test image,
+  build/flashhang/spelunky_nopokey-signed.a78 (mk_nopokey.py: cffeabd's signed image, the
+  eight STA $080x at $CA67-$CA91 sent to unused RAM $1873-$187A, same 4 cycles each, signed
+  again; 136 bytes differ), separates the POKEY writes from the timing.
+

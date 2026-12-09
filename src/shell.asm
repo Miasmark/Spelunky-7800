@@ -50,6 +50,12 @@ sb_z:                         ;   sh_clear leaves it to keep across a load, so z
     STA $2100,X               ;   muted voices)
     DEX
     BPL sb_z
+    LDA #$40                  ; the CPU's bank RAM, $4000-$7FFF, zero too: MAME starts it at
+    LDX #64                   ;   zero, a flash cart with what was there (the slots' ECFL,
+    JSR sc_pages              ;   the foot's re-check, ENVG, the builder's STK, the view's
+    LDA #SHELL                ;   key were read before written); CURBANK ($4DDB) again
+    STA CURBANK
+    LDA #0
     STA SWCHB                 ; the two buttons: port B bit 2 an output, low (port 1)
     LDA #$04
     STA CTLSWB
