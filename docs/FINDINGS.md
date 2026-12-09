@@ -1872,3 +1872,28 @@ decision (docs/PLAN.md G1, D4): fixed with spectacles in G5. Gems in bricks are 
   bits stay set (the original's instance_create can't fail, so it always drops the worn
   one). Tested by build/harness/fullcart.lua (PC_LUA: the pool filled at step 45):
   EQF $60, no item made, the run carries on.
+
+
+## $2100-$213F read before it was written: MU_MUTE never set (2026-12-08)
+
+Reported as "$2100-$213F is read before being written to". The 7800's real RAM that no
+mirror covers, $2000-$203F (the sound ring) and $2100-$213F (the music player, its POKEY
+shadow, CARRY, DMSAVED, SKCRIME), was cleared by neither the boot nor a load: sh_clear
+leaves it on purpose (it must survive a level change), and sh_boot only called sh_clear.
+
+- **What a probe found** (build/harness/ramfirst.lua: read and write taps on both blocks,
+  the title, a new game, play to frame 1,500): in the G1-8 build one byte is really read
+  before it is written, $2131 MU_MUTE (MU_TICK's `LDA MU_MUTE`, $A129). Nothing writes
+  MU_MUTE (effects take channel 4 through the shadow, not the mute bits), so on a console
+  whose RAM powers up with junk, the voices whose bits were set stayed silent for the whole
+  session. MAME (and probably the Pocket) start RAM at zero, which hid it. Every other
+  first touch is written first: snd_quiet (the ring's counters), MU_START, gn_init (CARRY,
+  DMSAVED, SKCRIME).
+- **A trap in such checks:** an indexed store (`STA abs,X`, `STA (zp),Y`) reads its target
+  the cycle before it writes it, and MAME emulates that dummy read. A raw bus tap listed
+  117 bytes as read first in the old build and all 128 in the fixed one (the clear loop's
+  own stores). ramfirst.lua counts a first read as the store's when the same instruction
+  then writes the byte, unless the opcode is a read-modify-write (INC, DEC, shifts), whose
+  read is real.
+- **The fix:** sh_boot zeroes both blocks once (a 64-step loop, bank 2 +11). The probe
+  then finds none read first. The full regression is unchanged.

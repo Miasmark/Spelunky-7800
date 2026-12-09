@@ -43,8 +43,14 @@ PKREF      = MT0
 ; ---- the boot: the two buttons, RAM and MARIA's RAM cleared, the preloaded level and
 ; the tables, POKEY; a test's seed. A = 1: on to the title; 0: a new game ----
 sh_boot:
-    LDA #0                    ; the two buttons: port B bit 2 an output, low (port 1)
-    STA SWCHB
+    LDA #0                    ; the RAM no mirror covers, $2000-$203F and $2100-$213F (the
+    LDX #$3F                  ;   sound ring, the music player, CARRY, DMSAVED, SKCRIME):
+sb_z:                         ;   sh_clear leaves it to keep across a load, so zero it once
+    STA $2000,X               ;   here (MU_MUTE $2131 is never written: power-on junk there
+    STA $2100,X               ;   muted voices)
+    DEX
+    BPL sb_z
+    STA SWCHB                 ; the two buttons: port B bit 2 an output, low (port 1)
     LDA #$04
     STA CTLSWB
     JSR sh_clear
