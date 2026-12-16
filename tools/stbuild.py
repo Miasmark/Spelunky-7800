@@ -837,6 +837,24 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             msg.append(mnum[got[o]] if ac else 0)
             fm.append(1 << g1kinds.EQUIP[eqf][1] if eqf else 0)
         dtab("SKACT", act)
+        # the goods (G1-9): SKGN by type 31-55 (the goods number, $FF none); each goods' base
+        # (BCD; its low byte always $00) and its tenth (the rise per level past 2), BCD
+        gnum = {o: k for k, (o, c, a, b) in enumerate(GOODS)}
+        sgn = []
+        for t in range(31, 56):
+            k = by_type.get(t)
+            sgn.append(gnum.get(k[0], 0xFF) if k else 0xFF)
+        assert sorted(v for v in sgn if v != 0xFF) == list(range(len(GOODS))), sgn
+
+        def bcd(v):
+            return int(str(v), 16)
+        for o, c, _n1, _n3 in GOODS:          # (not `a`: the fixed bank's assembler)
+            assert c % 100 == 0 and c < 100000 and c // 10 < 10000, (o, c)
+        dtab("SKGN", sgn)
+        dtab("SKCB1", [bcd(c // 100 % 100) for o, c, a, b in GOODS])
+        dtab("SKCB2", [bcd(c // 10000) for o, c, a, b in GOODS])
+        dtab("SKCI0", [bcd(c // 10 % 100) for o, c, a, b in GOODS])
+        dtab("SKCI1", [bcd(c // 1000 % 100) for o, c, a, b in GOODS])
         dtab("SKMSG", msg)
         dtab("SKFM", fm)
         dtab("DMNF10", [10 * c for c in nfk])
@@ -1262,8 +1280,29 @@ MSG_NAMES = ["AHKMED", "TERRY", "SMITHY", "LEON", "ALI", "ELBERT", "KAO", "DUKE"
              "BARNEY", "LOU", "TARN", "SLASH", "BROM"]
 MSG_SHOPS = ["SUPPLY SHOP", "BOMB SHOP", "ARMORY", "SPECIALTY SHOP", "CLOTHING SHOP",
              "DICE HOUSE", "KISSING PARLOR"]      # the sign's order (levelbuild.SIGN_SPR)
-MSG_GOODS = [("A BAG OF 3 BOMBS", "A BAG OF 3 BOMBS"), ("EXTRA ROPE", "A ROPE PILE"),
-             ("A BOX OF 12 BOMBS", "A BOX OF 12 BOMBS"), ("A SHOTGUN", "A SHOTGUN")]
+# the goods (G1-9): object, cost, name at levels 1-2 (its buyMessage), at 3 on (scrShopItemsGen
+# 181-189: shopDesc, else "A " + string_upper(type)); the goods number is the index
+GOODS = [("oBombBag", 2500, "A BAG OF 3 BOMBS", "A BAG OF 3 BOMBS"),
+         ("oRopePile", 2500, "EXTRA ROPE", "A ROPE PILE"),
+         ("oBombBox", 10000, "A BOX OF 12 BOMBS", "A BOX OF 12 BOMBS"),
+         ("oShotgun", 15000, "A SHOTGUN", "A SHOTGUN"),
+         ("oMattock", 8000, "A MATTOCK", "A MATTOCK"),
+         ("oJetpack", 20000, "JETPACK", "A JETPACK"),
+         ("oCapePickup", 12000, "A CAPE", "A CAPE"),
+         ("oTeleporter", 10000, "A TELEPORTER", "A TELEPORTER"),
+         ("oGloves", 8000, "CLIMBING GLOVES", "CLIMBING GLOVES"),
+         ("oSpectacles", 8000, "SPECTACLES", "A SPECTACLES"),
+         ("oWebCannon", 2000, "A WEB CANNON", "A WEB CANNON"),
+         ("oPistol", 5000, "A PISTOL", "A PISTOL"),
+         ("oMitt", 4000, "PITCHER'S MITT", "PITCHER'S MITT"),
+         ("oPaste", 3000, "BOMB PASTE", "BOMB PASTE"),
+         ("oSpringShoes", 5000, "SPRINGY SHOES", "SPRINGY SHOES"),
+         ("oSpikeShoes", 4000, "SPIKE SHOES", "A SPIKE SHOES"),
+         ("oMachete", 7000, "A MACHETE", "A MACHETE"),
+         ("oBow", 1000, "BOW AND ARROWS", "BOW AND ARROWS"),
+         ("oCompass", 3000, "A COMPASS", "A COMPASS"),
+         ("oParaPickup", 2000, "A PARACHUTE", "A PARACHUTE")]
+MSG_GOODS = [(a, b) for o, c, a, b in GOODS]
 MESSAGES = [  # (name, timer, line 1, line 2)
     ("WELCOME", 200, ["WELCOME TO ", 0xF0, "'S ", 0xF1, "!"], []),
     ("BUY", 200, [0xF2, " FOR $", 0xF3, "."], ["PRESS UP + BUTTON 2 TO PURCHASE."]),
@@ -1336,7 +1375,14 @@ def message_tables():
         L.append("    .byte " + ",".join(f">{prefix}{k}" for k in range(len(texts))))
     strings("MSGN", MSG_NAMES)
     strings("MSGS", MSG_SHOPS)
-    strings("MSGG", [g for pair in MSG_GOODS for g in pair])   # goods k: 2k (level <= 2), 2k + 1
+    gnames = list(dict.fromkeys(g for pair in MSG_GOODS for g in pair))   # (critique L17: shared)
+    for k, t in enumerate(gnames):
+        blob(f"MSGG{k}", enc([t]) + [0xFF])
+    gidx = [gnames.index(g) for pair in MSG_GOODS for g in pair]  # goods k: 2k (level <= 2), 2k + 1
+    L.append("MSGGL:")
+    L.append("    .byte " + ",".join(f"<MSGG{k}" for k in gidx))
+    L.append("MSGGH:")
+    L.append("    .byte " + ",".join(f">MSGG{k}" for k in gidx))
     for k, (name, t, l1, l2) in enumerate(MESSAGES):
         blob(f"MSGM{k}", enc(l1) + [0xFE] + enc(l2) + [0xFF])
         L.append(f"M_{name} = {k}")

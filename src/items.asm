@@ -248,15 +248,6 @@ imu_free:
     JSR im_ptr
     JSR im_load
     BCC imu_r1
-    LDA IMQK                  ; (until G1-9: goods of G1's kinds can't be had while the
-    CMP #14                   ;   shop deals)
-    BCC imu_cv
-    LDY #1
-    LDA (PTR2),Y
-    BEQ imu_cv
-    JSR im_shopok
-    BCC imu_cv
-    JMP imu_r
 imu_cv:
     JSR im_conv
     BCS imu_r1
@@ -264,13 +255,6 @@ imu_cv:
 imu_slot:
     AND #$7F
     TAX
-    LDA EFACE,X               ; (until G1-9: G1's kinds for sale can't be had)
-    BPL imu_hold
-    JSR im_kind               ; (X kept)
-    LDA IMQK
-    CMP #14
-    BCC imu_hold
-    JMP imu_r
 imu_hold:
     INX
     STX HOLD

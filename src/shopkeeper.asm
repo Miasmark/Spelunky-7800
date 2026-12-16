@@ -2577,26 +2577,26 @@ skpy_g:
     LDY SKT3
     CMP SKROOM,Y
     BNE skpy_r
-    JSR sk_gnum                 ; its cost: by type (31 bag, 32 pile, 33 box, 37 shotgun)
+    JSR sk_gnum                 ; its cost: by its goods number (none: nothing, critique L6)
+    BMI skpy_r
     JMP skpy_c
-sk_gnum:                        ; the held goods' number (0 bag, 1 pile, 2 box, 3 shotgun)
-    LDX HOLD
-    DEX
+sk_gnum:                        ; the held goods' number in Y (SKGN by type 31-55, from
+    LDX HOLD                    ;   tools/stbuild.py GOODS: 0 bag, 1 pile, 2 box, 3 shotgun,
+    DEX                         ;   4-19 G1's kinds); $FF none (N set)
     LDA ETYP,X
-    LDY #0
-    CMP #ET_BBAG
-    BEQ skgn_r
-    INY
-    CMP #ET_RPILE
-    BEQ skgn_r
-    INY
-    CMP #ET_BBOX
-    BEQ skgn_r
-    INY
-skgn_r:
+    SEC
+    SBC #ET_BBAG
+    CMP #25
+    BCS skgn_n
+    TAY
+    LDA SKGN,Y
+    TAY
+    RTS
+skgn_n:
+    LDY #$FF
     RTS
 skpy_c:
-    STY SKT3                    ; (its number 0-3)
+    STY SKT3                    ; (its number)
     JSR sk_cost
     LDA MONEY0                  ; money - cost (BCD): short of it, let go
     SEC
@@ -2629,8 +2629,8 @@ skpy_pay:
     PLP
     RTS
 sk_cost:                        ; goods SKT3's cost (BCD, SKC0..2): the base, + its tenth
-    LDY SKT3                    ;   for each level past 2
-    LDA SKCB0,Y
+    LDY SKT3                    ;   for each level past 2 (the level itself: currLevel; G2's
+    LDA #0                      ;   dice prize has no rise); the base's low byte is 0
     STA SKC0
     LDA SKCB1,Y
     STA SKC1
@@ -2653,7 +2653,7 @@ skco_l:
     ADC SKCI1,Y
     STA SKC1
     LDA SKC2
-    ADC SKCI2,Y
+    ADC #0
     STA SKC2
     DEX
     BNE skco_l
@@ -2787,18 +2787,7 @@ skgt_c:
 skgt_d:
     SEC
     RTS
-SKCB0:                          ; the bases (BCD, low to high): 2500, 2500, 10000, 15000
-    .byte $00,$00,$00,$00
-SKCB1:
-    .byte $25,$25,$00,$50
-SKCB2:
-    .byte $00,$00,$01,$01
-SKCI0:                          ; their tenths: 250, 250, 1000, 1500
-    .byte $50,$50,$00,$00
-SKCI1:
-    .byte $02,$02,$10,$15
-SKCI2:
-    .byte $00,$00,$00,$00
+; (the goods' costs, SKCB1/SKCB2 and SKCI0/SKCI1, and SKGN: tools/stbuild.py GOODS)
 SKGA       = $4F11            ; (sk_got's action, its type's index; IMBDL, IMBDH: not in
 SKGY       = $4F12            ;   use while sk_got runs)
 
@@ -2910,8 +2899,6 @@ sk_theft:
     JSR kz_love                 ; (her: YOU MUST BE IN LOVE!)
     JMP skth_a
 skth_g:
-    JSR sk_gnum
-    STY SKT3
     JSR sk_stealit
 skth_a:
     PHP
@@ -2935,21 +2922,12 @@ sk_goods:
     BNE skgo_f
     JSR sk_shoproom
     BCC skgo_f
-    LDX EK
-    LDA ETYP,X
-    LDY #4                      ; (the shotgun's origin y)
-    CMP #ET_GUN
-    BEQ skgo_y
-    LDY #8                      ; (the damsel's)
-    CMP #ET_DAMSEL
-    BEQ skgo_y
+    LDX EK                      ; (its origin's y: SKGOY, the shotgun's 4 and the damsel's 8
+    LDA ETYP,X                  ;   at 37 and 34)
     SEC
     SBC #ET_BBAG
     TAY
     LDA SKGOY,Y
-    TAY
-skgo_y:
-    TYA
     CLC
     ADC EYCL
     STA MT2
@@ -3687,7 +3665,8 @@ msh_s1:
     LDX MSGSH,Y
     JMP msh_sub
 msh_s2:
-    JSR sk_gnum                 ; the goods held: its text by the level (past 2: the other)
+    JSR sk_gnum                 ; the goods held: its text by the level (past 2: the other);
+    BMI msh_se                  ;   none: nothing
     TYA
     ASL A
     TAY
@@ -3713,8 +3692,11 @@ msh_se:
     PLA
     STA PTR2
     JMP msh_l
-msh_cost:                       ; the held goods' cost, its digits (no leading zeros)
-    JSR sk_gnum
+msh_cost:                       ; the held goods' cost, its digits (no leading zeros; none:
+    JSR sk_gnum                 ;   nothing)
+    BPL msh_c1
+    JMP msh_l
+msh_c1:
     STY SKT3
     JSR sk_cost
 msh_skc:

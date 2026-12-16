@@ -4989,7 +4989,7 @@ ENBH:
 
 ; (the shop block's equates: the block moved to bank 3, O9)
 SKROOM     = EN0RL            ; (the shopkeeper's shop room: src/shopkeeper.asm)
-SKT3       = $4F0F            ; (the goods' number 0-3: as src/shopkeeper.asm's)
+SKT3       = $4F0F            ; (the goods' number: as src/shopkeeper.asm's)
 SKC0       = $4F0C            ; (the cost, BCD: SKT0 .. SKT2's bytes)
 SKC1       = $4F0D
 SKC2       = $4F0E

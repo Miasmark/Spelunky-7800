@@ -1944,3 +1944,18 @@ don't hang.
   eight STA $080x at $CA67-$CA91 sent to unused RAM $1873-$187A, same 4 cycles each, signed
   again; 136 bytes differ), separates the POKEY writes from the timing.
 
+
+## A shop's bomb box rests 1-2 px low (found 2026-12-15 in G1-9's tests, open)
+
+Seed 59 level 2 (g1b_bow): the shop's two bomb boxes (scrShopItemsGen makes them at
+ypos+8, lines 32 and 108; the other goods at ypos+10) are at y 121 in the original at step
+0 and 120 from step 1 (its first step lifts it out of the floor), while the cart logs them
+at 122 from step 0 and never moves them. The same on the G1-8 code (a run from 26d852e's
+tree), so it's older than G1-9. Bomb boxes from crates (g1_bcdbox) and every other shop
+good match. The box's kind has IKFL bit 1 ("its place in a solid moves it"), which the cart
+may apply only to slots, not to a still thing made inside the floor; and the 1 px at step
+0 points at its origin row (sBombBox, IKOY). To look at after G1.
+
+Also again in G1-9: a `for` loop in stbuild's build() named a variable `a` and broke the
+bank 3 assembly (see "Two build pitfalls met in G1-8"); the loop's names are `_n1`, `_n3`.
+
