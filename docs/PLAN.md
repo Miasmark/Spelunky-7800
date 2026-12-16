@@ -155,7 +155,7 @@ Placement corrections to the designs:
 #### G1: the item framework (priority 1; everything else with equipment needs it)
 
 **Planned 2026-12-05** (a workflow: build/team/g1/original.md, cart.md, art.md, plan.md, critique.md; steps G1-0 .. G1-11, the critique's fixes to be folded in). **The user's decisions (2026-12-05):**
-- **Crate luck (critique M3, D12): vary the level stream per level** in game builds (seeded from something that varies, e.g. the generator's state after the level); test carts keep $ACE1 (or SPL_LRSEED), so the comparisons don't change.
+- **Crate luck (critique M3, D12): vary the level stream per level** in game builds (seeded from something that varies, e.g. the generator's state after the level); test carts keep $ACE1 (or SPL_LRSEED), so the comparisons don't change. **Built 2026-12-16** (GAME.md G1, row D12: the generator's state after the level).
 - **Items and gems drawn over their brick (D4): fixed with spectacles in G5**, not in G1.
 - **Held weapons facing left (D2): window block $80, after a Pocket straddle test.** The test cart: build/w80/spelunky_w80.a78 (FINDINGS "Window $80's straddle test cart"). G1-10 waits for the result; if it fails, G5.
 - Taken as the plan recommends (no question needed): D1 Kapala reserved (kind 31, type 55) until G3; D3 the eye's frame in $E0; D5 pop-ups and D6 the teleporter's animation later; D7 the texts in bank 3; D8 interim checkpoints aren't play builds; D9 the older deviations fixed on purpose; D10 the gloves' spider-sense line left out (unreachable); D11 no HUD icons in G1.

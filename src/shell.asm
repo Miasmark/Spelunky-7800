@@ -417,9 +417,15 @@ ss_ent:
     STA TIMEL                 ; oGame.time starts at 1 (oGame's create event)
     STA GRAVF                 ; grav = 1 (src/player.asm)
     LDA #GLRL                 ; the level stream (gmrun.LEVEL_SEED $ACE1; tests:
-    STA LRNL                  ;   SPL_LRSEED); no things yet
-    LDA #GLRH
-    STA LRNH
+    LDX #GLRH                 ;   SPL_LRSEED); no things yet. A real game (GLRV):
+    LDY #GLRV                 ;   the generator's state after the level instead, so
+    BEQ ss_lr                 ;   each level's first rolls differ (the original's
+    LDA XS0                   ;   random runs on across levels; D12). Bit 0 set:
+    ORA #1                    ;   the LFSR can't be zero
+    LDX XS1
+ss_lr:
+    STA LRNL
+    STX LRNH
     LDA #0
     STA NITEM
     STA BURN

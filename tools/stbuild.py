@@ -323,6 +323,10 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         # the level stream's seed (tests: SPL_LRSEED, hex; the original's $ACE1 else)
         "GLRL       = $%02X" % (int(os.environ.get("SPL_LRSEED", "ACE1"), 16) & 255),
         "GLRH       = $%02X" % (int(os.environ.get("SPL_LRSEED", "ACE1"), 16) >> 8),
+        # a real game (generated levels, no test seed): each level's stream from the
+        #   generator's state after the level instead (decision D12; tests keep GLRL/GLRH)
+        "GLRV       = $%02X" % (1 if (lvgen and genseed is None
+                                      and "SPL_LRSEED" not in os.environ) else 0),
         f"SKCTL      = $080F",
         f"RANDOM     = $080A",
         f"PL_GLO     = ${player[2]:02X}",
