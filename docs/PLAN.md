@@ -162,11 +162,11 @@ Placement corrections to the designs:
 
 | Gap | Status | Bank: bytes (est.) | Art/sound | Test |
 |---|---|---|---|---|
-| items-kinds: 21 equipment kinds as items (pick up, carry, throw, drop, blasts, bricks, exit). im_sload indexed by ETYP-38 | partial: placed and drawn, not usable (IKN 14; IGO covers 12 objects) | 2: about 500; 1: about 150 | held left-facing frames 22 cols; Udjat and Kapala 4 cols | seed 8 L2, SPL_MONEY=20000, --start 72,120 (pistol): buy, walk out, put down. Seed 6 L2: the machete in a brick at 408,472, bombed |
-| crate-items: CRTK table, every roll made | partial (only the bag, pile and box are made) | 2: about 30 | - | twin scan for crate rolls; start from 79191 --start 344,168 '10:-;1:ua;40:-' and vary the wait |
-| equip-passive: EQF/EQF2, scrStealItem per kind, the cape/jetpack swap, texts | open | 3: about 250 (the sk_stealit table); 0: about 650 (texts composed into MSGB1/2); fixed: 6 | SN_PICKUP exists | seed 7 L2: spring shoes ('YOU FEEL BOUNCY.'); seed 63 L2: jetpack then cape, the jetpack drops back out |
-| shop-goods (shop-equipment-goods merges in here): a cost table per kind, the goods' names, IKFL 'goods' bit in im_conv and im_free | partial (4 goods) | 3: about 350; 2: about 100 | - | seed 39 L2: gloves, bought, too poor, stolen; then seeds 5, 8, 10, 16 per kind |
-| udjat-eye: made by the locked chest, picked up | partial (its two numbers are drawn, no eye is made) | 2: about 40; 4: about 20 (poofs) | sUdjatEye counted above | seed 111 L2 --start 160,248 (locked chest), extended to pick up the falling eye |
+| items-kinds: 21 equipment kinds as items (pick up, carry, throw, drop, blasts, bricks, exit). im_sload indexed by ETYP-38 | **Done 2026-12-16** (G1-0..G1-6, G1-9; GAME.md G1): every kind picked up, carried, put down, thrown, blasted, freed from its brick, carried out; left-facing held looks are G1-10 (waits on the $80 Pocket test) | 2: about 500; 1: about 150 | held left-facing frames 22 cols; Udjat and Kapala 4 cols | seed 8 L2, SPL_MONEY=20000, --start 72,120 (pistol): buy, walk out, put down. Seed 6 L2: the machete in a brick at 408,472, bombed |
+| crate-items: CRTK table, every roll made | **Done 2026-12-16** (G1-6, CRTK; D12: each level's stream seeded from the generator in a real game) | 2: about 30 | - | twin scan for crate rolls; start from 79191 --start 344,168 '10:-;1:ua;40:-' and vary the wait |
+| equip-passive: EQF/EQF2, scrStealItem per kind, the cape/jetpack swap, texts | **Done 2026-12-16** (G1-7, G1-8: EQF/EQF2, sk_got, 17 YOU GOT lines, the swaps) | 3: about 250 (the sk_stealit table); 0: about 650 (texts composed into MSGB1/2); fixed: 6 | SN_PICKUP exists | seed 7 L2: spring shoes ('YOU FEEL BOUNCY.'); seed 63 L2: jetpack then cape, the jetpack drops back out |
+| shop-goods (shop-equipment-goods merges in here): a cost table per kind, the goods' names, IKFL 'goods' bit in im_conv and im_free | **Done 2026-12-16** (G1-9: 20 goods from tools/stbuild.py GOODS) | 3: about 350; 2: about 100 | - | seed 39 L2: gloves, bought, too poor, stolen; then seeds 5, 8, 10, 16 per kind |
+| udjat-eye: made by the locked chest, picked up | **Done 2026-12-16** (G1-7: made, flies, picked up; madeUdjatEye in the generator) | 2: about 40; 4: about 20 (poofs) | sUdjatEye counted above | seed 111 L2 --start 160,248 (locked chest), extended to pick up the falling eye |
 
 #### G2: the shop, priority 1
 
@@ -206,6 +206,8 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 | shop-dice-art: faces, roll frames, the BET arrow, poofs | open | 3: about 600 (512 art); 4: about 40 (DZ_POOF) | 32 cols in RAM $40's shop reserve, dice levels only (fits: one shop type a level) | snapshots, seed 2 L2 |
 
 #### G5: items, priority 2
+
+**G1's hooks for these rows** (build/team/g1/plan.md, "Hooks G1 leaves"): imu_use (items.asm, an RTS: the weapons' use, X the held slot, IMQK its kind); the EQF/EQF2 bits set by sk_got (the passive kinds: test them as `LDA EQF / AND #bit / BEQ` in the player code); im_throw for the mitt; the bomb spawn for paste; the still-thing list and im_check for spectacles; sk_got's cape/jetpack action for the worn cape; im_conv/im_make for the bow's first-pick-up arrows; the HUD row for icons; sk_got for pop-ups.
 
 | Gap | Bank: bytes (est.) | Art/sound | Notes |
 |---|---|---|---|
@@ -256,6 +258,7 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 | G0 bugs | 1,775 | 12,570 | 2,580 | 4,501 | 5,549 | 3,910 | 3,722 |
 | G0 + extras, opt-jar-rest (measured 2026-12-05) | 1,997 | 12,570 | 2,354 | 4,467 | 5,243 | 2,261 | 3,722 |
 | G1 item framework | 1,769 | 11,920 | 2,430 | 3,831 | 4,949 | 3,890 | 3,722 |
+| **G1 measured** (G1-0..G1-9 + D12, 2026-12-16; bank 4's G0 use now counted) | 1,926 | 12,555 | 2,234 | 3,819 | 4,126 | 2,189 | 3,722 |
 | G2 shop P1 | 1,769 | 11,920 | 2,350 | 3,651 | 3,829 | 3,890 | 3,722 |
 | G3 Mines P1 | 1,580 | 7,220 | 2,188 | 3,376 | 3,747 | 2,360 | 1,457 |
 | saving | 1,580 | 5,220 | 2,188 | 3,376 | 3,747 | 2,360 | 1,457 |
