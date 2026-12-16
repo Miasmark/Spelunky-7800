@@ -1899,13 +1899,21 @@ leaves it on purpose (it must survive a level change), and sh_boot only called s
   then finds none read first. The full regression is unchanged.
 
 
-## A hang on the user's flash cart in long drops (2026-12-08, open)
+## A hang on the user's flash cart in long drops (2026-12-08; fixed by the bank RAM clear)
 
 The game hangs on the user's flash cart, mostly in long drops; every diagnostic patched
 into the image so far (the user's samedump and nodump: a detour on the NMI vector that adds
 85 cycles to the HUD's DLI after its STA DLIV, nothing moved) cures it. MAME and the Pocket
 don't hang.
 
+- **Result (the user's test, 2026-12-15):** build/flashhang/game_bankclr-signed.a78, the
+  build with the bank RAM cleared at boot (48e5bc7), doesn't hang on the flash cart. So
+  the hang came from the game reading cart RAM it had never written (the flash cart keeps
+  what was there; MAME and the Pocket start it at zero). Why the HUD-only diagnostics hid
+  it too isn't known (they didn't touch that RAM; perhaps the leftovers differ between
+  loads, or the timing decides whether a stale value is ever acted on). The nopokey test
+  image below wasn't needed. Lesson: zero every RAM a game reads, cart RAM included, at
+  boot; never rely on an emulator's zeros.
 - **The cart's CPU bank RAM was never cleared** (found with build/harness/ramprobe.lua,
   which watches the zero page, the stack page, all console RAM and $4000-$7FFF from
   power-on; MAME starts it at zero, a flash cart with what was there). Read before written:
