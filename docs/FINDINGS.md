@@ -1840,6 +1840,17 @@ has shown that; the Pocket hasn't.
   standing, left through the whole fall, no stray pixels; no rules warnings.
 - **On the Pocket:** look above and below the gun for stray pixels or a smear while it moves
   across zone lines. Clean: $80 is proved for the G1-10 frames and the later art.
+- **The Pocket result (the user, 2026-12-19): clean.** No stray pixels or smear by the gun.
+  One flickering line was seen at one place under a snake pit, unrelated to the gun, and
+  the user couldn't make it happen again (open; no seed or place recorded).
+- **Why the test is the worst case for any level:** a straddle from block $80 reads pages
+  $71-$7F below it (and the holes $90-$9E above, ROM). In MARIA's RAM the character map's
+  rows sit at $50D6 + 256 r (stbuild.py MAP_MARIA), columns 214-255 of pages $50-$71 for
+  the 34 rows, the same shape every level; the RAM sprite block is pages $60-$6F. So
+  columns 0-213 of pages $70-$7F are written by nothing, in every level: no level fills them.
+  The gun's columns 212-213 are the nearest art can come to map row 33 (page $71, from
+  column 214). **The rule this leaves:** nothing may ever be put in columns 0-213 of
+  MARIA's pages $70-$7F (by-level art loading included, PLAN 2.4b) while $80 holds art.
 
 
 ## Items in bricks are drawn on the cart (confirmed 2026-12-05, G1-2)
