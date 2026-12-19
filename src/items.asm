@@ -806,15 +806,26 @@ ien_st:
 im_hold:
     LDX EK
     JSR im_kind
-    LDA IMQK                  ; the shotgun held faces as the player does (oShotgun's
-    CMP #13                   ;   step: sShotgunLeft, sShotgunRight; let go, as it was)
-    BNE imh_g
-    LDX EK
-    LDY #0
-    LDA PFACE
+    LDY #GNKN                 ; a key, shotgun, mattock, web cannon, pistol, machete or
+imh_k:                        ;   bow held faces as the player does (each object's step:
+    LDA IMQK                  ;   s...Left, s...Right; let go, its look as it was)
+    CMP GNK,Y
+    BEQ imh_f
+    DEY
+    BPL imh_k
+    BMI imh_g
+imh_f:
+    TYA                       ; its row: 6 x, + 3 facing right
+    ASL A
+    STA MT0
+    ASL A
+    ADC MT0
+    LDX PFACE
     BEQ imh_gl
-    LDY #3
+    ADC #3
 imh_gl:
+    TAY
+    LDX EK
     LDA GNHB,Y
     STA EN0GLO,X
     LDA GNHB+1,Y

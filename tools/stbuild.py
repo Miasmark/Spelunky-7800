@@ -688,15 +688,16 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         assert not shadow, f"mines.asm redefines fixed-bank names: {shadow[:8]}"
         assert len(area) <= BANK, f"the Mines' bank is {len(area)} bytes"
         assert a.sym["AREA_STEP"] == 0x8000 and area[0] == area[3] == area[6] == 0x4C
-    # MARIA draws from her fixed half, her RAM and the window block ($A0), and an object
-    # straddling zones can read up to 15 pages below a block: her bytes in the window must
-    # be the same in every bank, so switching banks mid-frame changes nothing she reads;
-    # the gaps' headers ($9000-$9FFF) and the holes read zeros
+    # MARIA draws from her fixed half, her RAM and the window blocks ($80, $A0), and an
+    # object straddling zones can read up to 15 pages below a block: her bytes in the
+    # window must be the same in every bank, so switching banks mid-frame changes nothing
+    # she reads; the gaps' headers ($9000-$9FFF) and the holes read zeros; block $80 only
+    # in columns 0-213 (a straddle below it reads MARIA RAM, zero only there)
     for k in range(1, 7):
         assert maria[k * BANK:(k + 1) * BANK] == maria[0:BANK], f"MARIA's bank {k} differs"
-    assert (os.environ.get("SPL_W80") or not any(maria[0:0x1000])) and not any(maria[0x1000:0x2000]) \
-        and not any(maria[0x3000:BANK]), \
-        "the window has bytes outside block $A0 ($8000-$9FFF and $B000-$BFFF are zeros)"
+    assert not any(maria[0x1000:0x2000]) and not any(maria[0x3000:BANK]) \
+        and not any(any(maria[pg * 256 + 214:pg * 256 + 256]) for pg in range(16)), \
+        "the window has bytes outside blocks $80 (columns 0-213) and $A0"
 
     # ---- the shell (bank 2; the game only): assembled at $8000 with the fixed bank's
     # symbols, none redefined ----
@@ -763,8 +764,18 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             if c != 255:
                 igok[c] = k + 1
         stab("IGOK", igok)
-        stab("GNHB", list(A.sprites.header(("sShotgunLeft", 0)))    # the held shotgun's
-             + list(A.sprites.header(("sShotgunRight", 0))))         #   looks (im_hold)
+        # held items' looks by facing (im_hold; each object's step while held): the
+        #   kinds (GNK), then each one's left header and right header (GNHB, 6 bytes)
+        gnl = [("oKey", "sKeyLeft", "sKeyRight"), ("oShotgun", "sShotgunLeft", "sShotgunRight"),
+               ("oMattock", "sMattockLeft", "sMattockRight"),
+               ("oWebCannon", "sWebCannonL", "sWebCannonR"),
+               ("oPistol", "sPistolLeft", "sPistolRight"),
+               ("oMachete", "sMacheteLeft", "sMacheteRight"), ("oBow", "sBowLeft", "sBowRight")]
+        _kn = [k[0] for k in g1kinds.KINDS]
+        stab("GNK", [_kn.index(o) for o, _l, _r in gnl])
+        stab("GNHB", sum((list(A.sprites.header((_l, 0))) + list(A.sprites.header((_r, 0)))
+                          for _o, _l, _r in gnl), []))
+        SH.append(f"GNKN       = {len(gnl) - 1}")
         SH.append(f"IGOKN      = {len(_lb.THINGS)}")
         oh = A.sprites.header(("sChestOpen", 0))             # an open chest's look
         stab("CHOPEN", list(oh))

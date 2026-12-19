@@ -241,6 +241,17 @@ ANIM_KEYS = ([(("sSnakeWalkL", f), "sSnakeLeft") for f in range(4)]
 # (stbuild), so a switch at any moment changes nothing MARIA reads. Holey-16 zones read
 # $9000-$9FFF and $B000-$BFFF as zeros, so a straddle below the block reads nothing.
 WIN_BLOCK = 0xA0
+# window block $80 ($8000-$8FFF of MARIA's half): the same image in every bank 0-6, as
+# block $A0's. A straddle reads MARIA RAM pages $71-$7F below it, zero only in columns
+# 0-213 (the character map's rows from 214), so only those are used (FINDINGS "Window
+# $80's straddle test cart"; the Pocket's test passed 2026-12-19).
+W80_BLOCK = 0x80
+W80_COLS = 214
+# held items' left looks (each object's step while held: G1-10), in the right frame's
+# palette; the bow's frame 0 only until its draw (G7)
+W80_KEYS = [(("sKeyLeft", 0), "sKeyRight"), (("sMattockLeft", 0), "sMattockRight"),
+            (("sWebCannonL", 0), "sWebCannonR"), (("sPistolLeft", 0), "sPistolRight"),
+            (("sMacheteLeft", 0), "sMacheteRight"), (("sBowLeft", 0), "sBowRight")]
 # the damsel (oDamsel): her sprites' frames, each facing (the original mirrors facing
 # right), in sDamselLeft's palette; equal images placed once (src/damsel.asm's DMLOOK)
 DAMSEL_SPRITES = [("sDamselLeft", 1), ("sDamselYellL", 10), ("sDamselRunL", 4),
@@ -372,6 +383,12 @@ class Sprites:
             self.frames[key] = halve(img)
             self.kin_keys[key] = kin
             self.win_keys.append(key)
+        self.w80_keys = []                      # window block $80's (W80_KEYS)
+        for key, kin in W80_KEYS:
+            img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
+            self.frames[key] = halve(img)
+            self.kin_keys[key] = kin
+            self.w80_keys.append(key)
         self.kz_keys = KISS_KEYS + HEART_KEYS   # (out of the grouping: placed last)
         for key in self.kz_keys:
             img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
@@ -481,6 +498,7 @@ class Sprites:
         self.col = {b: 0 for b in SPR_BLOCKS}
         self.col[RAM_BLOCK] = 0
         self.col[WIN_BLOCK] = 0
+        self.col[W80_BLOCK] = 0
         win_seen = {}                           # a window frame's bytes -> its placing
         ram_names = set(RAM_NAMES) | {self.thing_key[n][0] for n in RAM_OBJS if n in self.thing_key}
         ram_names |= {n for n, _ in CAVE_SPRITES} | {k[0] for k in GSP_KEYS}
@@ -513,14 +531,15 @@ class Sprites:
                     self.placed[key] = win_seen[sig]
                     continue
             parts = []
-            w80 = os.environ.get("SPL_W80")
-            if w80 and key == ("sShotgunLeft", 0):     # (the window $80 straddle test)
-                assert h <= 16 and int(w80) + wb <= 214
+            if key in self.w80_keys:            # window block $80: one 16-line part
+                assert h <= 16, key
+                c0 = self.col[W80_BLOCK]
+                assert c0 + wb <= W80_COLS, "window block $80's safe columns are full"
+                self.col[W80_BLOCK] += wb
                 for r in range(h):
-                    off = ((0x80 + 15 - r) << 8) + int(w80) - 0x8000
+                    off = ((W80_BLOCK + 15 - r) << 8) + c0 - 0x8000
                     self.win[off:off + wb] = bytes(pack160a(wide[r]))
-                self.placed[key] = (pal, wb, [(0x80, int(w80))])
-                win_seen[sig] = self.placed[key]
+                self.placed[key] = (pal, wb, [(W80_BLOCK, c0)])
                 continue
             for p0 in range(0, h, 16):
                 if key in self.win_keys:
