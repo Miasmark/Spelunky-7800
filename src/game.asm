@@ -314,6 +314,8 @@ BHQ        = $7E70            ; the player's bullets' hits this step: slot, xVel
 BHQN       = $7EA2            ; ... their bytes (3 a hit)
 BHQI       = $7EA3            ; (bul_hits' place)
 PFIRE      = $7EA1            ; the player's firing (oPlayer1: firing; 0 at a level's start)
+PBET       = $7EA4            ; (2) the dice house's bet (oPlayer1.bet): four BCD digits, low
+                              ;   byte first, as the money; 0 at a level's start (G2-7)
 SKBUL      = $7F81            ; his bullets: any (bank 1's AREA_EXPL calls their collisions)
 BB0L       = $7F82            ; a bullet's box (inclusive): left, right, top, bottom
 BB0H       = $7F83

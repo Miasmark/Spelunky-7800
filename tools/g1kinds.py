@@ -49,6 +49,12 @@ KINDS = [
     ("oKapala", 55, "Z", "Kapala", 8, 0, "hasKapala"),   # (reserved: Kali's gift, G3)
 ]
 NEW_FIRST = 14                       # G1's first kind
+# kinds the logs know before the cart builds them (G2's plan, build/team/g2/plan.md): the
+# dice (kind 32, slot type 56; logged D<value><rolled><rolling>x,y). They join KINDS when
+# the cart makes them items (G2-5); until then stbuild.py must not see them.
+LATER = [
+    ("oDice", 56, "D", "Dice", 8, 0, None),
+]
 
 # the equipment flags (src: EQF $5FF8, EQF2 $5FF9; build/team/g1/plan.md G1-7): the
 # original's global, then (register, bit)
@@ -72,12 +78,12 @@ def sprite_of(obj):
 
 def letters_by_object():
     """object -> the o field's letter (the twin's ITEM_LETTER)."""
-    return {k[0]: k[2] for k in KINDS if k[0] and k[2]}
+    return {k[0]: k[2] for k in KINDS + LATER if k[0] and k[2]}
 
 
 def letters_by_type():
     """slot type -> letter (playerlog.lua's slot map)."""
-    return {k[1]: k[2] for k in KINDS if k[2]}
+    return {k[1]: k[2] for k in KINDS + LATER if k[2]}
 
 
 def origin_y_by_type():

@@ -60,6 +60,31 @@ def kiss_pay(R, G, pl):
     return dm is not None and bool(getattr(dm, "forSale", 0))
 
 
+def dice_pay(R, G, pl):
+    """The port's pay key with nothing held (up + button 2) in a dice house: the bet
+    (oPlayer1 lines 1664-1692 take it from there): not dead or stunned, no crime, the
+    player in the shop, the first shopkeeper's style Craps. The original's key works with
+    an item held too; the user's decision (2026-12-20) is empty hands only, since up +
+    button 2 holding something throws it up (docs/PLAN.md section 4)."""
+    if getattr(pl, "dead", 0) or getattr(pl, "stunned", 0):
+        return False
+    if getattr(G, "thiefLevel", 0) > 0 or getattr(G, "murderer", 0):
+        return False
+    sk = [i for i in R.alive(R.res["oShopkeeper"]) if i._alive]
+    if not sk or getattr(sk[0], "style", "") != "Craps":
+        return False
+    return bool(R.script("isInShop", pl, pl, [pl.x, pl.y]))
+
+
+def item_letter(R, o):
+    """the o field's letter: a die adds its value, rolled and rolling (D<v><r><g>)"""
+    name = R.objs[o.object_index]["name"]
+    if name == "oDice":
+        return "D%d%d%d" % (getattr(o, "value", 0), int(bool(getattr(o, "rolled", 0))),
+                            int(bool(getattr(o, "rolling", 0))))
+    return ITEM_LETTER[name]
+
+
 def parse(script):
     steps = []
     for part in script.split(";"):
@@ -287,8 +312,10 @@ def main():
                 pad.attackPressed = 1             # ducking + button 1: pick up, put down
             elif f == "attack" and "up" in held and holding and                     getattr(R.inst.get(pl.holdItem), "cost", 0) > 0:
                 pad.payPressed = 1                # up + button 2 holding goods for sale: pay
-            elif f == "attack" and "up" in held and not holding and kiss_pay(R, G, pl):
-                pad.payPressed = 1                # up + button 2 by the parlour's damsel: pay
+            elif f == "attack" and "up" in held and not holding and (
+                    kiss_pay(R, G, pl) or dice_pay(R, G, pl)):
+                pad.payPressed = 1                # up + button 2 by the parlour's damsel, or
+                                                  #   in a dice house: pay, bet
             elif f == "attack" and "up" in held and (holding or on_chest):
                 pad.attackPressed = 1             # up + button 2: throw up, open a chest
             elif f == "attack" and "down" in held:
@@ -384,8 +411,8 @@ def main():
                               if getattr(G, "messageTimer", 0) > 0 else "0")
                      + " o" + ";".join(sorted(
                          ("H" if getattr(i, "holdItem", 0) == o.id else "")
-                         + ("t" if o.sprite_index == R.res["sChestOpen"] else ITEM_LETTER[
-                             R.objs[o.object_index]["name"]]) + f"{o.x:g},{o.y:g}"
+                         + ("t" if o.sprite_index == R.res["sChestOpen"] else item_letter(
+                             R, o)) + f"{o.x:g},{o.y:g}"
                          for o in every() if o._alive
                          and R.objs[o.object_index]["name"] in ITEM_LETTER))
                      + " t" + ";".join(f"{x:g},{y:g}" for x, y in sorted(
@@ -394,7 +421,8 @@ def main():
                      + " d" + damsel_log()
                      + " u" + ";".join(f"{x},{y}" for x, y in sorted(
                          (math.floor(o.x), math.floor(o.y)) for o in every() if o._alive
-                         and R.objs[o.object_index]["name"] == "oBullet")))
+                         and R.objs[o.object_index]["name"] == "oBullet"))
+                     + f" r{getattr(i, 'bet', 0):g}")         # the dice house's bet (G2)
         if os.environ.get("SPL_UDBG"):         # (debugging: the bullets' exact x, y, speeds)
             def solids_at(o):
                 bb = R.bbox(o)

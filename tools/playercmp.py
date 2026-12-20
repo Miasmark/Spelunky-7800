@@ -38,11 +38,12 @@ def load(path):
         dfield = next((w[1:] for w in v[6:] if w.startswith("d")), "")
         gfield = next((w[1:] for w in v[6:] if w.startswith("g")), "")
         ufield = next((w[1:] for w in v[6:] if w.startswith("u")), "")
+        rfield = next((w[1:] for w in v[6:] if w.startswith("r")), "0")
         if int(v[0]) in rows and int(v[0]) >= 0:   # (a later level's rows: the step count starts
             continue                             #   again after the exit)
         rows[int(v[0])] = (float(v[1]), float(v[2]), float(v[3]), float(v[4]), int(float(v[5])),
                            blocks, enemies, pfield, mfield, ifield, kfield, qfield, tfield,
-                           ofield, dfield, gfield, ufield)
+                           ofield, dfield, gfield, ufield, rfield)
     return rows
 
 
@@ -178,6 +179,14 @@ def main():
               f"{t[udiff[0]][16]} cart {c[udiff[0]][16]}")
     elif useen:
         print(f"bullets match every step ({useen} steps with any)")
+    # the dice house's bet (oPlayer1.bet, the cart's PBET; G2): shown only when there is one
+    rdiff = [s for s in steps if t[s][17] != c[s][17]]
+    rseen = sum(1 for s in steps if t[s][17] != "0" or c[s][17] != "0")
+    if rdiff:
+        print(f"bets differ on {len(rdiff)} steps; first at step {rdiff[0]}: original "
+              f"{t[rdiff[0]][17]} cart {c[rdiff[0]][17]}")
+    elif rseen:
+        print(f"bets match every step ({rseen} steps with one)")
     qdiff = [s for s in steps if t[s][11] != c[s][11]]
     qseen = sum(1 for s in steps if t[s][11] and not t[s][11].startswith("/"))
     if qdiff:

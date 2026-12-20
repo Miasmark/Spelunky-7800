@@ -177,7 +177,7 @@ Placement corrections to the designs:
 | shop-dice-prize: won on a seven, moved 32, a new high-end prize rolled into the cage | open | 3: about 150; 2: about 80 (the IT_HIGH roll) | none | dice7 (seed 2: bomb box 40 -> 72, +12 bombs); dice7gun (seed 75 L2 --start 280,248) |
 
 Notes on G2:
-- **The bet is a deviation.** In the original you can bet while holding something. The port's "nothing held" gate is forced by up+B2 = throw up. twindice.py copies the same gate, so a comparison won't show it. Record it in FINDINGS (and see section 4).
+- **The bet is a deviation** (the user's decision 2026-12-20: empty hands only, section 4). In the original you can bet while holding something. The port's "nothing held" gate is forced by up+B2 = throw up. twindice.py copies the same gate, so a comparison won't show it. Record it in FINDINGS (and see section 4).
 - **"On the ground" is the die's own isCollisionBottom**, tested every step, held included.
 
 #### G3: the Mines, priority 1
@@ -499,7 +499,7 @@ After section 2 and saving, this cart keeps about 14K in seven pieces. **No othe
 
 ### Your decisions (the Mines and shop)
 
-1. **The dice house's bet while holding something.** The original allows it; the port's up+B2 is "throw up". Keep the "nothing held" gate and record it as a deviation, or find another mapping?
+1. **The dice house's bet while holding something.** The original allows it; the port's up+B2 is "throw up". Keep the "nothing held" gate and record it as a deviation, or find another mapping? **Decided 2026-12-20: bet with empty hands** (up + button 2 bets only with nothing held; held, it throws up as everywhere). A deviation, recorded in FINDINGS when built.
 2. **The ghost's precision.** The original moves by exact cos/sin of the direction to the player. The design used 8.16 isqrt and divides; your rule is 8.8 plus cheap tables. The skeptic proposes an octant atan table plus 8.8 cos/sin, with a slow drift over long chases.
 3. **The HUD's equipment icons.** No second row fits the 192-line area. Options: (a) icons right of the money; (b) passive items on the between-levels screen plus one held icon; (c) a second 16-line zone taken from the playfield.
 4. **The compass's bottom row.** The port's view is 176 lines, the original's 240.

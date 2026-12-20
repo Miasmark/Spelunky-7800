@@ -2124,3 +2124,19 @@ GAME.md "G2" has the steps. What was learned on the way:
 - **SPL_CARRY with --start:** the twin makes the carried item at the level's start, not at
   --start, and some starts kill the twin's player at once (170, 232; 190, 232). Pick
   starts where both agree, as g2_skull's.
+
+## G2-4: the dice house's tools (2026-12-20)
+
+- **The still dice's values were never compared.** The test carts preload the original's
+  level (levelbuild.from_twin), and it wrote 0 into each die's GOFF byte, where the cart's
+  own generator writes the value (gen.asm t_d, OVAR = rand(1,6)). gencmp leaves the dice's
+  byte out of its things test (only "forSale" is read from it), so the generator's value
+  was checked only through the level stream staying in step. Now from_twin writes the
+  value, and the logs show it (D<value><rolled><rolling>x,y), so the first comparison in a
+  dice house (g24_still, seed 2 level 2) checks both dice's faces: 1 and 2, as the twin.
+- **The bet is BCD**, as the money (MONEY0-2): PBET $7EA4-$7EA5, four digits, low byte
+  first, so the bet's take and the win's collect are SED adds and subtracts. The log reads
+  it back as a decimal number.
+- **The dice wait in a LATER list** in tools/g1kinds.py: the logs' letter maps include
+  them, stbuild.py's kind tables don't, so game.a78 stays byte for byte until G2-5 makes
+  them items.
