@@ -2181,5 +2181,9 @@ GAME.md "G2" has the steps. What was learned on the way:
   (the user: "They need to be readable"): the faces are hand-drawn at 8 pixels
   (tools/area.py dice_face). The original's front is 8 pixels with 2-pixel pips and
   gaps; at half width three pip columns need a 7-pixel front, so the grey side shrinks
-  from 4 pixels to 1. The pips are left transparent: the die's palette (P5: red, grey,
-  white) has no black, and the background's dark reads as one.
+  from 4 pixels to 1. The pips were first left transparent (the die's palette, P5:
+  red, grey, white, has no black), but colour 0 shows whatever is behind the sprite, not
+  the background: crouched behind a die or holding it, the player's brown and skin
+  showed in the pips (build/shots/g26h/held.png). Now they are the palette's dark red
+  ($34), the darkest it has (the user's choice over grey, which read washed out). A
+  sprite's colour 0 is only "black" over the empty background.

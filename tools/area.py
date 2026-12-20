@@ -304,9 +304,11 @@ DICE_KEYS = ([(f"sDice{v}", 0) for v in range(1, 7)] + [("sDiceRoll", k) for k i
 # readable"): halved, the original's 2-pixel pips beside 2-pixel gaps average to grey
 # and faces 3-6 lose them. Each face 8 pixels by the original's 10 rows (6-15 of 16): a
 # white front of 7 (the pips' columns 1, 3, 5; white between and at its edges), a grey
-# side of 1, grey corners; a pip 1 by 2 (square on screen) left transparent (the dark
-# background shows, as the original's black); face 1's pip a red diamond. The pips
-# where the original has them (2: top right and bottom left; 6: two columns of three).
+# side of 1, grey corners; a pip 1 by 2 (square on screen) in the palette's dark red
+# ($34: P5 has no black, and a transparent pip took the colour of whatever was behind
+# the die, the player's brown or skin; the user's choice, 2026-12-20); face 1's pip a
+# red diamond. The pips where the original has them (2: top right and bottom left; 6:
+# two columns of three).
 DICE_PIPS = {1: [], 2: [(5, 1), (1, 7)], 3: [(5, 1), (3, 4), (1, 7)],
              4: [(1, 1), (5, 1), (1, 7), (5, 7)], 5: [(1, 1), (5, 1), (3, 4), (1, 7), (5, 7)],
              6: [(1, 1), (5, 1), (1, 4), (5, 4), (1, 7), (5, 7)]}
@@ -325,7 +327,7 @@ def dice_face(v):
                 continue                            # (the side's corners: round)
             f[6 + r, x] = c + (255,)
     for x, r in DICE_PIPS[v]:
-        f[6 + r:8 + r, x] = 0                       # (a pip: the background)
+        f[6 + r:8 + r, x] = R + (255,)              # (a pip: the dark red)
     if v == 1:                                      # (a red diamond in the middle)
         for x, r in [(3, 3), (2, 4), (3, 4), (4, 4), (2, 5), (3, 5), (4, 5), (3, 6)]:
             f[6 + r, x] = R + (255,)
