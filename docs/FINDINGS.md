@@ -2238,3 +2238,28 @@ GAME.md "G2" has the steps. What was learned on the way:
   then the cart confirms).
 - **Debug aids added:** DBGV=s puts the shopkeepers' speeds in both logs' w field (DBGV=1
   stays the cavemen's).
+
+## G2-9: the prize, a byte that means two things, a jar past the edge (2026-12-20)
+
+- **The prize's mark reuses the things' byte**: 2 for the dice house's prize (the
+  original's inDiceHouse), set by the generator after item_high and by from_twin for the
+  test carts; as a slot it becomes EFACE bit 6 (bit 7 stays "for sale"). Touch pickups
+  skip it, since the original's need cost 0 and the caged prize keeps its price.
+- **That byte already meant something else**: the Kali head keeps its look there
+  (sKaliHead1-3: 0-2), so the first version of the prize scan stopped at entry 0, the head
+  with byte 2, failed to make it an item and gave up. The scan now takes the first entry
+  with byte 2 that is an item (im_cvp's carry). Found with a new SPL_DDBG field in the
+  cart's log (P: entries with byte 2, slots with EFACE bit 6); a Lua probe reading cart RAM
+  at frame ends was useless (it read $FF at most frames).
+- **A jar past the right edge**: seed 75 level 2 has a jar at cell 42 (680,522), one past
+  the border column, as the original's generator puts it. The original never activates
+  it. The cart's level-start loose check found no floor under it off the grid, dropped it
+  and broke it: 13 level-stream draws before play, so every roll on that level differed.
+  im_check now leaves things past the level's width alone. Found with
+  build/harness/lrtap.lua (a write tap on LRNH: each draw's step and caller).
+- **The new prize never chains**: en_new puts a new slot past every live one, so taking
+  the first marked slot finds the won prize, not the new one.
+- **Not clean on seed 75**: the plan's shotgun-prize test meets the double noise in every
+  first throw tried (20 scripts scanned, 4 compared): from that spot the die comes off the
+  wall with yVel climbing to exactly 2.0, a hair over in the twin. The prize code is the
+  same for any kind; seed 2's seven checks it on every step.

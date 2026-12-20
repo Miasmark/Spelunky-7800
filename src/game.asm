@@ -238,6 +238,7 @@ SH_SNDFILL = $30               ;   sound: the rings filled to seven frames (src/
 SH_SNDSTART = $33              ;   sound: a level's start, the song from the top
 SH_IMGONE  = $36               ;   an item's slot gone (slot X; the damsel's bank)
 SH_IMFREE  = $39               ;   the shop's bags free (a shopkeeper angered; bank 3)
+SH_PRIZE   = $3F               ;   the dice house's prize won (a seven; bank 3's dc_result)
 SH_IMMAKE  = $3C               ;   an item of kind IMQK at IMQXL..IMQYH (its slot: X, carry
                               ;   set if none free; bank 3's shotgun)
 SNBUF      = $2000            ; sound: the ring, eight frames of POKEY's AUDF1, AUDC1 ..

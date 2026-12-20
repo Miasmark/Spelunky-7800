@@ -786,6 +786,16 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         crn = [500, 200, 100, 100, 100, 90, 90, 80, 80, 80, 60, 60, 60, 60, 40, 40, 20, 10, 2]
         stab("CRTL", [(65535 // n) & 0xFF for n in crn])
         stab("CRTH", [(65535 // n) >> 8 for n in crn])
+        # the dice house's new prize (scrGenerateItem's high-end set: G2-9, im_prize):
+        # rand(1,N) == 1 in turn, else a bomb box
+        hin = [40, 25, 20, 10, 10, 8, 8, 8, 8, 8, 8, 8]
+        stab("HIL", [(65535 // n) & 0xFF for n in hin])
+        stab("HIH", [(65535 // n) >> 8 for n in hin])
+        import g1kinds as _g1k
+        stab("HIK", [_g1k.BY_OBJECT[o] for o in (
+            "oJetpack", "oCapePickup", "oShotgun", "oGloves", "oTeleporter", "oMattock",
+            "oPaste", "oSpringShoes", "oSpikeShoes", "oCompass", "oPistol", "oMachete")])
+        assert _g1k.BY_OBJECT["oBombBox"] == 11
         import g1kinds                        # each roll's kind (oPlayer1 lines 889-907)
         stab("CRTK", [g1kinds.BY_OBJECT[o] for o in (
             "oJetpack", "oCapePickup", "oShotgun", "oMattock", "oTeleporter", "oGloves",

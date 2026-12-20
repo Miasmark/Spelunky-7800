@@ -1759,7 +1759,18 @@ tq_r:
 t_q:
     LDA #6                    ; rand(1,6), then a high-end item
     JSR rnd_a
-    JMP item_high
+    JSR item_high
+    LDA GOFFP                 ; its byte 2: the dice house's prize (inDiceHouse; the
+    SEC                       ;   last entry's, GOFFP - 6 + 1)
+    SBC #5
+    STA GPT2
+    LDA GOFFP+1
+    SBC #0
+    STA GPT2+1
+    LDY #0
+    LDA #2
+    STA (GPT2),Y
+    RTS
 t_plus:
     LDA #GK_ICE               ; an ice block (oSolid), a shop's wall
     JSR gput_sol

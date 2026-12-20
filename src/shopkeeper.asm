@@ -3627,7 +3627,9 @@ dcre_lo:
     LDX #M_DLOSE                ; YOU ROLLED A n! / I'M SORRY, BUT YOU LOSE!
     BNE dcre_m
 dcre_7:
-    LDX #M_SEVEN                ; YOU ROLLED A SEVEN! / YOU WIN A PRIZE! (the prize: G2-9)
+    LDA #SH_PRIZE               ; the prize (bank 2's im_prize)
+    JSR th_call
+    LDX #M_SEVEN                ; YOU ROLLED A SEVEN! / YOU WIN A PRIZE!
 dcre_m:
     JSR msg_show
     LDA #0

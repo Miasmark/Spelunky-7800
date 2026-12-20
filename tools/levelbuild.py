@@ -183,6 +183,9 @@ def from_twin(R):
             elif name == "oDice":
                 var = int(getattr(i, "value", 0))  # a die: its value (the generator's t_d
                                                    #   OVAR; G2-4)
+            elif getattr(i, "inDiceHouse", 0):
+                var = 2                            # the dice house's prize (the generator's
+                                                   #   t_q; G2-9)
             elif (R.res["oItem"] in R.anc[i.object_index] and name != "oDamsel"
                   and getattr(i, "forSale", 0)):
                 var = 1                            # a shop's goods (scrShopItemsGen; the

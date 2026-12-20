@@ -223,6 +223,20 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
       end
     end
     pf = pf .. " Q" .. table.concat(ql, ";")
+    local pl = {}                          -- (the dice house's prize: entries with byte 2,
+    for e = 0, mem:read_u8(0x7E55) - 1 do  --   item slots with EFACE bit 6)
+      local a = 0x7A40 + 6 * e
+      if mem:read_u8(a) ~= 0 and mem:read_u8(a) < 128 and mem:read_u8(a + 1) == 2 then
+        pl[#pl + 1] = string.format("e%d:%d", e, mem:read_u8(a))
+      end
+    end
+    for s = 0, mem:read_u8(0x1FC0) - 1 do
+      local ty = mem:read_u8(0x4B00 + s)
+      if ty >= 24 and ty < 255 and (mem:read_u8(0x4C60 + s) & 0x40) ~= 0 then
+        pl[#pl + 1] = string.format("s%d:%d", s, ty)
+      end
+    end
+    pf = pf .. " P" .. table.concat(pl, ";")
   end
   -- r: the dice house's bet (PBET $7EA4-$7EA5: four BCD digits, low byte first, as the
   -- money; src/game.asm, G2-7)

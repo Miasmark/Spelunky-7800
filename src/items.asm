@@ -1426,9 +1426,15 @@ imcv_go:
     JMP imcv_mv
 imcv_gd:
     LDA (PTR2),Y              ; its var: 1 one of a shop's goods (scrShopItemsGen's
-    LSR A                     ;   forSale), kept in EFACE bit 7 (cleared below unless
-    LDA #0                    ;   the shop deals)
+    CMP #2                    ;   forSale), kept in EFACE bit 7 (cleared below unless
+    BNE imcv_g1               ;   the shop deals); 2 the dice house's prize
+    LDA #$40                  ;   (inDiceHouse: cost > 0, not for sale), EFACE bit 6
+    BNE imcv_st
+imcv_g1:
+    LSR A
+    LDA #0
     ROR A
+imcv_st:
     STA EFACE,X
 imcv_mv:
     TXA                       ; the entry: moved, its slot
@@ -1536,6 +1542,10 @@ imck_y:
 imck_out:
     JMP imck_n
 imck_ld:
+    LDY #2                    ; (past the level's right edge, as a jar can be: still for
+    LDA (PTR2),Y              ;   good, as the original never activates it)
+    CMP #LW
+    BCS imck_out
     JSR im_load
     BCS imck_go
     JMP imck_n
@@ -2110,6 +2120,146 @@ imcr_st:
     STA MT3
     JMP im_hidexy
 
+; ---- (SH_PRIZE: bank 3's dc_result, a seven; oShopkeeper lines 236-256) the dice
+; house's prize: the still one (its entry's byte 2) made a slot; the first item slot
+; marked (EFACE bit 6; en_new puts a new slot past the rest, so the new prize is never
+; the one found): two poofs, a new high-end item at its place (marked), then the won
+; one 32 toward the player, two poofs, no longer marked (cost 0) ----
+im_prize:
+    JSR im_first
+    BEQ imz_s
+imz_g:
+    LDY #0
+    LDA (PTR2),Y
+    BEQ imz_gn
+    BMI imz_gn
+    INY
+    LDA (PTR2),Y
+    CMP #2
+    BNE imz_gn
+    JSR im_cvp                ; (its slot: EFACE bit 6, im_conv's; not an item, as the
+    BCC imz_s                 ;   Kali head, whose byte 2 is its look: the next)
+imz_gn:
+    JSR im_next
+    BNE imz_g
+imz_s:
+    LDX #0
+imz_l:
+    CPX NEN
+    BCS imz_r
+    LDA ETYP,X
+    CMP #ET_ROCK              ; (the items' slots: 24 on)
+    BCC imz_n
+    LDA EFACE,X
+    AND #$40
+    BNE imz_won
+imz_n:
+    INX
+    JMP imz_l
+imz_r:
+    RTS
+imz_won:
+    STX IMBI
+    JSR im_sload              ; its place: IMQ
+    JSR imz_poof
+    LDA #0                    ; scrGenerateItem(x, y, 1): rand(1,N) == 1 in turn (HIL,
+    STA IMN                   ;   HIH: s <= 65535 / N), else a bomb box
+imzh_l:
+    LDA #1
+    JSR lr_rand
+    LDX IMN
+    LDA HIH,X
+    CMP LRNH
+    BCC imzh_n
+    BNE imzh_hit
+    LDA LRNL
+    CMP HIL,X
+    BEQ imzh_hit
+    BCC imzh_hit
+imzh_n:
+    INC IMN
+    LDA IMN
+    CMP #12
+    BCC imzh_l
+    LDA #11                   ; (the last: a bomb box)
+    JMP imzh_mk
+imzh_hit:
+    LDX IMN
+    LDA HIK,X
+imzh_mk:
+    JSR im_make               ; (at IMQ: the won one's place)
+    BCS imz_mv
+    LDA #$40                  ; (inDiceHouse)
+    STA EFACE,X
+imz_mv:
+    LDX IMBI                  ; the won one 32 toward the player (oPlayer1.x < x: left)
+    LDA PXL
+    CMP IMQXL
+    LDA PXH
+    SBC IMQXH
+    BCS imz_rt
+    LDA #$E0                  ; (-32)
+    LDY #$FF
+    BNE imz_add
+imz_rt:
+    LDA #32
+    LDY #0
+imz_add:
+    STY MT1
+    PHA
+    CLC
+    ADC EXL,X
+    STA EXL,X
+    LDA EXH,X
+    ADC MT1
+    STA EXH,X
+    PLA
+    CLC
+    ADC IMQXL
+    STA IMQXL
+    LDA IMQXH
+    ADC MT1
+    STA IMQXH
+    JSR imz_poof
+    LDX IMBI
+    LDA EFACE,X               ; no longer marked (cost 0, not for sale); not at rest
+    AND #$BF
+    STA EFACE,X
+    LDA ESTAT,X
+    AND #$BF
+    STA ESTAT,X
+    RTS
+imz_poof:                       ; two poofs at IMQ (x - 4, y + 6; x + 4, y + 6): smoke
+    LDA IMQYL                   ;   puffs (oPoof's look and drift aren't in the cart)
+    CLC
+    ADC #6
+    STA DZSYL
+    LDA IMQYH
+    ADC #0
+    STA DZSYH
+    LDA IMQXL
+    SEC
+    SBC #4
+    STA DZSXL
+    LDA IMQXH
+    SBC #0
+    STA DZSXH
+    JSR imzp_1
+    LDA IMQXL
+    CLC
+    ADC #4
+    STA DZSXL
+    LDA IMQXH
+    ADC #0
+    STA DZSXH
+imzp_1:
+    LDA #DZ_SMOKE
+    STA DZSK
+    LDA #1
+    STA DZSN
+    LDA #DZ_SPAWN
+    JMP area2
+
 im_mkq:                       ; (SH_IMMAKE: im_make with the kind in IMQK)
     LDA IMQK
 im_make:                      ; an item of kind A at IMQ: its slot, still, new this step
@@ -2311,8 +2461,9 @@ imb_l:
     LDA ETYP,X
     CMP IMBDL
     BNE imb_n
-    LDA EFACE,X               ; (for sale: not by touch)
-    BMI imb_n
+    LDA EFACE,X               ; (for sale, or the dice house's prize: cost > 0, not by
+    AND #$C0                  ;   touch)
+    BNE imb_n
     STX IMBI
     INX
     CPX HOLD
