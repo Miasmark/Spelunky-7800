@@ -250,7 +250,8 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   if os.getenv("DBGV") then                -- (DBGV=1: the cavemen's speeds, for debugging)
     local wl = {}
     for s = 0, mem:read_u8(0x1FC0) - 1 do
-      if mem:read_u8(0x4B00 + s) == 5 then
+      local ty = mem:read_u8(0x4B00 + s)
+      if ty == 5 or (os.getenv("DBGV") == "s" and ty == 9) then           -- (9: ET_SHOP)
         wl[#wl + 1] = string.format("%.4f,%.4f", s16(mem:read_u8(0x4BA0 + s), mem:read_u8(0x4BC0 + s)) / 256,
           s16(mem:read_u8(0x4BE0 + s), mem:read_u8(0x4C00 + s)) / 256)
       end

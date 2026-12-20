@@ -2215,3 +2215,26 @@ GAME.md "G2" has the steps. What was learned on the way:
   letters; at 8 it would be 2 pixels a letter, and a wider marker would overlap the other
   die's (16 apart). "RO" over "LL" in 3 by 5 letters with a small arrowhead keeps the
   word in the same 16 rows, in the die's palette (the user's choice).
+
+## G2-8: the result, and the round(2.5) noise (2026-12-20)
+
+- **The result as the original's**: in sk_idle's IDLE after the welcome, exactly two
+  dice, a bet, both rolled; 7, over 7 (collect + 2 bet, collectCounter + 20) or under,
+  then no bet and the dice not rolled. A win's money comes in through the counting
+  (tr_count: 100 a step after collectCounter's wait), as a treasure's does; the caller
+  test before tr_all (`COLL1 | COLL0`) is right as written, since tr_all is reached only
+  with COLL2 0.
+- **The recurring noise is one pattern: velocities ending in .4.** The original's moveTo
+  moves the whole part, plus a pixel on steps where `oGame.time mod round(1/frac) == 0`.
+  For an exact .4, 1/frac is 2.5, a tie (GM8 rounds to even: 2). The cart's RINV gives 2
+  for its 8.8 .3984, as for an exact .4. But the original's .4s are doubles from sums of
+  0.6 and halvings: 3.8 + 0.6 = 4.3999999999999995 and -1.4 + 0.6 * 4 =
+  0.39999999999999997 give 1/frac a hair over 2.5 (round: 3), and 2.8 * 0.5 a hair under.
+  So the extra pixel falls on other steps, a 1-pixel difference that changes a bounce, a
+  roll, or a stomp's timing. Seen in the dice's arcs after a bounce (-1.4, -0.8, -0.2,
+  +0.4), the run-and-throw friction (0.108 against 0.1055), and the shopkeeper's drop
+  (yVel 4.4 at step 119 of g2_dcheat). Inside the precision rule (no double machinery);
+  tests choose scripts clear of it (build/harness/dicescan.py scans timings in the twin,
+  then the cart confirms).
+- **Debug aids added:** DBGV=s puts the shopkeepers' speeds in both logs' w field (DBGV=1
+  stays the cavemen's).

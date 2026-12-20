@@ -273,9 +273,12 @@ ski_w:
     LDX #M_WELCOME              ; WELCOME TO ...'S ...!
     JSR msg_show                ; (bank 3's own, O9)
 ski_r:
-    LDA SKSTY                   ; (a dice house: never FOLLOW; its result, G2-8)
-    CMP #5
-    BEQ skf_r
+    LDA SKSTY                   ; a dice house: its result (style "Craps"), and never
+    CMP #5                      ;   FOLLOW
+    BNE ski_nd
+    JSR dc_result
+    JMP skf_r
+ski_nd:
     JSR sk_hs                   ; (not the dice house) the player holding goods (or the
     BCC skf_r                   ;   damsel) for sale in his room: FOLLOW
     JSR sk_sameroom
@@ -3554,6 +3557,112 @@ dc_draw:
 dcd_r:
     RTS
 
+; ---- (sk_idle, IDLE, after the welcome: oShopkeeper lines 211-280) exactly two dice,
+; a bet, both rolled: the sum (DCI) decides; then no bet, neither die rolled ----
+dc_result:
+    LDA PBET
+    ORA PBET+1
+    BNE dcre_go
+dcre_x:
+    LDX EK
+    RTS
+dcre_go:
+    LDA #0
+    STA DCI                     ; (the sum)
+    STA MT2                     ; (the dice: instance_number(oDice), the bet's made them
+    LDX #0                      ;   all slots)
+dcrs_l:
+    CPX NEN
+    BCS dcrs_d
+    LDA ETYP,X
+    CMP #ET_DICE
+    BNE dcrs_n
+    INC MT2
+    LDA EFACE,X                 ; (one not rolled: nothing yet)
+    AND #DCF_ROLLED
+    BEQ dcre_x
+    LDA EFACE,X
+    AND #7
+    CLC
+    ADC DCI
+    STA DCI
+dcrs_n:
+    INX
+    JMP dcrs_l
+dcrs_d:
+    LDA MT2
+    CMP #2
+    BNE dcre_x
+    LDA DCI
+    CMP #7
+    BEQ dcre_7
+    BCC dcre_lo
+    SED                         ; over 7: collect + bet * 2, collectCounter + 20 (100 at
+    LDX #2                      ;   most)
+dcrw_l:
+    CLC
+    LDA COLL0
+    ADC PBET
+    STA COLL0
+    LDA COLL1
+    ADC PBET+1
+    STA COLL1
+    LDA COLL2
+    ADC #0
+    STA COLL2
+    DEX
+    BNE dcrw_l
+    CLD
+    LDA CCNT
+    CLC
+    ADC #20
+    CMP #101
+    BCC dcrw_c
+    LDA #100
+dcrw_c:
+    STA CCNT
+    LDX #M_DWIN                 ; YOU ROLLED A n! / CONGRATULATIONS! YOU WIN!
+    BNE dcre_m
+dcre_lo:
+    LDX #M_DLOSE                ; YOU ROLLED A n! / I'M SORRY, BUT YOU LOSE!
+    BNE dcre_m
+dcre_7:
+    LDX #M_SEVEN                ; YOU ROLLED A SEVEN! / YOU WIN A PRIZE! (the prize: G2-9)
+dcre_m:
+    JSR msg_show
+    LDA #0
+    STA PBET
+    STA PBET+1
+    LDX #0                      ; neither die rolled
+dcru_l:
+    CPX NEN
+    BCS dcre_r
+    LDA ETYP,X
+    CMP #ET_DICE
+    BNE dcru_n
+    LDA EFACE,X
+    AND #$FF-DCF_ROLLED
+    STA EFACE,X
+dcru_n:
+    INX
+    JMP dcru_l
+dcre_r:
+    LDX EK
+    RTS
+
+; ---- SKC0..2 (BCD) = the dice's sum (DCI: 2-12) ----
+dc_sval:
+    LDA #0
+    STA SKC1
+    STA SKC2
+    LDA DCI
+    CMP #10
+    BCC dcsv_s
+    ADC #5                      ; (10-12 -> $10-$12: + 6, carry set)
+dcsv_s:
+    STA SKC0
+    RTS
+
 dc_fast:                        ; A:Y (8.8): carry set if |v| > 2
     BMI dcf_n
     CMP #2
@@ -4253,12 +4362,16 @@ msh_sp:                         ; a part: the name, the shop, the goods, the cos
     JSR kz_kval
     JMP msh_skc
 msh_f5:
-    CMP #$F6                    ; ($F6: the dice house's bet)
+    CMP #$F6                    ; ($F6: the dice house's bet; $F7 the dice's sum)
     BEQ msh_f6
+    BCS msh_f7
     JSR kz_dval
     JMP msh_skc
 msh_f6:
     JSR dc_bval
+    JMP msh_skc
+msh_f7:
+    JSR dc_sval
     JMP msh_skc
 msh_s0:
     CMP #$F3

@@ -1297,7 +1297,8 @@ def mines2_tables(A, R):
 
 # the messages (src/mines2.asm msg_show; the original's texts): glyph codes (char - 32),
 # $F0 the shopkeeper's name, $F1 the shop's, $F2 the goods', $F3 the cost, $F4 a kiss's
-# price, $F5 the damsel's, $F6 the dice house's bet, $FE line 2, $FF the end. MESSAGES' order is the M_* numbers'.
+# price, $F5 the damsel's, $F6 the dice house's bet, $F7 the dice's sum, $FE line 2,
+# $FF the end. MESSAGES' order is the M_* numbers'.
 MSG_NAMES = ["AHKMED", "TERRY", "SMITHY", "LEON", "ALI", "ELBERT", "KAO", "DUKE", "TONY",
              "GUERT", "PANCHO", "EARL", "IVAN", "OLLIE", "SPOONY", "BOB", "RUDY", "JIMBO",
              "TOR", "WILLY", "HAMISH", "LAZLO", "WANG", "HERBIE", "ANDY", "DONG", "LEMMY",
@@ -1376,6 +1377,10 @@ MESSAGES = [  # (name, timer, line 1, line 2)
     ("BET", 200, ["YOU BET $", 0xF6, "!"], ["NOW ROLL THE DICE!"]),
     ("ONEBET", 200, ["ONE BET AT A TIME!"], ["PLEASE ROLL THE DICE!"]),
     ("NEEDB", 200, ["YOU NEED $", 0xF6, " TO BET!"], []),
+    # G2-8: the result ($F7 the dice's sum; oShopkeeper lines 230-272)
+    ("SEVEN", 200, ["YOU ROLLED A SEVEN!"], ["YOU WIN A PRIZE!"]),
+    ("DWIN", 200, ["YOU ROLLED A ", 0xF7, "!"], ["CONGRATULATIONS! YOU WIN!"]),
+    ("DLOSE", 200, ["YOU ROLLED A ", 0xF7, "!"], ["I'M SORRY, BUT YOU LOSE!"]),
 ]
 
 

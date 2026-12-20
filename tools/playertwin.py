@@ -24,6 +24,7 @@ import levelgen  # noqa: E402
 from gmrun import Bag  # noqa: E402
 
 DBGV = bool(os.environ.get("DBGV"))
+DBGV_S = os.environ.get("DBGV") == "s"          # (DBGV=s: the shopkeepers' speeds too)
 KEYS = {"l": "left", "r": "right", "u": "up", "d": "down", "j": "jump", "a": "attack",
         "n": "run", "b": "bomb", "o": "rope"}
 FIELDS = ["left", "right", "up", "down", "jump", "attack", "run", "start"]
@@ -438,7 +439,8 @@ def main():
                                          and R.objs[o.object_index]["name"] == "oDice")
         if DBGV:                               # (DBGV=1: the cavemen's speeds, for debugging)
             lines[-1] += " w" + ";".join(f"{o.xVel:.4f},{o.yVel:.4f}" for o in every()
-                                         if o._alive and R.objs[o.object_index]["name"] == "oCaveman")
+                                         if o._alive and R.objs[o.object_index]["name"] in (
+                                             ("oCaveman", "oShopkeeper") if DBGV_S else ("oCaveman",)))
         if k in snaps:
             levelgen.render(R, str(out.with_name(f"player_{k}.png")), a.dump)
     out.write_text("\n".join(lines) + "\n")
