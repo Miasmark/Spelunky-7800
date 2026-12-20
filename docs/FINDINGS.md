@@ -2163,3 +2163,18 @@ GAME.md "G2" has the steps. What was learned on the way:
   same 40 levels, 6 of them dice houses): currLevel changes only prices and the like.
 - **The MCP's MAME doesn't run these carts** (PC $FFFF at once); pictures come from the
   fork with build/harness/shotwrap.lua (playerlog.lua plus snapshots at SHOTS frames).
+
+## G2-6: the dice's roll (2026-12-20)
+
+- **The roll matched at once**: the die's value is drawn from the level stream on every
+  fast step (|xVel| or |yVel| over 2), held or flying, in view or not, and the cart's
+  draws stay in step with the twin's through the throw (g2_dthrow: values every step).
+- **Two parts beside the flight, not inside it:** the anger out of the shop runs in view
+  before the flight (oDice's step tests the place before moving); the roll after
+  hv_step, every step but the one its slot is made in (hv_step's own skip, ESTAT bit 7).
+  On a die at rest the roll changes nothing, so hv_step's at-rest shortcut needs no
+  special case.
+- **The roll's frame lives in ERNL**: EANL holds hv_step's at-rest mark for items, and a
+  die never uses its own random stream.
+- **The halved faces:** 160A's halving averages each pip with the white beside it, so
+  faces 3-6 lose their pips (build/shots/g26/faces_halved.png). Open, art.

@@ -83,9 +83,18 @@ mn_dm:
     LDA #0
     JMP dm_call
 mn_hl:
+    CMP #ET_DICE                ; a die: oItem's flight as oDice's, then its roll (bank 3;
+    BEQ mn_dc                   ;   not in the step its slot was made)
     CMP #ET_GUN                 ; (a shotgun, G1's kinds: oItem's flight)
     BCS mn_hv
     LDA #15
+    JMP dm_call
+mn_dc:
+    LDX EK
+    LDA ESTAT,X
+    BMI mn_hv
+    JSR hv_step
+    LDA #114
     JMP dm_call
 mn_t5t:
     CMP #ET_TRS                 ; moving treasure: bank 2
@@ -4075,6 +4084,14 @@ hv_full:
     BCS hv_go
     RTS
 hv_go:
+    LDX EK                      ; a die (oDice's step, not oItem's): out of the shop, the
+    LDA ETYP,X                  ;   anger (bank 3)
+    CMP #ET_DICE
+    BNE hv_go1
+    LDA #111
+    JSR dm_call
+    JMP hv_go2
+hv_go1:
     LDX EK                      ; goods (or the damsel) for sale (oItem line 63): bank 4
     LDA EFACE,X
     BMI hv_sk

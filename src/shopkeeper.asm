@@ -3309,6 +3309,140 @@ kza_n:
     BNE kza_p
     RTS
 
+; ==========================================================================
+; The dice house (G2; the original's "Craps"): oDice's own step's parts beside its
+; flight (bank 1's hv_step, mn_step; slot EK, its x, y less the origin (8) in EXC, EYC).
+; EFACE bits 0-2 the value, 3 rolled, 4 rolling, 5 the roll's look; ERNL the roll's
+; frame (sDiceRoll, image_speed 1)
+; ==========================================================================
+DCF_ROLLED = 8
+DCF_ROLLING = 16
+DCF_ROLL   = 32
+
+; ---- in view, first (oDice's step: isInShop(x, y) false: scrShopkeeperAnger(0)): the
+; shop's room (sk_shoproom: none, no anger to give), the die's x, y in another room:
+; the anger (a thief) ----
+dc_anger:
+    JSR sk_shoproom
+    BCC dcan_r
+    LDA EYCL
+    CLC
+    ADC #8
+    STA MT2
+    LDA EYCH
+    ADC #0
+    STA MT3
+    LDA EXCL
+    CLC
+    ADC #8
+    PHA
+    LDA EXCH
+    ADC #0
+    TAY
+    PLA
+    JSR sk_roomof
+    CMP SKT2
+    BEQ dcan_r
+    LDX #0                      ; (COME BACK HERE, THIEF!)
+    JSR sk_anger
+dcan_r:
+    LDX EK
+    RTS
+
+; ---- last, every step (oDice's step's end): fast, the roll; slow on the ground, the
+; face (and rolled, if it was rolling and yVel is 0); slow in the air, as it was ----
+dc_roll:
+    LDX EK
+    LDY EVXL,X
+    LDA EVXH,X
+    JSR dc_fast
+    BCS dcr_f
+    LDX EK
+    LDY EVYL,X
+    LDA EVYH,X
+    JSR dc_fast
+    BCS dcr_f
+    JSR ecol_bot                ; (isCollisionBottom(1))
+    BEQ dcr_r
+    LDX EK
+    LDA EFACE,X                 ; rolling and yVel 0: rolled (rolled already: the anger,
+    AND #DCF_ROLLING            ;   NO CHEATING), not rolling
+    BEQ dcr_face
+    LDA EVYL,X
+    ORA EVYH,X
+    BNE dcr_face
+    LDA EFACE,X
+    AND #DCF_ROLLED
+    BEQ dcr_ok
+    LDX #0                      ; (a thief)
+    JSR sk_anger
+    LDX EK
+dcr_ok:
+    LDA EFACE,X
+    AND #$FF-DCF_ROLLING
+    ORA #DCF_ROLLED
+    STA EFACE,X
+dcr_face:
+    LDA EFACE,X                 ; the face: sDice<value>
+    AND #$FF-DCF_ROLL
+    STA EFACE,X
+    AND #7
+    SEC
+    SBC #1
+    JMP dcr_look
+dcr_f:
+    LDA #6                      ; value = rand(1,6), the level stream
+    JSR lr_rand
+    STA MT2
+    INC MT2
+    LDX EK
+    LDA EFACE,X                 ; the roll's look; rolling if a bet
+    AND #$F8
+    ORA #DCF_ROLL
+    ORA MT2
+    STA EFACE,X
+    LDA PBET
+    ORA PBET+1
+    BEQ dcr_nb
+    LDA EFACE,X
+    ORA #DCF_ROLLING
+    STA EFACE,X
+dcr_nb:
+    LDY ERNL,X                  ; its frame (0-5)
+    INY
+    CPY #6
+    BCC dcr_fy
+    LDY #0
+dcr_fy:
+    TYA
+    STA ERNL,X
+    CLC
+    ADC #6
+dcr_look:
+    ASL A                       ; (2 columns a frame)
+    CLC
+    ADC #DCC0
+    STA EN0GLO,X
+dcr_r:
+    RTS
+
+dc_fast:                        ; A:Y (8.8): carry set if |v| > 2
+    BMI dcf_n
+    CMP #2
+    BCC dcf_no
+    BNE dcf_y
+    CPY #1                      ; (2 and a fraction)
+    RTS
+dcf_n:
+    CMP #$FE                    ; (below -2: high byte $FD or less)
+    BCC dcf_y
+dcf_no:
+    CLC
+    RTS
+dcf_y:
+    SEC
+    RTS
+
 ; ---- a dice house's start: its frames (DCART: the faces, the roll, the red arrow) to
 ; the same room, columns DCC0 on (G2-5) ----
 dc_art:
