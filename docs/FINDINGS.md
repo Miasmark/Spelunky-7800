@@ -2140,3 +2140,26 @@ GAME.md "G2" has the steps. What was learned on the way:
 - **The dice wait in a LATER list** in tools/g1kinds.py: the logs' letter maps include
   them, stbuild.py's kind tables don't, so game.a78 stays byte for byte until G2-5 makes
   them items.
+
+## G2-5: the dice as items (2026-12-20)
+
+- **oDice's step replaces oItem's whole step**, and its flight differs in small ways
+  (no "inside a solid" branch, gravity only under 6, no cap, hits over 3, the damsel test
+  without hit timer or anger, velocities kept while held). Each is a type test on
+  ET_DICE in the shared code (bm_body, bomb_hits, dm_struck, im_hold, hv_step), not a
+  copy of the flight: about 100 bytes in bank 1.
+- **A die's value shares the goods' byte.** im_conv read the thing's byte as "for sale"
+  (bit 0), so an odd die would have been goods. The die takes its own branch there; no
+  other code reads that byte as the mark (the rest read a moved thing's slot number).
+- **The faces as offsets:** the six faces side by side, two columns each, so a face is
+  sDice1's look + 2 (value - 1) for the builder and the slot alike, with no face table.
+  The art sits in the parlour's room of MARIA's RAM block $40 (one shop type a level),
+  copied at the level's start when the shop's sign is Craps; sDice1 stays in the palette
+  grouping, so no palette changed.
+- **The type tables were hand-typed at 40 and 56 entries** (ITB*/ITO*, ETB*, ETA*); a
+  new slot type needs a row in each. Found by a scan for tables of those lengths; the
+  rows come from build/harness/g1_typetabs.py's rules.
+- **Levels 2-4 lay out the same** from one cart seed (lbcmp's level 2 and 3 runs gave the
+  same 40 levels, 6 of them dice houses): currLevel changes only prices and the like.
+- **The MCP's MAME doesn't run these carts** (PC $FFFF at once); pictures come from the
+  fork with build/harness/shotwrap.lua (playerlog.lua plus snapshots at SHOTS frames).

@@ -730,11 +730,14 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         fl_extra = {3: 16, 9: 16, 10: 16, 11: 16, 13: 8}       # the bomb, bag, pile, box; the gun
         ik = [(s, t, a, b, c, f | fl_extra.get(k, 0), o) for k, (s, t, a, b, c, f, o) in enumerate(ik)]
         for o, t, l_, ts, oyy, w, eqf in g1kinds.KINDS[g1kinds.NEW_FIRST:]:
-            hv_ = int(o == "oJetpack")                          # (oItem: heavy held lower)
+            hv_ = int(o in ("oJetpack", "oDice"))               # (oItem: heavy held lower)
             spr = g1kinds.sprite_of(o)
-            ik.append((spr, t, -4 if hv_ else 2, -2 if hv_ else 4, hv_, 8 if w else 16,
+            hy_, hd_ = (-4, -2) if hv_ else (2, 4)
+            if o == "oDice":                  # (oDice's own step: y - 2, ducking y; G2-5)
+                hy_, hd_ = -2, 0
+            ik.append((spr, t, hy_, hd_, hv_, 8 if w else 16,
                        o if o in A.sprites.thing_key else None))
-        assert len(ik) == 32
+        assert len(ik) == 33
         rows = []
         for spr, ty, hy, hd, hv, fl, obj in ik:
             (ox, oy), (l, r, b, t) = sinfo2[spr]["origin"], sinfo2[spr]["bbox_lrbt"]
@@ -754,8 +757,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                + [_lb.THING_CODE[n] for n in ("oBombBag", "oRopePile", "oBombBox")]
                + [_lb.THING_CODE["oDamsel"], _lb.THING_CODE["oShotgun"]]
                + [_lb.THING_CODE.get(k[0], 255) for k in g1kinds.KINDS[g1kinds.NEW_FIRST:]])
-        # a slot type's kind (16-55; $FF none): im_kind, im_sload
-        tyk = [255] * 40
+        # a slot type's kind (16-56; $FF none): im_kind, im_sload
+        tyk = [255] * 41
         for k, row_ in enumerate(ik):
             tyk[row_[1] - 16] = k
         stab("TYK", tyk)
@@ -955,6 +958,10 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         dtab("KZGLO", [v[0] for v in kh])
         dtab("KZPW", [v[1] for v in kh])
         dtab("KZPG", [v[2] for v in kh])
+        # the dice house's frames for the same room (G2-5: dc_art, a dice house's start)
+        DT.append(f"DCC0 = {S_.dc_c0}")
+        DT.append(f"DCN = {_ar.KZ_END - S_.dc_c0}")
+        dtab("DCART", [b for row in S_.dc_rows for b in row])
         da = asm.Assembler()
         da.sym.update(a.sym)
         dmc = bytes(da.assemble(mines_equates(A) + DQ

@@ -512,6 +512,8 @@ def level(G, A, info=None, anc=None):
         ox, oy = sprinfo[key[0]]["origin"]
         for pi in range(len(S.placed[key][2])):
             glo, pw, pg = S.header(key, pi)
+            if n == "oDice":                        # a die: its face (sDice1-6 side by
+                glo += 2 * (var - 1)                #   side, 2 columns each: area.DICE_KEYS)
             table.append(((x - ox) // 2, y - oy + 16 * pi, glo, pw, pg))
     table.sort(key=lambda t: t[1])                  # by y (stable: the order made)
     assert len(table) <= 255 and len(enemies) <= 32 and len(G.pushes) <= 16
@@ -667,7 +669,7 @@ def runtime_image(G, LV, A):
 # ---- the cart's builder (src/levelbuild.asm, bank 6) ----
 
 GEN_NAMES = ("GW", "GGRID", "GFLG", "GOFF", "GNOFF", "GSOL", "GNSOL", "GNSOLH", "GEXT",
-             "GK_PUSH", "GK_ENTR")
+             "GK_PUSH", "GK_ENTR", "GO_DICE")
 
 
 def templates():

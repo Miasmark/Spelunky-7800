@@ -1112,6 +1112,18 @@ lbt_spr:
     STA EPW
     LDA TGLO0,X
     STA EGLO
+    CPX #GO_DICE              ; a die: its face (var: its value; sDice1-6 side by side,
+    BNE lbt_nd                ;   2 columns each)
+    LDY #1
+    LDA (Z0),Y
+    ASL A
+    CLC
+    ADC EGLO
+    SEC
+    SBC #2
+    STA EGLO
+    LDX TK
+lbt_nd:
     LDA TPG0,X
     STA EPG
     LDA TNP,X

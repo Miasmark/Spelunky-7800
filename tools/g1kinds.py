@@ -4,8 +4,8 @@ build/team/g1/plan.md (the kind list), docs/PLAN.md G1.
 
 A kind is the cart's item kind (src/items.asm's IK* tables, by index); its slot type is
 the ET_ number its slot gets (src/enemies.asm). Kinds 0-13 are the cart's before G1;
-14-31 are G1's (slot types 38-55, the original's THINGS order); 32 (the dice, G2) and 33
-(the flare, darkness) are reserved.
+14-31 are G1's (slot types 38-55, the original's THINGS order); 32 the dice (G2, slot type
+56); 33 (the flare, darkness) is reserved.
 
 Each row: object, slot type, log letter (the o field), the original's type string (what
 scrHoldItem and scrStealItem test), its sprite's origin y (the slot keeps y less it),
@@ -47,14 +47,13 @@ KINDS = [
     ("oParaPickup", 53, "a", "Parachute", 6, 0, "hasParachute"),
     ("oUdjatEye", 54, "U", "Udjat Eye", 6, 0, "hasUdjatEye"),
     ("oKapala", 55, "Z", "Kapala", 8, 0, "hasKapala"),   # (reserved: Kali's gift, G3)
-]
-NEW_FIRST = 14                       # G1's first kind
-# kinds the logs know before the cart builds them (G2's plan, build/team/g2/plan.md): the
-# dice (kind 32, slot type 56; logged D<value><rolled><rolling>x,y). They join KINDS when
-# the cart makes them items (G2-5); until then stbuild.py must not see them.
-LATER = [
+    # G2's (build/team/g2/plan.md): the dice house's dice, logged D<value><rolled><rolling>
     ("oDice", 56, "D", "Dice", 8, 0, None),
 ]
+NEW_FIRST = 14                       # G1's first kind
+# kinds the logs know before the cart builds them (none now: the dice joined KINDS in
+# G2-5); stbuild.py doesn't see these
+LATER = []
 
 # the equipment flags (src: EQF $5FF8, EQF2 $5FF9; build/team/g1/plan.md G1-7): the
 # original's global, then (register, bit)

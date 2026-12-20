@@ -786,6 +786,24 @@ dbl_x:
 ; safe in the cart): the hit (below), hit 10, sndHit; carry set. (A shop's: the
 ; shopkeeper's anger, not in the cart; an arrow goes: the caller's) ----
 dm_struck:
+    LDY EK                      ; a die (oDice's step): not invincible, not THROWN, not
+    LDA ETYP,Y                  ;   dead; no hit timer, no anger
+    CMP #ET_DICE
+    BNE dst_it
+    LDA ECFL,X
+    AND #DF_INVINC
+    BNE dst_no
+    LDA ESTAT,X
+    CMP #DM_DEAD
+    BEQ dst_no
+    CMP #DM_THROWN
+    BEQ dst_no
+    JSR dm_hitcore
+    LDA #SN_HIT
+    JSR sfx_req
+    SEC
+    RTS
+dst_it:
     LDA ECFL,X
     AND #DF_INVINC
     BNE dst_no

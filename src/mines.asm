@@ -891,6 +891,10 @@ bm_body:
     JSR it_org                  ; its middle (its place: the origin) in a solid?
     JSR ept_solid
     BEQ bm_free
+    LDX EK                      ; (a die: no such branch, oDice's step)
+    LDA ETYP,X
+    CMP #ET_DICE
+    BEQ bm_free
     JMP bm_in
 bm_free:
     JSR en_moveto
@@ -913,7 +917,16 @@ bmf_s:
 bmf_g:
     LDA BFB                     ; off the ground: yVel += 0.6, in exact tenths (vgrav) if
     BNE bm_cap                  ;   yVel is a sum of tenths (its fraction one of TENFR's,
-    LDX EK                      ;   or 101), else plain 8.8 (a bounce's halves)
+    LDX EK                      ;   or 101), else plain 8.8 (a bounce's halves); a die
+    LDA ETYP,X                  ;   only while yVel is under 6 (oDice's step)
+    CMP #ET_DICE
+    BNE bmf_g2
+    LDA EVYH,X
+    BMI bmf_g2
+    CMP #6
+    BCS bm_cap
+bmf_g2:
+    LDX EK
     LDA EVYL,X
     STA MT0
     LDA EVYH,X
@@ -943,7 +956,10 @@ bm_gt:
     LDA BGRT
     JSR en_grav
 bm_cap:
-    LDX EK                      ; at most 8
+    LDX EK                      ; at most 8 (a die: no cap, oDice's step)
+    LDA ETYP,X
+    CMP #ET_DICE
+    BEQ bm_wall
     LDA EVYH,X
     BMI bm_wall
     CMP #8
@@ -1228,7 +1244,21 @@ bm_negx:                        ; xVel = -MP
 ; xVel * 0.3 the hit gives them moves them in that step before they go, so it isn't
 ; kept. Not ported: nothing yet (their boxes 16 x 16, as the explosion's). ----
 bomb_hits:
+    LDX EK                      ; (a die: over 3, oDice's step)
+    LDA ETYP,X
+    CMP #ET_DICE
+    BNE bmh_2
+    LDY EVXL,X
+    LDA EVXH,X
+    JSR bh_fast3
+    BCS bh_go
     LDX EK
+    LDY EVYL,X
+    LDA EVYH,X
+    JSR bh_fast3
+    BCS bh_go
+    RTS
+bmh_2:
     LDY EVXL,X
     LDA EVXH,X
     JSR bh_fast
@@ -1424,6 +1454,18 @@ bhf_no:
     RTS
 bhf_yes:
     SEC
+    RTS
+bh_fast3:                       ; A:Y (8.8): carry set if |v| > 3 (a die's)
+    BMI bf3_neg
+    CMP #3
+    BCC bhf_no
+    BNE bhf_yes
+    CPY #1                      ; 3 and a fraction
+    RTS
+bf3_neg:
+    CMP #$FD                    ; below -3: high byte $FC or less
+    BCC bhf_yes
+    CLC
     RTS
 
 ; ==========================================================================
@@ -1880,17 +1922,17 @@ it_box:                         ; slot X's thing (type Y): its sprite's box in O
     LDA ITBY1,Y
     JMP ex_oc1
 ITBX0:                          ; from the slot (x - 4, y - 4): sBombArmed, -, sRopeEnd,
-    .byte 1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1,2,0,2,2,1,2,1,2,0,0,3,3,1,2,1,1,0,1,2,2,0,2 ; sArrowRight; treasure from x, y less its
+    .byte 1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1,2,0,2,2,1,2,1,2,0,0,3,3,1,2,1,1,0,1,2,2,0,2,3 ; sArrowRight; treasure from x, y less its
 ITBX1:                          ;   origin: small, big, the gold bars, a gold bar (its
-    .byte 7,0,7,7,3,7,15,7,7,7,12,14,13,14,13,13,13,14,13,15,5,14,14,13,14,12,15,15,15,11,14,13,14,14,15,12,13,14,15,14 ; sprite's box); a rock, a skull,
+    .byte 7,0,7,7,3,7,15,7,7,7,12,14,13,14,13,13,13,14,13,15,5,14,14,13,14,12,15,15,15,11,14,13,14,14,15,12,13,14,15,14,14 ; sprite's box); a rock, a skull,
 ITBY0:                          ;   a jar; a crate, a chest, a locked chest, a key, a
-    .byte 1,0,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5,0,0,2,1,0,3,1,1,1,4,0,1,2,0,0,0,4,2,0,0,1,2 ;   bomb bag, a rope pile, a bomb box;
+    .byte 1,0,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5,0,0,2,1,0,3,1,1,1,4,0,1,2,0,0,0,4,2,0,0,1,2,6 ;   bomb bag, a rope pile, a bomb box;
 ITBY1:                          ;   a damsel, "HELP!", a bullet, a shotgun
-    .byte 7,0,7,7,3,7,15,7,7,7,13,15,15,15,11,11,9,15,15,15,5,7,11,15,15,15,15,11,6,6,15,11,11,11,8,12,11,11,11,15
+    .byte 7,0,7,7,3,7,15,7,7,7,13,15,15,15,11,11,9,15,15,15,5,7,11,15,15,15,15,11,6,6,15,11,11,11,8,12,11,11,11,15,15
 ITOX:                           ; the things' origins (types 16 on: the slot keeps x, y less
-    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,8,8,8,8,8,4,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8 ;   them; a damsel, "HELP!", a bullet, a gun)
+    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,8,8,8,8,8,4,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8 ;   them; a damsel, "HELP!", a bullet, a gun)
 ITOY:
-    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,6,5,8,8,8,0,4,6,8,8,12,8,6,4,4,8,6,6,6,6,8,6,6,6,8
+    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,6,5,8,8,8,0,4,6,8,8,12,8,6,4,4,8,6,6,6,6,8,6,6,6,8,8
 
 ar_box:                         ; slot X's arrow: its box in EXA .. EYA? no: OB, OC
     LDY #ET_ARROW
@@ -4049,7 +4091,14 @@ hv_go2:
     JSR it_held
     BCC hv_fly
     LDA #SH_IMHOLD
-    JMP th_call
+    JSR th_call
+    LDX EK                      ; a die held keeps its speeds (oDice's step): its hits
+    LDA ETYP,X                  ;   too, about its held place
+    CMP #ET_DICE
+    BNE hvh_r
+    JMP hvf_nr
+hvh_r:
+    RTS
 hv_fly:
     LDA #6
     STA BGRT

@@ -293,6 +293,13 @@ SHOT_KEYS = [("sBullet", 0)]
 KISS_KEYS = [(("sDamselKissL", f, "R") if flip else ("sDamselKissL", f))
              for flip in (False, True) for f in range(10)]
 HEART_KEYS = [("sSmoochHeart", k) for k in range(2)]
+# the dice house (G2: src/shopkeeper.asm's dc_art): the six faces side by side (a still
+# die's look is sDice1's + 2 * (value - 1): src/levelbuild.asm, src/items.asm im_conv),
+# the roll's six frames and the bet's red arrow, in the same room of block $40 as the
+# parlour's (one shop type a level): the faces and the roll in sDice1's palette (sDice1
+# stays in the grouping), the arrow in its closest
+DICE_KEYS = ([(f"sDice{v}", 0) for v in range(1, 7)] + [("sDiceRoll", k) for k in range(6)]
+             + [("sRedArrowDown", 0)])
 KZ_BLOCK = 0x40
 KZ_END = 0xD6                    # (the character map's first column in $50-$5F)
 KZ_COLS = 48                     # at most: the characters keep $D6 - 48 bytes (83 of them)
@@ -389,6 +396,11 @@ class Sprites:
             self.frames[key] = halve(img)
             self.kin_keys[key] = kin
             self.w80_keys.append(key)
+        self.dc_keys = DICE_KEYS                # (sDice1 grouped as a thing's; placed last)
+        for key in self.dc_keys:
+            if key not in self.frames:
+                img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
+                self.frames[key] = halve(img)
         self.kz_keys = KISS_KEYS + HEART_KEYS   # (out of the grouping: placed last)
         for key in self.kz_keys:
             img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
@@ -508,7 +520,7 @@ class Sprites:
             errs = [quantize(px, NTSC[self.pals[p]], bg_rgb)[1] for p in range(6)]
             kind_pal[key] = 2 + int(np.argmin(errs))
         for key, px in self.frames.items():
-            if key in self.kz_keys:
+            if key in self.kz_keys or key in self.dc_keys:
                 continue
             if key in self.late_keys:
                 pal = kind_pal[key]
@@ -599,6 +611,34 @@ class Sprites:
                 self.kz_rows[15 - r][c - self.kz_c0:c - self.kz_c0 + wb] = bytes(pack160a(wide[r]))
             for key in kz_seen[sig]:
                 self.placed[key] = (pal, wb, [(KZ_BLOCK, c)])
+            c += wb
+
+        # the dice house's frames: the same room, for bank 3's DCART (dc_rows from dc_c0)
+        dc = []
+        for key in self.dc_keys:
+            px = self.frames[key]
+            if key[0].startswith("sDice"):
+                pal = kind_pal["sDice1"]
+            else:
+                errs = [quantize(px, NTSC[self.pals[p]], bg_rgb)[1] for p in range(6)]
+                pal = 2 + int(np.argmin(errs))
+            idx, _ = quantize(px, NTSC[self.pals[pal - 2]], bg_rgb)
+            h, w = idx.shape
+            assert h <= 16, key
+            wb = (w + 3) // 4
+            wide = np.zeros((h, wb * 4), dtype=int)
+            wide[:, :w] = idx
+            dc.append((key, pal, wb, wide))
+        assert all(wb == 2 for key, pal, wb, wide in dc[:6]), "a die's face isn't 2 columns"
+        total = sum(wb for _, _, wb, _ in dc)
+        assert total <= KZ_COLS, f"the dice house's frames take {total} columns"
+        self.dc_c0 = KZ_END - total
+        self.dc_rows = [bytearray(total) for _ in range(16)]
+        c = self.dc_c0
+        for key, pal, wb, wide in dc:
+            for r in range(wide.shape[0]):
+                self.dc_rows[15 - r][c - self.dc_c0:c - self.dc_c0 + wb] = bytes(pack160a(wide[r]))
+            self.placed[key] = (pal, wb, [(KZ_BLOCK, c)])
             c += wb
 
     def header(self, key, part=0):

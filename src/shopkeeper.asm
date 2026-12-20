@@ -3275,6 +3275,11 @@ KZD        = $4F10            ; (her slot; the giant spider's GSCB, never at onc
 ; ---- a level's start: the parlour's frames (KZART) to MARIA's RAM block $40, columns
 ; KZC0 on in each page (the CPU writes her RAM through $C000-$FFFF) ----
 kz_art:
+    JSR msh_sign                ; a dice house (its sign: Craps, 5): the dice's frames
+    CPY #5                      ;   (dc_art), else the parlour's
+    BNE kza_go
+    JMP dc_art
+kza_go:
     LDA #<KZART
     STA PTR2
     LDA #>KZART
@@ -3302,6 +3307,38 @@ kza_n:
     INC PTR+1
     DEX
     BNE kza_p
+    RTS
+
+; ---- a dice house's start: its frames (DCART: the faces, the roll, the red arrow) to
+; the same room, columns DCC0 on (G2-5) ----
+dc_art:
+    LDA #<DCART
+    STA PTR2
+    LDA #>DCART
+    STA PTR2+1
+    LDA #DCC0
+    STA PTR
+    LDA #$C0
+    STA PTR+1
+    LDX #16
+dca_p:
+    LDY #0
+dca_c:
+    LDA (PTR2),Y
+    STA (PTR),Y
+    INY
+    CPY #DCN
+    BCC dca_c
+    LDA PTR2
+    CLC
+    ADC #DCN
+    STA PTR2
+    BCC dca_n
+    INC PTR2+1
+dca_n:
+    INC PTR+1
+    DEX
+    BNE dca_p
     RTS
 
 ; ---- SKC0..2 (BCD) = a kiss's price (kz_kval: 5000 * level) or hers (kz_dval: three) ----

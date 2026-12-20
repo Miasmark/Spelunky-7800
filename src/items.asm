@@ -24,8 +24,9 @@ IMBDH      = $4F12            ;   or $80 + slot)
 IMBI       = $4F13
 IMN        = $4E29            ; (a loop's count)
 IMI        = $4E2A            ; (an entry's number)
-IKN        = 32               ; the item kinds (IK* tables; 12 the damsel, 13 the shotgun,
-                              ;   14-31 G1's: tools/g1kinds.py; TYK: a slot type's kind)
+IKN        = 33               ; the item kinds (IK* tables; 12 the damsel, 13 the shotgun,
+                              ;   14-31 G1's, 32 the dice: tools/g1kinds.py; TYK: a slot
+                              ;   type's kind)
 ECFL       = $4F20            ; (the caveman's flags, xVel's tenths, yVel's units: as in
 ECXS       = $4F40            ;   src/mines.asm)
 ECYL       = $4FC0
@@ -902,11 +903,15 @@ imh_o1:
     DEC EYCH
 imh_o2:
     LDX EK
+    LDA ETYP,X                ; (a die keeps its speeds: oDice's held branch)
+    CMP #ET_DICE
+    BEQ imh_dk
     LDA #0
     STA EVXL,X
     STA EVXH,X
     STA EVYL,X
     STA EVYH,X
+imh_dk:
     RTS
 
 im_kind:                      ; slot X's item kind: IMQK (0 rock, 1 skull, 2 jar, 3 bomb,
@@ -914,7 +919,7 @@ im_kind:                      ; slot X's item kind: IMQK (0 rock, 1 skull, 2 jar
     LDY #5                    ;   bag, 10 rope pile, 11 bomb box); an enemy: 5 (heavy)
     CMP #ET_BOMB
     BCC imkd_f
-    CMP #ET_BOMB+40           ; (TYK: the type's kind, 16-55; $FF or past it: 0)
+    CMP #ET_BOMB+41           ; (TYK: the type's kind, 16-56; $FF or past it: 0)
     BCS imkd_0
     TAY
     LDA TYK-ET_BOMB,Y
@@ -1325,7 +1330,7 @@ im_sload:                     ; slot X an item (rock, skull, jar, bomb, arrow): 
     LDA ETYP,X                ;   carry set
     CMP #ET_BOMB
     BCC isl_no
-    CMP #ET_BOMB+40
+    CMP #ET_BOMB+41
     BCS isl_no
     TAY                       ; (TYK: the type's kind)
     LDA TYK-ET_BOMB,Y
@@ -1406,12 +1411,26 @@ imcv_go:
     LDA IKPG,Y
     STA EN0PG,X
     INC NITEM
-    LDY #1                    ; its var: 1 one of a shop's goods (scrShopItemsGen's
-    LDA (PTR2),Y              ;   forSale), kept in EFACE bit 7 (cleared below unless
-    LSR A                     ;   the shop deals)
-    LDA #0
+    LDY #1
+    LDA ETYP,X                ; a die: its var is its value (1-6: the generator's t_d),
+    CMP #ET_DICE              ;   kept in EFACE bits 0-2; its face sDice1's look + 2
+    BNE imcv_gd               ;   (value - 1) (area.DICE_KEYS: side by side)
+    LDA (PTR2),Y
+    STA EFACE,X
+    ASL A
+    CLC
+    ADC EN0GLO,X
+    SEC
+    SBC #2
+    STA EN0GLO,X
+    JMP imcv_mv
+imcv_gd:
+    LDA (PTR2),Y              ; its var: 1 one of a shop's goods (scrShopItemsGen's
+    LSR A                     ;   forSale), kept in EFACE bit 7 (cleared below unless
+    LDA #0                    ;   the shop deals)
     ROR A
     STA EFACE,X
+imcv_mv:
     TXA                       ; the entry: moved, its slot
     STA (PTR2),Y
     LDY #0
