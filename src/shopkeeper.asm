@@ -1641,6 +1641,214 @@ skfi_e:
     LDA #SN_SHOTGUN
     JMP sfx_req
 
+; ---- the player's gun (bank 2's im_use: X the held slot): scrUseItem's Pistol and
+; Shotgun branches (lines 216-275, 529-596). Firing 0 and not ducking (sDuckLeft,
+; sCrawlLeft): facing left, the flash at (x - 9, y + 1) and the bullets from (x - 9, y - 2)
+; (right: x + 8), xVel -rand(6,8) + xVel, at least as fast as -6 (right: rand(6,8) + xVel,
+; at least 6), from the level stream; the shotgun's six with yVel random(1) - random(1),
+; the pistol's one with yVel 0; not safe (they hit enemies: G2-2). Then, not hanging or
+; climbing: yVel - 1, xVel + 3 (the pistol: 1; right: -); the sound; firing 40 (the
+; pistol: 20) ----
+pl_fire:
+    LDA ETYP,X
+    LDY #1
+    CMP #ET_PISTOL
+    BEQ plf_k
+    LDY #6
+    CMP #ET_GUN
+    BEQ plf_k
+plf_r:
+    RTS
+plf_k:
+    STY SKT2                    ; the bullets (counted down)
+    STY SKT3                    ; 6 the shotgun, 1 the pistol
+    LDA PFIRE
+    BNE plf_r
+    LDA PSPR
+    CMP #SP_DUCK
+    BEQ plf_r
+    CMP #SP_CRAWL
+    BEQ plf_r
+    LDA #1                      ; the flash (a particle: bank 4)
+    STA DZSN
+    LDA PFACE
+    CLC
+    ADC #DZ_BLASTL
+    STA DZSK
+    LDY #$FF
+    LDA #$F7                    ; x - 9 (right: x + 8)
+    LDX PFACE
+    BEQ plf_fx
+    LDY #0
+    LDA #8
+plf_fx:
+    CLC
+    ADC PXL
+    STA DZSXL
+    TYA
+    ADC PXH
+    STA DZSXH
+    LDA PYL
+    CLC
+    ADC #1
+    STA DZSYL
+    LDA PYH
+    ADC #0
+    STA DZSYH
+    JSR dmz_go
+plf_b:
+    LDA #3                      ; xVel: rand(6,8), away, + xVel (8.8: its fraction kept)
+    JSR lr_rand
+    CLC
+    ADC #6
+    LDY PFACE
+    BNE plf_xr
+    EOR #$FF
+    CLC
+    ADC #1
+plf_xr:
+    CLC
+    ADC XVH
+    STA SKT0
+    LDA XVL
+    STA SKDH
+    LDA SKT0                    ; (the whole as 64 + it: small either way)
+    CLC
+    ADC #64
+    LDY PFACE
+    BNE plf_cr
+    CMP #64-6                   ; left: xVel >= -6 -> -6
+    BCC plf_y
+    LDA #$FA
+    BNE plf_cl
+plf_cr:
+    CMP #64+6                   ; right: xVel < 6 -> 6
+    BCS plf_y
+    LDA #6
+plf_cl:
+    STA SKT0
+    LDA #0
+    STA SKDH
+plf_y:
+    LDA #0                      ; yVel: the pistol's 0
+    STA SKT1
+    STA SKDL
+    LDA SKT3
+    CMP #6
+    BNE plf_mk
+    LDA #1                      ; the shotgun's: random(1) - random(1), the level stream's
+    JSR lr_rand                 ;   states (8.8: the difference's top byte)
+    LDA LRNL
+    STA SKT1
+    LDA LRNH
+    PHA
+    LDA #1
+    JSR lr_rand
+    LDA SKT1
+    SEC
+    SBC LRNL
+    STA MT0                     ; (the low byte: the 8.8 rounded, not cut)
+    PLA
+    SBC LRNH
+    STA SKT1
+    LDA #0
+    SBC #0
+    STA SKDL
+    ASL MT0
+    BCC plf_mk
+    INC SKT1
+    BNE plf_mk
+    INC SKDL
+plf_mk:
+    JSR en_new
+    BCS plf_n
+    LDA #ET_BULLET
+    STA ETYP,X
+    LDA PFACE                   ; the slot: the bullet's x - 4 (x - 13; right: x + 4), its y
+    BNE plf_sr                  ;   (y - 2)
+    LDA PXL
+    SEC
+    SBC #13
+    STA EXL,X
+    LDA PXH
+    SBC #0
+    STA EXH,X
+    JMP plf_sy
+plf_sr:
+    LDA PXL
+    CLC
+    ADC #4
+    STA EXL,X
+    LDA PXH
+    ADC #0
+    STA EXH,X
+plf_sy:
+    LDA PYL
+    SEC
+    SBC #2
+    STA EYL,X
+    LDA PYH
+    SBC #0
+    STA EYH,X
+    LDA SKT0
+    STA EVXH,X
+    LDA SKDH
+    STA EVXL,X
+    LDA SKT1
+    STA EVYL,X
+    LDA SKDL
+    STA EVYH,X
+    LDA #1
+    STA EACT,X
+    STA SKBUL
+    STA EFACE,X                 ; (the player's: not safe)
+    LDA #$80                    ; (made among the steps: its own from the next)
+    STA ESTAT,X
+    LDA BLH
+    STA EN0GLO,X
+    LDA BLH+1
+    STA EN0PW,X
+    LDA BLH+2
+    STA EN0PG,X
+plf_n:
+    DEC SKT2
+    BEQ plf_e
+    JMP plf_b
+plf_e:
+    LDA PST                     ; not hanging or climbing: yVel - 1, xVel + 3 (the pistol:
+    CMP #ST_HANG                ;   1; right: - )
+    BEQ plf_s
+    CMP #ST_CLIMB
+    BEQ plf_s
+    DEC YVH
+    LDA #$FF                    ; (a new yVel run)
+    STA PSTRT
+    LDA #1
+    LDY SKT3
+    CPY #6
+    BNE plf_ka
+    LDA #3
+plf_ka:
+    LDY PFACE
+    BEQ plf_xa
+    EOR #$FF
+    CLC
+    ADC #1
+plf_xa:
+    CLC
+    ADC XVH
+    STA XVH
+plf_s:
+    LDA #20                     ; firing 40 (the pistol: 20)
+    LDY SKT3
+    CPY #6
+    BNE plf_fs
+    LDA #40
+plf_fs:
+    STA PFIRE
+    LDA #SN_SHOTGUN
+    JMP sfx_req
+
 ; ---- types 35 on (bank 1's step: entry 15): "HELP!", the shopkeeper's bullets ----
 dm_t35:
     LDX EK
@@ -1662,9 +1870,12 @@ sk_bstep:
 d35_r:
     RTS
 skb_go:
-    LDA EVXH,X
+    LDA EANH,X                  ; (x's fraction: the player's bullets; 0 for his)
     CLC
-    ADC EXCL
+    ADC EVXL,X
+    STA EANH,X
+    LDA EXCL
+    ADC EVXH,X
     STA EXCL
     LDA EVXH,X
     AND #$80
@@ -1718,6 +1929,8 @@ skc_bl:
     JSR skc_box
     JSR skc_dm                  ; (carry set: gone)
     BCS skc_next
+    JSR skc_en                  ; (the player's: an enemy)
+    BCS skc_next
     JSR skc_pl
     BCS skc_next
     JSR skc_sol
@@ -1734,8 +1947,9 @@ skc_box:                        ; slot X's box: x + 2 .. x + 5, y + 2 .. y + 5 (
     LDA EXH,X
     ADC #0
     STA BB0H
+    LDA EANH,X
+    CMP #1                      ; (carry set with an x fraction)
     LDA BB0L
-    CLC
     ADC #3
     STA BB1L
     LDA BB0H
@@ -1926,12 +2140,94 @@ skc_hs:
     JSR dmz_go
     LDA #SN_HIT
     JSR sfx_req
-skc_gone:
+skc_gone:                       ; (skc_hs falls into it)
     LDX EK
     LDA #ET_NONE
     STA ETYP,X
     SEC
     RTS
+
+; ---- oBullet's collision with oEnemy, not safe (the player's, EFACE 1): the first enemy
+; by slot (the original's instance order), active, whose box meets the bullet's (a not
+; ported one: 16 x 16, met but nothing done): queued for bank 1's bul_hits (BHQ: slot,
+; xVel); its blood (1, at x + 8, y + 8; bloodLeft not kept: the particles are looks), the
+; hit sound; the bullet gone (carry set) ----
+skc_en:
+    LDX EK
+    LDA EFACE,X
+    BEQ ske_no
+    LDA BB0L                    ; the bullet's box as the player's (both inclusive)
+    STA CPLL
+    LDA BB0H
+    STA CPLH
+    LDA BB1L
+    STA CPRL
+    LDA BB1H
+    STA CPRH
+    LDA BC0L
+    STA CPTL
+    LDA BC0H
+    STA CPTH
+    LDA BC1L
+    STA CPBL
+    LDA BC1H
+    STA CPBH
+    LDX #0
+ske_l:
+    CPX NEN
+    BCS ske_no
+    LDY ETYP,X
+    BEQ ske_n
+    CPY #ET_OTHER
+    BEQ ske_oth
+    CPY #ET_BOMB                ; (enemies only)
+    BCS ske_n
+    LDA EACT,X
+    BEQ ske_n
+    LDA EBOXB,Y
+    CLC
+    ADC ESPR,X
+    TAY
+    JMP ske_box
+ske_oth:
+    LDY #6
+ske_box:
+    JSR ecl_box                 ; (X, Y kept)
+    BCS ske_hit
+ske_n:
+    INX
+    JMP ske_l
+ske_no:
+    CLC
+    RTS
+ske_hit:
+    LDA ETYP,X
+    CMP #ET_OTHER
+    BEQ ske_g
+    LDY BHQN                    ; queued (16 at most)
+    CPY #48
+    BCS ske_b
+    TXA
+    STA BHQ,Y
+    STX SKT0
+    LDX EK
+    LDA EVXL,X
+    STA BHQ+1,Y
+    LDA EVXH,X
+    STA BHQ+2,Y
+    LDX SKT0
+    INY
+    INY
+    INY
+    STY BHQN
+ske_b:
+    LDA #1                      ; its blood
+    LDY #8
+    JSR dm_bloodx
+ske_g:
+    LDA #SN_HIT
+    JSR sfx_req
+    JMP skc_gone
 
 IMQXL      = $4F0C            ; (src/items.asm's: im_make's place, kind; SKT0 .. SKDL's bytes)
 IMQXH      = $4F0D

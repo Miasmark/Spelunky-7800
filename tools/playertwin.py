@@ -391,7 +391,19 @@ def main():
                      + " t" + ";".join(f"{x:g},{y:g}" for x, y in sorted(
                          (o.x, o.y) for o in every() if o._alive
                          and R.res["oTreasure"] in R.anc[o.object_index]))
-                     + " d" + damsel_log())
+                     + " d" + damsel_log()
+                     + " u" + ";".join(f"{x},{y}" for x, y in sorted(
+                         (math.floor(o.x), math.floor(o.y)) for o in every() if o._alive
+                         and R.objs[o.object_index]["name"] == "oBullet")))
+        if os.environ.get("SPL_UDBG"):         # (debugging: the bullets' exact x, y, speeds)
+            def solids_at(o):
+                bb = R.bbox(o)
+                return "/".join(sorted(f"{R.objs[j.object_index]['name']}@{j.x:g},{j.y:g}"
+                                       for j in R.near(bb[0] - 2, bb[1] - 2, bb[2] + 2, bb[3] + 2)
+                                       if R.matches(j, R.res["oSolid"])))
+            lines[-1] += " U" + ";".join(f"{o.x:.5f},{o.y:.5f},{o.xVel:.5f},{o.yVel:.5f},{solids_at(o)}"
+                                         for o in every() if o._alive
+                                         and R.objs[o.object_index]["name"] == "oBullet")
         if DBGV:                               # (DBGV=1: the cavemen's speeds, for debugging)
             lines[-1] += " w" + ";".join(f"{o.xVel:.4f},{o.yVel:.4f}" for o in every()
                                          if o._alive and R.objs[o.object_index]["name"] == "oCaveman")

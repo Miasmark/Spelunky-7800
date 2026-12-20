@@ -308,6 +308,12 @@ SGNONE     = $7EE8            ; no still shotgun left this level (bank 3's sk_sg
 SGK        = $7EE9            ; (sk_sgs: the shopkeeper's slot)
 LVPP       = $7EE7            ; its foot waits for the loose re-check (a blast's cells first)
 FLT1       = $7E4F
+BHQ        = $7E70            ; the player's bullets' hits this step: slot, xVel low, high
+                              ;   (16 at most; bank 3's skc_en, bank 1's bul_hits); in play
+                              ;   only (the generator's stage marks, GSTG, at a level's start)
+BHQN       = $7EA2            ; ... their bytes (3 a hit)
+BHQI       = $7EA3            ; (bul_hits' place)
+PFIRE      = $7EA1            ; the player's firing (oPlayer1: firing; 0 at a level's start)
 SKBUL      = $7F81            ; his bullets: any (bank 1's AREA_EXPL calls their collisions)
 BB0L       = $7F82            ; a bullet's box (inclusive): left, right, top, bottom
 BB0H       = $7F83

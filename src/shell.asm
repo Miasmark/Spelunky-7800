@@ -395,6 +395,7 @@ ss_ent:
     STA BLINK
     STA STUNNED
     STA DEAD
+    STA PFIRE                 ; (firing 0)
     STA STUNT
     STA FALLT
     STA BOUNCED

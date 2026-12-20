@@ -3822,6 +3822,61 @@ cwh_p:
 cwh_x:
     JMP cv_xv
 
+; ---- the player's bullets' hits on enemies (oBullet's collision with oEnemy: other.xVel =
+; xVel, other.yVel = -4, hp - 4; a caveman or the shopkeeper not dead: stunned, counter
+; 20), queued by bank 3's skc_en this collision phase (BHQ: slot, xVel), in their order.
+; hp stops at -128. The others' speeds aren't kept: hp 1 - 4, they die in their next step
+; (the bat, the giant spider and the scarab move by them first, then go) ----
+bul_hits:
+    LDY #0
+bht_l:
+    CPY BHQN
+    BCS bht_e
+    STY BHQI
+    LDA BHQ,Y
+    TAX
+    LDA EHP,X
+    SEC
+    SBC #4
+    BVC bht_h
+    LDA #$80
+bht_h:
+    STA EHP,X
+    LDA ETYP,X
+    CMP #ET_CAVE
+    BEQ bht_cv
+    CMP #ET_SHOP
+    BNE bht_n
+bht_cv:
+    LDA BHQ+1,Y                 ; xVel the bullet's (not a run of tenths)
+    STA EVXL,X
+    LDA BHQ+2,Y
+    STA EVXH,X
+    LDA #$80
+    STA ECXS,X
+    LDA #$FC                    ; yVel -4
+    JSR cv_ysetx
+    LDY BHQI
+    LDA BHQ,Y
+    TAX
+    LDA ESTAT,X                 ; not dead: stunned for 20
+    CMP #CV_DEAD
+    BEQ bht_n
+    LDA #CV_STUN
+    STA ESTAT,X
+    LDA #20
+    STA ECNT,X
+bht_n:
+    LDY BHQI
+    INY
+    INY
+    INY
+    JMP bht_l
+bht_e:
+    LDA #0
+    STA BHQN
+    RTS
+
 ; ---- a thrown thing hits it (oItem line 312, slot X): not stunned: hp - 1, stunned
 ; for 200, yVel -6; its xVel the thing's * 0.3 ----
 cv_thrown:
@@ -5783,8 +5838,10 @@ exd_l:
 ex_all:
     LDA SKBUL                   ; the shopkeeper's bullets' collision events (bank 3)
     BEQ exa_0
+    JSR jr_bul                  ; (the jars' and skulls' events with them first: older)
     LDA #60
     JSR dm_call
+    JSR bul_hits                ; (the player's bullets' hits, queued there)
 exa_0:
     LDA NITEM
     BNE exa_go
@@ -6241,6 +6298,137 @@ exi_n:
     JMP exi_l
 mfb_028:
 exi_r:
+    RTS
+
+; ---- a bullet (oBullet, every one, his too) meeting a jar or a skull (oJar's, oSkull's
+; collision with oBullet: instance_destroy, its destroy event: jar_break), still or moved,
+; in the things' order; the bullet goes on ----
+jr_bul:
+    JSR wb_first
+    LDA EXN
+    BNE jbl_l
+    RTS
+jbl_l:
+    LDY #0
+    LDA (PTR2),Y
+    CMP #GO_JAR
+    BEQ jbl_st
+    CMP #GO_SKULL
+    BEQ jbl_st
+    CMP #GO_JAR+$80
+    BEQ jbl_mv
+    CMP #GO_SKULL+$80
+    BEQ jbl_mv
+    JMP jbl_n
+jbl_st:
+    JSR ex_thing_box            ; still: its box from the entry
+    JSR bul_meet
+    BCC jbl_n
+    JSR ex_tplace               ; (x, y) from the entry
+    LDY #0
+    LDA (PTR2),Y
+    LDY #ET_JAR
+    CMP #GO_JAR
+    BEQ jbl_s1
+    LDY #ET_SKULL
+jbl_s1:
+    STY JBT
+    LDA #0
+    STA JBF
+    STA JBNEW
+    JSR jar_break
+    JSR ex_hide_thing
+    JMP jbl_n
+jbl_mv:
+    LDY #1                      ; moved: its slot
+    LDA (PTR2),Y
+    TAX
+    STX ARI
+    LDY ETYP,X
+    JSR it_box
+    JSR bul_meet
+    BCC jbl_n
+    LDX ARI
+    LDA ETYP,X
+    STA JBT
+    LDA EAL1,X
+    STA JBF
+    LDA #0
+    STA JBNEW
+    LDA EXL,X
+    STA EXCL
+    LDA EXH,X
+    STA EXCH
+    LDA EYL,X
+    STA EYCL
+    LDA EYH,X
+    STA EYCH
+    LDA EK
+    PHA
+    STX EK
+    JSR jr_mid
+    JSR jar_break
+    PLA
+    STA EK
+    LDX ARI
+    JSR it_gone
+jbl_n:
+    JSR wb_next
+    BEQ jbl_r
+    JMP jbl_l
+jbl_r:
+    RTS
+
+; ---- any active bullet whose box (x + 2 .. x + 5, y + 2 .. y + 5; + 1 with a fraction:
+; bank 3's skc_box) meets OB0 .. OB1, OC0 .. OC1: carry set (the box in CPL .. CPB) ----
+bul_meet:
+    LDX #0
+blm_l:
+    CPX NEN
+    BCS blm_no
+    LDA ETYP,X
+    CMP #ET_BULLET
+    BNE blm_n
+    LDA EACT,X
+    BEQ blm_n
+    LDA EXL,X
+    CLC
+    ADC #2
+    STA CPLL
+    LDA EXH,X
+    ADC #0
+    STA CPLH
+    LDA EANH,X
+    CMP #1                      ; (carry set with an x fraction)
+    LDA CPLL
+    ADC #3
+    STA CPRL
+    LDA CPLH
+    ADC #0
+    STA CPRH
+    LDA EYL,X
+    CLC
+    ADC #2
+    STA CPTL
+    LDA EYH,X
+    ADC #0
+    STA CPTH
+    LDA EANL,X
+    CMP #1                      ; (carry set with a y fraction)
+    LDA CPTL
+    ADC #3
+    STA CPBL
+    LDA CPTH
+    ADC #0
+    STA CPBH
+    JSR jw_meet                 ; (X kept)
+    BCS blm_r
+blm_n:
+    INX
+    BNE blm_l
+blm_no:
+    CLC
+blm_r:
     RTS
 
 ex_tplace:                      ; the entry at PTR2's x, y: JBX, JBY

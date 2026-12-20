@@ -3265,6 +3265,10 @@ ps_k5:
     STA KPREV
     LDA #76                    ;@PROF
     STA MARK                  ;@PROF
+    LDA PFIRE                 ; firing - 1 (line 448: every step)
+    BEQ plk_f0
+    DEC PFIRE
+plk_f0:
     LDA KPRS                  ; im_keys only with a press it reads (K_J, K_A), the WHOA
     AND #K_J+K_A              ;   sprite, or bombs or ropes past 99; otherwise all it does
     BNE plk_go                ;   is the WHOA timer, done here (tests in the caller:

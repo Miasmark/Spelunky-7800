@@ -195,6 +195,19 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   end
   table.sort(dl)
   pf = pf .. " d" .. table.concat(dl, ";")
+  -- u: the bullets (slot type 36: oBullet): x = the slot's x + 4, y = the slot's y, sorted
+  local ul = {}
+  for s = 0, mem:read_u8(0x1FC0) - 1 do
+    if mem:read_u8(0x4B00 + s) == 36 then
+      local y = mem:read_u8(0x4B60 + s) + 256 * mem:read_u8(0x4B80 + s)
+      if y >= 32768 then y = y - 65536 end
+      ul[#ul + 1] = {mem:read_u8(0x4B20 + s) + 256 * mem:read_u8(0x4B40 + s) + 4, y}
+    end
+  end
+  table.sort(ul, function(a, b) return a[1] < b[1] or (a[1] == b[1] and a[2] < b[2]) end)
+  local us = {}
+  for _, v in ipairs(ul) do us[#us + 1] = string.format("%d,%d", v[1], v[2]) end
+  pf = pf .. " u" .. table.concat(us, ";")
   -- g: the message (src/mines2.asm msg_show): MSGT ($1F9B), then each line read back from
   -- its list's headers (MSGL1 $1918, MSGL2 $1924: address, width; glyph code + 32)
   local function mline(o)

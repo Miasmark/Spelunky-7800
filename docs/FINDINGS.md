@@ -2088,3 +2088,39 @@ and fixed +27. The details are in docs/DISPLAYBANKS.md section 6.
 
 Probe note: `INC FRAMES` writes twice (the 6502's read-modify-write writes the old value
 back first), so a write tap must count only the increments.
+
+## G2-1 to G2-3: the player's guns, bullets on enemies, jars and skulls (2026-12-20)
+
+GAME.md "G2" has the steps. What was learned on the way:
+
+- **Bullets were never compared before.** Neither log had them, so the shopkeeper's bullets
+  had only been judged by their effects. Both logs now write them (the `u` field), and
+  every older run with his gunfire matches (the full regression,
+  `build/harness/fullreg_g2_3.txt`).
+- **dmsteal2 now matches every step.** It used to differ from step 59 on items and treasure:
+  the angry shopkeeper's bullets broke a jar (504, 122) in the original. The jar's own
+  collision with oBullet was never ported. G2-3's jar break fixes it.
+- **The original's quirks kept:**
+  - The player is hit by his own shotgun when firing while running forward: the bullet is
+    made at x + 8 during his step, he then moves 3 into it, and its collision event runs
+    the same step (g2_sgrun).
+  - Firing while falling onto the bullet does the same (a try from 500, 168).
+  - The cart matches the original in both.
+- **8.8 precision, as the rule allows:**
+  - random(1) - random(1) is exact in 1/65536s in the twin. The cart keeps 8.8.
+  - Two of one volley's six bullets sat within 0.01 px of a pixel boundary (y 247.990 after
+    nine steps, 245.018 after ten), so one shows a pixel off for a step or three, cut or
+    rounded.
+  - The player's are rounded (half the error); the shopkeeper's are still cut.
+- **A fall-through broke the solid test.** skc_hs (a bullet meeting a solid: the smoke, the
+  sound) falls into skc_gone, which removes the bullet. skc_en, first placed between them,
+  ran instead, and every bullet passed through bricks.
+  - It showed as 79 differing steps that stayed when skc_en was never called. Padding of
+    the same size didn't break anything: $00 is BRK, the cart's irq is an RTI, and each
+    BRK skips two bytes, so the padding slid into skc_gone.
+  - Found by bisection: a call removed, then the routine, then padding, then a probe of
+    `ebase`'s neighbourhood (solid: NB+4 = 1, yet the bullet survived).
+  - skc_gone now carries the comment "(skc_hs falls into it)".
+- **SPL_CARRY with --start:** the twin makes the carried item at the level's start, not at
+  --start, and some starts kill the twin's player at once (170, 232; 190, 232). Pick
+  starts where both agree, as g2_skull's.

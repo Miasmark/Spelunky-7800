@@ -210,8 +210,9 @@ imu_t:
     AND #K_D
     BEQ imu_use
     JMP im_wput
-imu_use:                      ; (G2/G5: X the held slot, IMQK its kind; nothing yet)
-    RTS
+imu_use:                      ; a gun (G2): bank 3's pl_fire (X the held slot); the other
+    LDA #108                  ;   weapons: G5
+    JMP dm_call
 imu_t2:
     JSR im_throw
     LDA #SN_THROW               ; (sound)

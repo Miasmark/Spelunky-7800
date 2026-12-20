@@ -37,11 +37,12 @@ def load(path):
         ofield = next((w[1:] for w in v[6:] if w.startswith("o")), "")
         dfield = next((w[1:] for w in v[6:] if w.startswith("d")), "")
         gfield = next((w[1:] for w in v[6:] if w.startswith("g")), "")
+        ufield = next((w[1:] for w in v[6:] if w.startswith("u")), "")
         if int(v[0]) in rows and int(v[0]) >= 0:   # (a later level's rows: the step count starts
             continue                             #   again after the exit)
         rows[int(v[0])] = (float(v[1]), float(v[2]), float(v[3]), float(v[4]), int(float(v[5])),
                            blocks, enemies, pfield, mfield, ifield, kfield, qfield, tfield,
-                           ofield, dfield, gfield)
+                           ofield, dfield, gfield, ufield)
     return rows
 
 
@@ -169,6 +170,14 @@ def main():
               f"{t[idiff[0]][9]} cart {c[idiff[0]][9]}")
     elif iseen:
         print(f"bombs match every step ({iseen} steps with one)")
+    # the bullets (oBullet: whole x, y, sorted; G2-1): shown only when there are any
+    udiff = [s for s in steps if t[s][16] != c[s][16]]
+    useen = sum(1 for s in steps if t[s][16] or c[s][16])
+    if udiff:
+        print(f"bullets differ on {len(udiff)} steps; first at step {udiff[0]}: original "
+              f"{t[udiff[0]][16]} cart {c[udiff[0]][16]}")
+    elif useen:
+        print(f"bullets match every step ({useen} steps with any)")
     qdiff = [s for s in steps if t[s][11] != c[s][11]]
     qseen = sum(1 for s in steps if t[s][11] and not t[s][11].startswith("/"))
     if qdiff:
