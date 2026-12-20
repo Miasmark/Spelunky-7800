@@ -432,6 +432,10 @@ def main():
             lines[-1] += " U" + ";".join(f"{o.x:.5f},{o.y:.5f},{o.xVel:.5f},{o.yVel:.5f},{solids_at(o)}"
                                          for o in every() if o._alive
                                          and R.objs[o.object_index]["name"] == "oBullet")
+        if os.environ.get("SPL_DDBG"):         # (debugging: the dice's exact x, y, speeds)
+            lines[-1] += " Q" + ";".join(f"{o.x:.5f},{o.y:.5f},{o.xVel:.5f},{o.yVel:.5f}"
+                                         for o in every() if o._alive
+                                         and R.objs[o.object_index]["name"] == "oDice")
         if DBGV:                               # (DBGV=1: the cavemen's speeds, for debugging)
             lines[-1] += " w" + ";".join(f"{o.xVel:.4f},{o.yVel:.4f}" for o in every()
                                          if o._alive and R.objs[o.object_index]["name"] == "oCaveman")

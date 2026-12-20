@@ -2187,3 +2187,31 @@ GAME.md "G2" has the steps. What was learned on the way:
   showed in the pips (build/shots/g26h/held.png). Now they are the palette's dark red
   ($34), the darkest it has (the user's choice over grey, which read washed out). A
   sprite's colour 0 is only "black" over the empty background.
+
+## G2-7: the bet (2026-12-20)
+
+- **The bet rides the parlour's pay path:** up + button 2 with empty hands asks kz_near
+  (bank 3), which now passes in a dice house too; the pay key then reaches kz_pay, which
+  hands the dice house to dc_bet. The shop's type is cached at the level's start (SKSTY,
+  by kz_art's msh_sign), since sk_idle tests it every step.
+- **Still dice become slots when the bet is taken**, so the marker can be drawn with the
+  slots (en_draw's dm_call 117); the original draws it over every unrolled oDice, still
+  or not.
+- **Two kinds of noise end the dice's agreement** in the plan's scripts A and C, both
+  inside the precision rule, both changing every later roll:
+  - 8.8: after a bounce from 504, -1.4 - 0.8 - 0.2 + 0.4 lands the twin exactly on 502.0
+    at step 67; the cart's tenths in 8.8 sum a hair under, so it shows 501, bounces once
+    more and rolls once more;
+  - doubles: -3.4 + 0.6 * 9 is a hair over 2 in the twin's doubles (as in the
+    original's), so |yVel| > 2 holds at step 64 and the die rolls; the cart's yVel is
+    exactly 2.00 there and rolls a step later. Found with build/harness/lvdraws.py (the
+    twin printing each level-stream draw and who made it) and the new debug fields
+    SPL_DDBG (the twin's Q: each die's exact x, y, speeds; the cart's log the same from
+    the slots).
+  The comparisons for G2-8 use scripts that keep clear of both (the seven script does).
+- **en_draw's first branches went out of range** when the die's test was added; they now
+  go to the explosion's JMP end_next, and the count's end returns at once.
+- **The marker hand-drawn:** the original's "ROLL" fills 16 pixels with 3-4-pixel
+  letters; at 8 it would be 2 pixels a letter, and a wider marker would overlap the other
+  die's (16 apart). "RO" over "LL" in 3 by 5 letters with a small arrowhead keeps the
+  word in the same 16 rows, in the die's palette (the user's choice).

@@ -962,6 +962,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         DT.append(f"DCC0 = {S_.dc_c0}")
         DT.append(f"DCN = {_ar.KZ_END - S_.dc_c0}")
         dtab("DCART", [b for row in S_.dc_rows for b in row])
+        ah = S_.header(("sRedArrowDown", 0))      # (the bet's arrow: dc_draw)
+        DT += [f"DCAGLO = {ah[0]}", f"DCAPW = {ah[1]}", f"DCAPG = {ah[2]}"]
         da = asm.Assembler()
         da.sym.update(a.sym)
         dmc = bytes(da.assemble(mines_equates(A) + DQ
@@ -1176,7 +1178,7 @@ def mines_equates(A):
     want = ("GO_WEB", "GK_BRICK", "GK_PUSH", "GK_SPIKES", "GV_GOLD", "GV_GOLDBIG", "GOFF",
             "GNOFF", "GSOL", "GNSOL", "GNSOLH", "GK_ARROWL", "GK_ARROWR", "GO_ROCK", "GO_JAR",
             "GO_SKULL", "GO_CRATE", "GO_CHEST", "GO_LOCKEDCHEST", "GO_KEY", "GO_FLARECRATE",
-            "GO_SHOPKEEPER", "GO_BOMBBAG", "GO_ROPEPILE", "GO_BOMBBOX", "GO_SHOTGUN")
+            "GO_SHOPKEEPER", "GO_BOMBBAG", "GO_ROPEPILE", "GO_BOMBBOX", "GO_SHOTGUN", "GO_DICE")
     eq = [ln for ln in gencmp.equates(ROOT / "src" / "gen.asm") if ln.split("=")[0].strip() in want]
     assert len(eq) == len(want)
     vis = [k for k in A.terrain.keys if k not in A.terrain.empty]
@@ -1295,7 +1297,7 @@ def mines2_tables(A, R):
 
 # the messages (src/mines2.asm msg_show; the original's texts): glyph codes (char - 32),
 # $F0 the shopkeeper's name, $F1 the shop's, $F2 the goods', $F3 the cost, $F4 a kiss's
-# price, $F5 the damsel's, $FE line 2, $FF the end. MESSAGES' order is the M_* numbers'.
+# price, $F5 the damsel's, $F6 the dice house's bet, $FE line 2, $FF the end. MESSAGES' order is the M_* numbers'.
 MSG_NAMES = ["AHKMED", "TERRY", "SMITHY", "LEON", "ALI", "ELBERT", "KAO", "DUKE", "TONY",
              "GUERT", "PANCHO", "EARL", "IVAN", "OLLIE", "SPOONY", "BOB", "RUDY", "JIMBO",
              "TOR", "WILLY", "HAMISH", "LAZLO", "WANG", "HERBIE", "ANDY", "DONG", "LEMMY",
@@ -1367,6 +1369,13 @@ MESSAGES = [  # (name, timer, line 1, line 2)
     ("GOTCOMP", 120, ["YOU GOT A COMPASS!"], []),
     ("GOTPARA", 120, ["YOU GOT A PARACHUTE!"], ["IT WILL DEPLOY AUTOMATICALLY."]),
     ("GOTEYE", 120, ["YOU GOT THE UDJAT EYE!"], ["YOU FEEL AWAKENED."]),
+    # G2-7: the dice house ($F6 the bet: 1000 + 500 * level; oPlayer1 lines 1664-1692,
+    # oShopkeeper line 192)
+    ("DICEWEL", 200, ["WELCOME TO ", 0xF0, "'S ", 0xF1, "!"],
+     ["PRESS UP + BUTTON 2 TO BET $", 0xF6, "."]),
+    ("BET", 200, ["YOU BET $", 0xF6, "!"], ["NOW ROLL THE DICE!"]),
+    ("ONEBET", 200, ["ONE BET AT A TIME!"], ["PLEASE ROLL THE DICE!"]),
+    ("NEEDB", 200, ["YOU NEED $", 0xF6, " TO BET!"], []),
 ]
 
 

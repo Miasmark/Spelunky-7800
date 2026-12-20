@@ -213,6 +213,17 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   local us = {}
   for _, v in ipairs(ul) do us[#us + 1] = string.format("%d,%d", v[1], v[2]) end
   pf = pf .. " u" .. table.concat(us, ";")
+  -- (SPL_DDBG=1: each die slot's xVel, yVel (8.8) and ESTRT, for debugging)
+  if os.getenv("SPL_DDBG") then
+    local ql = {}
+    for s = 0, mem:read_u8(0x1FC0) - 1 do
+      if mem:read_u8(0x4B00 + s) == 56 then
+        ql[#ql + 1] = string.format("%.5f,%.5f,%d", s16(mem:read_u8(0x4BA0 + s), mem:read_u8(0x4BC0 + s)) / 256,
+          s16(mem:read_u8(0x4BE0 + s), mem:read_u8(0x4C00 + s)) / 256, mem:read_u8(0x4DA0 + s))
+      end
+    end
+    pf = pf .. " Q" .. table.concat(ql, ";")
+  end
   -- r: the dice house's bet (PBET $7EA4-$7EA5: four BCD digits, low byte first, as the
   -- money; src/game.asm, G2-7)
   pf = pf .. string.format(" r%d", tonumber(string.format("%02X%02X", mem:read_u8(0x7EA5),

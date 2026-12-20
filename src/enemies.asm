@@ -2033,18 +2033,21 @@ en_draw:
     LDX #0
 end_l:
     CPX NEN
-    BCS end_done
+    BCC end_go
+    RTS
+end_go:
     STX EK
     LDA ETYP,X
-    BEQ end_next
+    BEQ end_nj
     CMP #ET_OTHER
-    BEQ end_next
+    BEQ end_nj
     LDA EACT,X
-    BEQ end_next
+    BEQ end_nj
     LDA ETYP,X
     CMP #ET_EXPL                ; an explosion: its three parts (the area's bank)
     BNE end_gs
     JSR AREA_XDRAW
+end_nj:
     JMP end_next
 end_gs:
     CMP #ET_GSP                 ; a giant spider: two parts (bank 4)
@@ -2054,10 +2057,17 @@ end_gs:
     JMP end_next
 end_sk:
     CMP #ET_SHOP                ; the shopkeeper: his throw's frames from x - 4 (bank 3)
-    BNE end_one
+    BNE end_dc
     LDA #57
     JSR dm_call
     JMP end_next
+end_dc:
+    CMP #ET_DICE                ; a die: its red arrow while a bet is on (bank 3), then
+    BNE end_one                 ;   itself
+    LDA #117
+    JSR dm_call
+    LDX EK
+    LDA ETYP,X
 end_one:
     CMP #ET_SPHANG              ; a snake, a bat or a dropped spider: its frame first
     BEQ end_o2                  ;   (bank 4)

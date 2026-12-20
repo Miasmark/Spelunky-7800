@@ -334,6 +334,25 @@ def dice_face(v):
     return f
 
 
+# the bet's marker (sRedArrowDown: "ROLL" over a red arrowhead, 16 pixels wide), hand-
+# drawn at 8: the word can't fit in a row (2 pixels a letter), so "RO" over "LL" in 3 by
+# 5 letters and a small arrowhead below, the original's 16 rows (the user's choice,
+# 2026-12-20); in the die's palette (its white and red)
+ROLL_MARK = ["WWW.WWW.", "W.W.W.W.", "WW..W.W.", "W.W.W.W.", "W.W.WWW.", "........",
+             "W...W...", "W...W...", "W...W...", "W...W...", "WWW.WWW.", "........",
+             "RRRRRRR.", ".RRRRR..", "..RRR...", "...R...."]
+
+
+def roll_mark():
+    """the bet's marker as an 8-wide RGBA frame (halve()'s form)."""
+    f = np.zeros((16, 8, 4))
+    for y, row in enumerate(ROLL_MARK):
+        for x, c in enumerate(row):
+            if c != ".":
+                f[y, x] = {"W": (255, 255, 255), "R": (192, 0, 0)}[c] + (255,)
+    return f
+
+
 KZ_BLOCK = 0x40
 KZ_END = 0xD6                    # (the character map's first column in $50-$5F)
 KZ_COLS = 48                     # at most: the characters keep $D6 - 48 bytes (83 of them)
@@ -434,6 +453,9 @@ class Sprites:
         for key in self.dc_keys:                #   pixels; placed last, hand-drawn faces)
             if key[0].startswith("sDice") and key[0][5:].isdigit():
                 self.frames[key] = dice_face(int(key[0][5:]))
+                continue
+            if key[0] == "sRedArrowDown":
+                self.frames[key] = roll_mark()
                 continue
             if key not in self.frames:
                 img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
@@ -654,7 +676,7 @@ class Sprites:
         dc = []
         for key in self.dc_keys:
             px = self.frames[key]
-            if key[0].startswith("sDice"):
+            if key[0].startswith("sDice") or key[0] == "sRedArrowDown":
                 pal = kind_pal["sDice1"]
             else:
                 errs = [quantize(px, NTSC[self.pals[p]], bg_rgb)[1] for p in range(6)]

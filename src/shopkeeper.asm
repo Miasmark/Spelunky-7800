@@ -273,6 +273,9 @@ ski_w:
     LDX #M_WELCOME              ; WELCOME TO ...'S ...!
     JSR msg_show                ; (bank 3's own, O9)
 ski_r:
+    LDA SKSTY                   ; (a dice house: never FOLLOW; its result, G2-8)
+    CMP #5
+    BEQ skf_r
     JSR sk_hs                   ; (not the dice house) the player holding goods (or the
     BCC skf_r                   ;   damsel) for sale in his room: FOLLOW
     JSR sk_sameroom
@@ -3276,7 +3279,8 @@ KZD        = $4F10            ; (her slot; the giant spider's GSCB, never at onc
 ; KZC0 on in each page (the CPU writes her RAM through $C000-$FFFF) ----
 kz_art:
     JSR msh_sign                ; a dice house (its sign: Craps, 5): the dice's frames
-    CPY #5                      ;   (dc_art), else the parlour's
+    STY SKSTY                   ;   (dc_art), else the parlour's; the type kept (SKSTY)
+    CPY #5
     BNE kza_go
     JMP dc_art
 kza_go:
@@ -3424,6 +3428,130 @@ dcr_look:
     ADC #DCC0
     STA EN0GLO,X
 dcr_r:
+    RTS
+
+; ---- the pay key in a dice house (kz_pay: kz_near's tests passed; oPlayer1 lines
+; 1667-1692): no bet, money >= the bet: taken, every die still in the list a slot; a
+; bet already: one at a time; else too poor. Carry clear (nothing used up) ----
+dc_bet:
+    JSR dc_bval                 ; SKC = the bet
+    LDA PBET
+    ORA PBET+1
+    BNE dcb_one
+    JSR kz_paid
+    BCC dcb_need
+    LDA SKC0
+    STA PBET
+    LDA SKC1
+    STA PBET+1
+    JSR dc_slots
+    LDX #M_BET
+    BNE dcb_m
+dcb_one:
+    LDX #M_ONEBET
+    BNE dcb_m
+dcb_need:
+    LDX #M_NEEDB
+dcb_m:
+    JSR msg_show
+    CLC
+    RTS
+
+; ---- SKC0..2 (BCD) = the bet: 1000 + 500 * level (betValue) ----
+dc_bval:
+    LDA #0
+    STA SKC0
+    STA SKC2
+    LDA #$10
+    STA SKC1
+    LDX GLV
+    BEQ dcbv_r
+    SED
+dcbv_l:
+    CLC
+    LDA SKC1
+    ADC #$05
+    STA SKC1
+    LDA SKC2
+    ADC #0
+    STA SKC2
+    DEX
+    BNE dcbv_l
+    CLD
+dcbv_r:
+    RTS
+
+; ---- the bet taken: each die still in the list (GOFF, not moved) made a slot, so its
+; arrow is drawn with the slots (dc_draw) ----
+dc_slots:
+    LDA #0
+    STA DCI
+dcs_l:
+    LDA DCI
+    CMP GNOFF
+    BCS dcs_r
+    STA IMI
+    LDA #<GOFF                  ; PTR2 = its entry (6 bytes each)
+    STA PTR2
+    LDA #>GOFF
+    STA PTR2+1
+    LDX DCI
+    BEQ dcs_p
+dcs_a:
+    LDA PTR2
+    CLC
+    ADC #6
+    STA PTR2
+    BCC dcs_c
+    INC PTR2+1
+dcs_c:
+    DEX
+    BNE dcs_a
+dcs_p:
+    LDY #0
+    LDA (PTR2),Y
+    CMP #GO_DICE
+    BNE dcs_n
+    LDA #SH_IMCVP
+    JSR th_call
+dcs_n:
+    INC DCI
+    JMP dcs_l
+dcs_r:
+    RTS
+
+; ---- (the fixed bank's en_draw, slot EK, before the die itself) a bet on and the die
+; not rolled: sRedArrowDown at (x, y - 12) (oDice's draw): its slot's x (x - 8: the
+; arrow's origin is 8 too), y - 12 ----
+dc_draw:
+    LDA PBET
+    ORA PBET+1
+    BEQ dcd_r
+    LDX EK
+    LDA EFACE,X
+    AND #DCF_ROLLED
+    BNE dcd_r
+    LDA EXH,X
+    LSR A
+    STA SXH
+    LDA EXL,X
+    ROR A
+    STA SXL
+    LDA EYL,X
+    SEC
+    SBC #12
+    STA SYL
+    LDA EYH,X
+    SBC #0
+    STA SYH
+    LDA #DCAGLO
+    STA SGLO
+    LDA #DCAPW
+    STA SPW
+    LDA #DCAPG
+    STA SPG
+    JSR spr_emit
+dcd_r:
     RTS
 
 dc_fast:                        ; A:Y (8.8): carry set if |v| > 2
@@ -3579,6 +3707,13 @@ kz_near:
     ORA STUNNED
     ORA SKCRIME
     BNE kzh_n
+    LDA SKSTY                   ; a dice house: the bet, nothing held, the player in the
+    CMP #5                      ;   shop's room (oPlayer1 line 1665: isInShop, a
+    BNE kzn_p                   ;   shopkeeper, Craps)
+    LDA HOLD
+    BNE kzh_n
+    JMP kzn_rm
+kzn_p:
     JSR kz_dfind
     BCC kzn_r
     LDA HOLD
@@ -3603,9 +3738,12 @@ kzn_rm:
     JSR sk_roomof
     CMP SKT2
     BNE kzh_n
-    JSR msh_sign
-    CPY #6
+    LDA SKSTY                   ; (the shop's type: a kissing parlour, or a dice house)
+    CMP #5
+    BEQ kzn_y
+    CMP #6
     BNE kzh_n
+kzn_y:
     SEC
 kzn_r:
     RTS
@@ -3714,6 +3852,11 @@ KZSQ:
 kz_pay:
     JSR kz_near
     BCC kzp_r
+    LDA SKSTY                   ; (a dice house: the bet)
+    CMP #5
+    BNE kzp_pl
+    JMP dc_bet
+kzp_pl:
     LDA HOLD
     BEQ kzp_kiss
     JSR kz_dval
@@ -4039,6 +4182,9 @@ msg_show:
     CPX #M_WELCOME              ; the kissing parlour's welcome (its price, the pay key)
     BNE msh_b
     JSR msh_sign
+    LDX #M_DICEWEL              ; (the dice house's: the bet, the pay key)
+    CPY #5
+    BEQ msh_x
     LDX #M_WELCOME
     CPY #6
     BNE msh_x
@@ -4107,7 +4253,12 @@ msh_sp:                         ; a part: the name, the shop, the goods, the cos
     JSR kz_kval
     JMP msh_skc
 msh_f5:
+    CMP #$F6                    ; ($F6: the dice house's bet)
+    BEQ msh_f6
     JSR kz_dval
+    JMP msh_skc
+msh_f6:
+    JSR dc_bval
     JMP msh_skc
 msh_s0:
     CMP #$F3
