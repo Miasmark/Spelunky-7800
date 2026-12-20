@@ -39,11 +39,12 @@ def load(path):
         gfield = next((w[1:] for w in v[6:] if w.startswith("g")), "")
         ufield = next((w[1:] for w in v[6:] if w.startswith("u")), "")
         rfield = next((w[1:] for w in v[6:] if w.startswith("r")), "0")
+        zfield = next((w[1:] for w in v[6:] if w.startswith("z")), "")
         if int(v[0]) in rows and int(v[0]) >= 0:   # (a later level's rows: the step count starts
             continue                             #   again after the exit)
         rows[int(v[0])] = (float(v[1]), float(v[2]), float(v[3]), float(v[4]), int(float(v[5])),
                            blocks, enemies, pfield, mfield, ifield, kfield, qfield, tfield,
-                           ofield, dfield, gfield, ufield, rfield)
+                           ofield, dfield, gfield, ufield, rfield, zfield)
     return rows
 
 
@@ -179,6 +180,14 @@ def main():
               f"{t[udiff[0]][16]} cart {c[udiff[0]][16]}")
     elif useen:
         print(f"bullets match every step ({useen} steps with any)")
+    # the boulders and the armed tiki heads (G3): shown only when there are any
+    zdiff = [s for s in steps if t[s][18] != c[s][18]]
+    zseen = sum(1 for s in steps if t[s][18] or c[s][18])
+    if zdiff:
+        print(f"boulders differ on {len(zdiff)} steps; first at step {zdiff[0]}: original "
+              f"{t[zdiff[0]][18]} cart {c[zdiff[0]][18]}")
+    elif zseen:
+        print(f"boulders match every step ({zseen} steps with one)")
     # the dice house's bet (oPlayer1.bet, the cart's PBET; G2): shown only when there is one
     rdiff = [s for s in steps if t[s][17] != c[s][17]]
     rseen = sum(1 for s in steps if t[s][17] != "0" or c[s][17] != "0")

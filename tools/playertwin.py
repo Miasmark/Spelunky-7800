@@ -423,7 +423,15 @@ def main():
                      + " u" + ";".join(f"{x},{y}" for x, y in sorted(
                          (math.floor(o.x), math.floor(o.y)) for o in every() if o._alive
                          and R.objs[o.object_index]["name"] == "oBullet"))
-                     + f" r{getattr(i, 'bet', 0):g}")         # the dice house's bet (G2)
+                     + f" r{getattr(i, 'bet', 0):g}"          # the dice house's bet (G2)
+                     + " z" + ";".join(                      # the boulders, the tiki heads
+                         [f"{o.x:g},{o.y:g}" for o in every() if o._alive      # (G3): x, y;
+                          and R.objs[o.object_index]["name"] == "oBoulder"]     #   a: armed
+                         + [("h" if o.sprite_index == R.res["sGTHHole"] else "a")  # h: its
+                            + f"{o.x:g},{o.y:g}" for o in every() if o._alive      #   hole
+                            and R.objs[o.object_index]["name"] == "oGiantTikiHead"
+                            and (o.sprite_index == R.res["sGTHHole"]
+                                 or o.__dict__.get("alarm", {}).get((0, 0), 0) > 0)]))
         if os.environ.get("SPL_UDBG"):         # (debugging: the bullets' exact x, y, speeds)
             def solids_at(o):
                 bb = R.bbox(o)

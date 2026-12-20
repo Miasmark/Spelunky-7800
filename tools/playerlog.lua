@@ -139,7 +139,7 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   local function sb(v) if v >= 128 then return v - 256 end return v end
   for e = 0, mem:read_u8(0x7E55) - 1 do
     local a = 0x7A40 + 6 * e
-    local k = ({[2] = "T", [14] = "N", [15] = "j", [16] = "c", [17] = "G", [18] = "Y", [19] = "g", [20] = "s", [21] = "W", [22] = "F", [23] = "m", [24] = "p", [25] = "b", [26] = "k", [27] = "M", [28] = "X", [29] = "A", [30] = "o", [31] = "a", [32] = "P", [33] = "B", [34] = "R", [35] = "J", [37] = "C", [38] = "L", [41] = "S", [49] = "K", [9] = "D"})[mem:read_u8(a)]   -- (tools/g1kinds.py)
+    local k = ({[2] = "T", [14] = "N", [15] = "j", [16] = "c", [17] = "G", [18] = "Y", [19] = "g", [20] = "s", [21] = "W", [22] = "F", [23] = "m", [24] = "p", [25] = "b", [26] = "k", [27] = "M", [28] = "X", [29] = "A", [30] = "o", [31] = "a", [32] = "P", [33] = "B", [34] = "R", [35] = "J", [37] = "C", [38] = "L", [41] = "S", [49] = "K", [9] = "D", [3] = "I"})[mem:read_u8(a)]   -- (tools/g1kinds.py)
     if k == "T" and mem:read_u8(a + 1) == 0x80 then k = "t" end
     if k == "D" then k = string.format("D%d00", mem:read_u8(a + 1)) end   -- (a still die: its value)
     if k then
@@ -150,7 +150,7 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   local hold = mem:read_u8(0x4DFD)
   for s = 0, mem:read_u8(0x1FC0) - 1 do
     local ty = mem:read_u8(0x4B00 + s)
-    local k = ({[24] = "R", [25] = "S", [26] = "J", [27] = "C", [28] = "T", [29] = "L", [30] = "K", [31] = "B", [32] = "P", [33] = "X", [37] = "G", [38] = "N", [39] = "j", [40] = "c", [41] = "Y", [42] = "g", [43] = "s", [44] = "W", [45] = "F", [46] = "m", [47] = "p", [48] = "b", [49] = "k", [50] = "M", [51] = "A", [52] = "o", [53] = "a", [54] = "U", [55] = "Z", [56] = "D"})[ty]   -- (tools/g1kinds.py)
+    local k = ({[24] = "R", [25] = "S", [26] = "J", [27] = "C", [28] = "T", [29] = "L", [30] = "K", [31] = "B", [32] = "P", [33] = "X", [37] = "G", [38] = "N", [39] = "j", [40] = "c", [41] = "Y", [42] = "g", [43] = "s", [44] = "W", [45] = "F", [46] = "m", [47] = "p", [48] = "b", [49] = "k", [50] = "M", [51] = "A", [52] = "o", [53] = "a", [54] = "U", [55] = "Z", [56] = "D", [57] = "I"})[ty]   -- (tools/g1kinds.py)
     if k == "T" and mem:read_u8(0x4C60 + s) == 1 then k = "t" end
     if k == "D" then                       -- (a die, G2: EFACE bits 0-2 value, 3 rolled, 4 rolling)
       local f = mem:read_u8(0x4C60 + s)

@@ -51,9 +51,11 @@ KINDS = [
     ("oDice", 56, "D", "Dice", 8, 0, None),
 ]
 NEW_FIRST = 14                       # G1's first kind
-# kinds the logs know before the cart builds them (none now: the dice joined KINDS in
-# G2-5); stbuild.py doesn't see these
-LATER = []
+# kinds the logs know before the cart builds them (the idol until G3-2; the dice joined
+# KINDS in G2-5); stbuild.py doesn't see these
+LATER = [
+    ("oGoldIdol", 57, "I", "Gold Idol", 12, 0, None),   # (G3: the idol, kind 33)
+]
 
 # the equipment flags (src: EQF $5FF8, EQF2 $5FF9; build/team/g1/plan.md G1-7): the
 # original's global, then (register, bit)

@@ -2565,6 +2565,14 @@ scripts: build/harness/patch_g1_*.py.
 | G1-11 | the close (G1-10 waits on the $80 Pocket test). Every kind of build fits: game, --fixed, --verify, --measure, --prof (columns used 192: 256, 224: 239, 96: 204, 160: 248). Room (the game cart): fixed bank to $F7FA (1,926 free below $FF80), bank 0 1,029 code, bank 1 14,150 (2,234 free), bank 2 12,565 (3,819), bank 3 12,258 (4,126), bank 4 14,195 (2,189), bank 5 15,211 (1,173), bank 6 3,722 free; PLAN 2.3's measured G1 row. Headroom (build/harness/headroom.py over the 91 runs also in build/o1/headroom_g0l.txt; build/o1/headroom_g1all.txt): late steps 6,721 -> 6,750 of 21,012 (+29, about 0.1 point), the runs' medians -69 (the median change); g1_brick median -3,376, g1b_swap63 25,117, jar1 -4,321 (its pick-up run) | fullreg (with the G1-9 runs) identical to G1-9's: fullreg_d12.txt |
 
 
+## G3: the Mines, priority 1 (started 2026-12-20)
+
+PLAN's G3 rows: the idol, the boulder trap, Kali's sacrifice, the skeleton, the ghost, the transition room. The step plan: build/team/g3/plan.md (idol and boulder first: the boulder is the first moving solid, built and measured first). Patch scripts: build/harness/patch_g3_*.py.
+
+| Step | What | Test |
+|---|---|---|
+| G3-1 | **tools**: the boulders and the armed or holed tiki heads in a new `z` field (the twin: oBoulder x, y; oGiantTikiHead `a` with alarm 0 running, `h` with sGTHHole; the cart's log: none yet), reported only in runs with any; the idol in the `o` field (letter I: g1kinds' LATER list, kind 33, slot type 57; the cart's still idols by thing code 3). game.a78 unchanged | the twin on seed 3 L2 --start 104,376 '10:-;8:d;1:dj;5:d;3:-;200:-': the idol picked up at step 18 (the tiki armed), the boulder at 96,300 at step 118, the player crushed at 130, the boulder at 576 by step 224; the full regression: only idols added to the item lists, matching |
+
 ## G2: the shop, priority 1 (started 2026-12-20)
 
 PLAN 2.2's G2 rows: the player's shotgun and pistol, the dice house, its prize. Patch
