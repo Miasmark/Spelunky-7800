@@ -1970,3 +1970,94 @@ may apply only to slots, not to a still thing made inside the floor; and the 1 p
 Also again in G1-9: a `for` loop in stbuild's build() named a variable `a` and broke the
 bank 3 assembly (see "Two build pitfalls met in G1-8"); the loop's names are `_n1`, `_n3`.
 
+
+## The fork's bankset window check (2026-12-19)
+
+- **What it is:** the MAME fork (branch `maria-bank-check` on GitHub, commit 115ff98cd7b, not
+  merged) compares every byte MARIA reads from the window `$8000-$BFFF` with what the frame's
+  first bank holds there, and warns about each line where one differs (`bankset window: frame F
+  line L read bank B's $ADDR ...`, the first 8 lines, then the totals at exit). It is the gate
+  for "banks swapped back before the drawn lines": any switch during lines 41-232 to a bank
+  whose window art differs shows up in any run.
+- **This cart passes:** KEEP_g1look's game.a78, 3,000 frames of title and random play
+  (`build/harness/lrseed.lua`), no warning. The mid-frame switches are harmless because block
+  `$80` and `$A0` are the same in every bank.
+- **It catches the fault:** the same cart with bank 1's MARIA window inverted
+  (`build/harness/bankcheck_mk.py`, carts in `build/bankcheck/`) reports 4,663 lines in 266
+  frames, the first at frame 877, line 155 (bank 1 read while the frame began in bank 2).
+- **Same timing:** the check only reads, and runs drop and cvbomb are byte-identical on the new
+  exe (`build/bankcheck/bt_*.before`). Triangulum and Karateka V2 are silent too.
+- **The fork takes up to 2x256K bankset** (`(data & 0x0f) & (banks/2)`); the Pocket core and
+  the user's flash cart are unknown there.
+
+## Which banks are in while the picture is drawn (2026-12-20, measured)
+
+For the display-bank idea (only one or two banks in during the drawn lines, a fixed-bank
+landing pad holding other banks' code until the free lines). `build/harness/bankprobe.lua`:
+one sample a line at MARIA's first display-list fetch (the CPU halted there), the bank from a
+write tap on CURBANK, the PC split into window code and the fixed bank's parts. KEEP_g1look's
+game.a78, input seeds 1-5, 6,000 frames each, random play: 25,294 play frames, 4.86M drawn
+lines (rasters 41-232). Reports `build/bankprobe/s1.txt`-`s5.txt`.
+
+- **Today's window art is rare:** MARIA reads graphics from `$8000-$BFFF` on 38.7 lines a
+  frame in 1,171 of 6,000 frames (seed 1). Most sprites come from MARIA's RAM (blocks $40,
+  $60) and the fixed bank's $E0, so the bank in matters on few lines today. The figures below
+  are for every drawn line, as if the window held the sprites.
+- **The bank in, drawn lines:** bank 1 67.4%, bank 4 18.0%, bank 2 12.6%, bank 0 1.4%,
+  bank 3 0.6%.
+- **Where the CPU was:** fixed bank, other code (player, camera, derive) 23.9% + 1.5% +
+  1.2% + 0.9% + 0.2%; the main loop's wait for the flip 20.2%; the list builder 9.0% (bank 1
+  in) + 3.3% (bank 4 in); the NMI 1.1%; bank 1 code 13.5%; bank 4 code 13.1%; bank 2 code
+  11.3%; banks 0 and 3 0.4% each.
+- **Display sets:** lines with another bank in (and the frames with any):
+  {1} 32.6% (90.9%); {1,2} 20.0% (78.3%); **{1,4} 14.6% (79.0%)**; {0,1} 31.2%.
+- **What it means:**
+  - With banks 1 and 4 as the display banks, a pad would hold 14.6% of the drawn lines'
+    time, mostly bank 2's play-time code (`th_call`: the sound fill and the treasure step,
+    11.3%). Moving those into bank 1, 4 or the fixed bank would leave about 3%.
+  - The main loop already waits 20% of the drawn lines for the flip, so in most steps the
+    held code would run in time that is idle today; heavy steps (blasts, level starts) would
+    still run late more often.
+  - It frees no CPU bytes. The other banks' MARIA windows could hold only art for screens
+    drawn while that bank is in. The gain is choosing a display bank (and its art) per kind
+    of level, and per area on a bigger cart.
+- **Caveats:** one sample a line, so a line weighs the same whatever its DMA; random input,
+  not the regression's runs. This MAME's Lua has no `vpos`: the line comes from
+  `time_until_vblank_start():as_double()` (an attotime divided by a number crashed MAME).
+
+### Routines, the free lines and the pad's real cost (2026-12-20, measured)
+
+The design is written up in docs/DISPLAYBANKS.md (parked until the Mines are done). Same
+cart and seeds; the probe now also logs every drawn line's PC, the free lines (rasters
+16-40, 233-258), and each frame's lines with a bank outside {1,4} plus its window-art lines.
+`build/harness/bankroutines.py` (new) builds the cart with the assembler wrapped, so it has
+each bank's own symbols; its build is byte-identical to KEEP_g1look's.
+
+- **Bank 2's per-step trees:** the sound fill (`snd_fill`) reaches 3,480 bytes, most of it
+  data (the cave song, drums, effects): 5.0% of drawn lines. The treasure step (`tr_step`)
+  reaches 2,585 bytes: 5.2%. Together 6,065 bytes and 10.2%. Banks 1 and 4 have about
+  2.2K free each, the fixed bank 1,925. **Correction:** my reply called moving them "the cheap
+  step". It is 6K that doesn't fit.
+- **The pad's cost is how early the first held line comes, not the held code's length.** A
+  pad that holds until the free lines would hold 79.0% of frames, from about line 93,
+  110.5 lines a frame: about 10,800 cycles a step. That is more than a step's whole idle
+  time (about 3,800 cycles in the drawn lines plus about 3,100 in the free lines). With the
+  two trees moved it would still be about 7,800 cycles a step; with {1,2,4} about 6,900.
+  The first held line comes from many short calls: wrappers with bank 2 in (27% of
+  frames), `snd_fill`, bank 3's per-step checks (`sk_theft`, `kz_hsale`), and bank 0's `hud`.
+  **Correction:** the earlier figure ("14.6% of the drawn lines held") understated the
+  cost.
+- **Held only over the frame's art lines** (the builder marks the frames and zones that use
+  display-only art), with today's window art as the stand-in, the cost is about 300 cycles
+  a step. The pad holds 6.8% of frames, and 22.4% of frames have art. The cost scales with
+  how often display-only art is on screen.
+- **An art-only display bank** (no code bank in while drawing) is out. 51.5% of the drawn
+  lines' work is banked code or fixed code called from it, about 9,700 cycles a step, and
+  the free lines have about 3,100 idle.
+- **Probe notes:**
+  - Lua reads the BankSet window as zeros (`read_u8` at a bank-2 return address gave
+    $00), so the JSR test for a banked caller reads the cart file's CPU half instead.
+  - `cell_fix` (src/enemies.asm) writes BANKSEL (bank 6) without CURBANK, so the probe
+    counts its time under the caller's bank.
+  - The cycle figures assume about 49 CPU cycles a drawn line and 113 a free line, and
+    the 51 tapped free lines stand for all 70.

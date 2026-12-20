@@ -458,6 +458,7 @@ After section 2 and saving, this cart keeps about 14K in seven pieces. **No othe
   - The vampire is the overflow piece.
   - Bank 5 can take play code there, because area carts have no --fixed test carts.
 - **No BankSet form gives the CPU more at 2x128K.** The spare is MARIA's ROM: window $80 in every bank, for art only.
+- **Display banks and a landing pad** (docs/DISPLAYBANKS.md, parked 2026-12-20, measured): different window art per bank, with the CPU held out of other banks while MARIA draws it. In its cheap form (held only over zones that use rarely seen art) it costs about 300 cycles a step. It is needed only for several areas on one cart or art beyond one window; the four-cart plan doesn't need it. Revisit after the Mines.
 
 **D. Display and sound, per area:**
 - D2: one RAM image per area, with a variant slot for its special. The tomb lord doesn't fit.
