@@ -2061,3 +2061,24 @@ each bank's own symbols; its build is byte-identical to KEEP_g1look's.
     counts its time under the caller's bank.
   - The cycle figures assume about 49 CPU cycles a drawn line and 113 a free line, and
     the 51 tapped free lines stand for all 70.
+
+### The banked calls by call site: tests in the caller (2026-12-20, measured)
+
+`build/harness/calltap.lua` times every call through `a2_in` from its two CURBANK writes. It
+names the call site from the return address above the caller's pushed bank.
+`build/harness/callsites.py` maps the sites and the entries' targets to routines.
+
+The runs: five seeds, 9,711 steps. A step makes 15.7 banked calls, about 1,150 cycles of
+them in wrappers (about 73 a call).
+
+Four calls run every step and usually do nothing:
+- `tr_bank`: adds a zero amount collected;
+- `sk_theft`: nothing held;
+- `im_lock`: no key held;
+- `im_keys`: no press, only the caps and the WHOA timer.
+
+Tests in the callers would save about 550 cycles a step, for bank 1 +12 bytes, bank 2 +11
+and fixed +27. The details are in docs/DISPLAYBANKS.md section 6 (not built).
+
+Probe note: `INC FRAMES` writes twice (the 6502's read-modify-write writes the old value
+back first), so a write tap must count only the increments.

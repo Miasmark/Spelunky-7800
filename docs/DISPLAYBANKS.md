@@ -226,8 +226,9 @@ For marked frames:
   - an area's specials need art beyond its window, and that art is on screen rarely.
 - **A bank-plan rule to keep from now on, cheap whatever happens:** put per-step code in
   the area's code banks or the fixed bank. Give the shared banks' per-step checks an early
-  test in the caller, so the wrapper is called only when there is work. Today `sk_theft`,
-  `kz_hsale` and the HUD cross banks every step. This also saves wrapper time now.
+  test in the caller, so the wrapper is called only when there is work. Section 6 has the
+  measured candidates (`tr_bank`, `sk_theft`, `im_lock`, `im_keys`). This also saves wrapper
+  time now.
 
 ## 5. When revisiting
 
@@ -255,3 +256,56 @@ python -I build/harness/bankroutines.py --top 25 --free 'build/bankprobe/free?.t
 - `bankprobe.lua`'s DISP variable sets the display banks (default 1,4).
 - `bankroutines.py` checks that its own build of the cart matches `KEEP_g1look`'s; change
   that path for a newer checkpoint.
+
+## 6. Testing in the caller (measured 2026-12-20, not built)
+
+**What it is:** several banked calls run every step and usually find nothing to do. A test
+in the caller would skip the wrapper in the usual case.
+
+**How it was measured:**
+- `build/harness/calltap.lua` (runner `calltap.sh`) times every call through `a2_in` and
+  names its call site. It taps the two CURBANK writes `a2_in` makes, on the way in and on
+  the way out.
+- `build/harness/callsites.py` names each site's routine and each entry's target.
+  `bankmap.py` is now shared with `bankroutines.py`.
+- The runs: five seeds, 9,711 steps. Report: `build/calltap/sites.txt`.
+- The cycles are machine time, so DMA's halts are included. The wrapper's own cost is about
+  73 cycles a call; about 44 of them fall outside the measured span and are added.
+
+**Totals:** 15.7 banked calls a step, about 1,150 cycles a step in wrappers alone.
+
+**The four candidates:**
+
+| Call site → target | Calls a step | Mean cycles | The callee's usual case | The test in the caller | Bytes |
+|---|---|---|---|---|---|
+| 2:`tr_step` (`tr_all`) → 0:`tr_bank` | 0.99 | 139 + 44 | adds a zero amount collected to MONEY | `LDA COLL1 / ORA COLL0 / BEQ` an RTS (COLL2 is 0 there) | bank 2, +6 |
+| 2:`im_use` → 3:`sk_theft` | 1.00 | 97 + 44 | `kz_hsale`: nothing held | `LDA HOLD / BEQ imu_go` | bank 2, +5 |
+| 1:`traps_coll` → 2:`im_lock` | 1.00 | 59 + 44 | nothing held, or not a key | `LDX HOLD / BEQ / LDA ETYP-1,X / CMP #ET_KEY / BNE` | bank 1, about +12 |
+| fixed `pl_pad` → 2:`im_keys` | 1.00 | 130 + 44 | the bomb and rope caps, the WHOA timer, no K_J or K_A press | skip unless K_J or K_A was pressed, PSPR is WHOA, or bombs or ropes are 100+; otherwise `WHOAT = WHOAMAX` | fixed, about +27 (WHOAMAX defined there too) |
+
+**What it gains:**
+- About 550 cycles a step (machine time) in all; each test costs 5-30 cycles on its skip path.
+- Bytes: bank 1 +12, bank 2 +11, fixed +27.
+- Every test repeats the callee's own first test exactly, so the logic doesn't change. The
+  twin comparisons and the full regression should come out identical.
+
+**For the pad** (section 2's per-frame logs): `snd_fill`, `tr_step` and `im_use` stay in
+bank 2 and do real work every step, so the tests help a pad mostly when bank 2 is a display
+bank too:
+
+| Case | Hold to the free lines | Hold over the art lines only |
+|---|---|---|
+| Display {1,2,4} | about 6,900 cycles a step | about 120 |
+| ... with the `sk_theft` and `tr_bank` tests | 4,700 to 2,600 | 97 to 80 |
+
+The lower figure in each range also drops the wrapper lines with banks 0 or 3 in, an upper
+bound on the benefit. The flag-less form (holding to the free lines) is still too costly.
+The cheap marked form was cheap already.
+
+**Not a caller test, but close:**
+- `an_look` (fixed `en_draw` → bank 4, 3.4 calls a step, mean 127 cycles) picks each
+  snake's or bat's frame. It does real work, but wrappers make up about 250 cycles a step of
+  it.
+- Moving it into the fixed bank (89 bytes plus its tables ANGLO, ANPG, ANPW) would save
+  that.
+- Bank 4 is a display bank, so this is about speed only.
