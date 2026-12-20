@@ -73,6 +73,7 @@ BXR        = $1F1D
 
 SP_STAND   = 0                ; the sprites (PBL/PBR/PBT/PBB: their boxes)
 SP_WHOA    = 1
+WHOAMAX    = 30               ; whoaTimerMax (im_keys, and pl_pad's test before it)
 SP_RUN     = 2
 SP_LOOKRUN = 3
 SP_DUCK    = 4
@@ -3264,6 +3265,22 @@ ps_k5:
     STA KPREV
     LDA #76                    ;@PROF
     STA MARK                  ;@PROF
+    LDA KPRS                  ; im_keys only with a press it reads (K_J, K_A), the WHOA
+    AND #K_J+K_A              ;   sprite, or bombs or ropes past 99; otherwise all it does
+    BNE plk_go                ;   is the WHOA timer, done here (tests in the caller:
+    LDA PSPR                  ;   docs/DISPLAYBANKS.md 6)
+    CMP #SP_WHOA
+    BEQ plk_go
+    LDA BOMBS
+    CMP #100
+    BCS plk_go
+    LDA ROPES
+    CMP #100
+    BCS plk_go
+    LDA #WHOAMAX
+    STA WHOAT
+    RTS
+plk_go:
     LDA #SH_IMKEYS            ; (the items' presses: src/items.asm)
     JMP th_call
 

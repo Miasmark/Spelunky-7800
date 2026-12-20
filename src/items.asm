@@ -24,7 +24,6 @@ IMBDH      = $4F12            ;   or $80 + slot)
 IMBI       = $4F13
 IMN        = $4E29            ; (a loop's count)
 IMI        = $4E2A            ; (an entry's number)
-WHOAMAX    = 30               ; whoaTimerMax
 IKN        = 32               ; the item kinds (IK* tables; 12 the damsel, 13 the shotgun,
                               ;   14-31 G1's: tools/g1kinds.py; TYK: a slot type's kind)
 ECFL       = $4F20            ; (the caveman's flags, xVel's tenths, yVel's units: as in
@@ -147,6 +146,8 @@ imk_r:
 ; ---- after the bomb: dead or stunned, the held item falls; the attack holding uses it
 ; (scrUseItem: thrown, or put down with down); not holding, with down: picked up ----
 im_use:
+    LDA HOLD                  ; nothing held: no theft (sk_theft's kz_hsale test, in the
+    BEQ imu_go                ;   caller: docs/DISPLAYBANKS.md 6)
     LDA #72                   ; goods held out of the shop: stolen (bank 4; carry
     JSR dm_call                 ;   set: used up)
     BCC imu_go

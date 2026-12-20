@@ -1658,8 +1658,14 @@ tt_x16:                         ; MT *= 16
 
 ; ---- the collision phase: each box still there, against a moving thing ----
 traps_coll:
+    LDX HOLD                    ; a held key only (im_lock's own first test, in the
+    BEQ trc_nk                  ;   caller: docs/DISPLAYBANKS.md 6)
+    LDA ETYP-1,X
+    CMP #ET_KEY
+    BNE trc_nk
     LDA #SH_IMLOCK              ; (the locked chests' collision with the held key)
     JSR th_call
+trc_nk:
     LDA #77                    ;@PROF
     STA MARK                  ;@PROF
     JSR sg_step

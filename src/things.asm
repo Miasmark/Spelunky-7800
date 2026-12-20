@@ -78,8 +78,13 @@ tr_100:
     CLD
     RTS
 tr_all:
+    LDA COLL1                 ; none collected (COLL2 is 0 here): nothing to add, so no
+    ORA COLL0                 ;   call (tests in the caller: docs/DISPLAYBANKS.md 6)
+    BEQ tra_r
     LDA #27
     JMP b0_call               ; all of it
+tra_r:
+    RTS
 
 ; ---- the pickup (not dead, not stunned): the nearest treasure, if a box met the
 ; player's; the level's within two rows of the player's (TRROW), then the slots ----

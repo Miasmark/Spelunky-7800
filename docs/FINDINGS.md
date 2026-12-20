@@ -2078,7 +2078,13 @@ Four calls run every step and usually do nothing:
 - `im_keys`: no press, only the caps and the WHOA timer.
 
 Tests in the callers would save about 550 cycles a step, for bank 1 +12 bytes, bank 2 +11
-and fixed +27. The details are in docs/DISPLAYBANKS.md section 6 (not built).
+and fixed +27. The details are in docs/DISPLAYBANKS.md section 6.
+
+**Built the same day (KEEP_calltest):**
+- **Room:** bank 1 +12, bank 2 +14, fixed +33.
+- **The full regression:** identical.
+- **Headroom over the same 139 runs:** median spare +594 cycles a step; late steps 8,631
+  -> 8,266 of 25,544; every run gained, and none got more late steps.
 
 Probe note: `INC FRAMES` writes twice (the 6502's read-modify-write writes the old value
 back first), so a write tap must count only the increments.

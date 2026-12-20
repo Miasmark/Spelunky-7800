@@ -257,7 +257,7 @@ python -I build/harness/bankroutines.py --top 25 --free 'build/bankprobe/free?.t
 - `bankroutines.py` checks that its own build of the cart matches `KEEP_g1look`'s; change
   that path for a newer checkpoint.
 
-## 6. Testing in the caller (measured 2026-12-20, not built)
+## 6. Testing in the caller (measured and built 2026-12-20)
 
 **What it is:** several banked calls run every step and usually find nothing to do. A test
 in the caller would skip the wrapper in the usual case.
@@ -309,3 +309,24 @@ The cheap marked form was cheap already.
 - Moving it into the fixed bank (89 bytes plus its tables ANGLO, ANPG, ANPW) would save
   that.
 - Bank 4 is a display bank, so this is about speed only.
+
+**Built (2026-12-20, KEEP_calltest)** by `build/harness/patch_calltest.py`, as the table
+says. WHOAMAX moved from src/items.asm to src/player.asm (the fixed bank), and bank 2 sees
+it there.
+- **Room:** bank 1 +12 bytes (14,162 used), bank 2 +14 (12,636), fixed +33 (code to
+  $F81C, 1,892 free below $FF80). Every build kind fits: game, --fixed, --verify,
+  --measure, --prof, --fixed --prof.
+- **The calls** (calltap on the new cart, five seeds, 9,822 steps):
+  - `im_keys` 1.00 -> 0.06 a step (it runs only on a press it reads);
+  - `sk_theft`, `im_lock` and `tr_bank` no longer show in the usual case;
+  - banked calls 15.7 -> 9.6 a step. Part of that is different play: the input is per
+    frame, so faster steps meet it at different steps. Report: `build/calltap/sites_ct.txt`.
+- **The full regression:** identical to G1-10's. Its one new block, `g1_lookkey`, is a run
+  added to the script after G1-10's results were saved. It matches every step.
+  `build/harness/fullreg_ct.txt`.
+- **Headroom** (`build/harness/hrset.sh`: the same 139 regression runs before and after;
+  `build/o1/headroom_pre_ct.txt`, `headroom_ct.txt`):
+  - median spare 5,603 -> 6,197 cycles a step (+594);
+  - late steps 8,631 -> 8,266 of 25,544 (33.8% -> 32.4%);
+  - every run's median spare rose: +506 at the median, +132 to +2,164;
+  - 64 runs have fewer late steps, and none has more.
