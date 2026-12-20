@@ -300,6 +300,38 @@ HEART_KEYS = [("sSmoochHeart", k) for k in range(2)]
 # stays in the grouping), the arrow in its closest
 DICE_KEYS = ([(f"sDice{v}", 0) for v in range(1, 7)] + [("sDiceRoll", k) for k in range(6)]
              + [("sRedArrowDown", 0)])
+# the faces hand-drawn at 160A's width (the user, 2026-12-20: "They need to be
+# readable"): halved, the original's 2-pixel pips beside 2-pixel gaps average to grey
+# and faces 3-6 lose them. Each face 8 pixels by the original's 10 rows (6-15 of 16): a
+# white front of 7 (the pips' columns 1, 3, 5; white between and at its edges), a grey
+# side of 1, grey corners; a pip 1 by 2 (square on screen) left transparent (the dark
+# background shows, as the original's black); face 1's pip a red diamond. The pips
+# where the original has them (2: top right and bottom left; 6: two columns of three).
+DICE_PIPS = {1: [], 2: [(5, 1), (1, 7)], 3: [(5, 1), (3, 4), (1, 7)],
+             4: [(1, 1), (5, 1), (1, 7), (5, 7)], 5: [(1, 1), (5, 1), (3, 4), (1, 7), (5, 7)],
+             6: [(1, 1), (5, 1), (1, 4), (5, 4), (1, 7), (5, 7)]}
+
+
+def dice_face(v):
+    """face v (1-6) as an 8-wide RGBA frame (halve()'s form: 16 rows, floats)."""
+    W, G, R = (255, 255, 255), (128, 128, 128), (192, 0, 0)
+    f = np.zeros((16, 8, 4))
+    for r in range(10):
+        for x in range(8):
+            c = W if x < 7 else G
+            if r in (0, 9) and x in (0, 6):
+                c = G                               # (the front's corners)
+            if r in (0, 9) and x == 7:
+                continue                            # (the side's corners: round)
+            f[6 + r, x] = c + (255,)
+    for x, r in DICE_PIPS[v]:
+        f[6 + r:8 + r, x] = 0                       # (a pip: the background)
+    if v == 1:                                      # (a red diamond in the middle)
+        for x, r in [(3, 3), (2, 4), (3, 4), (4, 4), (2, 5), (3, 5), (4, 5), (3, 6)]:
+            f[6 + r, x] = R + (255,)
+    return f
+
+
 KZ_BLOCK = 0x40
 KZ_END = 0xD6                    # (the character map's first column in $50-$5F)
 KZ_COLS = 48                     # at most: the characters keep $D6 - 48 bytes (83 of them)
@@ -396,8 +428,11 @@ class Sprites:
             self.frames[key] = halve(img)
             self.kin_keys[key] = kin
             self.w80_keys.append(key)
-        self.dc_keys = DICE_KEYS                # (sDice1 grouped as a thing's; placed last)
-        for key in self.dc_keys:
+        self.dc_keys = DICE_KEYS                # (sDice1 grouped as a thing's, its halved
+        for key in self.dc_keys:                #   pixels; placed last, hand-drawn faces)
+            if key[0].startswith("sDice") and key[0][5:].isdigit():
+                self.frames[key] = dice_face(int(key[0][5:]))
+                continue
             if key not in self.frames:
                 img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
                 self.frames[key] = halve(img)

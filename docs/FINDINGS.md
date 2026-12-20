@@ -2177,4 +2177,9 @@ GAME.md "G2" has the steps. What was learned on the way:
 - **The roll's frame lives in ERNL**: EANL holds hv_step's at-rest mark for items, and a
   die never uses its own random stream.
 - **The halved faces:** 160A's halving averages each pip with the white beside it, so
-  faces 3-6 lose their pips (build/shots/g26/faces_halved.png). Open, art.
+  faces 3-6 lose their pips (build/shots/g26/faces_halved.png). Fixed the same day
+  (the user: "They need to be readable"): the faces are hand-drawn at 8 pixels
+  (tools/area.py dice_face). The original's front is 8 pixels with 2-pixel pips and
+  gaps; at half width three pip columns need a 7-pixel front, so the grey side shrinks
+  from 4 pixels to 1. The pips are left transparent: the die's palette (P5: red, grey,
+  white) has no black, and the background's dark reads as one.
