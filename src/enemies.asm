@@ -2090,8 +2090,13 @@ end_l:
     JSR b0_call
 end_k:
     LDA KALIH                   ; (the Kali head's, the same: bank 0)
-    BEQ end_rt
+    BEQ end_g
     LDA #54
+    JSR b0_call
+end_g:
+    LDA GHS                     ; (the ghost: bank 0)
+    BEQ end_rt
+    LDA #78
     JMP b0_call
 end_rt:
     RTS

@@ -913,6 +913,11 @@ pl_burnf:
 
 ; ---- the animation phase, then the particles' step (bank 4) ----
 an_dz:
+    LDA GHS                     ; the ghost's frame on (bank 0)
+    BEQ and_gh
+    LDA #81
+    JSR b0_call
+and_gh:
     LDA FBE                     ; the fake bones rising: a frame on (bank 0)
     BEQ and_fb
     LDA #66

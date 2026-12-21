@@ -405,6 +405,13 @@ ss_ent:
     STA KALIT                 ; (the Kali head: no alarm, no hole; no defile under way)
     STA FBF                   ; (the fake bones: not looked for yet, none rising)
     STA FBE
+    STA GHS                   ; (no ghost yet; the level's time: 0, a test's SPL_LTIME)
+    STA GHE
+    LDA #GSLTL
+    STA GXTL
+    LDA #GSLTH
+    STA GXTH
+    LDA #0
     STA KALIH
     STA KBUSY
     STA BLCOL

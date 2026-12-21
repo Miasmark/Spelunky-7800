@@ -500,12 +500,12 @@ After section 2 and saving, this cart keeps about 14K in seven pieces. **No othe
 ### Your decisions (the Mines and shop)
 
 1. **The dice house's bet while holding something.** The original allows it; the port's up+B2 is "throw up". Keep the "nothing held" gate and record it as a deviation, or find another mapping? **Decided 2026-12-20: bet with empty hands** (up + button 2 bets only with nothing held; held, it throws up as everywhere). A deviation, recorded in FINDINGS when built.
-2. **The ghost's precision.** The original moves by exact cos/sin of the direction to the player. The design used 8.16 isqrt and divides; your rule is 8.8 plus cheap tables. The skeptic proposes an octant atan table plus 8.8 cos/sin, with a slow drift over long chases.
+2. **The ghost's precision.** The original moves by exact cos/sin of the direction to the player. The design used 8.16 isqrt and divides; your rule is 8.8 plus cheap tables. The skeptic proposes an octant atan table plus 8.8 cos/sin, with a slow drift over long chases. **Decided 2026-12-21: an angle table plus 8.8 cos/sin** (the 8.8 rule; a pixel's drift over a long chase accepted).
 3. **The HUD's equipment icons.** No second row fits the 192-line area. Options: (a) icons right of the money; (b) passive items on the between-levels screen plus one held icon; (c) a second 16-line zone taken from the playfield.
 4. **The compass's bottom row.** The port's view is 176 lines, the original's 240.
 5. **Bomb arrows.** They can't be reached while B2 is held to draw the bow.
 6. **Things inside bricks.** Hiding them (the original's depth rule) follows the quirks rule, but it changes what the cart shows today. Confirm with one snapshot first.
-7. **Which art to cut** to fit window $80 (2.4).
+7. **Which art to cut** to fit window $80 (2.4). **2026-12-21:** the skeleton whole (36 columns); the ghost's disappear every other frame (19 distinct frames, 114 columns).
 8. **Keep or delete --measure**, the only on-hardware spare readout. O10 keeps it as a build option.
 9. **The dz_rand table** (511 bytes, fastest) or the nibble version (64 bytes, about 50 cycles a call)?
 

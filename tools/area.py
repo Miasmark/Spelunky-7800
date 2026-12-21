@@ -365,6 +365,13 @@ def roll_mark():
 # lines in two 16-line parts, in window block $80 (the same in every bank), each in its
 # closest palette
 BOULDER_KEYS = [("sBoulderRotateR", k) for k in range(4)] + [("sGTHHole", 0)]
+# the ghost (G3-8; the disappear every other frame: the user's choice), 24 x 24 in two
+# 16-line parts, src/ghost.asm's GHBASE order (0 right, 4 left, 8 turning left, 15
+# turning right, 22 disappearing)
+GHOST_KEYS = ([("sGhostRight", k) for k in range(4)] + [("sGhostLeft", k) for k in range(4)]
+              + [("sGhostTurnLeft", k) for k in range(7)]
+              + [("sGhostTurnRight", k) for k in range(7)]
+              + [("sGhostDisappear", k) for k in range(0, 14, 2)])
 KZ_BLOCK = 0x40
 KZ_END = 0xD6                    # (the character map's first column in $50-$5F)
 KZ_COLS = 48                     # at most: the characters keep $D6 - 48 bytes (83 of them)
@@ -736,6 +743,36 @@ class Sprites:
                     self.win[off:off + wb] = bytes(pack160a(wide[p0 + r]))
                 parts.append((W80_BLOCK, c0))
             self.placed[key] = (pal, wb, parts)
+
+        # the ghost's frames: window block $80, two parts each, in the sprite palette
+        # nearest its colours (one for all its frames: the first frame's), equal ones once
+        gimg = [halve(Image.open(DUMP / "sprites" / f"{k[0]}_{k[1]}.png").convert("RGBA"))
+                for k in GHOST_KEYS]
+        errs = [sum(quantize(px, NTSC[self.pals[p]], bg_rgb)[1] for px in gimg[:4])
+                for p in range(6)]
+        gpal = 2 + int(np.argmin(errs))
+        gseen = {}
+        for key, px in zip(GHOST_KEYS, gimg):
+            idx, _ = quantize(px, NTSC[self.pals[gpal - 2]], bg_rgb)
+            h, w = idx.shape
+            assert h <= 32, key
+            wb = (w + 3) // 4
+            wide = np.zeros((32, wb * 4), dtype=int)
+            wide[:h, :w] = idx
+            sig = wide.tobytes()
+            if sig in gseen:
+                self.placed[key] = gseen[sig]
+                continue
+            parts = []
+            for p0 in (0, 16):
+                c0 = self.col[W80_BLOCK]
+                assert c0 + wb <= W80_COLS, "window block $80's safe columns are full"
+                self.col[W80_BLOCK] += wb
+                for r in range(16):
+                    off = ((W80_BLOCK + 15 - r) << 8) + c0 - 0x8000
+                    self.win[off:off + wb] = bytes(pack160a(wide[p0 + r]))
+                parts.append((W80_BLOCK, c0))
+            self.placed[key] = gseen[sig] = (gpal, wb, parts)
 
     def header(self, key, part=0):
         """(graphics low byte, palette | width, page) of a frame's part."""

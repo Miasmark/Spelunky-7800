@@ -2277,6 +2277,41 @@ GAME.md "G2" has the steps. What was learned on the way:
   step's "not on the ground" rule spends the trigger without arming anything, so an idol
   knocked off its shelf (a blast) is then safe to take, as in the original.
 
+## G3-8: the ghost (2026-12-21)
+
+Patches build/harness/patch_g3_8a.py (tools) and patch_g3_8b.py, src/ghost.asm (bank 0).
+Seed 79191 L2 with the level's time started at 4990 steps (SPL_LTIME, both sides) matches
+the original in every field on every step but 5: the chill's message, the ghost made at
+step 10 past the view's right edge, its drift toward the player, the kill at 85 (life
+-99, invincible 9999, hidden), the skull's flight and the ghost's disappear. The 5 are
+its y a pixel off (steps 33-37): the user's choice of an angle table and 8.8.
+
+- **The twin had no ghost clock**: oGame's step adds room_speed to global.xtime while the
+  player lives, and room_speed was a missing variable in the twin (0). It is 30 now; the
+  only other reader is global.time.
+- **Its numbers**: the ghost is an oDrawnSprite, so the skull it throws drew from Python's
+  random in the twin; oGhost is in level_objs now (the level stream, the cart's too).
+- **Its step**: the newest instance, after the enemies'; not in the step it is made (the
+  twin's step phase takes its order first; the ghost's frame and collision do come in
+  that step: GHE bit 7 for the one skipped step).
+- **Its maths**: the distances to the player in 1/256ths (24 bits: its fractions kept;
+  with whole pixels its y was off on 14 steps), both shifted to a byte, the ratio by a
+  restoring divide, then KTC/KTS (cos, sin of atan(r / 256) in 1/256ths) as the major and
+  minor steps, signed by the distances'.
+- **Its skull** is made in the collision phase, after the steps: im_make's "new this
+  step" bit is cleared for it (jar_step, since G3-7, honours that bit: right for the
+  skeleton's skull, made among the steps).
+- **invincible 9999** is $FF on the cart (one byte): it is never counted down while the
+  player is dead; the log prints 9999 for it.
+- **Art**: 19 distinct frames (the disappear every other frame: the user's choice), two
+  parts each, in the sprite palette nearest its first frames' colours.
+- **Room** (KEEP_g3ghost8): window block $80 202 of 214 (the ghost 114: 12 left), bank 0
+  7,641, bank 1 15,434, bank 2 13,531, bank 3 15,283, fixed $C000-$F9C9. The full
+  regression: identical apart from the ghost's run.
+- **Not built**: the music's fade (oLevel.musicFade: the cave song's pitch lowered over
+  100 steps), the bones the kill scatters (cosmetic), the ghost from a third defile or a
+  dark level's punishment; the HUD hidden at the kill (global.drawHUD).
+
 ## G3-7: the skeleton (2026-12-21)
 
 Patch build/harness/patch_g3_7.py, src/skeleton.asm (bank 0) and bank 1's skel_step. Seed

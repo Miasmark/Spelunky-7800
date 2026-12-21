@@ -333,6 +333,10 @@ KPUN       = $5FFD            ; global.kaliPunish (kept from level to level, bes
 FBF        = $7F94            ; the fake bones (G3-7: src/skeleton.asm): 0 not looked for,
 FBE        = $7F95            ;   1 none, 2 some; the rising one's GOFF entry + 1 (0 none);
 FBC        = $7F96            ;   its rise's image_index (the generator's bytes: free in play)
+GXTL       = $7EAB            ; the level's living steps (G3-8: global.xtime / 30; the
+GXTH       = $7EAC            ;   generator's RCX .. RM bytes, free in play: src/ghost.asm)
+GHS        = $7EAD            ; the ghost: 0 none, 1 attacking, 2 disappearing
+GHE        = $7EAE            ; bit 0 ghostExists, bit 1 the chill's message shown
 BLMX       = $7FEC            ; the boulder's pixels this step (bl_ms works them, its
 BLMY       = $7FED            ;   step's moveTo reuses them)
 BLCOL      = $7FEE            ; ex_gsol for the boulder: its per-solid rule, not a blast's
@@ -508,6 +512,8 @@ main:
     LDA #33
     JSR b0_call
 mn_nobl:
+    LDA #69                   ; oGame's step: the level's time, the chill, the ghost (bank 0)
+    JSR b0_call
     LDA #8
     STA MARK
     LDA PEXIT                 ; leaving by the exit: the player still
@@ -527,6 +533,11 @@ mn_nofb:
     LDA #30                   ; (phase 30: the enemies)
     STA MARK
     JSR en_step               ; the enemies, with the view the step began with
+    LDA GHS                   ; the ghost's step (the newest instance; bank 0)
+    BEQ mn_nogh
+    LDA #72
+    JSR b0_call
+mn_nogh:
     LDA #47                    ;@PROF
     STA MARK                  ;@PROF
     LDA PEXIT
@@ -544,6 +555,12 @@ mn_nobc:
     LDA #71                    ;@PROF
     STA MARK                  ;@PROF
     JSR AREA_EXPL             ; the explosions' collision events (the newest instances)
+    LDA GHS                   ; the ghost's collision with the player (bank 0)
+    CMP #1
+    BNE mn_nogc
+    LDA #75
+    JSR b0_call
+mn_nogc:
     LDA #37                    ;@PROF
     STA MARK                  ;@PROF
     JSR AREA_ANIM             ; the animations (a spider's flip)

@@ -1,8 +1,8 @@
 ; the effects' POKEY frames (tools/sfxconv.py; bank 2)
 SFXL:
-    .byte <SFX_climb1,<SFX_throw,<SFX_pickup,<SFX_coin,<SFX_gem,<SFX_jump,<SFX_chestopen,<SFX_die,<SFX_damsel,<SFX_kiss,0,0,0,0,0,<SFX_steps,<SFX_whip,<SFX_break,<SFX_arrowtrap,<SFX_hit,<SFX_hurt,<SFX_crunch,0,0,0,0,0,0,0,0,0,<SFX_hat,<SFX_ohat,<SFX_snare,<SFX_kick,<SFX_kicksnare,<SFX_thump,<SFX_cavemandie,<SFX_explosion,<SFX_shotgun,<SFX_smallexplode,0,0,0,0,0,0
+    .byte <SFX_climb1,<SFX_throw,<SFX_pickup,<SFX_coin,<SFX_gem,<SFX_jump,<SFX_chestopen,<SFX_die,<SFX_damsel,<SFX_kiss,0,0,0,0,0,<SFX_steps,<SFX_whip,<SFX_break,<SFX_arrowtrap,<SFX_hit,<SFX_hurt,<SFX_crunch,0,0,0,0,0,0,0,0,0,<SFX_hat,<SFX_ohat,<SFX_snare,<SFX_kick,<SFX_kicksnare,<SFX_thump,<SFX_cavemandie,<SFX_explosion,<SFX_shotgun,<SFX_smallexplode,<SFX_ghost,0,0,0,0,0
 SFXH:
-    .byte >SFX_climb1,>SFX_throw,>SFX_pickup,>SFX_coin,>SFX_gem,>SFX_jump,>SFX_chestopen,>SFX_die,>SFX_damsel,>SFX_kiss,0,0,0,0,0,>SFX_steps,>SFX_whip,>SFX_break,>SFX_arrowtrap,>SFX_hit,>SFX_hurt,>SFX_crunch,0,0,0,0,0,0,0,0,0,>SFX_hat,>SFX_ohat,>SFX_snare,>SFX_kick,>SFX_kicksnare,>SFX_thump,>SFX_cavemandie,>SFX_explosion,>SFX_shotgun,>SFX_smallexplode,0,0,0,0,0,0
+    .byte >SFX_climb1,>SFX_throw,>SFX_pickup,>SFX_coin,>SFX_gem,>SFX_jump,>SFX_chestopen,>SFX_die,>SFX_damsel,>SFX_kiss,0,0,0,0,0,>SFX_steps,>SFX_whip,>SFX_break,>SFX_arrowtrap,>SFX_hit,>SFX_hurt,>SFX_crunch,0,0,0,0,0,0,0,0,0,>SFX_hat,>SFX_ohat,>SFX_snare,>SFX_kick,>SFX_kicksnare,>SFX_thump,>SFX_cavemandie,>SFX_explosion,>SFX_shotgun,>SFX_smallexplode,>SFX_ghost,0,0,0,0,0
 SFX_climb1:                ; 2 frames: AUDF, AUDC (POKEY)
     .byte $02,$14,$A5,$1A,$A2
 SFX_throw:                ; 13 frames: AUDF, AUDC (POKEY)
@@ -107,3 +107,13 @@ SFX_smallexplode:                ; 54 frames: AUDF, AUDC << 4 | AUDV (TIA)
     .byte $87,$1F,$86,$1F,$89,$0F,$65,$1F,$87,$0D,$66,$1F,$86,$1F,$85,$0E
     .byte $64,$1F,$83,$1F,$83,$1F,$81,$1F,$82,$1F,$81,$0D,$61,$1F,$82,$0E
     .byte $62,$0F,$61,$10,$61,$1F,$81,$1F,$81,$00,$00,$0D,$61
+SFX_ghost:                ; 67 frames: AUDF, AUDC << 4 | AUDV (TIA)
+    .byte $43,$1C,$CF,$1F,$CF,$0F,$6F,$0F,$6F,$10,$6F,$0F,$6E,$0F,$6E,$0F
+    .byte $6E,$0C,$6E,$0F,$6E,$0F,$6E,$0F,$6E,$0F,$6D,$0D,$6D,$06,$6C,$0F
+    .byte $6D,$0D,$6D,$14,$CD,$0E,$6D,$0D,$6C,$07,$6C,$0E,$6C,$0B,$6C,$0D
+    .byte $6C,$0D,$6C,$0C,$6B,$0F,$6B,$0F,$6B,$0D,$6B,$0F,$6B,$0E,$6B,$1E
+    .byte $CA,$0F,$6A,$09,$6A,$0F,$6A,$10,$6A,$0F,$6A,$10,$6A,$0F,$69,$09
+    .byte $69,$09,$68,$0F,$69,$0B,$69,$0A,$69,$0F,$68,$0A,$69,$0A,$68,$09
+    .byte $67,$0E,$68,$1F,$C8,$0E,$68,$10,$67,$0B,$67,$0B,$67,$0F,$67,$0D
+    .byte $67,$0D,$67,$09,$66,$0C,$66,$0C,$66,$09,$66,$0F,$66,$0E,$66,$08
+    .byte $64,$0C,$63,$0D,$62,$0C,$61

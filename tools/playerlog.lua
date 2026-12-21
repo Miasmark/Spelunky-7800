@@ -67,7 +67,9 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   -- v: the verify build's count of wrong run bytes so far
   local pl = mem:read_u8(0x4DE0)
   if pl >= 128 then pl = pl - 256 end
-  local pf = string.format("p%d,%d,%d,%d,%d", pl, mem:read_u8(0x4DE1), mem:read_u8(0x4DE3),
+  local inv = mem:read_u8(0x4DE1)          -- ($FF: the ghost's 9999, never counted dead; G3-8)
+  if inv == 255 then inv = 9999 end
+  local pf = string.format("p%d,%d,%d,%d,%d", pl, inv, mem:read_u8(0x4DE3),
     mem:read_u8(0x4DE4), mem:read_u8(0x4DE6))
   -- m: the money and the collected (global.money, global.collect; BCD on the cart)
   local function bcd(a) return tonumber(string.format("%02X%02X%02X", mem:read_u8(a + 2),
@@ -278,6 +280,15 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   -- money; src/game.asm, G2-7)
   pf = pf .. string.format(" r%d", tonumber(string.format("%02X%02X", mem:read_u8(0x7EA5),
     mem:read_u8(0x7EA4))) or -1)
+  -- h: the ghost (G3-8: GHS $7EAD 1 attack, 2 its disappear (the original's status 0);
+  -- GHXL/H $7EB0-$7EB1, GHYL/H $7EB3-$7EB4, the whole pixels)
+  local ghs = mem:read_u8(0x7EAD)
+  if ghs ~= 0 then
+    pf = pf .. string.format(" h%d,%d,%d", mem:read_u8(0x7EB0) + 256 * mem:read_u8(0x7EB1),
+      s16(mem:read_u8(0x7EB3), mem:read_u8(0x7EB4)), ghs == 1 and 1 or 0)
+  else
+    pf = pf .. " h"
+  end
   -- n: every live ported enemy (types 1-9), sorted (enemies made in play too; G3-6)
   local nl = {}
   for k = 0, mem:read_u8(0x1FC0) - 1 do

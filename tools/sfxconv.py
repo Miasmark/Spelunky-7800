@@ -45,10 +45,11 @@ VOICES = {"p": ["climb1", "throw", "pickup", "coin", "gem", "jump", "chestopen",
                "damsel", "kiss"],
           "t0": ["steps", "whip", "break", "arrowtrap", "hit", "hurt", "crunch"],
           "t1": ["hat", "ohat", "snare", "kick", "kicksnare", "thump", "cavemandie",
-                 "explosion", "shotgun", "smallexplode"]}
+                 "explosion", "shotgun", "smallexplode", "ghost"]}
 # effects added after the first set (the shopkeeper's, 2026-12-03): left out of the
 # loudness reference
-LATE = {"shotgun", "kiss", "crunch", "smallexplode"}   # (G3: the boulder's, the sacrifice's)
+LATE = {"shotgun", "kiss", "crunch", "smallexplode", "ghost"}   # (G3: the boulder's, the
+                                                                #   sacrifice's, the ghost's)
 # the drums: made for the TIA, not measured (AUDC, AUDF, AUDV a frame); the music's drum
 # tracks play them on TIA 1 (src/sound.asm), under that voice's effects
 DRUMS = {

@@ -324,6 +324,9 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         "GSFAVL     = $%02X" % (int((os.environ.get("SPL_FAVOR") or "0,0").split(",")[0]) & 255),
         "GSFAVH     = $%02X" % ((int((os.environ.get("SPL_FAVOR") or "0,0").split(",")[0]) >> 8) & 255),
         "GSKG       = $%02X" % int((os.environ.get("SPL_FAVOR") or "0,0").split(",")[1]),
+        # a level's starting time in steps (tests: SPL_LTIME; the twin's xtime = 30 n; G3-8)
+        "GSLTL      = $%02X" % (int(os.environ.get("SPL_LTIME") or 0) & 255),
+        "GSLTH      = $%02X" % (int(os.environ.get("SPL_LTIME") or 0) >> 8),
         # the level stream's seed (tests: SPL_LRSEED, hex; the original's $ACE1 else)
         "GLRL       = $%02X" % (int(os.environ.get("SPL_LRSEED", "ACE1"), 16) & 255),
         "GLRH       = $%02X" % (int(os.environ.get("SPL_LRSEED", "ACE1"), 16) >> 8),
@@ -1038,11 +1041,22 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         ksh = A.sprites.header(A.sprites.thing_key["oSpiderHang"])   # (the head's spiders)
         b0t += [f"KSGLO = ${ksh[0] & 0xFF:02X}", f"KSPW = ${ksh[1] & 0xFF:02X}",
                 f"KSPG = ${ksh[2] & 0xFF:02X}"]
-        b0t += [ln for ln in message_tables() if ln.startswith("M_K")]
+        b0t += [ln for ln in message_tables() if ln.startswith(("M_K", "M_CHILL"))]
+        gp = [(A.sprites.header(k, 0), A.sprites.header(k, 1)) for k in _ar0.GHOST_KEYS]
+        b0tab("GHG0", [a[0] for a, b in gp])           # (the ghost's frames: G3-8)
+        b0tab("GHG1", [b[0] for a, b in gp])
+        b0tab("GHPW", [a[1] for a, b in gp])
+        b0tab("GHP0", [a[2] for a, b in gp])
+        b0tab("GHP1", [b[2] for a, b in gp])
+        import math as _m
+        kt = [(_m.cos(_m.atan(r / 256)), _m.sin(_m.atan(r / 256))) for r in range(256)]
+        b0tab("KTC", [min(255, round(c * 256)) for c, s in kt])
+        b0tab("KTS", [round(s * 256) for c, s in kt])
         if game and (ROOT / "src" / "boulder.asm").exists():
             b0src = (b0src + mines_equates(A) + (ROOT / "src" / "boulder.asm").read_text().splitlines()
                      + (ROOT / "src" / "kali.asm").read_text().splitlines()
-                     + (ROOT / "src" / "skeleton.asm").read_text().splitlines() + b0t)
+                     + (ROOT / "src" / "skeleton.asm").read_text().splitlines()
+                     + (ROOT / "src" / "ghost.asm").read_text().splitlines() + b0t)
         b0a = asm.Assembler()
         b0a.sym.update(a.sym)
         b0c = bytes(b0a.assemble(b0src))
@@ -1451,6 +1465,8 @@ MESSAGES = [  # (name, timer, line 1, line 2)
     ("KDEV", 200, ["KALI DEVOURS ", 0xF8, " SACRIFICE!"], [0xF9]),
     # G3-6: the altar defiled (oSacAltarLeft's destroy event)
     ("KDEF", 200, ["YOU DARE DEFILE MY ALTAR?"], ["I WILL PUNISH YOU!"]),
+    # G3-8: the level's time past 4000 steps (oGame's step)
+    ("CHILL", 200, ["A CHILL RUNS UP YOUR SPINE..."], ["LET'S GET OUT OF HERE!"]),
 ]
 MSG_KALIW = ["YOUR", "THE"]
 MSG_KALI2 = ["SHE SEEMS VERY ANGRY WITH YOU!", "SHE SEEMS ANGRY WITH YOU.",   # (KMSG2's order:

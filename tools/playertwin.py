@@ -128,6 +128,9 @@ def main():
     G = R.G
     if os.environ.get("SPL_MONEY"):              # (a test's money, the cart's too)
         G.money = int(os.environ["SPL_MONEY"])
+    R.RV.room_speed = 30                         # (oGame's step: global.time, xtime + 30)
+    if os.environ.get("SPL_LTIME"):              # (a test's level time in steps: the cart's too)
+        G.xtime = 30 * int(os.environ["SPL_LTIME"])
     if os.environ.get("SPL_FAVOR"):              # (a test's favour, kaliGift: the cart's too)
         G.favor, G.kaliGift = (int(v) for v in os.environ["SPL_FAVOR"].split(","))
     pad = R.ref(R.create(0, 0, R.res["oGamepad"]))
@@ -192,7 +195,8 @@ def main():
                     if o["name"] in ("oPlayer1", "oBomb", "oExplosion")
                     or R.res["oSolid"] in R.anc.get(k, ())
                     or R.res["oItem"] in R.anc.get(k, ())    # (jars, skulls: the cart's too)
-                    or o["name"] == "oKaliHead"}   # (its spiders' speeds: G3-6, the cart's too)
+                    or o["name"] in ("oKaliHead", "oGhost")}   # (the head's spiders' speeds
+                                               #   (G3-6), the ghost's skull (G3-8): the cart's too)
     first = {R.res["oGame"]}                  # persistent from the title: older than all
     nostep = {R.res["oGamepad"]}              # driven by the harness
     has_ev = {}
@@ -430,6 +434,9 @@ def main():
                          and R.objs[o.object_index]["name"] == "oBullet"))
                      + f" r{getattr(i, 'bet', 0):g}"          # the dice house's bet (G2)
                      + f" f{getattr(G, 'favor', 0):g},{getattr(G, 'kaliGift', 0):g}"  # (G3-5)
+                     + " h" + ";".join(                       # the ghost (G3-8): x, y, status
+                         f"{math.floor(o.x)},{math.floor(o.y)},{getattr(o, 'status', 0):g}"
+                         for o in every() if o._alive and R.objs[o.object_index]["name"] == "oGhost")
                      + " n" + ";".join(sorted(                # every live ported enemy (G3-6)
                          f"{R.objs[o.object_index]['name'][1:]},{o.x:g},{o.y:g},{getattr(o, 'status', 0):g}"
                          for o in every() if o._alive

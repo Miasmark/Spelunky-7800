@@ -29,6 +29,11 @@
     JMP kh_alarm              ; 60: the Kali head's alarm 0 (bank 1's en_alarms)
     JMP sk_step               ; 63: the fake bones' step (the main loop, after the player)
     JMP sk_anim               ; 66: the rise's frame on, the skeleton (bank 1's an_dz)
+    JMP gh_game               ; 69: oGame's step: the level's time, the chill, the ghost
+    JMP gh_step               ; 72: the ghost's step (the main loop, after the enemies)
+    JMP gh_col                ; 75: its collision with the player (after the blasts')
+    JMP gh_draw               ; 78: drawn (en_draw's end)
+    JMP gh_anim               ; 81: its frame on (bank 1's an_dz)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:
