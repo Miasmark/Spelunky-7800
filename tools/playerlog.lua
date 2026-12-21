@@ -277,6 +277,18 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   -- money; src/game.asm, G2-7)
   pf = pf .. string.format(" r%d", tonumber(string.format("%02X%02X", mem:read_u8(0x7EA5),
     mem:read_u8(0x7EA4))) or -1)
+  -- n: every live ported enemy (types 1-9), sorted (enemies made in play too; G3-6)
+  local nl = {}
+  for k = 0, mem:read_u8(0x1FC0) - 1 do
+    local t = mem:read_u8(0x4B00 + k)
+    if t >= 1 and t <= 9 then
+      nl[#nl + 1] = string.format("%s,%d,%d,%d", names[t],
+        mem:read_u8(0x4B20 + k) + 256 * mem:read_u8(0x4B40 + k),
+        mem:read_u8(0x4B60 + k) + 256 * mem:read_u8(0x4B80 + k), mem:read_u8(0x4C20 + k))
+    end
+  end
+  table.sort(nl)
+  pf = pf .. " n" .. table.concat(nl, ";")
   -- f: global.favor (FAVORL/H $5FFA-$5FFB, signed) and kaliGift ($5FFC; src/kali.asm, G3-5)
   pf = pf .. string.format(" f%d,%d", s16(mem:read_u8(0x5FFA), mem:read_u8(0x5FFB)),
     mem:read_u8(0x5FFC))

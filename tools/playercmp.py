@@ -41,11 +41,12 @@ def load(path):
         rfield = next((w[1:] for w in v[6:] if w.startswith("r")), "0")
         zfield = next((w[1:] for w in v[6:] if w.startswith("z")), "")
         ffield = next((w[1:] for w in v[6:] if w.startswith("f")), "0,0")
+        nfield = next((w[1:] for w in v[6:] if w.startswith("n")), None)
         if int(v[0]) in rows and int(v[0]) >= 0:   # (a later level's rows: the step count starts
             continue                             #   again after the exit)
         rows[int(v[0])] = (float(v[1]), float(v[2]), float(v[3]), float(v[4]), int(float(v[5])),
                            blocks, enemies, pfield, mfield, ifield, kfield, qfield, tfield,
-                           ofield, dfield, gfield, ufield, rfield, zfield, ffield)
+                           ofield, dfield, gfield, ufield, rfield, zfield, ffield, nfield)
     return rows
 
 
@@ -181,6 +182,12 @@ def main():
               f"{t[udiff[0]][16]} cart {c[udiff[0]][16]}")
     elif useen:
         print(f"bullets match every step ({useen} steps with any)")
+    # every live enemy, sorted (G3-6: those made in play too)
+    ndiff = [s for s in steps if t[s][20] is not None and c[s][20] is not None
+             and t[s][20] != c[s][20]]
+    if ndiff:
+        print(f"all enemies (sorted) differ on {len(ndiff)} steps; first at step {ndiff[0]}: "
+              f"original {t[ndiff[0]][20]} cart {c[ndiff[0]][20]}")
     # Kali's favour and kaliGift (G3-5): shown when not 0,0 anywhere
     fdiff = [s for s in steps if t[s][19] != c[s][19]]
     fseen = sum(1 for s in steps if t[s][19] != "0,0" or c[s][19] != "0,0")

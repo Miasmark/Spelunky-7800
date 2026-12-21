@@ -77,6 +77,7 @@ blk_r:
 
 bl_tiki:                        ; MT0/MT1, MT2/MT3: the tiki's x - 16, y - 16 (its GOFF
     LDA TIKIE                   ;   entry TIKIE: 16 cx + dx, 16 cy + dy)
+bl_ent:                         ; (the same for GOFF entry A: the Kali head's)
     STA MT0
     LDA #0
     STA MT1

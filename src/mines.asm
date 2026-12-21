@@ -534,7 +534,7 @@ spider_alarm0:                  ; alarm 0: bounce; on the ground, a hop (player 
 spa_hop:
     LDA #0
 spd_hop:
-    STA ET0                     ; the test's x offset
+    PHA                         ; the test's x offset (kept: en_rand uses ET0)
     LDA #4                      ; rand(2,5)
     JSR en_rand
     CLC
@@ -548,9 +548,9 @@ spd_hop:
     STA EVYL,X
     LDA #$FF                    ; (a new run for en_grav)
     STA ESTRT,X
-    LDA EXCL                    ; player x < x + offset?
+    PLA                         ; player x < x + offset?
     CLC
-    ADC ET0
+    ADC EXCL
     STA MT0
     LDA EXCH
     ADC #0
@@ -582,6 +582,13 @@ en_alarms:
     LDA #30
     JSR b0_call
 eal_t:
+    LDA KALIT                   ; the Kali head's alarm 0: the hole, its spiders (bank 0)
+    BEQ eal_k
+    DEC KALIT
+    BNE eal_k
+    LDA #60
+    JSR b0_call
+eal_k:
     LDA FLAL                    ; the flare crate (W1: oFlareCrate's alarm 0, a level
     BEQ eal_f                   ;   object's: before every slot), active (the last step's
     LDA FLACT                   ;   activation): every 2nd step a spark, its 4 rand(0,3)

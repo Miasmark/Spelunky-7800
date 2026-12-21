@@ -1027,6 +1027,9 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         b0tab("KGBIT", [1 << _g1k.EQUIP[f][1] for o, f in gifts])
         assert _g1k.EQUIP["hasJetpack"][0] == 0
         b0t.append(f"KG_JETBIT = ${1 << _g1k.EQUIP['hasJetpack'][1]:02X}")
+        ksh = A.sprites.header(A.sprites.thing_key["oSpiderHang"])   # (the head's spiders)
+        b0t += [f"KSGLO = ${ksh[0] & 0xFF:02X}", f"KSPW = ${ksh[1] & 0xFF:02X}",
+                f"KSPG = ${ksh[2] & 0xFF:02X}"]
         b0t += [ln for ln in message_tables() if ln.startswith("M_K")]
         if game and (ROOT / "src" / "boulder.asm").exists():
             b0src = (b0src + mines_equates(A) + (ROOT / "src" / "boulder.asm").read_text().splitlines()
@@ -1229,7 +1232,7 @@ def mines_equates(A):
             "GNOFF", "GSOL", "GNSOL", "GNSOLH", "GK_ARROWL", "GK_ARROWR", "GO_ROCK", "GO_JAR",
             "GO_SKULL", "GO_CRATE", "GO_CHEST", "GO_LOCKEDCHEST", "GO_KEY", "GO_FLARECRATE",
             "GO_SHOPKEEPER", "GO_BOMBBAG", "GO_ROPEPILE", "GO_BOMBBOX", "GO_SHOTGUN", "GO_DICE",
-            "GO_TIKI", "GK_SMOOTH", "GK_SACL", "GK_SACR")
+            "GO_TIKI", "GK_SMOOTH", "GK_SACL", "GK_SACR", "GO_KALI")
     eq = [ln for ln in gencmp.equates(ROOT / "src" / "gen.asm") if ln.split("=")[0].strip() in want]
     assert len(eq) == len(want)
     vis = [k for k in A.terrain.keys if k not in A.terrain.empty]
@@ -1437,6 +1440,8 @@ MESSAGES = [  # (name, timer, line 1, line 2)
     # G3-5: Kali's sacrifice (oDamsel, oEnemy: $F8 YOUR or THE; $F9 scrGetFavorMsg's line)
     ("KACC", 200, ["KALI ACCEPTS ", 0xF8, " SACRIFICE!"], [0xF9]),
     ("KDEV", 200, ["KALI DEVOURS ", 0xF8, " SACRIFICE!"], [0xF9]),
+    # G3-6: the altar defiled (oSacAltarLeft's destroy event)
+    ("KDEF", 200, ["YOU DARE DEFILE MY ALTAR?"], ["I WILL PUNISH YOU!"]),
 ]
 MSG_KALIW = ["YOUR", "THE"]
 MSG_KALI2 = ["SHE SEEMS VERY ANGRY WITH YOU!", "SHE SEEMS ANGRY WITH YOU.",   # (KMSG2's order:

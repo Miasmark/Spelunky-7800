@@ -478,6 +478,156 @@ ksg_r:
     STA KQYH
     RTS
 
+; ---- the altar defiled (oSacAltarLeft's destroy event, defile set: bank 4's ex_altar
+; destroys the other half after) ----
+kd_defile:
+    LDX #M_KDEF                 ; YOU DARE DEFILE MY ALTAR? / I WILL PUNISH YOU! (200)
+    LDA #81
+    JSR dm_call
+    LDA SHAKE                   ; scrShake(10)
+    CMP #10
+    BCS kdd_f
+    LDA #10
+    STA SHAKE
+kdd_f:
+    LDA FAVORL                  ; favour - 16
+    SEC
+    SBC #16
+    STA FAVORL
+    BCS kdd_p
+    DEC FAVORH
+kdd_p:
+    LDA KPUN                    ; kaliPunish 0: the Kali head's alarm 0 = 1 (1: the ball
+    BNE kdd_n                   ;   and chain, 2 on: darkness and the ghost: not built)
+    JSR kh_find
+    BCC kdd_n
+    STA KALIE
+    LDA #1
+    STA KALIT
+kdd_n:
+    INC KPUN                    ; kaliPunish + 1 (at most 255)
+    BNE kdd_r
+    DEC KPUN
+kdd_r:
+    RTS
+
+kh_find:                        ; carry set: the Kali head's GOFF entry in A (the first)
+    LDA #<GOFF
+    STA MT0
+    LDA #>GOFF
+    STA MT1
+    LDX #0
+khf_l:
+    CPX GNOFF
+    BCS khf_no
+    LDY #0
+    LDA (MT0),Y
+    CMP #GO_KALI
+    BEQ khf_y
+    LDA MT0
+    CLC
+    ADC #6
+    STA MT0
+    BCC khf_n
+    INC MT1
+khf_n:
+    INX
+    JMP khf_l
+khf_y:
+    TXA
+    SEC
+    RTS
+khf_no:
+    CLC
+    RTS
+
+kh_hole:                        ; the Kali head's hole (sGTHHole) over its cells
+    LDA KALIE
+    JSR bl_ent
+    LDY #4
+    JMP bl_two
+
+; ---- the Kali head's alarm 0: its hole, 6 spiders at its x, y (each: made, its stream
+; the level stream's state; xVel = rand(0,3) - rand(0,3), yVel = -rand(1,3), the level
+; stream's), sndThump ----
+kh_alarm:
+    LDA #1
+    STA KALIH
+    LDA KALIE                   ; its x, y: the entry's 16 c + d (bl_ent's + 16)
+    JSR bl_ent
+    LDA MT0
+    CLC
+    ADC #16
+    STA KQXL
+    LDA MT1
+    ADC #0
+    STA KQXH
+    LDA MT2
+    CLC
+    ADC #16
+    STA KQYL
+    LDA MT3
+    ADC #0
+    STA KQYH
+    LDA #6
+    STA KSN
+kha_l:
+    JSR en_new
+    BCS kha_s
+    LDA #ET_SPIDER
+    STA ETYP,X
+    STA NSPID
+    LDA KQXL
+    STA EXL,X
+    LDA KQXH
+    STA EXH,X
+    LDA KQYL
+    STA EYL,X
+    LDA KQYH
+    STA EYH,X
+    LDA LRNL                    ; (its stream: the level stream's state now)
+    STA ERNL,X
+    LDA LRNH
+    STA ERNH,X
+    LDA #1
+    STA EHP,X
+    LDA #$FF
+    STA ESTRT,X
+    LDA #KSGLO                  ; (its look: the level's hanging spider's)
+    STA EN0GLO,X
+    LDA #KSPW
+    STA EN0PW,X
+    LDA #KSPG
+    STA EN0PG,X
+    STX KSM
+    LDA #4                      ; xVel = rand(0,3) - rand(0,3)
+    JSR lr_rand
+    STA KSK
+    LDA #4
+    JSR lr_rand
+    STA KSC
+    LDX KSM
+    LDA KSK
+    SEC
+    SBC KSC
+    STA EVXH,X
+    LDA #3                      ; yVel = -rand(1,3)
+    JSR lr_rand
+    CLC
+    ADC #1
+    EOR #$FF
+    CLC
+    ADC #1
+    LDX KSM
+    STA EVYH,X
+kha_s:
+    DEC KSN
+    BEQ kha_e
+    JMP kha_l
+kha_e:
+    LDA #SN_THUMP
+    JMP sfx_req
+
 ks_gift:                        ; an item of kind A at the gift's place (cost 0, not for
     PHA                         ;   sale: im_make's)
     JSR ks_gplace

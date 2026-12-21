@@ -402,6 +402,9 @@ ss_ent:
     STA TIKIT                 ; (no tiki armed, no boulder, no hole)
     STA BLS
     STA TIKIH
+    STA KALIT                 ; (the Kali head: no alarm, no hole; no defile under way)
+    STA KALIH
+    STA KBUSY
     STA BLCOL
     STA STUNT
     STA FALLT

@@ -6000,6 +6000,15 @@ exs_lm:
     LDA #1
     STA EXCHG
     STA TRCHK                   ; (treasure it held, or stood on: loose now?)
+    LDA EXT                     ; a sacrificial altar: defiled (G3-6)
+    AND #31
+    CMP #GK_SACL
+    BEQ exs_alt
+    CMP #GK_SACR
+    BNE exs_nalt
+exs_alt:
+    JSR ex_altar
+exs_nalt:
     LDA EXR                     ; spikes on it go
     BEQ exs_done
     SEC
@@ -6014,6 +6023,105 @@ exs_done:
     STA MT3
     PLA
     STA MT2
+    RTS
+
+ex_altar:                       ; the altar's half at (EXQ, EXR), kind EXT, destroyed with
+    LDA KBUSY                   ;   defile set (not the other half's): the defile (bank
+    BEQ exal_go                 ;   0), then the other half destroyed, defile off
+    RTS
+exal_go:
+    INC KBUSY
+    LDA EXQ
+    PHA
+    LDA EXR
+    PHA
+    LDA EXT
+    PHA
+    LDA EXSL
+    PHA
+    LDA EXSH
+    PHA
+    LDA #57
+    JSR b0_call
+    LDA #12                     ; "with oSacAltarLeft" meets this half again (alive in its
+    JSR ex_burn                 ;   own destroy event, as the twin's runtime has it): its
+                                ;   destroy event once more, defile off: rubble's numbers
+    LDA EXT                     ; the other half: the next column (from the left half) or
+    AND #31                     ;   the one before
+    LDX EXQ
+    INX
+    CMP #GK_SACL
+    BEQ exal_c
+    DEX
+    DEX
+exal_c:
+    STX EXQ
+    LDA #<GSOL                  ; its GSOL entry (cx, cy)
+    STA PTR2
+    LDA #>GSOL
+    STA PTR2+1
+    LDA GNSOL
+    STA BLQ1
+    LDA GNSOLH
+    STA BLQ2
+exal_l:
+    LDA BLQ1
+    ORA BLQ2
+    BEQ exal_x
+    LDY #0
+    LDA (PTR2),Y
+    CMP EXQ
+    BNE exal_n
+    INY
+    LDA (PTR2),Y
+    CMP EXR
+    BNE exal_n
+    LDX EXR                     ; (still an altar there)
+    LDA MGRL,X
+    STA PTR
+    LDA MGRH,X
+    STA PTR+1
+    LDY EXQ
+    LDA (PTR),Y
+    AND #31
+    CMP #GK_SACL
+    BEQ exal_d
+    CMP #GK_SACR
+    BNE exal_x
+exal_d:
+    LDA PTR2                    ; (ex_solid's: the entry at EXSL/EXSH)
+    STA EXSL
+    LDA PTR2+1
+    STA EXSH
+    JSR ex_solid
+    JMP exal_x
+exal_n:
+    LDA PTR2
+    CLC
+    ADC #2
+    STA PTR2
+    BCC exal_n2
+    INC PTR2+1
+exal_n2:
+    LDA BLQ1
+    BNE exal_n3
+    DEC BLQ2
+exal_n3:
+    DEC BLQ1
+    JMP exal_l
+exal_x:
+    PLA
+    STA EXSH
+    PLA
+    STA EXSL
+    PLA
+    STA EXT
+    PLA
+    STA EXR
+    PLA
+    STA EXQ
+    DEC KBUSY
+exal_r:
     RTS
 
 ex_spk:                         ; spikes in the cell (column Y, row X) go

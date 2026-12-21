@@ -2277,6 +2277,55 @@ GAME.md "G2" has the steps. What was learned on the way:
   step's "not on the ground" rule spends the trigger without arming anything, so an idol
   knocked off its shelf (a blast) is then safe to take, as in the original.
 
+## G3-6: the altar defiled (2026-12-20)
+
+Patch build/harness/patch_g3_6.py. A bomb dropped on the altar (seed 54 L2 --start
+408,472 '10:-;6:d;1:da;5:-;40:l;150:-') matches the original in every field on every step:
+the message, favour -16, the head's alarm a step later, its hole, its six spiders and
+their whole flight.
+
+- **Where**: bank 4's ex_solid (a blast's, the boulder's) ends with ex_altar for a
+  GK_SACL/GK_SACR cell: bank 0's kd_defile (message, scrShake(10), favour - 16, kaliPunish
+  0: the head's alarm 0 = 1, then kaliPunish + 1), then the other half's GSOL entry found
+  and ex_solid run on it, guarded (KBUSY) so its defile is off. The head's alarm in
+  en_alarms after the tiki's; bank 0's kh_alarm makes the spiders as a jar's spider is
+  made, the hole drawn as the tiki's (bl_ent: bl_tiki's GOFF entry part, shared).
+- **The head's numbers**: oKaliHead is an oDrawnSprite, so the twin drew its spiders'
+  speeds from Python's random. The twin's level_objs now has it: the level stream, the
+  cart's too (as the jars and skulls).
+- **36 rubble numbers, not 24**: the twin's runtime runs a destroy event before it marks
+  the instance gone, so "with oSacAltarLeft" in the defiled half's destroy event meets
+  that half again: its destroy event runs a second time (defile now off: 12 more rubble
+  numbers), then the other half's. ex_altar burns the 12. Followed as the reference has
+  it; whether GM8 itself does this is not checked.
+- **An assembler trap (the toolkit's asm.py)**: `LDA (EXSL),Y` with EXSL at $4E39
+  assembled as `LDA ($39),Y`, no error: an indirect operand must be zero page, and the
+  high byte is dropped silently. The first build's search for the other half read the
+  wrong pointer, so the blast's own walk destroyed it later, unguarded: two defiles, favour
+  -32. The search uses PTR2 now. The assembler should refuse it (a toolkit fix, not made).
+- **An older spider bug**: spd_hop kept its test's x offset (+8) in ET0, which en_rand uses
+  as its range, so the hop's "player left of x + 8" became "left of x + something". It
+  showed when a head spider hopped with the player 6 pixels to its right. The offset is
+  kept on the stack now.
+- **The log's n field**: every live ported enemy, sorted. The e field shows only the
+  level's own slots, so enemies made in play (a jar's spider, the head's) were never
+  compared.
+- **What the n field found in older runs** (open, none of it G3-6's): enemies outside the
+  level's own slots were never compared, and ten fullreg runs show differences there:
+  shopkeepers made from the level's things a pixel apart for 5-67 steps (g2_dcheat,
+  g1b_swap63, g0gun, shopbomb, crime2), test-carried cavemen a pixel apart in y for 9-32
+  steps (carry1, carry3, carry5), and an enemy made in play a step early on the cart
+  (g1_crateblast's spider, arrthrow's snake, one step each). And one difference gone: a
+  run's spider (slot 2, step 131) now matches, the spd_hop fix's doing.
+- **With the damsel next to the altar** (--dmat 420,472), one step differs: her fall's
+  yVel crosses 2 (0.2 + 3 x 0.6) a step apart, so she turns THROWN again at step 160, not
+  159 (double noise).
+- **Not done**: kaliPunish 1 (the ball and chain) and 2 on (darkness and the ghost):
+  the message and favour come, the punishment doesn't. The altar's own step (no solid
+  under it, in view: destroyed and defiled a step later) isn't built: a blast under the
+  altar that leaves it standing would differ. The head's alarm counts even off the
+  activation region.
+
 ## G3-5: Kali's sacrifice (2026-12-20)
 
 Patch build/harness/patch_g3_5.py and src/kali.asm (bank 0). The damsel put on the

@@ -24,6 +24,9 @@
     JMP bl_blast              ; 45: an explosion destroys it (bank 1's ex_boulder)
     JMP ks_dm                 ; 48: the damsel's sacrifice (bank 3's dm_step: slot EK)
     JMP ks_en                 ; 51: a body's sacrifice (bank 1's cave_step: slot EK)
+    JMP kh_hole               ; 54: the Kali head's hole drawn (en_draw's end)
+    JMP kd_defile             ; 57: the altar defiled (bank 4's ex_altar)
+    JMP kh_alarm              ; 60: the Kali head's alarm 0 (bank 1's en_alarms)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:
@@ -418,6 +421,8 @@ gn_init:
     STA FAVORH
     LDA #GSKG
     STA KGIFT
+    LDA #0                    ; (global.kaliPunish 0)
+    STA KPUN
     RTS
 
 camera_snap:                    ; the level's start: the room's view (0, 0), then the

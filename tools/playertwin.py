@@ -25,6 +25,8 @@ from gmrun import Bag  # noqa: E402
 
 DBGV = bool(os.environ.get("DBGV"))
 DBGV_S = os.environ.get("DBGV") == "s"          # (DBGV=s: the shopkeepers' speeds too)
+N_ENEMIES = {"oSnake", "oBat", "oSpiderHang", "oSpider", "oCaveman", "oGiantSpiderHang",
+             "oGiantSpider", "oScarab", "oShopkeeper"}   # (the n field: the cart's ported types)
 KEYS = {"l": "left", "r": "right", "u": "up", "d": "down", "j": "jump", "a": "attack",
         "n": "run", "b": "bomb", "o": "rope"}
 FIELDS = ["left", "right", "up", "down", "jump", "attack", "run", "start"]
@@ -189,7 +191,8 @@ def main():
     R.level_objs = {k for k, o in R.objs.items()
                     if o["name"] in ("oPlayer1", "oBomb", "oExplosion")
                     or R.res["oSolid"] in R.anc.get(k, ())
-                    or R.res["oItem"] in R.anc.get(k, ())}   # (jars, skulls: the cart's too)
+                    or R.res["oItem"] in R.anc.get(k, ())    # (jars, skulls: the cart's too)
+                    or o["name"] == "oKaliHead"}   # (its spiders' speeds: G3-6, the cart's too)
     first = {R.res["oGame"]}                  # persistent from the title: older than all
     nostep = {R.res["oGamepad"]}              # driven by the harness
     has_ev = {}
@@ -427,6 +430,10 @@ def main():
                          and R.objs[o.object_index]["name"] == "oBullet"))
                      + f" r{getattr(i, 'bet', 0):g}"          # the dice house's bet (G2)
                      + f" f{getattr(G, 'favor', 0):g},{getattr(G, 'kaliGift', 0):g}"  # (G3-5)
+                     + " n" + ";".join(sorted(                # every live ported enemy (G3-6)
+                         f"{R.objs[o.object_index]['name'][1:]},{o.x:g},{o.y:g},{getattr(o, 'status', 0):g}"
+                         for o in every() if o._alive
+                         and R.objs[o.object_index]["name"] in N_ENEMIES))
                      + " z" + ";".join(                      # the boulders, the tiki heads
                          [f"{o.x:g},{o.y:g}" for o in every() if o._alive      # (G3): x, y;
                           and R.objs[o.object_index]["name"] == "oBoulder"]     #   a: armed

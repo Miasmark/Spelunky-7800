@@ -2083,8 +2083,13 @@ end_l:
     CPX NEN
     BCC end_go
     LDA TIKIH                   ; (the tiki head's hole, over its cells: bank 0)
-    BEQ end_rt
+    BEQ end_k
     LDA #42
+    JSR b0_call
+end_k:
+    LDA KALIH                   ; (the Kali head's, the same: bank 0)
+    BEQ end_rt
+    LDA #54
     JMP b0_call
 end_rt:
     RTS
