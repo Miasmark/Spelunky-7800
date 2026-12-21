@@ -2277,6 +2277,45 @@ GAME.md "G2" has the steps. What was learned on the way:
   step's "not on the ground" rule spends the trigger without arming anything, so an idol
   knocked off its shelf (a blast) is then safe to take, as in the original.
 
+## G3-7: the skeleton (2026-12-21)
+
+Patch build/harness/patch_g3_7.py, src/skeleton.asm (bank 0) and bank 1's skel_step. Seed
+56 L1 --start 300,232 matches the original in every field on every step: the fake bones
+rising (the player near at step 0, the skeleton at the end of step 5), its 20 idle
+steps and its walk ('20:-;30:r;200:-'), and killed by the whip ('20:-;1:r;20:-;1:a;150:-':
+it hurts the player at 41, dies at 47, its skull thrown and broken), and killed by a
+trap's arrow ('60:-;6:d;1:da;5:-;30:l;150:-': at step 106).
+
+- **The fake bones** stay a still sprite; bank 0's sk_step (after the player's step: the
+  player is the oldest instance, the bones step after it) triggers the rise and swaps the
+  still sprite's frame (its table entry by x / 2, y); sk_anim (the animation phase, where
+  GM8 advances image_index after the end step) counts the 6 frames and makes the
+  skeleton at the 6th, its stream the level stream's state then, as a jar's spider.
+- **The skeleton** (ET_SKEL 10, bank 1) is the snake's step with oSkeleton's rules; its
+  boxes, bounds and activation box in the type tables (EBOXB 35, 36). Its frames in
+  window block $80: the user's choice, every other frame (the rise's 0, 2, 4, the stand
+  and the walk's 0, 2, 4 each facing both ways: 11 frames, 44 columns).
+- **The skull** (the bones are oDetritus: cosmetic, not made) is im_make's, its speeds
+  from the skeleton's stream. Two older bugs showed:
+  - jar_step didn't skip a skull's first step when it was made among the steps (ESTAT
+    bit 7, as hv_step does): it moved a step early;
+  - it_gone cleared an item's GOFF entry by ECNT with no "no entry" test ($FF: made in
+    play), as im_gone has: a broken skull stored into GOFF + 6 x 255 = $803A, inside the
+    bank window: a bank switch, and the cart hung (CLAUDE.md's stray-store rule).
+  - a thrown thing's hit (oItem lines 318, 405: obj.xVel = xVel * 0.3) was left out:
+    the ported enemies hit die in their next step anyway. The skeleton's skull is made
+    where that step moves it (an arrow: 2.4, 3 pixels), so the hit sets its xVel now
+    (the item's x 77/256).
+- **The art's room, measured**: 22 columns of window block $80, not the 44 estimated: a
+  16-pixel frame halved for 160A is 2 bytes wide, not 4. The window's use is 74 of 214
+  (140 free): the ghost's planned 96 fit, and so would the skeleton's every frame (44).
+  The user's every-other-frame choice was made on the wrong estimate (mine).
+- **Room** (KEEP_g3skel7): bank 1 15,403 (981 free), bank 0 5,728, fixed $C000-$F9A4.
+- **The full regression**: identical apart from the three skeleton runs, except dmexa
+  (diverging from step 42 already) comparing a step fewer at its end.
+- **Not built**: the bones' fall (they lie on the floor they were made on), more than
+  one rising at once, the bones' pieces (cosmetic).
+
 ## G3-6: the altar defiled (2026-12-20)
 
 Patch build/harness/patch_g3_6.py. A bomb dropped on the altar (seed 54 L2 --start

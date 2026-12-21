@@ -330,6 +330,9 @@ KALIE      = $7F91            ;   the generator's CC0 .. CR1 bytes, free in play
 KALIH      = $7F92            ;   entry, its hole drawn; the defile under way (ex_altar's
 KBUSY      = $7F93            ;   guard: the other half's destroy has defile off)
 KPUN       = $5FFD            ; global.kaliPunish (kept from level to level, beside FAVOR)
+FBF        = $7F94            ; the fake bones (G3-7: src/skeleton.asm): 0 not looked for,
+FBE        = $7F95            ;   1 none, 2 some; the rising one's GOFF entry + 1 (0 none);
+FBC        = $7F96            ;   its rise's image_index (the generator's bytes: free in play)
 BLMX       = $7FEC            ; the boulder's pixels this step (bl_ms works them, its
 BLMY       = $7FED            ;   step's moveTo reuses them)
 BLCOL      = $7FEE            ; ex_gsol for the boulder: its per-solid rule, not a blast's
@@ -515,6 +518,12 @@ mn_nobl:
     LDA #SH_TRSTEP            ; the money counting, the treasure (src/things.asm)
     JSR th_call
 mn_nopl:
+    LDA FBF                   ; the fake bones' step (bank 0; a level with none: once)
+    CMP #1
+    BEQ mn_nofb
+    LDA #63
+    JSR b0_call
+mn_nofb:
     LDA #30                   ; (phase 30: the enemies)
     STA MARK
     JSR en_step               ; the enemies, with the view the step began with

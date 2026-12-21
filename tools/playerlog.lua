@@ -42,7 +42,8 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   end
   -- e: the enemy slots (src/enemies.asm): name,x,y,status; - gone, ? not ported
   local names = {[1] = "Snake", [2] = "Bat", [3] = "SpiderHang", [4] = "Spider", [5] = "Caveman",
-                 [6] = "GiantSpiderHang", [7] = "GiantSpider", [8] = "Scarab", [9] = "Shopkeeper"}
+                 [6] = "GiantSpiderHang", [7] = "GiantSpider", [8] = "Scarab", [9] = "Shopkeeper",
+                 [10] = "Skeleton"}
   local en = {}
   for k = 0, mem:read_u8(0x1FC0) - 1 do
     local t = mem:read_u8(0x4B00 + k)
@@ -281,7 +282,7 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   local nl = {}
   for k = 0, mem:read_u8(0x1FC0) - 1 do
     local t = mem:read_u8(0x4B00 + k)
-    if t >= 1 and t <= 9 then
+    if t >= 1 and t <= 10 then
       nl[#nl + 1] = string.format("%s,%d,%d,%d", names[t],
         mem:read_u8(0x4B20 + k) + 256 * mem:read_u8(0x4B40 + k),
         mem:read_u8(0x4B60 + k) + 256 * mem:read_u8(0x4B80 + k), mem:read_u8(0x4C20 + k))

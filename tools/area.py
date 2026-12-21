@@ -252,6 +252,14 @@ W80_COLS = 214
 W80_KEYS = [(("sKeyLeft", 0), "sKeyRight"), (("sMattockLeft", 0), "sMattockRight"),
             (("sWebCannonL", 0), "sWebCannonR"), (("sPistolLeft", 0), "sPistolRight"),
             (("sMacheteLeft", 0), "sMacheteRight"), (("sBowLeft", 0), "sBowRight")]
+# the skeleton (G3-7; the user's choice: every other frame): the rise's 0, 2, 4 (oFakeBones
+# isn't mirrored), then facing left and right: the stand, the walk's 0, 2, 4; in the fake
+# bones' palette (src/skeleton.asm's KRGLO and bank 1's SKGLO: this order)
+SKEL_KEYS = ([(("sSkeletonCreateL", f), "sFakeBonesLeft") for f in (0, 2, 4)]
+             + [(((n, f, "R") if r else (n, f)), "sFakeBonesLeft") for r in (False, True)
+                for n, f in (("sSkeletonLeft", 0), ("sSkeletonWalkLeft", 0),
+                             ("sSkeletonWalkLeft", 2), ("sSkeletonWalkLeft", 4))])
+W80_KEYS = W80_KEYS + SKEL_KEYS
 # the damsel (oDamsel): her sprites' frames, each facing (the original mirrors facing
 # right), in sDamselLeft's palette; equal images placed once (src/damsel.asm's DMLOOK)
 DAMSEL_SPRITES = [("sDamselLeft", 1), ("sDamselYellL", 10), ("sDamselRunL", 4),
@@ -451,6 +459,8 @@ class Sprites:
         self.w80_keys = []                      # window block $80's (W80_KEYS)
         for key, kin in W80_KEYS:
             img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
+            if len(key) > 2:
+                img = img.transpose(Image.FLIP_LEFT_RIGHT)
             self.frames[key] = halve(img)
             self.kin_keys[key] = kin
             self.w80_keys.append(key)

@@ -27,6 +27,8 @@
     JMP kh_hole               ; 54: the Kali head's hole drawn (en_draw's end)
     JMP kd_defile             ; 57: the altar defiled (bank 4's ex_altar)
     JMP kh_alarm              ; 60: the Kali head's alarm 0 (bank 1's en_alarms)
+    JMP sk_step               ; 63: the fake bones' step (the main loop, after the player)
+    JMP sk_anim               ; 66: the rise's frame on, the skeleton (bank 1's an_dz)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:

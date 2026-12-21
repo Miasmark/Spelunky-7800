@@ -26,7 +26,7 @@ from gmrun import Bag  # noqa: E402
 DBGV = bool(os.environ.get("DBGV"))
 DBGV_S = os.environ.get("DBGV") == "s"          # (DBGV=s: the shopkeepers' speeds too)
 N_ENEMIES = {"oSnake", "oBat", "oSpiderHang", "oSpider", "oCaveman", "oGiantSpiderHang",
-             "oGiantSpider", "oScarab", "oShopkeeper"}   # (the n field: the cart's ported types)
+             "oGiantSpider", "oScarab", "oShopkeeper", "oSkeleton"}   # (the n field: the cart's ported types)
 KEYS = {"l": "left", "r": "right", "u": "up", "d": "down", "j": "jump", "a": "attack",
         "n": "run", "b": "bomb", "o": "rope"}
 FIELDS = ["left", "right", "up", "down", "jump", "attack", "run", "start"]

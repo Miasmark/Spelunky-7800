@@ -28,8 +28,12 @@
 
 mn_step:
     CMP #ET_SNAKE
-    BNE mn_t2
+    BNE mn_tsk
     JMP snake_step
+mn_tsk:
+    CMP #ET_SKEL                ; the skeleton (G3-7)
+    BNE mn_t2
+    JMP skel_step
 mn_t2:
     CMP #ET_BAT                 ; the bat: bank 4
     BNE mn_t3
@@ -130,6 +134,207 @@ mn_t8:
     BNE mn_none
     JMP arrow_step
 mn_none:
+    RTS
+
+; ==========================================================================
+; The skeleton (oSkeleton, after oEnemy's step: its view test, spikes; G3-7). IDLE (0)
+; counts ECNT down from 20, then WALK (1) at xVel +-1, turning at a wall (not when walled
+; both sides within 4); ESPR 0 standing, 1 walking (its boxes); EANL/EANH the walk's
+; image_index (speed 0.5, 5 frames; every other one drawn). Dead: 3 oBones (cosmetic: not
+; made) and an oSkull at (x + 8, y + 8), yVel -rand(1,3), xVel rand(0,3) - rand(0,3) (its
+; own stream), and gone.
+; ==========================================================================
+SKL_WALK   = 1
+SKMXL      = $4F0C            ; (src/items.asm's IMQXL .. IMQK: the skull made)
+SKMXH      = $4F0D
+SKMYL      = $4F0E
+SKMYH      = $4F0F
+SKMK       = $4F10
+SKQ0       = $4F12            ; (the skull's slot, a number)
+SKQ1       = $4F13
+skel_step:
+    JSR en_inview
+    BCS skl_go
+    RTS
+skl_go:
+    JSR en_spikes               ; oEnemy's step (line 171): spikes
+    JSR en_moveto
+    LDA #6                      ; yVel += 0.6, at most 10
+    JSR en_grav
+    LDA #8                      ; in a solid at (x + 8, y + 8): hp 0
+    LDY #8
+    JSR ept_solid
+    BEQ skl_hp
+    LDX EK
+    LDA #0
+    STA EHP,X
+skl_hp:
+    LDX EK
+    LDA EHP,X
+    BMI skl_die
+    BNE skl_alive
+skl_die:
+    JMP skl_dead
+skl_alive:
+    JSR ecol_bot                ; on the ground: yVel 0
+    BEQ skl_st
+    LDX EK
+    LDA #0
+    STA EVYL,X
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+skl_st:
+    LDX EK
+    LDA ESTAT,X
+    BNE skl_w
+    LDA ECNT,X                  ; IDLE: the counter down; at 0, WALK
+    BEQ skl_i0
+    DEC ECNT,X
+    BNE skl_sol
+skl_i0:
+    LDA #SKL_WALK
+    STA ESTAT,X
+    JMP skl_sol
+skl_w:
+    CMP #SKL_WALK
+    BNE skl_sol
+    LDA EBT                     ; walled within 4 both sides (isCollisionLeft(4) and
+    STA ET0                     ;   isCollisionRight(4)): nothing
+    LDA EBL
+    SEC
+    SBC #4
+    JSR eline_v
+    BEQ skl_w1
+    LDA EBT
+    STA ET0
+    LDA EBR
+    CLC
+    ADC #3
+    JSR eline_v
+    BNE skl_w3
+skl_w1:
+    JSR ecol_left               ; else a wall at 1 either side: turn
+    BNE skl_turn
+    JSR ecol_right
+    BEQ skl_w3
+skl_turn:
+    LDX EK
+    LDA EFACE,X
+    EOR #1
+    STA EFACE,X
+skl_w3:
+    LDX EK                      ; xVel: -1 facing left, 1 right
+    LDA #0
+    STA EVXL,X
+    LDA EFACE,X
+    BNE skl_x1
+    LDA #$FF
+    BNE skl_x2
+skl_x1:
+    LDA #1
+skl_x2:
+    STA EVXH,X
+skl_sol:
+    JSR ecol_solid              ; in a solid: y - 2
+    BEQ skl_look
+    LDA EYCL
+    SEC
+    SBC #2
+    STA EYCL
+    BCS skl_look
+    DEC EYCH
+skl_look:
+    LDX EK                      ; its look: the stand (art 3) or the walk's frame (4-6),
+    LDA ESTAT,X                 ;   facing right + 4
+    CMP #SKL_WALK
+    BEQ skl_lw
+    LDA #0
+    STA ESPR,X
+    LDY #3
+    JMP skl_lf
+skl_lw:
+    LDA #1
+    STA ESPR,X
+    LDA EANL,X                  ; image_index + 0.5, mod 5
+    CLC
+    ADC #$80
+    STA EANL,X
+    LDA EANH,X
+    ADC #0
+    CMP #5
+    BCC skl_la
+    LDA #0
+skl_la:
+    STA EANH,X
+    LSR A                       ; (every other frame: 0, 2, 4)
+    CLC
+    ADC #4
+    TAY
+skl_lf:
+    LDA EFACE,X
+    BEQ skl_lg
+    INY
+    INY
+    INY
+    INY
+skl_lg:
+    LDA SKGLO,Y
+    STA EN0GLO,X
+    LDA SKPW,Y
+    STA EN0PW,X
+    LDA SKPG,Y
+    STA EN0PG,X
+    RTS
+skl_dead:
+    LDA EXCL                    ; the skull at (x + 8, y + 8)
+    CLC
+    ADC #8
+    STA SKMXL
+    LDA EXCH
+    ADC #0
+    STA SKMXH
+    LDA EYCL
+    CLC
+    ADC #8
+    STA SKMYL
+    LDA EYCH
+    ADC #0
+    STA SKMYH
+    LDA #1                      ; (the skull's kind)
+    STA SKMK
+    LDA #SH_IMMAKE
+    JSR th_call
+    BCS skl_gone
+    STX SKQ0
+    LDA #3                      ; yVel = -rand(1,3)
+    JSR en_rand
+    CLC
+    ADC #1
+    EOR #$FF
+    CLC
+    ADC #1
+    LDX SKQ0
+    STA EVYH,X
+    LDA #0
+    STA EVYL,X
+    LDA #4                      ; xVel = rand(0,3) - rand(0,3)
+    JSR en_rand
+    STA SKQ1
+    LDA #4
+    JSR en_rand
+    STA MT2
+    LDA SKQ1
+    SEC
+    SBC MT2
+    LDX SKQ0
+    STA EVXH,X
+    LDA #0
+    STA EVXL,X
+skl_gone:
+    LDX EK
+    LDA #ET_NONE
+    STA ETYP,X
     RTS
 
 ; ---- the snake ----
@@ -709,6 +914,11 @@ pl_burnf:
 
 ; ---- the animation phase, then the particles' step (bank 4) ----
 an_dz:
+    LDA FBE                     ; the fake bones rising: a frame on (bank 0)
+    BEQ and_fb
+    LDA #66
+    JSR b0_call
+and_fb:
     JSR en_anim
     LDA DZN                     ; (none: nothing to do)
     BEQ and_r
@@ -1471,11 +1681,74 @@ bh_gs:
     JMP bh_hit
 bh_dec:
     DEC EHP,X                   ; hp - 1
+    LDA ETYP,X                  ; (the skeleton: the hit's xVel * 0.3 moves it before
+    CMP #ET_SKEL                ;   its skull is made)
+    BNE bh_hit
+    JSR bh_x03
 bh_hit:
     SEC                         ; (carry set: it hit one)
     RTS
 bh_no:
     CLC
+    RTS
+
+bh_x03:                         ; slot X's xVel = the thrown thing's (slot EK) * 0.3
+    STX MT2                     ;   (x 77, >> 8: 8.8, signed; truncated)
+    LDY EK
+    LDA EVXL,Y
+    STA MT0
+    LDA EVXH,Y
+    STA MT1
+    STA ET0                     ; (its sign)
+    BPL bx3_p
+    LDA #0
+    SEC
+    SBC MT0
+    STA MT0
+    LDA #0
+    SBC MT1
+    STA MT1
+bx3_p:
+    LDA #0
+    STA SKQ0
+    STA SKQ1
+    STA MT3
+    LDA #77
+    STA ET1
+    LDX #8
+bx3_l:
+    ASL SKQ0
+    ROL SKQ1
+    ROL MT3
+    ASL ET1
+    BCC bx3_n
+    LDA SKQ0
+    CLC
+    ADC MT0
+    STA SKQ0
+    LDA SKQ1
+    ADC MT1
+    STA SKQ1
+    BCC bx3_n
+    INC MT3
+bx3_n:
+    DEX
+    BNE bx3_l
+    LDA ET0
+    BPL bx3_s
+    LDA #0
+    SEC
+    SBC SKQ1
+    STA SKQ1
+    LDA #0
+    SBC MT3
+    STA MT3
+bx3_s:
+    LDX MT2
+    LDA SKQ1
+    STA EVXL,X
+    LDA MT3
+    STA EVXH,X
     RTS
 
 bh_fast:                        ; A:Y (8.8): carry set if |v| > 2
@@ -4297,6 +4570,13 @@ rk_fly:
 
 ; ---- the jar's and skull's step ----
 jar_step:
+    LDX EK                      ; new this step (made among the steps): from the next
+    LDA ESTAT,X
+    BPL jr_old
+    AND #$7F
+    STA ESTAT,X
+    RTS
+jr_old:
     JSR it_held
     BCC jr_free
     LDX EK                      ; (held: no longer at rest)
@@ -4904,14 +5184,17 @@ jwm_no:
     CLC
     RTS
 
-it_gone:                        ; item slot X gone: its GOFF entry (ECNT) too; not held
-    TXA
+it_gone:                        ; item slot X gone: its GOFF entry (ECNT, unless $FF: no
+    TXA                         ;   entry, made in play) too; not held
     PHA
     LDA ECNT,X
+    CMP #$FF
+    BEQ itg_ne
     JSR it_goff
     LDY #0
     TYA
     STA (PTR3),Y
+itg_ne:
     PLA
     TAX
     LDA #ET_NONE

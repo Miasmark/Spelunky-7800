@@ -527,6 +527,10 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         for n, _ in area.SHOP_SPRITES:
             (ox, oy), (l, r, b, tp) = sinfo[n]["origin"], sinfo[n]["bbox_lrbt"]
             eb.append((l - ox, r - ox, tp - oy, b - oy))   # 24-34: the shopkeeper's
+        assert len(eb) == 35, len(eb)
+        for n in ["sSkeletonLeft", "sSkeletonWalkLeft"]:
+            (ox, oy), (l, r, b, tp) = sinfo[n]["origin"], sinfo[n]["bbox_lrbt"]
+            eb.append((l - ox, r - ox, tp - oy, b - oy))   # 35, 36: the skeleton's
         tab("EBX0", [v[0] & 0xFF for v in eb])
         tab("EBX1", [v[1] & 0xFF for v in eb])
         tab("EBY0", [v[2] & 0xFF for v in eb])
@@ -1027,13 +1031,18 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         b0tab("KGBIT", [1 << _g1k.EQUIP[f][1] for o, f in gifts])
         assert _g1k.EQUIP["hasJetpack"][0] == 0
         b0t.append(f"KG_JETBIT = ${1 << _g1k.EQUIP['hasJetpack'][1]:02X}")
+        krh = [A.sprites.header(k) for k, _ in _ar0.SKEL_KEYS]   # (the skeleton's: G3-7)
+        b0tab("KRGLO", [v[0] for v in krh])
+        b0tab("KRPW", [v[1] for v in krh])
+        b0tab("KRPG", [v[2] for v in krh])
         ksh = A.sprites.header(A.sprites.thing_key["oSpiderHang"])   # (the head's spiders)
         b0t += [f"KSGLO = ${ksh[0] & 0xFF:02X}", f"KSPW = ${ksh[1] & 0xFF:02X}",
                 f"KSPG = ${ksh[2] & 0xFF:02X}"]
         b0t += [ln for ln in message_tables() if ln.startswith("M_K")]
         if game and (ROOT / "src" / "boulder.asm").exists():
             b0src = (b0src + mines_equates(A) + (ROOT / "src" / "boulder.asm").read_text().splitlines()
-                     + (ROOT / "src" / "kali.asm").read_text().splitlines() + b0t)
+                     + (ROOT / "src" / "kali.asm").read_text().splitlines()
+                     + (ROOT / "src" / "skeleton.asm").read_text().splitlines() + b0t)
         b0a = asm.Assembler()
         b0a.sym.update(a.sym)
         b0c = bytes(b0a.assemble(b0src))
@@ -1232,7 +1241,7 @@ def mines_equates(A):
             "GNOFF", "GSOL", "GNSOL", "GNSOLH", "GK_ARROWL", "GK_ARROWR", "GO_ROCK", "GO_JAR",
             "GO_SKULL", "GO_CRATE", "GO_CHEST", "GO_LOCKEDCHEST", "GO_KEY", "GO_FLARECRATE",
             "GO_SHOPKEEPER", "GO_BOMBBAG", "GO_ROPEPILE", "GO_BOMBBOX", "GO_SHOTGUN", "GO_DICE",
-            "GO_TIKI", "GK_SMOOTH", "GK_SACL", "GK_SACR", "GO_KALI")
+            "GO_TIKI", "GK_SMOOTH", "GK_SACL", "GK_SACR", "GO_KALI", "GO_FAKEBONES")
     eq = [ln for ln in gencmp.equates(ROOT / "src" / "gen.asm") if ln.split("=")[0].strip() in want]
     assert len(eq) == len(want)
     vis = [k for k in A.terrain.keys if k not in A.terrain.empty]
@@ -1520,6 +1529,12 @@ def mines_tables(A, R):
         stops here: put the table back (tab) and the ,Y loads in src/mines.asm."""
         assert len(set(v & 0xFF for v in vals)) == 1, f"{name}: no longer one value"
         L.append(f"{name}0 = ${vals[0] & 0xFF:02X}")
+    # the skeleton's frames (G3-7: area.SKEL_KEYS' order; window block $80)
+    import area as _arsk
+    skh = [A.sprites.header(k) for k, _ in _arsk.SKEL_KEYS]
+    tab("SKGLO", [v[0] for v in skh])
+    tab("SKPW", [v[1] for v in skh])
+    tab("SKPG", [v[2] for v in skh])
     # a jar's spider and snake: the level's hanging spider's and snake's looks
     js = [A.sprites.header(A.sprites.thing_key[n]) for n in ("oSpiderHang", "oSnake")]
     tab("JSGLO", [v[0] for v in js])

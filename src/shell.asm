@@ -403,6 +403,8 @@ ss_ent:
     STA BLS
     STA TIKIH
     STA KALIT                 ; (the Kali head: no alarm, no hole; no defile under way)
+    STA FBF                   ; (the fake bones: not looked for yet, none rising)
+    STA FBE
     STA KALIH
     STA KBUSY
     STA BLCOL

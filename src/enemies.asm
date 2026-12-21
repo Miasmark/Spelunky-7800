@@ -20,6 +20,7 @@ ET_GSPH    = 6                ; a giant spider hanging (src/mines.asm, src/mines
 ET_GSP     = 7                ; a giant spider loose (src/mines2.asm)
 ET_SCAR    = 8                ; a scarab (src/mines2.asm)
 ET_SHOP    = 9                ; the shopkeeper (the caveman's body, src/mines.asm; his own: src/shopkeeper.asm)
+ET_SKEL    = 10               ; a skeleton (G3-7: src/mines.asm's skel_step; made by fake bones)
 ET_BOMB    = 16               ; things, not enemies (from here on): a bomb (src/mines.asm)
 ET_EXPL    = 17               ; an explosion (src/mines.asm)
 ET_ROPE    = 18               ; a thrown rope (17 is the explosion, src/mines.asm)
@@ -331,13 +332,13 @@ en_store:
 ; the types' bounds (setCollisionBounds): snake (2,0,14,16), bat (2,2,14,14),
 ; hanging spider (4,0,12,12), spider (1,5,15,16)
 ETBL:
-    .byte 0,2,2,4,1,2,0,2,4,2,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,4,2,2,2,4,2,2,2,4,0,2,4,4,3,2,4,2,2,4,4,2,2,2,2,4,4,2,2,2,2,2,4,2
+    .byte 0,2,2,4,1,2,0,2,4,2,2,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,4,2,2,2,4,2,2,2,4,0,2,4,4,3,2,4,2,2,4,4,2,2,2,2,4,4,2,2,2,2,2,4,2
 ETBT:
     .byte 0,0,2,0,5,0,0,16,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,8,8,6,4,4,0,6,4,0,2,0,0,3,2,8,2,0,0,0,2,4,0,0,2,4,0,0,0,2,8,8,0
 ETBR:
-    .byte 0,14,14,12,15,14,32,30,12,14,0,0,0,0,0,0,8,0,8,8,4,8,15,8,8,8,12,14,14,14,12,14,14,14,12,0,6,12,12,13,14,12,14,14,12,12,14,14,14,14,12,12,14,14,14,14,14,12,30
+    .byte 0,14,14,12,15,14,32,30,12,14,14,0,0,0,0,0,8,0,8,8,4,8,15,8,8,8,12,14,14,14,12,14,14,14,12,0,6,12,12,13,14,12,14,14,12,12,14,14,14,14,12,12,14,14,14,14,14,12,30
 ETBB:
-    .byte 0,16,14,12,16,16,16,32,12,16,0,0,0,0,0,0,8,0,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,0,6,8,12,16,14,16,16,12,8,8,16,12,12,12,10,12,12,12,12,16,16,16,32
+    .byte 0,16,14,12,16,16,16,32,12,16,16,0,0,0,0,0,8,0,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,0,6,8,12,16,14,16,16,12,8,8,16,12,12,12,10,12,12,12,12,16,16,16,32
 ; (the types' activation boxes and oLevel's activation: src/mines2.asm, lv_step)
 
 ; ---- the push blocks an in-view enemy could have near (blk_near's 40 about its middle):
@@ -1620,8 +1621,9 @@ egn_t32:
 ; against the player's sprite's (mirrored by its last draw). Within 12 of the
 ; middle: a stomp (jumping or falling, above y + 8), or the hurt. ----
 EBOXB:
-    .byte 0,0,1,3,4,7,17,18,23,24 ; (the caveman's: 7 on; the giant spider's 17, 18 on;
-                                 ;   the scarab's 23; the shopkeeper's 24 on)
+    .byte 0,0,1,3,4,7,17,18,23,24,35 ; (the caveman's: 7 on; the giant spider's 17, 18
+                                 ;   on; the scarab's 23; the shopkeeper's 24 on; the
+                                 ;   skeleton's 35 (stand), 36 (walk))
 
 en_collide:
     LDA #0                      ; (the player's box: when an enemy is near)
