@@ -2076,12 +2076,12 @@ ttc_any1:
     LDA PST
     CMP #ST_DTH
     BNE tth_sl
-    LDA DTHH
+    LDA ANIMH
     CMP #7
     BCS tth_pm
     CMP #6
     BNE tth_sl
-    LDA DTHL
+    LDA ANIML
     BEQ tth_sl
 tth_pm:
     JSR ecl_pbox

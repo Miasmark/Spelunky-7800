@@ -2385,8 +2385,7 @@ pl_exit:
     STA XVH
     STA YVL
     STA YVH
-    LDA #32
-    STA PEXIT
+    JSR pe_len                ; PEXIT: the exit's animation's steps
     LDA SKCRIME               ; (a thief: thiefLevel - 1)
     AND #$7F
     BEQ pex_t
@@ -2398,6 +2397,7 @@ pex_t:
     JSR th_call
     LDA #27
     JMP b0_call               ; the collected into the money
+
 pe_r:
     RTS
 pe_m16:                       ; A * 16 + 8: A low, X high
@@ -2413,6 +2413,43 @@ pe_m16:                       ; A * 16 + 8: A low, X high
     ASL A
     ASL A
     ORA #8
+    RTS
+
+; ---- the exit's length: sPExit (16 frames at 0.5) starts from the frame the player had
+; (GM8 keeps image_index when the sprite changes). i = image_index before this step's
+; advance (ANIM - image_speed, and back the wrap's frames); the step's advance makes it
+; i + 0.5, and its Animation End comes 31 - floor(2i) steps on. ANIM, IMS: i + 0.5, 0.5
+; (for the log) ----
+pe_len:
+    LDA ANIML
+    SEC
+    SBC IMSL
+    STA MT0
+    LDA ANIMH
+    SBC IMSH
+    CLC
+    ADC AWRAP
+    STA MT1
+    LDA MT0                   ; floor(2i)
+    ASL A
+    LDA MT1
+    ROL A
+    STA MT2
+    LDA #31
+    SEC
+    SBC MT2
+    STA PEXIT
+    LDA MT0
+    CLC
+    ADC #128
+    STA ANIML
+    LDA MT1
+    ADC #0
+    STA ANIMH
+    LDA #128
+    STA IMSL
+    LDA #0
+    STA IMSH
     RTS
 
 ; ---- the shell (bank 2): its entry A ($8000 + A), the bank in; it returns to the

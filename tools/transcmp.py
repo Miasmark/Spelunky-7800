@@ -80,9 +80,7 @@ def main():
     # the cart's player lines less one. The keys stay the cart's: the script from s0)
     # The room's input is the cart's own state at its level's last step (its counters,
     # money, xmoney and times; playercmp checks them against the original's every step):
-    # the room's logic compared alone. (The cart's exit lasts 32 steps; the original's
-    # carries the run's image_index into sPExit, so its room can start sooner: a
-    # difference in the level, not the room. docs/FINDINGS.md G3-9b)
+    # the room's logic compared alone. The exit's length is compared below (G3-9b2).
     last = [ln for ln in (rd / "cart.log").read_text().splitlines()[1:]
             if ln.split() and ln.split()[0].isdigit()][-1]
     st = words(last)
@@ -107,6 +105,19 @@ def main():
                     "-o", str(out)], check=True, capture_output=True)
     tw = [ln.split(None, 1) for ln in out.read_text().splitlines() if ln.strip()]
     print(f"the room from step {s0}: cart {len(cart)} steps, original {len(tw)}")
+    # the exit's animation's length (G3-9b2): the cart's last level step, repeated while
+    # its clock stands still, against the original's sPExit from its first step to the
+    # step its image_index wraps (the Animation End: the room next)
+    cl = [ln.split()[0] for ln in (rd / "cart.log").read_text().splitlines()[1:]
+          if ln.split() and ln.split()[0].isdigit()]
+    clen = cl.count(cl[-1])
+    ex = [(int(p[0]), float(p[7])) for p in (ln.split() for ln in
+          (rd / "twin.log").read_text().splitlines()[1:])
+          if len(p) > 7 and p[0].isdigit() and p[6] == "sPExit"]
+    olen = next((ex[j][0] - ex[0][0] for j in range(1, len(ex)) if ex[j][1] < ex[j - 1][1]),
+                None)
+    print(f"the exit's animation: cart {clen} steps, original {olen}"
+          + ("" if clen == olen else " (DIFFER)"))
     bad = 0
     for k in range(min(len(cart), len(tw))):
         a, b = fields("x " + tw[k][1]), fields("x " + cart[k][1])

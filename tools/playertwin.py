@@ -446,6 +446,10 @@ def main():
                      + " c" + ",".join(f"{getattr(G, n, 0):g}" for n in COUNTERS)  # (G3-9)
                      + f" l{getattr(G, 'xmoney', 0):g},{getattr(G, 'time', 0) / 30:g},"
                      + f"{getattr(G, 'xtime', 0) / 30 - LTIME0:g}"   # (G3-9b: steps)
+                     + (" a-" if spr in ("sPExit", "sDamselExit", "sTunnelExit")  # (G3-9b2:
+                        else f" a{math.floor(i.image_index * 1e4) / 1e4:.4f},{i.image_speed:.4f},"
+                             f"{max(1, R.spr[i.sprite_index]['frames'])}")  #   image_index (cut,
+                                       #   not rounded: 0.1 ten times is 0.9999...), speed, frames
                      + " h" + ";".join(                       # the ghost (G3-8): x, y, status
                          f"{math.floor(o.x)},{math.floor(o.y)},{getattr(o, 'status', 0):g}"
                          for o in every() if o._alive and R.objs[o.object_index]["name"] == "oGhost")

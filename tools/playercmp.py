@@ -45,12 +45,13 @@ def load(path):
         hfield = next((w[1:] for w in v[6:] if w.startswith("h")), "")
         cfield = next((w[1:] for w in v[6:] if w.startswith("c")), "")
         lfield = next((w[1:] for w in v[6:] if w.startswith("l")), "")
+        afield = next((w[1:] for w in v[6:] if w.startswith("a")), "")
         if int(v[0]) in rows and int(v[0]) >= 0:   # (a later level's rows: the step count starts
             continue                             #   again after the exit)
         rows[int(v[0])] = (float(v[1]), float(v[2]), float(v[3]), float(v[4]), int(float(v[5])),
                            blocks, enemies, pfield, mfield, ifield, kfield, qfield, tfield,
                            ofield, dfield, gfield, ufield, rfield, zfield, ffield, nfield,
-                           hfield, cfield, lfield)
+                           hfield, cfield, lfield, afield)
     return rows
 
 
@@ -204,6 +205,35 @@ def main():
     if wdiff:
         print(f"xmoney and times differ on {len(wdiff)} steps; first at step {wdiff[0]}: "
               f"original {t[wdiff[0]][23]} cart {c[wdiff[0]][23]}")
+    # the player's image_index and image_speed (G3-9b2): the frame shown (floor, modulo
+    # the original's sprite's frames, the twin's third value) and the gap, taken around
+    # the sprite's frames (8.8 against floats: 0.1 is 26/256, so the cart drifts about
+    # 0.0015 a step, and a 1-frame sprite's wrap can turn the drift into a whole frame);
+    # outside the exit's animation ("-")
+    def anim(f):
+        if not f or f == "-":
+            return None
+        return [float(v) for v in f.split(",")]
+    afr, agap, an = [], (0, None), 0
+    for s in steps:
+        ta, ca = anim(t[s][24]), anim(c[s][24])
+        if ta is None or ca is None:
+            if (ta is None) != (ca is None) and (t[s][24] or c[s][24]):
+                afr.append(s)
+            continue
+        an += 1
+        nf = int(ta[2]) if len(ta) > 2 else 1
+        if int(ta[0]) % nf != int(ca[0]) % nf:
+            afr.append(s)
+        g = abs(ta[0] - ca[0]) % nf
+        g = min(g, nf - g)
+        if g > agap[0]:
+            agap = (g, s)
+    if an or afr:
+        s0 = afr[0] if afr else agap[1]
+        print(f"image_index: the frame differs on {len(afr)} of {an} steps; the largest gap "
+              f"{agap[0]:.3f} (step {agap[1]})"
+              + (f"; first at step {s0}: original {t[s0][24]} cart {c[s0][24]}" if afr else ""))
     # the ghost (G3-8): shown when there is one
     hdiff = [s for s in steps if t[s][21] != c[s][21]]
     hseen = sum(1 for s in steps if t[s][21] or c[s][21])

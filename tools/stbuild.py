@@ -462,8 +462,12 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                    "sCrawlLeft", "sLookLeft", "sJumpLeft", "sFallLeft", "sHangLeft",
                    "sPushLeft", "sClimbUp", "sDuckToHangL", "sStunL", "sDieL",
                    # (SP_ATTACK, 19, follows the five death sprites below)
-                   "sDieLBounce", "sDieLFall", "sDieLL", "sDieLR", "sAttackLeft"]
+                   "sDieLBounce", "sDieLFall", "sDieLL", "sDieLR", "sAttackLeft",
+                   "sClimbUp2"]               # (SP_CLIMBR, 20: a rope)
         sinfo = R.idx["sprite_info"]
+        # PNFR in src/player.asm: the frames of each (GM8's wrap of image_index)
+        assert [sinfo[n]["frames"] for n in spnames] == [
+            1, 7, 6, 6, 1, 10, 1, 1, 1, 1, 7, 6, 9, 5, 1, 1, 1, 1, 1, 11, 12], "PNFR"
         boxes = []
         for n in spnames:
             (ox, oy), (l, r, b, tp) = sinfo[n]["origin"], sinfo[n]["bbox_lrbt"]

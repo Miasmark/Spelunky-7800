@@ -398,6 +398,12 @@ ss_ent:
     STA RUNK
     STA INVINC
     STA BLINK
+    STA ANIML                 ; (image_index 0, image_speed 1: a new instance's)
+    STA ANIMH
+    STA IMSL
+    LDA #1
+    STA IMSH
+    LDA #0
     STA STUNNED
     STA DEAD
     STA PFIRE                 ; (firing 0)

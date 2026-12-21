@@ -2277,6 +2277,79 @@ GAME.md "G2" has the steps. What was learned on the way:
   step's "not on the ground" rule spends the trigger without arming anything, so an idol
   knocked off its shelf (a blast) is then safe to take, as in the original.
 
+## G3-9b2: the player's image_index, and the exit's length from it (2026-12-21)
+
+- **What the original keeps:** one image_index and one image_speed for the player, in
+  every state. image_speed is set only in some states and kept in the rest; GM8 adds it
+  to image_index after the end step, whatever the sprite. The writes, all of them for the
+  Mines' player:
+  - characterStepEvent lines 1011-1031: running or looking up, |xVel| * 0.1 + 0.1;
+    climbing, the speed * 0.4; |xVel| >= 4, 1 (in any state); whipping, 1; the ledge-flip,
+    image_index 0 and 0.8; then at most 1;
+  - lines 706 and 726: ducking, 0.8 (both of its branches without downToRun);
+  - characterSprite: teetering (sWhoaLeft), 0.6;
+  - oPlayer1 line 518: stunned (sStunL with stunTimer > 0), 0.4;
+  - line 1453: the attack, 0.6 and image_index 0;
+  - lines 1005 and 1143: the exit, sPExit and 0.5, image_index kept;
+  - a new level's player: image_index 0, image_speed 1 (GM8's default: neither create
+    event sets it);
+  - scrUseItem's machete (1) and mattock (0.2) attacks: not ported (the cart has no
+    attack with them yet).
+- **GM8's wrap takes the sprite's frames off once:** past image_number, image_index loses
+  image_number and fires Animation End; it is not taken modulo. An index carried from a
+  longer sprite can stay past a shorter one's end: running at 5.9 then jumping (1 frame)
+  gives 5.2, then 4.5, and so on. The cart does the same (pl_wrap, by the step's last
+  sprite).
+- **The rope's climb is its own sprite:** sClimbUp2 (sClimbUp3 with down) has 12 frames,
+  not the ladder's 6, and its box is 2 pixels higher (y -10..7, origin 8,16). The cart
+  now has SP_CLIMBR (20) when a rope is at the player's x, y (collision_point), with that
+  box for instance_place, drawn with the ladder's frames.
+- **The exit's length:** sPExit has 16 frames at 0.5, starting from the frame carried
+  over. With i the index before the exit step's advance, the step makes it i + 0.5 and
+  the Animation End comes 31 - floor(2i) steps on. dmexa: i = 4.31, 23 steps (the cart
+  waited 32, one too many even from frame 0). pe_len takes i as ANIM - image_speed plus
+  what the step's wrap took (AWRAP).
+- **The cart's changes** (RAM: IMS in the old DTHL/DTHH, $1F06,
+  AWRAP $215C):
+  - ANIM is image_index in every state; the ledge-flip uses it instead of DTH (and the
+    arrow traps' "past frame 6" test reads it);
+  - the advance stays at line 1011's place (pl_adv; the stunned and dead steps and the
+    flip add it where the engine would), the wrap at the step's end;
+  - 0.1 was 26/256 (0.1016), which drifted 0.006 a step while running: now
+    (|xVel| + 1) * 205 / 2048, plus 3/8 to round (with 4/8, 0.4 came to 103/256: 205 is
+    a hair over 204.8). Each speed is then the nearest 1/256: 0.1 26, 0.16 41, 0.28 72,
+    0.4 102; 0.8 is 205/256, the stun's 0.4 102.
+- **A bug the field showed: the attack while dead or stunned.** oPlayer1 line 1223 skips
+  every item action, the attack included, while dead or stunned. The cart took the
+  press (sprite, image_index 0, speed 0.6, whipping) and only then stopped the whip, so
+  nothing showed but the image: gspwhip's dead player kept 7.6 at speed 1 in the
+  original (sDieLFall: 7.6 + 1 - 1 each step) and restarted at 0.6 on the cart. pl_attack
+  now returns first when dead or stunned.
+- **What stays (8.8):** the drift is about 0.0015 a step at worst. A 1-frame sprite
+  (standing, jumping, falling) wraps at 1.0, so a drift there can wrap a step sooner and
+  leave the run's frame one behind until the next wrap catches it: the battery's default
+  run, 0.07 ahead after 70 steps, then a frame behind from step 105. blastpush stood 150
+  steps at 0.1 and was 0.23 ahead when it ran. Only the frame drawn and, rarely, the
+  exit's length by a step can follow from it: the whip, the ledge-flip and the arrow
+  traps' flip test start from image_index 0.
+- **The check's own traps:** the twin printed 0.1 added ten times (0.99999...) as 1.0000;
+  it now cuts the index, not rounds it, and gives the sprite's frames, so the frame is
+  compared modulo them and the gap is taken around them. The battery kept each run's
+  first 5 lines, and the new line pushed batlr's items line out: 6 now.
+- **Checks:** the logs' a field (image_index, image_speed, the twin's frames; "-" during
+  the exit) compared by playercmp: the frame shown and the largest gap. transcmp compares the
+  exit's length (the cart's repeated last step against the twin's sPExit until its index
+  wraps). dmexa and g3_room: the frame matches every step (the largest gap 0.04), the exit
+  23 steps on both, the room's 233 steps equal.
+- **The full regression** (build/harness/fullreg_g3_9b2b.txt): every other comparison
+  as G3-9b's (the rope run's log one step shorter: MAME's fixed frames, the code a little
+  slower). The frame matches on every step in 157 of 177 runs; the other 20 differ on 1
+  to 21 steps, all drift at a frame's edge: dseven (the original's ten 0.1s are
+  0.99999..., under 1; the cart's 26/256 wraps a step sooner, then runs a frame behind),
+  blastpush and brick (150 steps standing at 0.1), spwalk (0.3984 against 0.4 into the
+  stun). The exit: 23 steps on both in g3_room and g3_roomx.
+- **Room**: fixed $C000-$FAF2 (+221 bytes), bank 0 9,061.
+
 ## G3-9b: the transition room's screen and clock (2026-12-21)
 
 Patch build/harness/patch_g3_9b.py and src/transition.asm (bank 0, entry 84). Step plan:
@@ -2329,13 +2402,14 @@ build/team/g3/w4plan.md (step 1 of 3; the icons and the room's art and actors fo
     game's steps, the level's steps).
   - The twin called scrClearGlobals at the exit's end: `global.testLevel != ""` is true
     for an undefined global. playertwin sets it to "".
-- **A difference found, not yet fixed: the exit's length.** GM8 keeps image_index when the
+- **A difference found (fixed in G3-9b2, above): the exit's length.** GM8 keeps image_index when the
   sprite changes, so sPExit (16 frames at 0.5) starts at the run's frame: dmexa's player
   enters it at 4.81 and the room starts after step 64, not 73. The cart waits a fixed 32
   steps. It moves the room's start, the TIME shown and noDarkLevel's seconds. Fixing it
   needs the player's image_index tracked in every state (the cart's ANIM follows only
   running, looking and climbing). Until then transcmp feeds the original's room the
-  cart's own level-end state, so the room's logic is compared alone.
+  cart's own level-end state, so the room's logic is compared alone. (Correction: 4.81
+  is the index after the exit step's advance; the frame carried over is 4.31.)
 - **Room**: bank 0 9,057 bytes (the room 1,408), fixed $C000-$FA15, bank 2 13,585,
   bank 3 15,328.
 - **The full regression** (build/harness/fullreg_g3_9b.txt, with the two room runs

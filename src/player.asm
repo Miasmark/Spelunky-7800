@@ -37,8 +37,9 @@ CLAD       = $1F02            ; colLadder
 CPB        = $1F03            ; colPlatBot
 CPL        = $1F04            ; colPlat
 GRAVF      = $1F05            ; grav: 1, or 0 while hanging and flipping
-DTHL       = $1F06            ; the ledge-flip's animation, 8.8 frames
-DTHH       = $1F07
+IMSL       = $1F06            ; image_speed (8.8, at most 1: kept from step to step, as the
+IMSH       = $1F07            ;   original's; image_index is ANIM, in every state)
+AWRAP      = $215C            ; the frames the last wrap took off ANIM (0: none; pe_len)
 XPRL       = $1F08            ; xPrev, yPrev (line 60)
 XPRH       = $1F09
 YPRL       = $1F0A
@@ -92,6 +93,7 @@ SP_DIEF    = 16
 SP_DIELL   = 17
 SP_DIELR   = 18
 SP_ATTACK  = 19               ; sAttackLeft: whipping (its 11 frames from ANIM)
+SP_CLIMBR  = 20               ; sClimbUp2: climbing a rope (12 frames; its box 2 higher)
 WHIP       = $4E1A            ; whipping (oPlayer1)
 RUNH       = $4E1B            ; runHeld (to 255)
 RUNK       = $4E1C            ; runKey
@@ -166,6 +168,7 @@ ps_t1:
     LDA #ST_STAND
     STA PST
 ps_still:
+    JSR pl_adv                ; (the step's advance: the engine is skipped)
     LDA #0                    ; lines 602-658: the bounces (bank 0's pl_still)
     JSR b0_call
     JMP pl_after
@@ -206,7 +209,35 @@ pa_nohaz:
     JSR pl_hurtspr              ; lines 2010-2079: the stun's and death's sprites
     JSR AREA_SPKD               ; line 2083: dead on spikes
     JSR pl_died                 ; line 2124: no life left
+    JSR pl_wrap                 ; GM8's wrap of image_index, by the step's last sprite
     JMP pl_count                ; line 2201: invincibility and blink
+
+; ---- GM8's advance: image_index += image_speed ----
+pl_adv:
+    LDA ANIML
+    CLC
+    ADC IMSL
+    STA ANIML
+    LDA ANIMH
+    ADC IMSH
+    STA ANIMH
+    RTS
+
+; ---- GM8's wrap: image_index past the sprite's frames loses them, once (an index left
+; over from a longer sprite can stay past a shorter one's end). AWRAP: what it took ----
+pl_wrap:
+    LDX PSPR
+    LDA #0
+    STA AWRAP
+    LDA ANIMH
+    CMP PNFR,X
+    BCC pwr_r
+    SBC PNFR,X
+    STA ANIMH
+    LDA PNFR,X
+    STA AWRAP
+pwr_r:
+    RTS
 ps_engine:
     LDA #10                    ;@PROF
     STA MARK                  ;@PROF
@@ -1053,6 +1084,10 @@ ps_fd1:
     STA XVL
     STA XVH
 ps_fd2:
+    LDA #205                    ; (lines 706, 726: image_speed 0.8)
+    STA IMSL
+    LDA #0
+    STA IMSH
     LDA #51
     STA XFRIC
     LDA #3
@@ -1241,32 +1276,19 @@ ps_y1:
 
     JSR pl_sprite               ; characterSprite (line 1004)
 
-; ---- the animation (lines 1011-1029) ----
+; ---- the animation (lines 1011-1031): image_speed by the state (kept otherwise: the
+; duck's 0.8, teetering's 0.6, the stun's 0.4 are set earlier), then this step's
+; advance. GM8's comes after the end step; nothing reads image_index in between but
+; the whip's tests (pl_whips, which allow for it). The wrap is at the step's end ----
     LDA #27                    ;@PROF
     STA MARK                  ;@PROF
-    LDA WHIP                    ; whipping: image_speed 1, whatever the state
-    BEQ ps_anw
-    LDA #0
-    STA MT0
-    LDA #1
-    STA MT1
-    JMP ps_aadd
-ps_anw:
     LDA PST
     CMP #ST_RUN
     BEQ ps_arun
     CMP #ST_LOOK
     BEQ ps_arun
     CMP #ST_CLIMB
-    BEQ ps_aclimb
-    CMP #ST_DTH
-    BNE ps_adone
-    LDA #205                    ; the flip starts: frame 0, 0.8 a step (then +0.8 now)
-    STA DTHL
-    LDA #0
-    STA DTHH
-    JMP ps_adone
-ps_aclimb:
+    BNE ps_a4
     LDA YVL                     ; climbing: |yVel| * 0.4 (xVel is 0 on a ladder)
     STA MT0
     LDA YVH
@@ -1274,25 +1296,61 @@ ps_aclimb:
     JSR abs_mt
     LDA #102
     JSR mul88
-    JMP ps_aadd
+    JMP ps_aset
 ps_arun:
-    JSR abs_xv                  ; MT = |xVel|
-    LDA #26
-    JSR mul88
+    JSR abs_xv                  ; running, looking up: |xVel| * 0.1 + 0.1, as
+    INC MT1                     ;   (|xVel| + 1) * 205 / 2048, + 3/8 to round (205 is
+    LDA #205                    ;   a hair over 204.8: 0.4 comes to 102/256). (0.1 as
+    JSR mul88                   ;   26/256 drifted 0.006 a step)
     LDA MT0
     CLC
-    ADC #26
+    ADC #3
     STA MT0
-    BCC ps_aadd
+    BCC ps_ar1
     INC MT1
-ps_aadd:
-    LDA ANIML
-    CLC
-    ADC MT0
+ps_ar1:
+    LSR MT1
+    ROR MT0
+    LSR MT1
+    ROR MT0
+    LSR MT1
+    ROR MT0
+ps_aset:
+    LDA MT0
+    STA IMSL
+    LDA MT1
+    STA IMSH
+ps_a4:
+    JSR abs_xv                  ; |xVel| >= 4, or whipping: 1
+    LDA MT1
+    CMP #4
+    BCS ps_a1
+    LDA WHIP
+    BEQ ps_a5
+ps_a1:
+    LDA #0
+    STA IMSL
+    LDA #1
+    STA IMSH
+ps_a5:
+    LDA PST                     ; the ledge-flip: frame 0, 0.8 a step
+    CMP #ST_DTH
+    BNE ps_a6
+    LDA #0
     STA ANIML
-    LDA ANIMH
-    ADC MT1
     STA ANIMH
+    STA IMSH
+    LDA #205
+    STA IMSL
+ps_a6:
+    LDA IMSH                    ; at most 1
+    BEQ ps_aadd
+    LDA #0
+    STA IMSL
+    LDA #1
+    STA IMSH
+ps_aadd:
+    JSR pl_adv
 ps_adone:
     LDA PST1                    ; statePrevPrev, statePrev
     STA PST2
@@ -1314,6 +1372,10 @@ sp_go:
     LDY #9
     JSR pt_solid
     BNE sp_st
+    LDA #154                    ; (image_speed 0.6)
+    STA IMSL
+    LDA #0
+    STA IMSH
     LDA #SP_WHOA
     JMP sp_set
 sp_st:
@@ -1386,7 +1448,18 @@ sp_cl:
     LDA PST
     CMP #ST_CLIMB
     BNE sp_dth
+    LDA RCNT                    ; on a rope (a rope at x, y): sClimbUp2 (sClimbUp3 with
+    BEQ sp_lad                  ;   down: the same frames and box), else sClimbUp
+    LDA #0
+    TAY
+    JSR pt_set
+    JSR rb_point
+    JSR rope_box
+    LDA #SP_CLIMBR
+    BCS sp_cset
+sp_lad:
     LDA #SP_CLIMB
+sp_cset:
     STA PSPR
     RTS
 sp_dth:
@@ -1413,13 +1486,8 @@ xu_no:
     STA MARK                  ;@PROF
 ; places the player hanging from the ledge below, facing back, or on a ladder there ----
 flip_anim:
-    LDA DTHL                    ; 0.8 a frame; 9 frames
-    CLC
-    ADC #205
-    STA DTHL
-    LDA DTHH
-    ADC #0
-    STA DTHH
+    JSR pl_adv                  ; 0.8 a frame; 9 frames
+    LDA ANIMH
     CMP #9
     BCS fa_end
     RTS
@@ -2861,6 +2929,9 @@ pf_done:
 ; step's advance), whipping. Stunned or dead (line 2019): whipping stops. Then the
 ; step's Animation End (other 7): past frame 11, whipping stops ----
 pl_attack:
+    LDA STUNNED                 ; (line 1223: dead or stunned, no attack; only the
+    ORA DEAD                    ;   image showed it, G3-9b2)
+    BNE pk_end
     LDA KPRS
     AND #K_A
     BEQ pk_end
@@ -2876,8 +2947,10 @@ pl_attack:
     BEQ pk_end
     LDA #154                    ; image_index 0, + image_speed 0.6
     STA ANIML
+    STA IMSL
     LDA #0
     STA ANIMH
+    STA IMSH
     LDA #SP_ATTACK
     STA PSPR
     LDA #1
@@ -3306,6 +3379,10 @@ pl_active:
     LDA STUNT
     BEQ pa_s1
     DEC STUNT
+    LDA #102                    ; (line 518: image_speed 0.4)
+    STA IMSL
+    LDA #0
+    STA IMSH
 pa_s1:
     LDA STUNT
     BNE pa_fall
@@ -3715,5 +3792,7 @@ pl_flags:
 ps_cdone:
     RTS
 
-SPFRAME:                        ; SP_* -> the first frame drawn for it
-    .byte 0,0,2,2,1,1,10,8,9,11,0,12,1,18,19,20,21,22,23,24
+SPFRAME:                        ; SP_* -> the first frame drawn for it (a rope's climb
+    .byte 0,0,2,2,1,1,10,8,9,11,0,12,1,18,19,20,21,22,23,24,12   ;   draws the ladder's)
+PNFR:                           ; SP_* -> its sprite's frames (GM8's wrap; checked by
+    .byte 1,7,6,6,1,10,1,1,1,1,7,6,9,5,1,1,1,1,1,11,12            ;   tools/stbuild.py)

@@ -346,6 +346,14 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   pf = pf .. string.format(" l%d,%d,%d", bcd(0x2159),
     mem:read_u8(0x2157) * 2000 + mem:read_u8(0x2155) + 256 * mem:read_u8(0x2156),
     mem:read_u8(0x2158) * 2000 + mem:read_u8(0x4E02) + 256 * mem:read_u8(0x4E03))
+  -- a: the player's image_index (ANIM $FB-$FC) and image_speed (IMS $1F06-$1F07); "-"
+  -- while leaving (PEXIT $4E05; the original's sPExit), G3-9b2
+  if mem:read_u8(0x4E05) ~= 0 then
+    pf = pf .. " a-"
+  else
+    pf = pf .. string.format(" a%.4f,%.4f", (mem:read_u8(0xFB) + 256 * mem:read_u8(0xFC)) / 256,
+      (mem:read_u8(0x1F06) + 256 * mem:read_u8(0x1F07)) / 256)
+  end
   -- n: every live ported enemy (types 1-9), sorted (enemies made in play too; G3-6)
   local nl = {}
   for k = 0, mem:read_u8(0x1FC0) - 1 do
