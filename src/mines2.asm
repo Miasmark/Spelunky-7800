@@ -33,6 +33,12 @@
     JMP pl_burnf                ; 78: burning's flame (AREA_PBURN)
     JMP bomb_blow               ; 81: a bomb goes (bank 1's bomb_alarms)
     JMP ex_player               ; 84: the player in an explosion (AREA_BLAST)
+    JMP bl_make                 ; 87: the tiki's alarm 0: the boulder (bank 1's en_alarms)
+    JMP bl_ms                   ; 90: the moving solids' move (the main loop)
+    JMP bl_step                 ; 93: the boulder's step (bank 1's mn_step: slot EK)
+    JMP bl_col                  ; 96: its collision with solids (the main loop)
+    JMP bl_draw                 ; 99: drawn (en_draw: slot EK)
+    JMP bl_hole                 ; 102: the tiki head's hole drawn (en_draw's end)
 
 ; ==========================================================================
 ; The giant spider: hanging (oGiantSpiderHang, type 6: hp 10), loose (oGiantSpider,
@@ -3670,6 +3676,8 @@ lva_one:
     BEQ lva_ex                  ;   oExplosion and the ropes every step)
     CPY #ET_ROPE
     BEQ lva_ex
+    CPY #ET_BOULDER             ; (oLevel activates the boulder every step)
+    BEQ lva_ex
     CPY #ET_DAMSEL              ; a skull, a jar or the damsel on the level's first step:
     BEQ lva_s0                  ;   active wherever it is
     CPY #ET_SKULL
@@ -4527,13 +4535,13 @@ nbe_cn:
 ; the types' activation boxes (the sprite each moves with most: tools' build/harness/
 ; actbox.py): left, top, right and bottom (exclusive) from the slot's x, y
 ETAX:
-    .byte 0,0,3,0,0,0,1,1,1,2,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1,2,0,2,2,1,2,1,2,0,0,3,3,1,2,1,1,0,1,2,2,0,2,3,2
+    .byte 0,0,3,0,0,0,1,1,1,2,0,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1,2,0,2,2,1,2,1,2,0,0,3,3,1,2,1,1,0,1,2,2,0,2,3,2,0
 ETAY:
-    .byte 0,3,0,0,5,0,0,0,2,1,0,0,0,0,0,0,1,2,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5,0,0,2,1,0,3,1,1,1,4,0,1,2,0,0,0,4,2,0,0,1,2,6,1
+    .byte 0,3,0,0,5,0,0,0,2,1,0,0,0,0,0,0,1,2,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5,0,0,2,1,0,3,1,1,1,4,0,1,2,0,0,0,4,2,0,0,1,2,6,1,0
 ETAR:
-    .byte 0,16,14,16,16,16,31,31,14,14,0,0,0,0,0,0,8,48,8,8,4,8,16,8,8,8,13,15,14,15,14,14,14,15,14,16,6,15,15,14,15,13,16,16,16,12,15,14,15,15,16,13,14,15,16,15,15,14
+    .byte 0,16,14,16,16,16,31,31,14,14,0,0,0,0,0,0,8,48,8,8,4,8,16,8,8,8,13,15,14,15,14,14,14,15,14,16,6,15,15,14,15,13,16,16,16,12,15,14,15,15,16,13,14,15,16,15,15,14,32
 ETAB:
-    .byte 0,16,12,10,16,16,16,32,13,16,0,0,0,0,0,0,8,46,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,16,6,8,12,16,16,16,16,12,7,7,16,12,12,12,9,13,12,12,12,16,16,16
+    .byte 0,16,12,10,16,16,16,32,13,16,0,0,0,0,0,0,8,46,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,16,6,8,12,16,16,16,16,12,7,7,16,12,12,12,9,13,12,12,12,16,16,16,32
 
 ; ---- the arrow traps' boxes and traps (src/mines.asm's tables) against the region: TTF
 ; bit 3 the trap's cell outside it, bit 4 the box (x0 .. x1 inclusive, rows y+1 .. y+14)
@@ -5638,6 +5646,11 @@ exg_y:
     AND #31
     CMP #GK_PUSH
     BEQ exg_n
+    LDA BLCOL                   ; (the boulder's collision: its own rule)
+    BEQ exg_xs
+    JSR bl_one
+    JMP exg_n
+exg_xs:
     JSR ex_solid
 exg_n:
     LDA EXSL
@@ -6580,3 +6593,810 @@ ex_one_box:                     ; slot EK's box into EXA0..EYA1
 ; (from the fixed bank: only this bank calls it)
 ; ---- rand(1, n) == 1, from the slot's stream: carry CLEAR if s < A:Y = ceil(65536 / n)
 ; (the snake's 1 in 100: 656; the spider's 1 in 4: 16384) ----
+
+; ==========================================================================
+; The boulder (G3; oBoulder, an oMovingSolid): slot type 58, its slot x, y the boulder's
+; less 16 (origin 16, 16). Its speeds signed 8.16 as the scarab's: xVel EVXH.EVXL.ECYL,
+; yVel EVYH.EVYL.ECYH (scr_steps: n = round(65536 / F)). ESPR bounced; EFACE its look (0
+; sBoulder, 1 sBoulderRotateR, 2 sBoulderRotateL); EANL/EANH its image_index (8.8, the
+; frames 0-3: RotateL is RotateR backwards, sBoulder RotateR's frame 0). BLS its slot + 1.
+; ==========================================================================
+BL_RIGHT   = 1
+BLT        = $4F1F            ; (a temporary: SCK, the scarab's; never at once)
+BL_LEFT    = 2
+
+; ---- the tiki's alarm 0 (oGiantTikiHead): sGTHHole, an oBoulder at its x, y, sndThump --
+bl_make:
+    LDA #1
+    STA TIKIH
+    LDA #SN_THUMP
+    JSR sfx_req
+    LDA EK                      ; (kept: the alarm phase's)
+    PHA
+    JSR en_new
+    BCS blk_r
+    LDA #ET_BOULDER
+    STA ETYP,X
+    STX EK
+    TXA
+    CLC
+    ADC #1
+    STA BLS
+    LDA #1
+    STA EACT,X
+    LDA #0
+    STA ECNT,X                  ; (not an item: ex_guns skips it)
+    STA ECYL,X
+    STA ECYH,X
+    LDA #$FF
+    STA ESTRT,X
+    JSR bl_tiki                 ; the tiki's x, y less 16
+    LDX EK
+    LDA MT0
+    STA EXL,X
+    LDA MT1
+    STA EXH,X
+    LDA MT2
+    STA EYL,X
+    LDA MT3
+    STA EYH,X
+blk_r:
+    PLA
+    STA EK
+    RTS
+
+bl_tiki:                        ; MT0/MT1, MT2/MT3: the tiki's x - 16, y - 16 (its GOFF
+    LDA TIKIE                   ;   entry TIKIE: 16 cx + dx, 16 cy + dy)
+    STA MT0
+    LDA #0
+    STA MT1
+    ASL MT0                     ; 6 e: 2 e + 4 e
+    ROL MT1
+    LDA MT0
+    STA MT2
+    LDA MT1
+    STA MT3
+    ASL MT0
+    ROL MT1
+    LDA MT0
+    CLC
+    ADC MT2
+    STA MT0
+    LDA MT1
+    ADC MT3
+    STA MT1
+    LDA MT0
+    CLC
+    ADC #<GOFF
+    STA PTR
+    LDA MT1
+    ADC #>GOFF
+    STA PTR+1
+    LDY #2
+    LDA (PTR),Y
+    JSR blt_m16
+    STA MT0
+    STY MT1
+    LDY #4
+    LDA (PTR),Y
+    JSR blt_add
+    STA MT0
+    STY MT1
+    LDY #3
+    LDA (PTR),Y
+    JSR blt_m16
+    STA MT2
+    STY MT3
+    LDY #5
+    LDA (PTR),Y
+    JSR blt_add2
+    STA MT2
+    STY MT3
+    RTS
+blt_m16:                        ; A * 16 - 16: A low, Y high
+    SEC
+    SBC #1
+    LDY #0
+    STY BLT
+    ASL A
+    ROL BLT
+    ASL A
+    ROL BLT
+    ASL A
+    ROL BLT
+    ASL A
+    ROL BLT
+    LDY BLT
+    RTS
+blt_add:                        ; MT0/MT1 + A (signed): A low, Y high
+    LDX #0
+    CMP #$80
+    BCC bla_p
+    DEX
+bla_p:
+    CLC
+    ADC MT0
+    PHA
+    TXA
+    ADC MT1
+    TAY
+    PLA
+    RTS
+blt_add2:                       ; (MT2/MT3 + A, signed: A low, Y high)
+    LDX #0
+    CMP #$80
+    BCC bla2_p
+    DEX
+bla2_p:
+    CLC
+    ADC MT2
+    PHA
+    TXA
+    ADC MT3
+    TAY
+    PLA
+    RTS
+
+; ---- gameStepEvent's moving solids (before the player's step): this step's pixels from
+; xVel, yVel and the time this step will have (TIMEL + 1: pl_step counts it), kept for
+; its moveTo; the boulder moved by them, no solid tested (the player near: G3-4) ----
+bl_ms:
+    LDA EK
+    PHA
+    LDX BLS
+    DEX
+    STX EK
+    INC TIMEL
+    BNE blms_t
+    INC TIMEH
+blms_t:
+    JSR en_load
+    JSR scr_ldx
+    JSR scr_steps
+    LDA MVN
+    STA BLMX
+    JSR scr_ldy
+    JSR scr_steps
+    LDA MVN
+    STA BLMY
+    LDA TIMEL
+    BNE blms_u
+    DEC TIMEH
+blms_u:
+    DEC TIMEL
+    LDX EK                      ; x += xVelInteger
+    LDA EVXH,X
+    BMI blms_xl
+    LDA EXCL
+    CLC
+    ADC BLMX
+    STA EXCL
+    BCC blms_y
+    INC EXCH
+    BNE blms_y
+blms_xl:
+    LDA EXCL
+    SEC
+    SBC BLMX
+    STA EXCL
+    BCS blms_y
+    DEC EXCH
+blms_y:
+    LDA EVYH,X                  ; y += yVelInteger
+    BMI blms_yu
+    LDA EYCL
+    CLC
+    ADC BLMY
+    STA EYCL
+    BCC blms_s
+    INC EYCH
+    BNE blms_s
+blms_yu:
+    LDA EYCL
+    SEC
+    SBC BLMY
+    STA EYCL
+    BCS blms_s
+    DEC EYCH
+blms_s:
+    JSR en_store
+    PLA
+    STA EK
+    RTS
+
+; ---- its step (oBoulder's step) ----
+bl_step:
+    LDA BLMX                    ; moveTo(xVel, yVel): this step's pixels, against solids
+    STA MVN
+    BEQ bls_y
+    LDX EK
+    LDA EVXH,X
+    BMI bls_l
+bls_r:
+    LDA EBT
+    CLC
+    ADC #5
+    STA ET0
+    LDA EBR
+    JSR eline_v
+    BNE bls_y
+    INC EXCL
+    BNE bls_r1
+    INC EXCH
+bls_r1:
+    DEC MVN
+    BNE bls_r
+    BEQ bls_y
+bls_l:
+    LDA EBT
+    CLC
+    ADC #5
+    STA ET0
+    LDA EBL
+    SEC
+    SBC #1
+    JSR eline_v
+    BNE bls_y
+    LDA EXCL
+    BNE bls_l1
+    DEC EXCH
+bls_l1:
+    DEC EXCL
+    DEC MVN
+    BNE bls_l
+bls_y:
+    LDA BLMY
+    STA MVN
+    BEQ bls_g
+    LDX EK
+    LDA EVYH,X
+    BMI bls_u
+bls_d:
+    JSR ecol_bot
+    BNE bls_g
+    INC EYCL
+    BNE bls_d1
+    INC EYCH
+bls_d1:
+    DEC MVN
+    BNE bls_d
+    BEQ bls_g
+bls_u:
+    JSR ecol_top
+    BNE bls_g
+    LDA EYCL
+    BNE bls_u1
+    DEC EYCH
+bls_u1:
+    DEC EYCL
+    DEC MVN
+    BNE bls_u
+bls_g:
+    LDX EK                      ; yVel < 8: + 0.6 ($9999: the doubles' pixels from rest)
+    LDA EVYH,X
+    BMI bls_ga
+    CMP #8
+    BCS bls_e
+bls_ga:
+    LDA ECYH,X
+    CLC
+    ADC #$99
+    STA ECYH,X
+    LDA EVYL,X
+    ADC #$99
+    STA EVYL,X
+    LDA EVYH,X
+    ADC #0
+    STA EVYH,X
+bls_e:
+    LDA EVXH,X                  ; the room's edges: x - 17 <= 16 moving left (slot x <= 17)
+    BPL bls_er                  ;   x + 1, xVel reversed; x + 17 >= 656 moving right
+    LDA EXCH                    ;   (slot x >= 623): x - 1, reversed
+    BNE bls_t
+    LDA EXCL
+    CMP #18
+    BCS bls_t
+    INC EXCL
+    BNE bls_rev
+bls_er:
+    LDA EVXH,X
+    ORA EVXL,X
+    ORA ECYL,X
+    BEQ bls_t
+    LDA EXCL
+    CMP #<623
+    LDA EXCH
+    SBC #>623
+    BCC bls_t
+    LDA EXCL
+    BNE bls_er1
+    DEC EXCH
+bls_er1:
+    DEC EXCL
+bls_rev:
+    JSR scr_ldx
+    JSR scr_neg
+    JSR scr_stx
+bls_t:
+    JSR ecol_top                ; a ceiling, rising: yVel * -0.8
+    BEQ bls_b
+    LDX EK
+    LDA EVYH,X
+    BPL bls_b
+    JSR scr_ldy
+    LDA #$CD                    ; (0.8: 52429)
+    LDY #$CC
+    JSR bl_mul
+    JSR scr_neg
+    JSR scr_sty
+bls_b:
+    JSR ecol_bot                ; on the ground
+    BNE bls_bg
+    JMP bls_side
+bls_bg:
+    LDX EK                      ; yVel > 3: * -0.3; else 0
+    LDA EVYH,X
+    BMI bls_b0
+    CMP #3
+    BCC bls_b0
+    BNE bls_b3
+    LDA EVYL,X
+    ORA ECYH,X
+    BEQ bls_b0
+bls_b3:
+    JSR scr_ldy
+    LDA #$CD                    ; (0.3: 19661)
+    LDY #$4C
+    JSR bl_mul
+    JSR scr_neg
+    JSR scr_sty
+    JMP bls_fr
+bls_b0:
+    LDA #0
+    STA EVYH,X
+    STA EVYL,X
+    STA ECYH,X
+bls_fr:
+    LDX EK                      ; xVel * 0.99 (64881)
+    LDA EVXH,X
+    ORA EVXL,X
+    ORA ECYL,X
+    BEQ bls_fz
+    JSR scr_ldx
+    LDA #$71
+    LDY #$FD
+    JSR bl_mul
+    JSR scr_stx
+    LDX EK
+bls_fz:
+    LDA ESPR,X                  ; not bounced and xVel 0: 4.5 toward the player, bounced
+    BNE bls_h
+    LDA EVXH,X
+    ORA EVXL,X
+    ORA ECYL,X
+    BNE bls_h
+    LDA #1
+    STA ESPR,X
+    LDA #0
+    STA ECYL,X
+    LDA #$80
+    STA EVXL,X
+    LDA #4
+    STA EVXH,X
+    LDA PXL                     ; (oPlayer1.x < x: -4.5; x the slot + 16)
+    SEC
+    SBC #16
+    STA MT0
+    LDA PXH
+    SBC #0
+    STA MT1
+    LDA MT0
+    CMP EXCL
+    LDA MT1
+    SBC EXCH
+    BCS bls_h
+    JSR scr_ldx
+    JSR scr_neg
+    JSR scr_stx
+bls_h:
+    LDX EK                      ; |xVel| < 0.5: 0
+    JSR scr_ldx
+    LDA SCVH
+    BPL bls_hp
+    JSR scr_neg
+bls_hp:
+    LDA SCVH
+    BNE bls_side
+    LDA SCVM
+    BMI bls_side
+    LDX EK
+    LDA #0
+    STA EVXH,X
+    STA EVXL,X
+    STA ECYL,X
+bls_side:
+    LDA #16                     ; not on a solid at (x, y + 16): a solid in its left box
+    LDY #32                     ;   (x - 16 .. x - 8) and not its right (x + 8 .. x + 16):
+    JSR ept_solid               ;   x + 1; the other way: x - 1
+    BNE bls_look
+    LDA #0
+    JSR bls_box
+    STA BLT
+    LDA #24
+    JSR bls_box
+    CMP BLT
+    BEQ bls_look
+    LDA BLT
+    BEQ bls_sl
+    INC EXCL
+    BNE bls_look
+    INC EXCH
+    BNE bls_look
+bls_sl:
+    LDA EXCL
+    BNE bls_sl1
+    DEC EXCH
+bls_sl1:
+    DEC EXCL
+bls_look:
+    LDX EK                      ; its look: RotateL moving left, RotateR right, else
+    LDA #0                      ;   sBoulder; image_index + |xVel| / 5 (the end step's)
+    LDY EVXH,X
+    BMI bls_lkl
+    TYA
+    ORA EVXL,X
+    ORA ECYL,X
+    BEQ bls_lk
+    LDA #BL_RIGHT
+    BNE bls_lk
+bls_lkl:
+    LDA #BL_LEFT
+bls_lk:
+    STA EFACE,X
+    JSR scr_ldx                 ; |xVel| * 0.2 (13107) added to image_index (8.8)
+    LDA SCVH
+    BPL bls_ip
+    JSR scr_neg
+bls_ip:
+    LDA #$33
+    LDY #$33
+    JSR bl_mul
+    LDX EK
+    LDA EANL,X
+    CLC
+    ADC SCVM
+    STA EANL,X
+    LDA EANH,X
+    ADC SCVH
+    AND #3
+    STA EANH,X
+    RTS
+bls_box:                        ; A: the box's left from x - 16 (0 or 24); its 8 x 32 box
+    CLC                         ;   (x - 16 + A .. + 8, y - 16 .. y + 16) against the
+    ADC EXCL                    ;   solids: A 1 if met
+    STA QX1L
+    LDA EXCH
+    ADC #0
+    STA QX1H
+    LDA QX1L
+    CLC
+    ADC #8
+    STA QX2L
+    LDA QX1H
+    ADC #0
+    STA QX2H
+    LDA EYCL
+    STA QY1L
+    LDA EYCH
+    STA QY1H
+    LDA EYCL
+    CLC
+    ADC #32
+    STA QY2L
+    LDA EYCH
+    ADC #0
+    STA QY2H
+    LDA #$FF
+    STA BSKIP
+    JSR box_solid
+    BEQ blb_0
+    LDA #1
+    RTS
+blb_0:
+    LDA #0
+    RTS
+
+; ---- SCV (signed 8.16) * (Y:A) / 65536, Y:A unsigned: SCV ----
+bl_mul:
+    STA SCT0
+    STY SCT1
+    LDA SCVH
+    STA BLT                     ; (its sign)
+    BPL blmu_p
+    JSR scr_neg
+blmu_p:
+    LDA #0
+    STA SCQ0
+    STA SCQ1
+    STA SCQ2
+    STA SCQ3
+    STA SCQ4
+    LDY #16
+blmu_l:
+    ASL SCQ0                    ; acc * 2, then + SCV if the multiplier's top bit
+    ROL SCQ1
+    ROL SCQ2
+    ROL SCQ3
+    ROL SCQ4
+    ASL SCT0
+    ROL SCT1
+    BCC blmu_n
+    LDA SCQ0
+    CLC
+    ADC SCVL
+    STA SCQ0
+    LDA SCQ1
+    ADC SCVM
+    STA SCQ1
+    LDA SCQ2
+    ADC SCVH
+    STA SCQ2
+    BCC blmu_n
+    INC SCQ3
+    BNE blmu_n
+    INC SCQ4
+blmu_n:
+    DEY
+    BNE blmu_l
+    LDA SCQ2
+    STA SCVL
+    LDA SCQ3
+    STA SCVM
+    LDA SCQ4
+    STA SCVH
+    LDA BLT
+    BPL blmu_r
+    JSR scr_neg
+blmu_r:
+    RTS
+
+; ---- its collision with oSolid (after every step): the solids its box (the slot ..
+; + 31) meets, in GSOL's order (ex_gsol with BLCOL: bl_one each) ----
+bl_col:
+    LDA EK
+    PHA
+    LDX BLS
+    DEX
+    STX EK
+    JSR en_load
+    LDA EXCL                    ; its cells: x / 16 .. (x + 31) / 16, y alike
+    STA MT0
+    LDA EXCH
+    BMI blc_r
+    JSR ex_div16
+    STA EXCX0
+    LDA EXCL
+    CLC
+    ADC #31
+    STA MT0
+    LDA EXCH
+    ADC #0
+    JSR ex_div16
+    STA EXCX1
+    LDA EYCL
+    STA MT0
+    LDA EYCH
+    BMI blc_r
+    JSR ex_div16
+    STA EXCY0
+    LDA EYCL
+    CLC
+    ADC #31
+    STA MT0
+    LDA EYCH
+    ADC #0
+    JSR ex_div16
+    STA EXCY1
+    LDA #1
+    STA BLCOL
+    JSR ex_gsol
+    LDA #0
+    STA BLCOL
+    JSR en_store
+blc_r:
+    PLA
+    STA EK
+    RTS
+
+; ---- one solid it meets (ex_gsol's: its cell EXQ, EXR; its GSOL entry EXSL/EXSH) ----
+bl_one:                         ; (MT2/MT3: ex_gsol's loop count, kept)
+    LDA MT2
+    PHA
+    LDA MT3
+    PHA
+    JSR bl_one2
+    PLA
+    STA MT3
+    PLA
+    STA MT2
+    RTS
+bl_one2:
+    LDX EXR                     ; invincible, or |xVel| < 1: xVel * -0.5
+    LDA MGRL,X
+    STA PTR
+    LDA MGRH,X
+    CLC
+    ADC #$0A
+    STA PTR+1
+    LDY EXQ
+    LDA (PTR),Y
+    AND #1
+    BNE blo_half
+    JSR scr_ldx
+    LDA SCVH
+    BPL blo_p
+    JSR scr_neg
+blo_p:
+    LDA SCVH
+    BNE blo_fast
+blo_half:
+    JSR scr_ldx
+    LDA SCVH                    ; (/ 2, signed)
+    CMP #$80
+    ROR SCVH
+    ROR SCVM
+    ROR SCVL
+    JSR scr_neg
+    JMP scr_stx
+blo_fast:
+    LDA EXR                     ; low (other.y > y + 13: 16 row > the slot + 29): y - 1
+    STA MT0
+    LDA #0
+    ASL MT0
+    ROL A
+    ASL MT0
+    ROL A
+    ASL MT0
+    ROL A
+    ASL MT0
+    ROL A
+    STA MT1
+    LDA EYCL
+    CLC
+    ADC #29
+    STA MT2
+    LDA EYCH
+    ADC #0
+    STA MT3
+    LDA MT2
+    CMP MT0
+    LDA MT3
+    SBC MT1
+    BCS blo_brk
+    LDA EYCL
+    BNE blo_up1
+    DEC EYCH
+blo_up1:
+    DEC EYCL
+    JMP blo_slow
+blo_brk:
+    LDA EXQ                     ; destroyed (oSolid's destroy, as a blast's: ex_solid),
+    PHA                         ;   sndCrunch
+    LDA EXR
+    PHA
+    JSR ex_solid
+    PLA
+    STA EXR
+    PLA
+    STA EXQ
+    LDA #SN_BREAK
+    JSR sfx_req
+blo_slow:
+    JSR scr_ldx                 ; xVel 0.1 nearer 0 ($199A); |xVel| < 1: 0
+    LDA SCVH
+    BMI blo_sn
+    LDA SCVL
+    SEC
+    SBC #$9A
+    STA SCVL
+    LDA SCVM
+    SBC #$19
+    STA SCVM
+    LDA SCVH
+    SBC #0
+    STA SCVH
+    JMP blo_sz
+blo_sn:
+    LDA SCVL
+    CLC
+    ADC #$9A
+    STA SCVL
+    LDA SCVM
+    ADC #$19
+    STA SCVM
+    LDA SCVH
+    ADC #0
+    STA SCVH
+blo_sz:
+    LDA SCVH                    ; (|.| < 1: the high byte 0, or $FF with the rest not 0)
+    BEQ blo_z
+    CMP #$FF
+    BNE blo_st
+    LDA SCVM
+    ORA SCVL
+    BEQ blo_st
+blo_z:
+    LDA #0
+    STA SCVH
+    STA SCVM
+    STA SCVL
+blo_st:
+    JMP scr_stx
+
+; ---- drawn (en_draw: slot EK): its frame's two parts ----
+bl_draw:
+    LDX EK
+    LDA EANH,X                  ; RotateR's frame; RotateL's backwards; still: frame 0
+    AND #3
+    LDY EFACE,X
+    BEQ bld_0
+    CPY #BL_LEFT
+    BNE bld_f
+    EOR #3
+    JMP bld_f
+bld_0:
+    LDA #0
+bld_f:
+    TAY
+    LDA EXL,X
+    STA MT0
+    LDA EXH,X
+    STA MT1
+    LDA EYL,X
+    STA MT2
+    LDA EYH,X
+    STA MT3
+    JMP bl_two
+bl_hole:                        ; the tiki head's hole (sGTHHole) over its cells
+    JSR bl_tiki
+    LDY #4
+bl_two:                         ; frame Y's two parts at MT0/MT1, MT2/MT3 (x, y)
+    STY BLT
+    LDA MT1
+    LSR A
+    STA SXH
+    LDA MT0
+    ROR A
+    STA SXL
+    LDA MT2
+    STA SYL
+    LDA MT3
+    STA SYH
+    LDA BLG0,Y
+    STA SGLO
+    LDA BLPW,Y
+    STA SPW
+    LDA BLP0,Y
+    STA SPG
+    JSR spr_emit
+    LDA MT1
+    LSR A
+    STA SXH
+    LDA MT0
+    ROR A
+    STA SXL
+    LDA MT2
+    CLC
+    ADC #16
+    STA SYL
+    LDA MT3
+    ADC #0
+    STA SYH
+    LDY BLT
+    LDA BLG1,Y
+    STA SGLO
+    LDA BLPW,Y
+    STA SPW
+    LDA BLP1,Y
+    STA SPG
+    JMP spr_emit

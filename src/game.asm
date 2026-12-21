@@ -323,6 +323,11 @@ DCI        = $7EA7            ; (the bet's loop over the things: an entry's numb
 TIKIT      = $7FE8            ; the tiki head's alarm 0 (the idol picked up: 100; 0 none;
                               ;   a level's start 0); (past WRP, $7FD3 + 17 row pairs, and rp_flags' reads past it)
 TIKIE      = $7FE9            ; ... its thing entry (GOFF's number; one a level)
+BLS        = $7FEA            ; the boulder's slot + 1 (0: none; G3-3)
+TIKIH      = $7FEB            ; the tiki head's hole drawn (its alarm went off)
+BLMX       = $7FEC            ; the boulder's pixels this step (bl_ms works them, its
+BLMY       = $7FED            ;   step's moveTo reuses them)
+BLCOL      = $7FEE            ; ex_gsol for the boulder: its per-solid rule, not a blast's
 SKBUL      = $7F81            ; his bullets: any (bank 1's AREA_EXPL calls their collisions)
 BB0L       = $7F82            ; a bullet's box (inclusive): left, right, top, bottom
 BB0H       = $7F83
@@ -489,7 +494,12 @@ main:
     JSR AREA_ALARMS           ; the alarm phase comes before every step
     LDA #1                    ;@PROF
     STA MARK                  ;@PROF
-    JSR blk_gravity           ; gameStepEvent first: the push blocks fall
+    JSR blk_gravity           ; gameStepEvent first: the push blocks fall, the
+    LDA BLS                   ;   boulder moves (bank 4)
+    BEQ mn_nobl
+    LDA #90
+    JSR area2
+mn_nobl:
     LDA #8
     STA MARK
     LDA PEXIT                 ; leaving by the exit: the player still
@@ -509,6 +519,11 @@ mn_nopl:
     BNE mn_nocol
     JSR en_collide            ; the collision events: an enemy and the player
 mn_nocol:
+    LDA BLS                   ; the boulder's collision with solids (bank 4)
+    BEQ mn_nobc
+    LDA #96
+    JSR area2
+mn_nobc:
     LDA #70                    ;@PROF
     STA MARK                  ;@PROF
     JSR AREA_TRAPS            ; the arrow traps' trigger boxes (made at the level's start)

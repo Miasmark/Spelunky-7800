@@ -353,6 +353,11 @@ def roll_mark():
     return f
 
 
+# the boulder trap (G3: src/mines2.asm's bl_*): sBoulderRotateR's 4 frames (sBoulderRotateL
+# is them backwards, sBoulder its frame 0) and the tiki head's hole (sGTHHole), each 32
+# lines in two 16-line parts, in window block $80 (the same in every bank), each in its
+# closest palette
+BOULDER_KEYS = [("sBoulderRotateR", k) for k in range(4)] + [("sGTHHole", 0)]
 KZ_BLOCK = 0x40
 KZ_END = 0xD6                    # (the character map's first column in $50-$5F)
 KZ_COLS = 48                     # at most: the characters keep $D6 - 48 bytes (83 of them)
@@ -699,6 +704,29 @@ class Sprites:
                 self.dc_rows[15 - r][c - self.dc_c0:c - self.dc_c0 + wb] = bytes(pack160a(wide[r]))
             self.placed[key] = (pal, wb, [(KZ_BLOCK, c)])
             c += wb
+
+        # the boulder's frames and the hole: window block $80, two parts each
+        for key in BOULDER_KEYS:
+            img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
+            px = halve(img)
+            errs = [quantize(px, NTSC[self.pals[p]], bg_rgb)[1] for p in range(6)]
+            pal = 2 + int(np.argmin(errs))
+            idx, _ = quantize(px, NTSC[self.pals[pal - 2]], bg_rgb)
+            h, w = idx.shape
+            assert h == 32, key
+            wb = (w + 3) // 4
+            wide = np.zeros((h, wb * 4), dtype=int)
+            wide[:, :w] = idx
+            parts = []
+            for p0 in (0, 16):
+                c0 = self.col[W80_BLOCK]
+                assert c0 + wb <= W80_COLS, "window block $80's safe columns are full"
+                self.col[W80_BLOCK] += wb
+                for r in range(16):
+                    off = ((W80_BLOCK + 15 - r) << 8) + c0 - 0x8000
+                    self.win[off:off + wb] = bytes(pack160a(wide[p0 + r]))
+                parts.append((W80_BLOCK, c0))
+            self.placed[key] = (pal, wb, parts)
 
     def header(self, key, part=0):
         """(graphics low byte, palette | width, page) of a frame's part."""

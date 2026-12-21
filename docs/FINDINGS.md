@@ -2276,3 +2276,22 @@ GAME.md "G2" has the steps. What was learned on the way:
 - **The idol arms the trap at its pick-up only** (oPlayer1 line 1495, the Mines): its own
   step's "not on the ground" rule spends the trigger without arming anything, so an idol
   knocked off its shelf (a blast) is then safe to take, as in the original.
+
+## G3-3: the boulder's own step (2026-12-20)
+
+- **Its speeds at 8.16, checked against the doubles first** (a Python check like
+  tools/scarab.py's): the fall from rest with + $9999 a step gives the doubles' pixels on
+  every step (the one difference, 3.0 against 2.99997, moves 3 either way); the roll's
+  x 0.99 at 8.16 (64881) misses 8 of its 218 steps by n = round(1/frac), 8.24 none. 8.16
+  taken (the scarab's scr_steps, no 32 x 24 multiply a step): a miss moves a pixel only
+  when the time lands on it.
+- **Two moves a step, one pixel count**: gameStepEvent moves the moving solids by the same
+  xVel, yVel and oGame.time as the boulder's own moveTo later in the step, so bl_ms works
+  the pixels once (TIMEL + 1: the cart's pl_step counts the time after it) and bl_step
+  reuses them. The first move tests no solid: the boulder sinks 4 pixels into the floor
+  on landing and its collision event lifts it, as in the original.
+- **A 32-pixel slot needs EBIG**: the first build's boulder fell through the floor; the
+  fast solid tests assume a 16-pixel slot. en_load now sets EBIG for the boulder too.
+- **Bank 4 can't hold it**: the boulder's code is 1,737 bytes and left bank 4 with 451
+  free. G3-4 moves its step, moves and draw to bank 0 (PLAN puts G3's other rows there);
+  its collision stays beside ex_gsol.

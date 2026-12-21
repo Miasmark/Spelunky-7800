@@ -399,7 +399,10 @@ ss_ent:
     STA PFIRE                 ; (firing 0)
     STA PBET                  ; (no bet: oPlayer1's, made again each level)
     STA PBET+1
-    STA TIKIT                 ; (no tiki armed)
+    STA TIKIT                 ; (no tiki armed, no boulder, no hole)
+    STA BLS
+    STA TIKIH
+    STA BLCOL
     STA STUNT
     STA FALLT
     STA BOUNCED

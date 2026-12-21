@@ -65,6 +65,7 @@ ET_UDJAT   = 54               ; oUdjatEye (kind 30: G1, tools/g1kinds.py)
 ET_KAPALA  = 55               ; oKapala (kind 31: G1, tools/g1kinds.py)
 ET_DICE    = 56               ; oDice (kind 32: G2, tools/g1kinds.py; EFACE bits 0-2 its value)
 ET_IDOL    = 57               ; oGoldIdol (kind 33: G3; EFACE bit 5 its trigger spent)
+ET_BOULDER = 58               ; oBoulder (G3: src/mines2.asm's bl_*; its x, y less 16)
                               ; (56 the dice: G2; 57 the flare: darkness)
 ET_OTHER   = $FF              ; an enemy not ported yet: in the static table, skipped here
 
@@ -256,11 +257,14 @@ en_load:                        ; slot EK's x, y to EXC/EYC; its type's bounds
     EOR #$FF
     STA ECKXL
     LDY ETYP,X
-    LDA #0                      ; (a giant spider: big)
+    LDA #0                      ; (a giant spider or the boulder: big)
+    CPY #ET_BOULDER
+    BEQ enl_bg
     CPY #ET_GSPH
     BCC enl_b
     CPY #ET_GSP+1
     BCS enl_b
+enl_bg:
     LDA #1
 enl_b:
     STA EBIG
@@ -289,13 +293,13 @@ en_store:
 ; the types' bounds (setCollisionBounds): snake (2,0,14,16), bat (2,2,14,14),
 ; hanging spider (4,0,12,12), spider (1,5,15,16)
 ETBL:
-    .byte 0,2,2,4,1,2,0,2,4,2,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,4,2,2,2,4,2,2,2,4,0,2,4,4,3,2,4,2,2,4,4,2,2,2,2,4,4,2,2,2,2,2,4
+    .byte 0,2,2,4,1,2,0,2,4,2,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,4,2,2,2,4,2,2,2,4,0,2,4,4,3,2,4,2,2,4,4,2,2,2,2,4,4,2,2,2,2,2,4,2
 ETBT:
-    .byte 0,0,2,0,5,0,0,16,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,8,8,6,4,4,0,6,4,0,2,0,0,3,2,8,2,0,0,0,2,4,0,0,2,4,0,0,0,2,8,8
+    .byte 0,0,2,0,5,0,0,16,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,8,8,6,4,4,0,6,4,0,2,0,0,3,2,8,2,0,0,0,2,4,0,0,2,4,0,0,0,2,8,8,0
 ETBR:
-    .byte 0,14,14,12,15,14,32,30,12,14,0,0,0,0,0,0,8,0,8,8,4,8,15,8,8,8,12,14,14,14,12,14,14,14,12,0,6,12,12,13,14,12,14,14,12,12,14,14,14,14,12,12,14,14,14,14,14,12
+    .byte 0,14,14,12,15,14,32,30,12,14,0,0,0,0,0,0,8,0,8,8,4,8,15,8,8,8,12,14,14,14,12,14,14,14,12,0,6,12,12,13,14,12,14,14,12,12,14,14,14,14,12,12,14,14,14,14,14,12,30
 ETBB:
-    .byte 0,16,14,12,16,16,16,32,12,16,0,0,0,0,0,0,8,0,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,0,6,8,12,16,14,16,16,12,8,8,16,12,12,12,10,12,12,12,12,16,16,16
+    .byte 0,16,14,12,16,16,16,32,12,16,0,0,0,0,0,0,8,0,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,0,6,8,12,16,14,16,16,12,8,8,16,12,12,12,10,12,12,12,12,16,16,16,32
 ; (the types' activation boxes and oLevel's activation: src/mines2.asm, lv_step)
 
 ; ---- the push blocks an in-view enemy could have near (blk_near's 40 about its middle):
@@ -2035,6 +2039,11 @@ en_draw:
 end_l:
     CPX NEN
     BCC end_go
+    LDA TIKIH                   ; (the tiki head's hole, over its cells: bank 4)
+    BEQ end_rt
+    LDA #102
+    JMP area2
+end_rt:
     RTS
 end_go:
     STX EK
@@ -2063,6 +2072,12 @@ end_sk:
     JSR dm_call
     JMP end_next
 end_dc:
+    CMP #ET_BOULDER             ; the boulder: two parts (bank 4)
+    BNE end_dc1
+    LDA #99
+    JSR area2
+    JMP end_next
+end_dc1:
     CMP #ET_DICE                ; a die: its red arrow while a bet is on (bank 3), then
     BNE end_one                 ;   itself
     LDA #117

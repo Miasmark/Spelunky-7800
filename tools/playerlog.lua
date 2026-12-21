@@ -241,9 +241,18 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   -- z: the boulder (G3-3) and the armed tiki head (TIKIT $7FE8 > 0: "a" and its place,
   -- its thing entry TIKIE $7FE9)
   local zl = {}
-  if mem:read_u8(0x7FE8) > 0 then
+  for s = 0, mem:read_u8(0x1FC0) - 1 do      -- (the boulders: slot type 58, x, y + 16)
+    if mem:read_u8(0x4B00 + s) == 58 then
+      local y = mem:read_u8(0x4B60 + s) + 256 * mem:read_u8(0x4B80 + s)
+      if y >= 32768 then y = y - 65536 end
+      zl[#zl + 1] = string.format("%d,%d", mem:read_u8(0x4B20 + s) + 256 * mem:read_u8(0x4B40 + s) + 16,
+        y + 16)
+    end
+  end
+  local tk = mem:read_u8(0x7FE8) > 0 and "a" or (mem:read_u8(0x7FEB) > 0 and "h" or nil)
+  if tk then                               -- (armed: TIKIT $7FE8; its hole: TIKIH $7FEB)
     local a = 0x7A40 + 6 * mem:read_u8(0x7FE9)
-    zl[#zl + 1] = string.format("a%d,%d", mem:read_u8(a + 2) * 16 + sb(mem:read_u8(a + 4)),
+    zl[#zl + 1] = string.format("%s%d,%d", tk, mem:read_u8(a + 2) * 16 + sb(mem:read_u8(a + 4)),
       mem:read_u8(a + 3) * 16 + sb(mem:read_u8(a + 5)))
   end
   pf = pf .. " z" .. table.concat(zl, ";")
