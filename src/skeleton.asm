@@ -213,7 +213,7 @@ skn_no:
     CLC
     RTS
 
-sk_look:                        ; the rising bones' still sprite: the rise's frame A (0-2)
+sk_look:                        ; the rising bones' still sprite: the rise's frame A (0-5)
     PHA                         ;   (its table entry by x / 2, y; FBX, FBY the bones')
     LDA FBXH
     CMP #$80
@@ -291,8 +291,7 @@ sk_anim:
     LDA FBC
     CMP #6
     BCS ska_end
-    LSR A                       ; the frame shown: every other one (0, 2, 4: art 0-2)
-    JMP sk_look
+    JMP sk_look                 ; (the frame shown: image_index, 1-5)
 ska_end:
     LDA FBXH                    ; the still sprite hidden, the entry gone
     CMP #$80
@@ -355,7 +354,7 @@ ska_end:
     LDA #1
 ska_f:
     STA EFACE,X
-    TAY                         ; its look: the stand (3 left, 7 right)
+    TAY                         ; its look: the stand (6 left, 12 right)
     LDA KSTAND,Y
     TAY
     LDA KRGLO,Y
@@ -367,4 +366,4 @@ ska_f:
 ska_r:
     RTS
 KSTAND:
-    .byte 3,7
+    .byte 6,12

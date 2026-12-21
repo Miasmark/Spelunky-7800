@@ -252,13 +252,12 @@ W80_COLS = 214
 W80_KEYS = [(("sKeyLeft", 0), "sKeyRight"), (("sMattockLeft", 0), "sMattockRight"),
             (("sWebCannonL", 0), "sWebCannonR"), (("sPistolLeft", 0), "sPistolRight"),
             (("sMacheteLeft", 0), "sMacheteRight"), (("sBowLeft", 0), "sBowRight")]
-# the skeleton (G3-7; the user's choice: every other frame): the rise's 0, 2, 4 (oFakeBones
-# isn't mirrored), then facing left and right: the stand, the walk's 0, 2, 4; in the fake
-# bones' palette (src/skeleton.asm's KRGLO and bank 1's SKGLO: this order)
-SKEL_KEYS = ([(("sSkeletonCreateL", f), "sFakeBonesLeft") for f in (0, 2, 4)]
+# the skeleton (G3-7; every frame: the user's choice): the rise's 0-5 (oFakeBones isn't
+# mirrored), then facing left and right: the stand, the walk's 0-4; in the fake bones'
+# palette (src/skeleton.asm's KRGLO and bank 1's SKGLO: this order)
+SKEL_KEYS = ([(("sSkeletonCreateL", f), "sFakeBonesLeft") for f in range(6)]
              + [(((n, f, "R") if r else (n, f)), "sFakeBonesLeft") for r in (False, True)
-                for n, f in (("sSkeletonLeft", 0), ("sSkeletonWalkLeft", 0),
-                             ("sSkeletonWalkLeft", 2), ("sSkeletonWalkLeft", 4))])
+                for n, f in [("sSkeletonLeft", 0)] + [("sSkeletonWalkLeft", k) for k in range(5)]])
 W80_KEYS = W80_KEYS + SKEL_KEYS
 # the damsel (oDamsel): her sprites' frames, each facing (the original mirrors facing
 # right), in sDamselLeft's palette; equal images placed once (src/damsel.asm's DMLOOK)

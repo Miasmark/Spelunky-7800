@@ -140,7 +140,7 @@ mn_none:
 ; The skeleton (oSkeleton, after oEnemy's step: its view test, spikes; G3-7). IDLE (0)
 ; counts ECNT down from 20, then WALK (1) at xVel +-1, turning at a wall (not when walled
 ; both sides within 4); ESPR 0 standing, 1 walking (its boxes); EANL/EANH the walk's
-; image_index (speed 0.5, 5 frames; every other one drawn). Dead: 3 oBones (cosmetic: not
+; image_index (speed 0.5, 5 frames, each drawn). Dead: 3 oBones (cosmetic: not
 ; made) and an oSkull at (x + 8, y + 8), yVel -rand(1,3), xVel rand(0,3) - rand(0,3) (its
 ; own stream), and gone.
 ; ==========================================================================
@@ -245,13 +245,13 @@ skl_sol:
     BCS skl_look
     DEC EYCH
 skl_look:
-    LDX EK                      ; its look: the stand (art 3) or the walk's frame (4-6),
-    LDA ESTAT,X                 ;   facing right + 4
+    LDX EK                      ; its look: the stand (art 6) or the walk's frame (7-11),
+    LDA ESTAT,X                 ;   facing right + 6
     CMP #SKL_WALK
     BEQ skl_lw
     LDA #0
     STA ESPR,X
-    LDY #3
+    LDY #6
     JMP skl_lf
 skl_lw:
     LDA #1
@@ -267,17 +267,16 @@ skl_lw:
     LDA #0
 skl_la:
     STA EANH,X
-    LSR A                       ; (every other frame: 0, 2, 4)
     CLC
-    ADC #4
+    ADC #7
     TAY
 skl_lf:
     LDA EFACE,X
     BEQ skl_lg
-    INY
-    INY
-    INY
-    INY
+    TYA
+    CLC
+    ADC #6
+    TAY
 skl_lg:
     LDA SKGLO,Y
     STA EN0GLO,X

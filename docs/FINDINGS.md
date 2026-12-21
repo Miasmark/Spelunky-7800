@@ -2309,7 +2309,9 @@ trap's arrow ('60:-;6:d;1:da;5:-;30:l;150:-': at step 106).
 - **The art's room, measured**: 22 columns of window block $80, not the 44 estimated: a
   16-pixel frame halved for 160A is 2 bytes wide, not 4. The window's use is 74 of 214
   (140 free): the ghost's planned 96 fit, and so would the skeleton's every frame (44).
-  The user's every-other-frame choice was made on the wrong estimate (mine).
+  The user's every-other-frame choice was made on the wrong estimate (mine); told the
+  real cost, the user chose every frame (patch_g3_7b: 18 frames, 36 columns with equal
+  images placed once; window $80 88 of 214). The three skeleton runs still match.
 - **Room** (KEEP_g3skel7): bank 1 15,403 (981 free), bank 0 5,728, fixed $C000-$F9A4.
 - **The full regression**: identical apart from the three skeleton runs, except dmexa
   (diverging from step 42 already) comparing a step fewer at its end.
