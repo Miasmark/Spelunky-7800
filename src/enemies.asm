@@ -1858,6 +1858,7 @@ enn_go:
     STA EAL0,X
     STA EAL1,X
     STA ESPR,X
+    STA EN0VXL,X                ; (src/kali.asm's sacCount, KSAC)
     CLC
 enn_r:
     RTS

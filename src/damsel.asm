@@ -119,7 +119,17 @@ dmi_l:
     JMP dm_look
 
 ; ---- her step (oDamsel's step event, after oItem's) ----
-dm_step:
+dm_step:                        ; her step, then (still there) the sacrifice (bank 0's
+    JSR dm_step1                ;   ks_dm: oDamsel's last part)
+    LDX EK
+    LDA ETYP,X
+    CMP #ET_DAMSEL
+    BNE dms_r0
+    LDA #48
+    JMP b0_call
+dms_r0:
+    RTS
+dm_step1:
     JSR en_near                 ; (the push blocks about her, for the tests)
     JSR kz_step                 ; (bank 3's own, O9)
     LDX EK

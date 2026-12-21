@@ -320,6 +320,10 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                                 # (a preloaded level: the twin's generator set madeUdjatEye
                                 #   if it made a key; the cart's generator doesn't run)
                                 | (0x10 if fixed and getattr(R.G, "madeUdjatEye", 0) else 0)),
+        # a new game's favour and kaliGift (tests: SPL_FAVOR=favor,kaliGift; G3-5)
+        "GSFAVL     = $%02X" % (int((os.environ.get("SPL_FAVOR") or "0,0").split(",")[0]) & 255),
+        "GSFAVH     = $%02X" % ((int((os.environ.get("SPL_FAVOR") or "0,0").split(",")[0]) >> 8) & 255),
+        "GSKG       = $%02X" % int((os.environ.get("SPL_FAVOR") or "0,0").split(",")[1]),
         # the level stream's seed (tests: SPL_LRSEED, hex; the original's $ACE1 else)
         "GLRL       = $%02X" % (int(os.environ.get("SPL_LRSEED", "ACE1"), 16) & 255),
         "GLRH       = $%02X" % (int(os.environ.get("SPL_LRSEED", "ACE1"), 16) >> 8),
@@ -1008,8 +1012,25 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         b0tab("BLPW", [v[1] for v in bh0])
         b0tab("BLP0", [v[2] for v in bh0])
         b0tab("BLP1", [v[2] for v in bh1])
+        # Kali (G3-5: src/kali.asm): the kinds it makes, the first gift's eight (n = 1-8:
+        # the kind, its flag's register and bit), the messages' ids
+        import g1kinds as _g1k
+        bk = _g1k.BY_OBJECT
+        for o in ("oKapala", "oJetpack", "oBombBox"):
+            b0t.append(f"IK_{o[1:].upper()} = {bk[o]}")
+        gifts = [("oCapePickup", "hasCape"), ("oGloves", "hasGloves"),
+                 ("oSpectacles", "hasSpectacles"), ("oMitt", "hasMitt"),
+                 ("oSpringShoes", "hasSpringShoes"), ("oSpikeShoes", "hasSpikeShoes"),
+                 ("oPaste", "hasStickyBombs"), ("oCompass", "hasCompass")]
+        b0tab("KGKIND", [bk[o] for o, f in gifts])
+        b0tab("KGREG", [_g1k.EQUIP[f][0] for o, f in gifts])
+        b0tab("KGBIT", [1 << _g1k.EQUIP[f][1] for o, f in gifts])
+        assert _g1k.EQUIP["hasJetpack"][0] == 0
+        b0t.append(f"KG_JETBIT = ${1 << _g1k.EQUIP['hasJetpack'][1]:02X}")
+        b0t += [ln for ln in message_tables() if ln.startswith("M_K")]
         if game and (ROOT / "src" / "boulder.asm").exists():
-            b0src = b0src + mines_equates(A) + (ROOT / "src" / "boulder.asm").read_text().splitlines() + b0t
+            b0src = (b0src + mines_equates(A) + (ROOT / "src" / "boulder.asm").read_text().splitlines()
+                     + (ROOT / "src" / "kali.asm").read_text().splitlines() + b0t)
         b0a = asm.Assembler()
         b0a.sym.update(a.sym)
         b0c = bytes(b0a.assemble(b0src))
@@ -1208,7 +1229,7 @@ def mines_equates(A):
             "GNOFF", "GSOL", "GNSOL", "GNSOLH", "GK_ARROWL", "GK_ARROWR", "GO_ROCK", "GO_JAR",
             "GO_SKULL", "GO_CRATE", "GO_CHEST", "GO_LOCKEDCHEST", "GO_KEY", "GO_FLARECRATE",
             "GO_SHOPKEEPER", "GO_BOMBBAG", "GO_ROPEPILE", "GO_BOMBBOX", "GO_SHOTGUN", "GO_DICE",
-            "GO_TIKI", "GK_SMOOTH")
+            "GO_TIKI", "GK_SMOOTH", "GK_SACL", "GK_SACR")
     eq = [ln for ln in gencmp.equates(ROOT / "src" / "gen.asm") if ln.split("=")[0].strip() in want]
     assert len(eq) == len(want)
     vis = [k for k in A.terrain.keys if k not in A.terrain.empty]
@@ -1413,7 +1434,16 @@ MESSAGES = [  # (name, timer, line 1, line 2)
     ("DLOSE", 200, ["YOU ROLLED A ", 0xF7, "!"], ["I'M SORRY, BUT YOU LOSE!"]),
     # G3-2: the idol sold in a shop (oGoldIdol's step)
     ("IDSOLD", 100, ["PLEASURE DOING BUSINESS!"], []),
+    # G3-5: Kali's sacrifice (oDamsel, oEnemy: $F8 YOUR or THE; $F9 scrGetFavorMsg's line)
+    ("KACC", 200, ["KALI ACCEPTS ", 0xF8, " SACRIFICE!"], [0xF9]),
+    ("KDEV", 200, ["KALI DEVOURS ", 0xF8, " SACRIFICE!"], [0xF9]),
 ]
+MSG_KALIW = ["YOUR", "THE"]
+MSG_KALI2 = ["SHE SEEMS VERY ANGRY WITH YOU!", "SHE SEEMS ANGRY WITH YOU.",   # (KMSG2's order:
+             "SHE HAS FORGIVEN YOU!", "YOU FEEL INVIGORATED!",              #   src/kali.asm)
+             "SHE SEEMS ECSTATIC WITH YOU!", "YOUR SATCHEL FEELS VERY FULL NOW!",
+             "SHE SEEMS VERY HAPPY WITH YOU!", "SHE BESTOWS A GIFT UPON YOU!",
+             "SHE SEEMS HAPPY WITH YOU.", "SHE SEEMS PLEASED WITH YOU."]
 
 
 def message_tables():
@@ -1443,6 +1473,8 @@ def message_tables():
         L.append("    .byte " + ",".join(f">{prefix}{k}" for k in range(len(texts))))
     strings("MSGN", MSG_NAMES)
     strings("MSGS", MSG_SHOPS)
+    strings("MSKW", MSG_KALIW)
+    strings("MSKL", MSG_KALI2)
     gnames = list(dict.fromkeys(g for pair in MSG_GOODS for g in pair))   # (critique L17: shared)
     for k, t in enumerate(gnames):
         blob(f"MSGG{k}", enc([t]) + [0xFF])

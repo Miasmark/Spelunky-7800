@@ -2277,6 +2277,49 @@ GAME.md "G2" has the steps. What was learned on the way:
   step's "not on the ground" rule spends the trigger without arming anything, so an idol
   knocked off its shelf (a blast) is then safe to take, as in the original.
 
+## G3-5: Kali's sacrifice (2026-12-20)
+
+Patch build/harness/patch_g3_5.py and src/kali.asm (bank 0). The damsel put on the
+altar (seed 54 L2) and the shopkeeper's body moved onto it (seed 1 L2, injected by
+build/harness/sactwin.py and saccart.lua) match the original in every field on every
+step: the 20 still steps, the messages, the favour and kaliGift (the new `f` field), the
+gift (a compass, a mitt), and with SPL_FAVOR presets every line 2 and gift: pleased,
+happy, the Kapala, the full satchel (bombs 99), ecstatic, invigorated (plife +
+rand(4,8)), devoured at -8 (the favour unchanged), and the first gift's search falling
+through to the jetpack and the bomb box (SPL_EQUIP).
+
+- **Where it runs**: oDamsel's last part (after her whole status chain, held included:
+  a held damsel restarts her count) and oEnemy's between the spikes and the "moving
+  projectile" (a stunned or dead caveman's or shopkeeper's body; no other Mines enemy
+  reaches status 98 or 99). Both in bank 0 (ks_dm, ks_en: entries 48, 51), hooked from
+  bank 3's dm_step and bank 1's cave_step.
+- **The favour is whole in the Mines**: a body adds its favour stunned and half dead
+  (caveman 2 or 1, shopkeeper 12 or 6), the damsel 8 (her x1.5 is for a status she never
+  has). So a signed 16-bit favour, no halves. global.favor, kaliGift at $5FFA-$5FFC beside
+  EQF (kept across levels, cleared by game_new).
+- **sacCount needs a byte a slot**: EN0VXL, a level-start table nothing reads in play
+  (PLAN: "a freed EN0 table, not EN0F"), counted up from 0 (en_new and en_init clear it).
+- **The altar's place isn't stored**: the point that meets the altar is on one of its two
+  cells, so oSacAltarRight.x is that cell or the next (GK_SACL's). The gift's y is the
+  sacrificed instance's y - 8 (scrGetFavorMsg's `y` is the caller's: a quirk, kept).
+- **The gifts' numbers are the caller's**: the damsel is an oItem, so the level stream;
+  a body draws from its own stream. The flame, the blood and the poofs draw from the
+  twin's non-level random, so they're cosmetic here (particles: DZ_FLAME, DZ_BLOOD,
+  DZ_SMOKE for the poofs).
+- **Messages**: KACC and KDEV with two new parts, $F8 (YOUR or THE) and $F9 (line 2 by
+  favour), as $F0 puts the shopkeeper's name. A trap: MSGWH is a fixed-bank name (a zero
+  page byte), so the assembler's first pass sized `LDX MSGWH,Y` as zero page and the
+  second drifted a byte; the tables are MSKW/MSKL, read with `LDX.w`.
+- **Sounds**: sndSmallExplode (voice t1) and sndCrunch (t0, the boulder's bricks and
+  blocks: SN_BREAK stood in for it) from the original's WAVs, both LATE in sfxconv so
+  the other effects keep their levels (the regenerated sfx.asm is otherwise identical).
+- **Room** (KEEP_g3kali5): bank 0 4,693 bytes (+915), bank 3 15,179 (+431: the message
+  parts and tables), bank 2 13,363 (+140: the two sounds), bank 1 +24, fixed +3.
+- **Not done**: the defile (the altar destroyed: Kali's punishments; PLAN's
+  kali-defile row). A stunned body and a dead damsel on the altar take the same code with
+  another favour and weren't run. The shopkeeper run's shotgun, thrown by his injected
+  death, lands a pixel apart (item friction, not the sacrifice).
+
 ## G3-4: the boulder as a solid (2026-12-20)
 
 Patches build/harness/patch_g3_4a.py to patch_g3_4g.py. Four runs on seed 3 L2 from

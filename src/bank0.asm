@@ -22,6 +22,8 @@
     JMP bl_draw               ; 39: drawn (en_draw: slot EK)
     JMP bl_hole               ; 42: the tiki head's hole drawn (en_draw's end)
     JMP bl_blast              ; 45: an explosion destroys it (bank 1's ex_boulder)
+    JMP ks_dm                 ; 48: the damsel's sacrifice (bank 3's dm_step: slot EK)
+    JMP ks_en                 ; 51: a body's sacrifice (bank 1's cave_step: slot EK)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:
@@ -410,6 +412,12 @@ gn_init:
     STA EQF2
     LDA #GSCRIME              ; (not a murderer, no thief; a test's: SPL_CRIME)
     STA SKCRIME
+    LDA #GSFAVL               ; (global.favor, kaliGift: 0; a test's: SPL_FAVOR)
+    STA FAVORL
+    LDA #GSFAVH
+    STA FAVORH
+    LDA #GSKG
+    STA KGIFT
     RTS
 
 camera_snap:                    ; the level's start: the room's view (0, 0), then the

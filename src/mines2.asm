@@ -5473,6 +5473,7 @@ eni_l:
     LDA EN0VXH,X
     STA EVXH,X
     LDA #0
+    STA EN0VXL,X                ; (read: now src/kali.asm's sacCount, KSAC)
     STA EVYL,X
     STA EVYH,X
     STA ESTAT,X
@@ -7053,7 +7054,7 @@ blph_cut:
     DEC NBK
     LDA #1
     STA EXCHG
-    LDA #SN_BREAK
+    LDA #SN_CRUNCH
     JSR sfx_req
     JMP blo_slow
 
@@ -7138,7 +7139,7 @@ blo_brk:
     STA EXR
     PLA
     STA EXQ
-    LDA #SN_BREAK
+    LDA #SN_CRUNCH
     JSR sfx_req
 blo_slow:
     JSR scr_ldx                 ; xVel 0.1 nearer 0 ($199A); |xVel| < 1: 0

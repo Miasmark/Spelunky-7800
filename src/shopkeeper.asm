@@ -4452,6 +4452,8 @@ skx_n:
 SKWHY      = $7F86            ; (the anger's why: the bullet box's bytes, free here)
 MSGD       = $7F87            ; (msg_show: a digit put yet)
 GSNAKE     = $7E67            ; (the generator's: snakePit; darkLevel bit 0)
+KMSGW      = $4F1E            ; (src/kali.asm's: $F8 YOUR (0) or THE (1); $F9 line 2's text)
+KMSG2      = $4F1F
 GDARK      = $7EC0
 GK_SIGN    = 15               ; (the grid's kind for oSign; its sprite in bits 5-7)
 msg_anger:                      ; (entry 84: X why) his crimes for a murderer
@@ -4549,7 +4551,26 @@ msh_e:
     STA PTR
     RTS
 msh_sp:                         ; a part: the name, the shop, the goods, the cost, a
-    CMP #$F4                    ;   kiss's price, the damsel's
+    CMP #$F8                    ;   kiss's price, the damsel's; Kali's ($F8, $F9)
+    BCC msh_sp0
+    TAX
+    LDA PTR2                    ; (the stream kept)
+    PHA
+    LDA PTR2+1
+    PHA
+    LDY KMSG2
+    CPX #$F8
+    BNE msh_k2
+    LDY KMSGW
+    LDA MSKWL,Y
+    LDX.w MSKWH,Y
+    JMP msh_sub
+msh_k2:
+    LDA MSKLL,Y
+    LDX.w MSKLH,Y
+    JMP msh_sub
+msh_sp0:
+    CMP #$F4
     BCC msh_s0
     BNE msh_f5
     JSR kz_kval

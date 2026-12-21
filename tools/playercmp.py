@@ -40,11 +40,12 @@ def load(path):
         ufield = next((w[1:] for w in v[6:] if w.startswith("u")), "")
         rfield = next((w[1:] for w in v[6:] if w.startswith("r")), "0")
         zfield = next((w[1:] for w in v[6:] if w.startswith("z")), "")
+        ffield = next((w[1:] for w in v[6:] if w.startswith("f")), "0,0")
         if int(v[0]) in rows and int(v[0]) >= 0:   # (a later level's rows: the step count starts
             continue                             #   again after the exit)
         rows[int(v[0])] = (float(v[1]), float(v[2]), float(v[3]), float(v[4]), int(float(v[5])),
                            blocks, enemies, pfield, mfield, ifield, kfield, qfield, tfield,
-                           ofield, dfield, gfield, ufield, rfield, zfield)
+                           ofield, dfield, gfield, ufield, rfield, zfield, ffield)
     return rows
 
 
@@ -180,6 +181,14 @@ def main():
               f"{t[udiff[0]][16]} cart {c[udiff[0]][16]}")
     elif useen:
         print(f"bullets match every step ({useen} steps with any)")
+    # Kali's favour and kaliGift (G3-5): shown when not 0,0 anywhere
+    fdiff = [s for s in steps if t[s][19] != c[s][19]]
+    fseen = sum(1 for s in steps if t[s][19] != "0,0" or c[s][19] != "0,0")
+    if fdiff:
+        print(f"favour differs on {len(fdiff)} steps; first at step {fdiff[0]}: original "
+              f"{t[fdiff[0]][19]} cart {c[fdiff[0]][19]}")
+    elif fseen:
+        print(f"favour matches every step (the last {t[steps[-1]][19]})")
     # the boulders and the armed tiki heads (G3): shown only when there are any
     zdiff = [s for s in steps if t[s][18] != c[s][18]]
     zseen = sum(1 for s in steps if t[s][18] or c[s][18])

@@ -126,6 +126,8 @@ def main():
     G = R.G
     if os.environ.get("SPL_MONEY"):              # (a test's money, the cart's too)
         G.money = int(os.environ["SPL_MONEY"])
+    if os.environ.get("SPL_FAVOR"):              # (a test's favour, kaliGift: the cart's too)
+        G.favor, G.kaliGift = (int(v) for v in os.environ["SPL_FAVOR"].split(","))
     pad = R.ref(R.create(0, 0, R.res["oGamepad"]))
     G.gamepad = pad.id
     game = R.ref(R.res["oGame"])
@@ -424,6 +426,7 @@ def main():
                          (math.floor(o.x), math.floor(o.y)) for o in every() if o._alive
                          and R.objs[o.object_index]["name"] == "oBullet"))
                      + f" r{getattr(i, 'bet', 0):g}"          # the dice house's bet (G2)
+                     + f" f{getattr(G, 'favor', 0):g},{getattr(G, 'kaliGift', 0):g}"  # (G3-5)
                      + " z" + ";".join(                      # the boulders, the tiki heads
                          [f"{o.x:g},{o.y:g}" for o in every() if o._alive      # (G3): x, y;
                           and R.objs[o.object_index]["name"] == "oBoulder"]     #   a: armed

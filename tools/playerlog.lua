@@ -277,6 +277,9 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   -- money; src/game.asm, G2-7)
   pf = pf .. string.format(" r%d", tonumber(string.format("%02X%02X", mem:read_u8(0x7EA5),
     mem:read_u8(0x7EA4))) or -1)
+  -- f: global.favor (FAVORL/H $5FFA-$5FFB, signed) and kaliGift ($5FFC; src/kali.asm, G3-5)
+  pf = pf .. string.format(" f%d,%d", s16(mem:read_u8(0x5FFA), mem:read_u8(0x5FFB)),
+    mem:read_u8(0x5FFC))
   -- g: the message (src/mines2.asm msg_show): MSGT ($1F9B), then each line read back from
   -- its list's headers (MSGL1 $1918, MSGL2 $1924: address, width; glyph code + 32)
   local function mline(o)

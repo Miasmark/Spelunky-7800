@@ -2424,6 +2424,17 @@ cv_go:
     JSR cv_ysetx
 cv_nh:
     JSR en_spikes               ; oEnemy line 171
+    LDX EK                      ; oEnemy's sacrifice: a body (stunned or dead) on the
+    LDA ESTAT,X                 ;   altar (bank 0's ks_en); gone: no more
+    CMP #CV_STUN
+    BCC cv_ns
+    LDA #51
+    JSR b0_call
+    LDX EK
+    LDA ETYP,X
+    BNE cv_ns
+    RTS
+cv_ns:
     JSR cv_proj                 ; oEnemy: stunned and fast, it hits an enemy
     LDX EK
     LDA ECFL,X                  ; its bounds since its first stun
