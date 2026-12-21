@@ -2277,6 +2277,99 @@ GAME.md "G2" has the steps. What was learned on the way:
   step's "not on the ground" rule spends the trigger without arming anything, so an idol
   knocked off its shelf (a blast) is then safe to take, as in the original.
 
+## G3-4: the boulder as a solid (2026-12-20)
+
+Patches build/harness/patch_g3_4a.py to patch_g3_4g.py. Four runs on seed 3 L2 from
+104,376 match the original in every field on every step: the trap (the player crushed),
+the walk away (the boulder rolls on, breaks the shop's wall, falls into a pit), and two
+blasts (a bomb thrown at step 28 or 30 goes off against it; the second blast makes a
+rock). Three more break push blocks (seed 21 L2, 28 L3, 10 L4, found by
+build/harness/bscan.py): the boulder, the blocks and the solids match every step there;
+what differs is listed below.
+
+- **In everyone's solid tests**: box_solid and blk_query test the boulder's box (its slot
+  .. + 31 each way) after the push blocks (BKHIT $FF); the enemies' fast tests fall
+  through to the slow ones while a boulder exists (ORA BLS); the player's sideways moves
+  stop at it; the k count includes it. Its own tests leave it out (BLS 0 while they run).
+- **The crush** (pl_crush): the boulder in the player's place: life - 99, yVel -3, the
+  death's sound, his gibs.
+- **The second move pushes and carries the player pixel by pixel** (bl_ms): only when
+  his box, widened by the move's pixels + 3, meets the boulder's; otherwise one plain move.
+  Right and left push him unless a wall stops him; down carries him if he stands on it,
+  else pushes him down; up lifts him and, with jumpTime under 10, gives him yVel -2.
+- **approximatelyZero first**: a speed under 0.1 is zeroed before the move. Without it a
+  spurious bounce came 1 step early.
+- **Friction drift, two dead ends, then a 24-bit multiplier**: x 0.99 as 64881/65536 drifted
+  high (the shop's wall broke at step 160, not 161); truncating drifted low (step 174).
+  bl_mul is now a 24-bit fraction with rounding (+2^23), constants 0.99 ($FD70A4), 0.8,
+  0.3, 0.2: both runs match.
+- **Things at rest step again when it moves** (rest_clear), or the items on its path
+  never notice it.
+- **oLevel keeps the region about it active**: instance_activate_region(x - 32, y - 32,
+  64, 64) every step. Slots (lva_bl) and the arrow traps (lv_traps' cell and box bits,
+  now run every step while there is a boulder) count as active inside it. Missing at
+  first: the damsel off the view survived being rolled over, and the arrow trap at
+  576,464 didn't fire when the boulder fell past it at step 257 (both off the view).
+- **oArrowTrapTest meets the boulder** while it moves: traps_coll's slot pass takes type
+  58 with its sprite box.
+- **Its own step comes after the level's treasure**: it moves twice a step (gameStepEvent,
+  then its own step in instance order). It is made in play, so the level's treasure, made
+  with the level, steps between the two moves. A loose treasure becomes a slot only when
+  it moves, past every live slot, so after the boulder's. en_step now holds the boulder's
+  step back (EAL1 of its slot) and runs it before the first slot after it that is not a
+  level treasure (rank under 48), or at the loop's end. The gem at 344,360 is pushed on
+  steps 165 and 166, not once. First read as a box-edge question in the treasure's
+  right-side test; the twin's exact positions (SPL_DDBG's new X field) showed whole
+  pixels, so it was the order.
+- **The explosion destroys it** (ex_boulder after ex_damsel, the original's event order;
+  bank 0's bl_blast): 3 x (4 numbers, rand(1,3), on 1 a rock with 4 more), 24 numbers, the
+  slot gone, BLS 0, EXCHG set. oSolid's destroy event (spikes, torches, graves, lamps at
+  x + 8 by it) left out: nothing of those can be in its place.
+- **Push blocks among its solids** (bl_pblk after ex_gsol, the blast's order): not
+  invincible, so under 1 a bounce, low a lift, else destroyed (their rubble's 12 numbers,
+  the spikes at x + 8, y - 1 first) and xVel 0.1 nearer 0.
+- **The twin takes each collision pass's box once**: playertwin's collision phase
+  computes the instance's box before walking the targets, so a low brick's y - 1 earlier
+  in the pass doesn't bring a push block into it. The cart's grid walk already used the
+  starting box (its cells worked out first); bl_pblk now tests against the y kept at the
+  pass's start (EAL0/EAL1 of the boulder's slot). Seed 10: the block at 304,224 goes at
+  step 163, not 162.
+- **The caches after the boulder breaks something**: bl_col now resets them as a blast
+  does (ENVG + 1, NBCX $FF, no block rests). Before, only a blast's own pass did, so a
+  block or a thing on a brick the boulder broke stayed up until something else moved.
+- **A G3-3 bug: the side nudge's boxes missed their middle row.** box_map looks at 2 x 2
+  cells at most, and the nudge's boxes are 8 x 32 (33 rows: three cells). Seed 10 L4 step
+  170: a brick in the middle row on its right, no nudge, the boulder a pixel off for 12
+  steps. Each box is now tested in two halves of 17 rows. Found with build/harness/
+  bstap.lua (opcode-fetch taps in bank 0; cart RAM reads $FF from Lua, so the left
+  result had to be inferred).
+- **Spikes on the bricks it breaks** were already right: its bricks go through ex_solid,
+  the blast's routine, which takes the spikes above (ex_spk now, shared with the blocks).
+  The boulder breaks only bricks in its upper half (lower ones lift it), so a spiked brick
+  needs a two-high step under spikes; no run has one.
+- **What still differs in the push-block runs, none of it the boulder's**: seed 21's arrow
+  bounces at -2.4 (frac 0.4: the round(2.5) double noise) and a treasure follows it a
+  pixel off; seed 28's damsel counter (from step 64) and a jar (2 steps), and seed 10's jar
+  at the level's start, differ on the last commit too (checked in a worktree of a1348bc).
+- **A start point 4 pixels in the floor**: the idol's y (252) is its origin, 4 below a
+  standing player's (248). The twin climbs out on its first move; the cart's player stays
+  stuck. Start tests at the idol's y - 4.
+- **Pushing a block that can't move, seed 10 L4 step 58**: the cart's player creeps into
+  the block (the original's quirk, kept: FINDINGS 2026-12-03), but the twin's stays put.
+  On the last commit too. Open: something in that spot stops the twin's moveTo; avoided
+  in the test by walking 25 steps, not 40.
+- **Not done**: things made in play before it (treasure ranked 48 on) step after it;
+  oSolid's destroy extras.
+- **Room and time** (KEEP_g3boulder4): fixed $C000-$F98A; bank 0 3,778 bytes, bank 1
+  14,780, bank 4 15,455 (929 free), banks 2 and 3 unchanged. Headroom over the same 151
+  runs against G2's (build/o1/headroom_g2.txt -> headroom_g34.txt, all of G3 so far: the
+  tiki's alarm, the idol, the boulder's tests): median spare -552 cycles a step (-108 to
+  -4,636), late steps 8,889 -> 9,349. The likely part of it: the enemies' fast tests now
+  read BLS beside NNEAR on every call (an ORA each); folding BLS into NNEAR where it is
+  worked out would take that back. Not measured apart yet.
+- **The full regression**: identical to G3-3b's, plus the seven boulder runs
+  (build/harness/fullreg_g3_4g.txt).
+
 ## G3-3: the boulder's own step (2026-12-20)
 
 - **Its speeds at 8.16, checked against the doubles first** (a Python check like

@@ -197,6 +197,8 @@ pa_nolook:
     JSR pl_attack               ; line 1450: the attack; its Animation End
     JSR pl_gib                  ; lines 1757-1763: life under -99 hides the player;
     BNE pa_nohaz                ;   the hazards only while shown
+    JSR pl_crush                ; line 1765: crushed
+    BNE pa_nohaz
     JSR AREA_ARROW              ; line 1786: an arrow
     JSR AREA_BLAST              ; line 1887: in an explosion
     JSR AREA_SPIKE              ; line 1955: spikes
@@ -1792,8 +1794,11 @@ move_x:                         ; moveTo's x: the side lines from the bounds' to
 mx_r:
     JSR col_right_v
     BEQ mx_rgo
-    CMP #2                      ; a push block (the map's cells come first: older)
-    BNE mx_done
+    CMP #2                      ; a push block (the map's cells come first: older);
+    BNE mx_done                 ;   the boulder: as a wall (no push)
+    LDA BKHIT
+    CMP #$FF
+    BEQ mx_done
     LDA #1
     JSR blk_push
 mx_rgo:
@@ -1809,6 +1814,9 @@ mx_left:
     BEQ mx_lgo
     CMP #2
     BNE mx_done
+    LDA BKHIT
+    CMP #$FF
+    BEQ mx_done
     LDA #$FF
     JSR blk_push
 mx_lgo:
@@ -3531,6 +3539,37 @@ pg_r:
     RTS
 pg_shown:
     LDA #0
+    RTS
+
+; ---- line 1765: crushed: the middle in a solid (only the boulder moves into the player:
+; tested while there is one): life - 99 (at least -128), yVel -3, sndDie, hidden, blood 3.
+; Z clear when crushed (the hazards after it skipped: hidden) ----
+pl_crush:
+    LDA BLS
+    BEQ plc_n
+    LDA #0
+    LDY #0
+    JSR pt_solid
+    BEQ plc_r
+    LDA PLIFE
+    SEC
+    SBC #99
+    BVC plc_l
+    LDA #$80
+plc_l:
+    STA PLIFE
+    LDA #0
+    STA YVL
+    LDA #$FD
+    STA YVH
+    LDA #$FF
+    STA PSTRT
+    LDA #SN_DIE
+    JSR sfx_req
+    JMP AREA_PGIB               ; (hidden, blood 3; Z clear)
+plc_n:
+    LDA #0
+plc_r:
     RTS
 
 ; ---- line 2124: no life left: dead ----

@@ -441,10 +441,21 @@ def main():
             lines[-1] += " U" + ";".join(f"{o.x:.5f},{o.y:.5f},{o.xVel:.5f},{o.yVel:.5f},{solids_at(o)}"
                                          for o in every() if o._alive
                                          and R.objs[o.object_index]["name"] == "oBullet")
-        if os.environ.get("SPL_DDBG"):         # (debugging: the dice's exact x, y, speeds)
+        if os.environ.get("SPL_GDBG"):         # (debugging: the solids in cells c0..c1, r0..r1)
+            c0, c1, r0, r1 = (int(v) for v in os.environ["SPL_GDBG"].split(","))
+            gl = sorted(f"{int(o.x) // 16},{int(o.y) // 16}" for o in every() if o._alive
+                        and R.matches(o, R.res["oSolid"]) and R.objs[o.object_index]["name"] not in ("oPushBlock", "oBoulder")
+                        and c0 <= int(o.x) // 16 <= c1 and r0 <= int(o.y) // 16 <= r1)
+            lines[-1] += " G" + ";".join(gl)
+        if os.environ.get("SPL_DDBG"):         # (debugging: the dice's, the boulder's exact x, y, speeds;
+                                               #   X: the treasure's and the arrows')
+            lines[-1] += f" T{getattr(game, 'time', 0):g}"
             lines[-1] += " Q" + ";".join(f"{o.x:.5f},{o.y:.5f},{o.xVel:.5f},{o.yVel:.5f}"
                                          for o in every() if o._alive
-                                         and R.objs[o.object_index]["name"] == "oDice")
+                                         and R.objs[o.object_index]["name"] in ("oDice", "oBoulder"))
+            lines[-1] += " X" + ";".join(f"{o.x:.5f},{o.y:.5f},{o.xVel:.5f},{o.yVel:.5f}"
+                                         for o in every() if o._alive
+                                         and (R.matches(o, R.res["oTreasure"]) or R.objs[o.object_index]["name"] == "oArrow"))
         if DBGV:                               # (DBGV=1: the cavemen's speeds, for debugging)
             lines[-1] += " w" + ";".join(f"{o.xVel:.4f},{o.yVel:.4f}" for o in every()
                                          if o._alive and R.objs[o.object_index]["name"] in (

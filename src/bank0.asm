@@ -21,6 +21,7 @@
     JMP bl_step               ; 36: the boulder's step (bank 1's mn_step: slot EK)
     JMP bl_draw               ; 39: drawn (en_draw: slot EK)
     JMP bl_hole               ; 42: the tiki head's hole drawn (en_draw's end)
+    JMP bl_blast              ; 45: an explosion destroys it (bank 1's ex_boulder)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:

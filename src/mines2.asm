@@ -3649,6 +3649,10 @@ lvs_nb:
     LDA ENVG                    ; the push block candidates made again (VBV = ENVG is
     STA VBV                     ;   never ENVG + 1, even at $FF)
 lvs_act:
+    LDA BLS                     ; a boulder: the traps against its region (it moves)
+    BEQ lvs_act0
+    JSR lv_traps
+lvs_act0:
     JSR lv_pfoot
     JSR fl_act
     LDX #0
@@ -3805,7 +3809,114 @@ lva_p3:
 lva_p4:
     JMP lva_on
 lva_pn:
+    LDA BLS                     ; outside both: the boulder's region (x - 32, y - 32, 64,
+    BEQ lva_pn0                 ;   64), if there is one
+    JSR lva_bl
+    BCC lva_pn0
+    JMP lva_on
+lva_pn0:
     JMP lva_skip
+
+; ---- carry set: slot X's activation box (type Y's ETA) meets the boulder's region: its
+; slot's x - 16 .. x + 48 (exclusive), y alike. X, Y kept ----
+lva_bl:
+    STX MT3
+    STY BLQ
+    LDA EXL,X                   ; its left, right: MT0/MT1, MT2/ET1
+    CLC
+    ADC ETAX,Y
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    LDA EXL,X
+    CLC
+    ADC ETAR,Y
+    STA MT2
+    LDA EXH,X
+    ADC #0
+    STA ET1
+    LDX BLS
+    DEX
+    LDA EXL,X                   ; left < its x + 48
+    CLC
+    ADC #48
+    STA BLQ1
+    LDA EXH,X
+    ADC #0
+    STA BLQ2
+    LDA MT0
+    CMP BLQ1
+    LDA MT1
+    SBC BLQ2
+    BPL lvb_no
+    LDA EXL,X                   ; its x - 16 < right
+    SEC
+    SBC #16
+    STA BLQ1
+    LDA EXH,X
+    SBC #0
+    STA BLQ2
+    LDA BLQ1
+    CMP MT2
+    LDA BLQ2
+    SBC ET1
+    BMI lvb_y
+lvb_no:                         ; (here: the branches before and after reach it)
+    LDX MT3
+    LDY BLQ
+    CLC
+    RTS
+lvb_y:
+    LDX MT3                     ; the same for y
+    LDA EYL,X
+    CLC
+    ADC ETAY,Y
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    LDA EYL,X
+    CLC
+    ADC ETAB,Y
+    STA MT2
+    LDA EYH,X
+    ADC #0
+    STA ET1
+    LDX BLS
+    DEX
+    LDA EYL,X
+    CLC
+    ADC #48
+    STA BLQ1
+    LDA EYH,X
+    ADC #0
+    STA BLQ2
+    LDA MT0
+    CMP BLQ1
+    LDA MT1
+    SBC BLQ2
+    BPL lvb_no
+    LDA EYL,X
+    SEC
+    SBC #16
+    STA BLQ1
+    LDA EYH,X
+    SBC #0
+    STA BLQ2
+    LDA BLQ1
+    CMP MT2
+    LDA BLQ2
+    SBC ET1
+    BPL lvb_no
+    LDX MT3
+    LDY BLQ
+    SEC
+    RTS
+BLR0       = $4F0C            ; (temporaries: the giant spider's GSDX .. ; never at once)
+BLQ        = $4F0D
+BLQ1       = $4F0E
+BLQ2       = $4F0F
 
 ; ---- the flare crate (W1): active for the next step's alarm phase if its box meets the
 ; region, as a slot's would (left < VX-96+512, left + 14 > VX-96; the same with 432), or
@@ -4576,6 +4687,8 @@ lvt_1:
 lvt_t:
     JSR lvt_pc                  ; (the player's region's cells: carry set if in them)
     BCS lvt_b
+    JSR lvt_bc                  ; (the boulder's region: carry set if the cell meets it)
+    BCS lvt_b
     LDA TTF,X
     ORA #8
     STA TTF,X
@@ -4630,6 +4743,8 @@ lvt_y:
     BCC lvt_n
 lvt_o:
     JSR lvt_pb                  ; (the player's region: carry set if the box meets it)
+    BCS lvt_n
+    JSR lvt_bb                  ; (the boulder's region: carry set if the box meets it)
     BCS lvt_n
     LDA TTF,X
     ORA #$10
@@ -4694,6 +4809,115 @@ lvt_pb:                         ; the box (x0 .. x1 inclusive, rows y+1 .. y+14)
     SBC ET1
     BCS lvtp_n
     SEC
+    RTS
+
+lvt_bc:                         ; trap X's cell (TTC, TTR: 16 by 16) meets the boulder's
+    LDA BLS                     ;   region: carry set. X kept
+    BEQ lvbc_n
+    LDA TTC,X
+    LDY #0
+    JSR lvb_cell
+    BCC lvbc_r
+    LDA TTR,X
+    LDY #1
+    JMP lvb_cell
+lvbc_n:
+    CLC
+lvbc_r:
+    RTS
+lvt_bb:                         ; trap X's box (x0 .. x1, rows y+1 .. y+14) meets the
+    LDA BLS                     ;   boulder's region: carry set. X kept
+    BEQ lvbc_n
+    LDA TTX0L,X
+    STA ET0
+    LDA TTX0H,X
+    STA ET1
+    LDA TTX1L,X
+    STA BLQ1
+    LDA TTX1H,X
+    STA BLQ2
+    LDY #0
+    JSR lvb_sp
+    BCC lvbc_r
+    LDA TTYL,X
+    CLC
+    ADC #1
+    STA ET0
+    LDA TTYH,X
+    ADC #0
+    STA ET1
+    LDA TTYL,X
+    CLC
+    ADC #14
+    STA BLQ1
+    LDA TTYH,X
+    ADC #0
+    STA BLQ2
+    LDY #1
+    JMP lvb_sp
+lvb_cell:                       ; cell A's pixels 16A .. 16A + 15 on axis Y (0 x, 1 y)
+    STA ET0
+    LDA #0
+    STA ET1
+    ASL ET0
+    ROL ET1
+    ASL ET0
+    ROL ET1
+    ASL ET0
+    ROL ET1
+    ASL ET0
+    ROL ET1
+    LDA ET0
+    ORA #15
+    STA BLQ1
+    LDA ET1
+    STA BLQ2
+lvb_sp:                         ; a (ET0/ET1) .. b (BLQ1/BLQ2), inclusive, on axis Y (0 x,
+    TXA                         ;   1 y) meets the boulder's slot's s - 16 .. s + 48
+    PHA                         ;   (exclusive): a - (s - 16) < 64, b - (s - 16) >= 0;
+    LDX BLS                     ;   carry set. X kept
+    DEX
+    TYA
+    BNE lvbs_y
+    LDA EXL,X
+    SEC
+    SBC #16
+    STA BLR0
+    LDA EXH,X
+    JMP lvbs_c
+lvbs_y:
+    LDA EYL,X
+    SEC
+    SBC #16
+    STA BLR0
+    LDA EYH,X
+lvbs_c:
+    SBC #0
+    STA BLQ
+    PLA
+    TAX
+    LDA ET0                     ; a - (s - 16) < 64 (signed)
+    SEC
+    SBC BLR0
+    STA ET0
+    LDA ET1
+    SBC BLQ
+    BMI lvbs_b
+    BNE lvbs_n
+    LDA ET0
+    CMP #64
+    BCS lvbs_n
+lvbs_b:
+    LDA BLQ1                    ; b - (s - 16) >= 0
+    SEC
+    SBC BLR0
+    LDA BLQ2
+    SBC BLQ
+    BMI lvbs_n
+    SEC
+    RTS
+lvbs_n:
+    CLC
     RTS
 
 ; ==========================================================================
@@ -5780,15 +6004,26 @@ exs_lm:
     SEC
     SBC #1
     TAX
+    LDY EXQ
+    JSR ex_spk
+exs_done:
+    LDA #94                    ;@PROF
+    STA MARK                  ;@PROF
+    PLA
+    STA MT3
+    PLA
+    STA MT2
+    RTS
+
+ex_spk:                         ; spikes in the cell (column Y, row X) go
     LDA MGRL,X
     STA PTR
     LDA MGRH,X
     STA PTR+1
-    LDY EXQ
     LDA (PTR),Y
     AND #31
     CMP #GK_SPIKES
-    BNE exs_done
+    BNE exk_r
     LDA #0
     STA (PTR),Y
     LDA LMROWLO,X               ; (the logic map: no spikes)
@@ -5798,17 +6033,10 @@ exs_lm:
     LDA (PTR),Y
     AND #$CF
     STA (PTR),Y
-    LDA EXQ
-    STA CFX
+    STY CFX
     STX CFY
-    JSR cell_fix
-exs_done:
-    LDA #94                    ;@PROF
-    STA MARK                  ;@PROF
-    PLA
-    STA MT3
-    PLA
-    STA MT2
+    JMP cell_fix
+exk_r:
     RTS
 
 ex_ovh:                         ; row A, column EXQ: its overhang goes (drawn again)
@@ -6613,7 +6841,9 @@ bl_col:
     LDA EXCL                    ; its cells: x / 16 .. (x + 31) / 16, y alike
     STA MT0
     LDA EXCH
-    BMI blc_r
+    BPL blc_x0
+    JMP blc_r
+blc_x0:
     JSR ex_div16
     STA EXCX0
     LDA EXCL
@@ -6627,7 +6857,9 @@ bl_col:
     LDA EYCL
     STA MT0
     LDA EYCH
-    BMI blc_r
+    BPL blc_y0
+    JMP blc_r
+blc_y0:
     JSR ex_div16
     STA EXCY0
     LDA EYCL
@@ -6638,16 +6870,192 @@ bl_col:
     ADC #0
     JSR ex_div16
     STA EXCY1
+    LDX EK                      ; (its y as the pass begins: EAL0/EAL1, unused by it
+    LDA EYCL                    ;   here; the push blocks meet that box, as each
+    STA EAL0,X                  ;   collision pass takes its box once)
+    LDA EYCH
+    STA EAL1,X
     LDA #1
     STA BLCOL
+    LDA #0
+    STA EXCHG
     JSR ex_gsol
     LDA #0
     STA BLCOL
+    JSR bl_pblk                 ; then the push blocks (the blast's order)
+    LDX EK
+    LDA #0
+    STA EAL0,X
+    STA EAL1,X
     JSR en_store
+    LDA EXCHG                   ; the terrain changed: the caches (as after a blast)
+    BEQ blc_r
+    INC ENVG
+    LDA #$FF
+    STA NBCX
+    LDX #15
+    LDA #0
+blc_b:
+    STA BREST,X
+    DEX
+    BPL blc_b
 blc_r:
     PLA
     STA EK
     RTS
+
+; ---- the push blocks its box meets (inclusive: the block x .. x + 15, the boulder's
+; slot .. + 31), each as one solid, not invincible; one destroyed: the next in its place ----
+bl_pblk:
+    LDX #0
+blp_l:
+    CPX NBK
+    BCC blp_one
+    RTS
+blp_one:
+    STX EXI
+    LDA EXCL                    ; x <= slot x + 31
+    CLC
+    ADC #31
+    STA MT0
+    LDA EXCH
+    ADC #0
+    STA MT1
+    LDA MT0
+    CMP BKXL,X
+    LDA MT1
+    SBC BKXH,X
+    BMI blp_n
+    LDA BKXL,X                  ; slot x <= x + 15
+    CLC
+    ADC #15
+    STA MT0
+    LDA BKXH,X
+    ADC #0
+    STA MT1
+    LDA MT0
+    CMP EXCL
+    LDA MT1
+    SBC EXCH
+    BMI blp_n
+    LDY EK                      ; y alike (its y as the pass began)
+    LDA EAL0,Y
+    CLC
+    ADC #31
+    STA MT0
+    LDA EAL1,Y
+    ADC #0
+    STA MT1
+    LDA MT0
+    CMP BKYL,X
+    LDA MT1
+    SBC BKYH,X
+    BMI blp_n
+    LDA BKYL,X
+    CLC
+    ADC #15
+    STA MT0
+    LDA BKYH,X
+    ADC #0
+    STA MT1
+    LDA MT0
+    CMP EAL0,Y
+    LDA MT1
+    SBC EAL1,Y
+    BMI blp_n
+    LDA NBK
+    PHA
+    JSR blp_hit
+    PLA
+    CMP NBK
+    BEQ blp_n
+    LDX EXI                     ; (gone: the next one is in its place)
+    JMP blp_l
+blp_n:
+    LDX EXI
+    INX
+    JMP blp_l
+blp_hit:                        ; block EXI: bl_one2's rule, not invincible
+    JSR scr_ldx
+    LDA SCVH
+    BPL blph_p
+    JSR scr_neg
+blph_p:
+    LDA SCVH
+    BNE blph_f
+    JMP blo_half
+blph_f:
+    LDX EXI                     ; low (other.y > y + 13: the block's y > the slot + 29):
+    LDA EYCL                    ;   y - 1
+    CLC
+    ADC #29
+    STA MT0
+    LDA EYCH
+    ADC #0
+    STA MT1
+    LDA MT0
+    CMP BKYL,X
+    LDA MT1
+    SBC BKYH,X
+    BCS blph_b
+    LDA EYCL
+    BNE blph_u
+    DEC EYCH
+blph_u:
+    DEC EYCL
+    JMP blo_slow
+blph_b:
+    LDA BKXL,X                  ; destroyed: the spikes at x + 8, y - 1 (their box rows
+    CLC                         ;   3-15 of the cell) first
+    ADC #8
+    STA MT0
+    LDA BKXH,X
+    ADC #0
+    JSR ex_div16
+    STA MT2
+    LDA BKYL,X
+    SEC
+    SBC #1
+    STA MT0
+    LDA BKYH,X
+    SBC #0
+    BMI blph_ns
+    PHA
+    LDA MT0
+    AND #15
+    CMP #3
+    PLA
+    BCC blph_ns
+    JSR ex_div16
+    TAX
+    LDY MT2
+    JSR ex_spk
+blph_ns:
+    LDA #12                     ; its rubble (12 numbers)
+    JSR ex_burn
+    LDX EXI                     ; gone: the ones after it down a place
+blph_sh:
+    INX
+    CPX NBK
+    BCS blph_cut
+    LDA BKXL,X
+    STA BKXL-1,X
+    LDA BKXH,X
+    STA BKXH-1,X
+    LDA BKYL,X
+    STA BKYL-1,X
+    LDA BKYH,X
+    STA BKYH-1,X
+    LDA BKV,X
+    STA BKV-1,X
+    JMP blph_sh
+blph_cut:
+    DEC NBK
+    LDA #1
+    STA EXCHG
+    LDA #SN_BREAK
+    JSR sfx_req
+    JMP blo_slow
 
 ; ---- one solid it meets (ex_gsol's: its cell EXQ, EXR; its GSOL entry EXSL/EXSH) ----
 bl_one:                         ; (MT2/MT3: ex_gsol's loop count, kept)

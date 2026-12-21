@@ -204,11 +204,18 @@ en_step:
 ens_l:
     CPX NEN
     BCC ens_one
+    LDY BLS                     ; the boulder's step, if still held back
+    BEQ ens_rt
+    LDA EAL1-1,Y
+    BEQ ens_rt
+    JMP ens_blgo
+ens_rt:
     RTS
 ens_one:
     STX EK
     LDA EACT,X
     BEQ ens_next
+    JSR ens_blp
     JSR en_load
     LDX EK                      ; burning (oEnemy's, before its own: bank 4): a
     LDA ETYP,X                  ;   caveman's or the shopkeeper's body
@@ -240,6 +247,37 @@ ens_next:
     LDX EK
     INX
     JMP ens_l
+
+ens_blp:                        ; the boulder's own step held back (EAL1 of its slot:
+    LDY BLS                     ;   its moveTo after the level's treasure, made before
+    BEQ ebp_r                   ;   it): run now unless slot X is a level treasure (rank
+    LDA EAL1-1,Y                ;   ECNT under 48)
+    BEQ ebp_r
+    LDA ETYP,X
+    CMP #ET_TRS
+    BCC ens_blgo
+    CMP #ET_TRBAR+1
+    BCS ens_blgo
+    LDA ECNT,X
+    CMP #48
+    BCS ens_blgo
+ebp_r:
+    RTS
+ens_blgo:                       ; (Y = BLS) its step now, then slot EK's again in X
+    LDA #0
+    STA EAL1-1,Y
+    LDA EK
+    PHA
+    DEY
+    STY EK
+    JSR en_load
+    LDA #36
+    JSR b0_call
+    JSR en_store
+    PLA
+    STA EK
+    TAX
+    RTS
 
 en_load:                        ; slot EK's x, y to EXC/EYC; its type's bounds
     LDA #41                    ;@PROF
@@ -966,6 +1004,7 @@ eb1_ok:
     AND #1
     BNE fps_ret
     LDA NNEAR
+    ORA BLS                     ; (or a boulder: G3)
     BEQ fps_ret
     LDA ELA
     LDY ELY
@@ -1019,6 +1058,7 @@ eb2_ok:
     AND #1
     BNE fv_ret
     LDA NNEAR
+    ORA BLS                     ; (or a boulder: G3)
     BEQ fv_ret
     LDA ELA
     JMP elv_slow
@@ -1071,6 +1111,7 @@ eb3_ok:
     AND #1
     BNE fh_ret
     LDA NNEAR
+    ORA BLS                     ; (or a boulder: G3)
     BEQ fh_ret
     LDA ELA
     JMP elh_slow
@@ -1119,6 +1160,7 @@ eb4_ok:
     JSR fs_row
     BNE fs_ret
     LDA NNEAR
+    ORA BLS                     ; (or a boulder: G3)
     BEQ fs_ret
     JMP ecs_slow
 fs_ret:

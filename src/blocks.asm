@@ -219,8 +219,65 @@ kbs_hit:
     LDA #2
     RTS
 kbs_none:
+    JSR bl_meets                ; (the boulder, while there is one)
+    BCC kbs_no
+    LDA #$FF
+    STA BKHIT
+    LDA #2
+    RTS
+kbs_no:
     LDA #0
 kbs_ret:
+    RTS
+
+; ---- carry set: the boulder (BLS) meets the query box: its sprite's box, the slot ..
+; + 31 each way (oBoulder's mask, as collision_point/rectangle see it) ----
+bl_meets:
+    LDX BLS
+    BEQ blme_out
+    DEX
+    LDA QX2L                    ; x <= QX2
+    SEC
+    SBC EXL,X
+    LDA QX2H
+    SBC EXH,X
+    BMI blme_out
+    LDA EXL,X                   ; QX1 <= x + 31
+    CLC
+    ADC #31
+    STA BT0
+    LDA EXH,X
+    ADC #0
+    STA BT1
+    LDA BT0
+    SEC
+    SBC QX1L
+    LDA BT1
+    SBC QX1H
+    BMI blme_out
+    LDA QY2L                    ; y <= QY2
+    SEC
+    SBC EYL,X
+    LDA QY2H
+    SBC EYH,X
+    BMI blme_out
+    LDA EYL,X                   ; QY1 <= y + 31
+    CLC
+    ADC #31
+    STA BT0
+    LDA EYH,X
+    ADC #0
+    STA BT1
+    LDA BT0
+    SEC
+    SBC QY1L
+    LDA BT1
+    SBC QY1H
+    BMI blme_out
+    SEC
+    RTS
+blme_out:
+    CLC
     RTS
 
 box_map:                        ; the map's solid cells under the box (2 x 2 at most)
@@ -391,6 +448,12 @@ kbq_hit:
     SEC
     RTS
 kbq_none:
+    JSR bl_meets                ; (the boulder, while there is one: BKHIT $FF)
+    BCC kbq_no
+    LDA #$FF
+    STA BKHIT
+    RTS
+kbq_no:
     CLC
     RTS
 

@@ -101,6 +101,9 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
     local cx, cy = mem:read_u8(0x7400 + 2 * e), mem:read_u8(0x7401 + 2 * e)
     if cx ~= 0xFF and (mem:read_u8(0x6000 + cy * 43 + cx) & 31) ~= 3 then nk = nk + 1 end
   end
+  for s = 0, mem:read_u8(0x1FC0) - 1 do      -- (the boulder: an oSolid too, G3)
+    if mem:read_u8(0x4B00 + s) == 58 then nk = nk + 1 end
+  end
   pf = pf .. " k" .. nk
   local iv = {}
   local function sv(lo, hi) local v = lo + 256 * hi if v >= 32768 then v = v - 65536 end return v / 256 end
@@ -213,15 +216,29 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   local us = {}
   for _, v in ipairs(ul) do us[#us + 1] = string.format("%d,%d", v[1], v[2]) end
   pf = pf .. " u" .. table.concat(us, ";")
+  -- (SPL_GDBG="c0,c1,r0,r1": the map's solids (GSOL) in those cells, for debugging)
+  if os.getenv("SPL_GDBG") then
+    local c0, c1, r0, r1 = string.match(os.getenv("SPL_GDBG"), "(%d+),(%d+),(%d+),(%d+)")
+    c0, c1, r0, r1 = tonumber(c0), tonumber(c1), tonumber(r0), tonumber(r1)
+    local gl = {}
+    for e = 0, ns - 1 do
+      local cx, cy = mem:read_u8(0x7400 + 2 * e), mem:read_u8(0x7401 + 2 * e)
+      if cx ~= 0xFF and cx >= c0 and cx <= c1 and cy >= r0 and cy <= r1 and
+         (mem:read_u8(0x6000 + cy * 43 + cx) & 31) ~= 3 then gl[#gl + 1] = cx .. "," .. cy end
+    end
+    table.sort(gl)
+    pf = pf .. " G" .. table.concat(gl, ";")
+  end
   -- (SPL_DDBG=1: each die slot's xVel, yVel (8.8) and ESTRT, for debugging)
   if os.getenv("SPL_DDBG") then
     local ql = {}
     for s = 0, mem:read_u8(0x1FC0) - 1 do
-      if mem:read_u8(0x4B00 + s) == 56 then
+      if mem:read_u8(0x4B00 + s) == 56 or mem:read_u8(0x4B00 + s) == 58 then
         ql[#ql + 1] = string.format("%.5f,%.5f,%d", s16(mem:read_u8(0x4BA0 + s), mem:read_u8(0x4BC0 + s)) / 256,
           s16(mem:read_u8(0x4BE0 + s), mem:read_u8(0x4C00 + s)) / 256, mem:read_u8(0x4DA0 + s))
       end
     end
+    pf = pf .. string.format(" T%d", mem:read_u8(0xE9) + 256 * mem:read_u8(0xEA))
     pf = pf .. " Q" .. table.concat(ql, ";")
     local pl = {}                          -- (the dice house's prize: entries with byte 2,
     for e = 0, mem:read_u8(0x7E55) - 1 do  --   item slots with EFACE bit 6)

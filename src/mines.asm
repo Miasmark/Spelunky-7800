@@ -87,10 +87,12 @@ mn_hl:
     BEQ mn_dc                   ;   not in the step its slot was made)
     CMP #ET_IDOL                ; the idol: oItem's step, then its own (bank 3)
     BEQ mn_id
-    CMP #ET_BOULDER             ; the boulder: bank 0
-    BNE mn_hl2
-    LDA #36
-    JMP b0_call
+    CMP #ET_BOULDER             ; the boulder: its step held back (en_step runs it,
+    BNE mn_hl2                  ;   after the level's treasure)
+    LDX EK
+    LDA #1
+    STA EAL1,X
+    RTS
 mn_hl2:
     CMP #ET_GUN                 ; (a shotgun, G1's kinds: oItem's flight)
     BCS mn_hv
@@ -1827,6 +1829,8 @@ tts_th:
     BEQ tts_n
     CPY #ET_ARROW+1
     BCC tts_it
+    CPY #ET_BOULDER             ; (the boulder: oArrowTrapTest meets it moving)
+    BEQ tts_it
     CPY #ET_TRS
     BCC tts_n
     CPY #ET_TRBAR+1
@@ -5964,6 +5968,7 @@ ex_one:
     LDA #84                    ;@PROF
     STA MARK                  ;@PROF
     JSR ex_damsel
+    JSR ex_boulder
     LDA #85                    ;@PROF
     STA MARK                  ;@PROF
     JSR ex_items
@@ -6270,6 +6275,23 @@ exdm_n:
     JSR exn_next
     BNE exdm_l
 exdm_r:
+    RTS
+
+; ---- the boulder in it (oExplosion's collision with oBoulder): its rubble, rocks,
+; gone (bank 0's bl_blast) ----
+ex_boulder:
+    LDX BLS
+    BEQ exbl_r
+    DEX
+    LDY #ET_BOULDER
+    JSR it_box
+    JSR ex_meet
+    BCC exbl_r
+    LDA #45
+    JSR b0_call
+    LDA #1                      ; (a solid gone: what rests on it steps again)
+    STA EXCHG
+exbl_r:
     RTS
 
 ; ---- things (oItem) in it: a jar or a skull goes, another is thrown (a number) ----
