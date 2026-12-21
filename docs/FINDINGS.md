@@ -2263,3 +2263,16 @@ GAME.md "G2" has the steps. What was learned on the way:
   first throw tried (20 scripts scanned, 4 compared): from that spot the die comes off the
   wall with yVel climbing to exactly 2.0, a hair over in the twin. The prize code is the
   same for any kind; seed 2's seven checks it on every step.
+
+## G3-1 and G3-2: the idol (2026-12-20)
+
+- **RAM that looked free wasn't**: a scan of the symbols for unused bytes in $7E00-$7FFF
+  offered $7FD4-$7FEE. The first build armed the tiki at step 0: bank 4's arrow traps
+  (tta_go) keep WRP at $7FD3 as an array of 17 row pairs (to $7FE3), and rp_flags reads
+  WRP+1 and WRP+2 past the row pair it starts at (to about $7FE6). Only its first byte had
+  a name (in tools/stbuild.py's equates, not in src/). TIKIT and TIKIE went to $7FE8-$7FE9.
+  Found with build/harness/wtap.lua (a write tap: each write's PC, step and value). A RAM
+  scan has to count arrays, including those defined in the build script.
+- **The idol arms the trap at its pick-up only** (oPlayer1 line 1495, the Mines): its own
+  step's "not on the ground" rule spends the trigger without arming anything, so an idol
+  knocked off its shelf (a blast) is then safe to take, as in the original.

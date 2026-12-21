@@ -85,6 +85,8 @@ mn_dm:
 mn_hl:
     CMP #ET_DICE                ; a die: oItem's flight as oDice's, then its roll (bank 3;
     BEQ mn_dc                   ;   not in the step its slot was made)
+    CMP #ET_IDOL                ; the idol: oItem's step, then its own (bank 3)
+    BEQ mn_id
     CMP #ET_GUN                 ; (a shotgun, G1's kinds: oItem's flight)
     BCS mn_hv
     LDA #15
@@ -95,6 +97,13 @@ mn_dc:
     BMI mn_hv
     JSR hv_step
     LDA #114
+    JMP dm_call
+mn_id:
+    LDX EK
+    LDA ESTAT,X
+    BMI mn_hv
+    JSR hv_step
+    LDA #120
     JMP dm_call
 mn_t5t:
     CMP #ET_TRS                 ; moving treasure: bank 2
@@ -559,6 +568,10 @@ sph_left:
 
 ; ---- the alarm phase (before every step): alarm 0 of each active spider ----
 en_alarms:
+    LDA TIKIT                   ; the armed tiki head's alarm 0 (G3: its boulder, G3-3)
+    BEQ eal_t
+    DEC TIKIT
+eal_t:
     LDA FLAL                    ; the flare crate (W1: oFlareCrate's alarm 0, a level
     BEQ eal_f                   ;   object's: before every slot), active (the last step's
     LDA FLACT                   ;   activation): every 2nd step a spark, its 4 rand(0,3)
@@ -1931,17 +1944,17 @@ it_box:                         ; slot X's thing (type Y): its sprite's box in O
     LDA ITBY1,Y
     JMP ex_oc1
 ITBX0:                          ; from the slot (x - 4, y - 4): sBombArmed, -, sRopeEnd,
-    .byte 1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1,2,0,2,2,1,2,1,2,0,0,3,3,1,2,1,1,0,1,2,2,0,2,3 ; sArrowRight; treasure from x, y less its
+    .byte 1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1,2,0,2,2,1,2,1,2,0,0,3,3,1,2,1,1,0,1,2,2,0,2,3,2 ; sArrowRight; treasure from x, y less its
 ITBX1:                          ;   origin: small, big, the gold bars, a gold bar (its
-    .byte 7,0,7,7,3,7,15,7,7,7,12,14,13,14,13,13,13,14,13,15,5,14,14,13,14,12,15,15,15,11,14,13,14,14,15,12,13,14,15,14,14 ; sprite's box); a rock, a skull,
+    .byte 7,0,7,7,3,7,15,7,7,7,12,14,13,14,13,13,13,14,13,15,5,14,14,13,14,12,15,15,15,11,14,13,14,14,15,12,13,14,15,14,14,13 ; sprite's box); a rock, a skull,
 ITBY0:                          ;   a jar; a crate, a chest, a locked chest, a key, a
-    .byte 1,0,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5,0,0,2,1,0,3,1,1,1,4,0,1,2,0,0,0,4,2,0,0,1,2,6 ;   bomb bag, a rope pile, a bomb box;
+    .byte 1,0,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5,0,0,2,1,0,3,1,1,1,4,0,1,2,0,0,0,4,2,0,0,1,2,6,1 ;   bomb bag, a rope pile, a bomb box;
 ITBY1:                          ;   a damsel, "HELP!", a bullet, a shotgun
-    .byte 7,0,7,7,3,7,15,7,7,7,13,15,15,15,11,11,9,15,15,15,5,7,11,15,15,15,15,11,6,6,15,11,11,11,8,12,11,11,11,15,15
+    .byte 7,0,7,7,3,7,15,7,7,7,13,15,15,15,11,11,9,15,15,15,5,7,11,15,15,15,15,11,6,6,15,11,11,11,8,12,11,11,11,15,15,15
 ITOX:                           ; the things' origins (types 16 on: the slot keeps x, y less
-    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,8,8,8,8,8,4,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8 ;   them; a damsel, "HELP!", a bullet, a gun)
+    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,8,8,8,8,8,4,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8 ;   them; a damsel, "HELP!", a bullet, a gun)
 ITOY:
-    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,6,5,8,8,8,0,4,6,8,8,12,8,6,4,4,8,6,6,6,6,8,6,6,6,8,8
+    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,6,5,8,8,8,0,4,6,8,8,12,8,6,4,4,8,6,6,6,6,8,6,6,6,8,8,12
 
 ar_box:                         ; slot X's arrow: its box in EXA .. EYA? no: OB, OC
     LDY #ET_ARROW

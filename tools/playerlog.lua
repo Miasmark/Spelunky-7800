@@ -158,7 +158,7 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
     end
     if k then
       local o = (ty >= 26) and 8 or 4
-      local oy = ({[31] = 6, [32] = 5, [37] = 4, [38] = 6, [41] = 12, [43] = 6, [44] = 4, [45] = 4, [47] = 6, [48] = 6, [49] = 6, [50] = 6, [52] = 6, [53] = 6, [54] = 6})[ty] or o   -- (origin y: g1kinds.py)
+      local oy = ({[31] = 6, [32] = 5, [37] = 4, [38] = 6, [41] = 12, [43] = 6, [44] = 4, [45] = 4, [47] = 6, [48] = 6, [49] = 6, [50] = 6, [52] = 6, [53] = 6, [54] = 6, [57] = 12})[ty] or o   -- (origin y: g1kinds.py)
       ol[#ol + 1] = string.format("%s%s%d,%d", (hold == s + 1) and "H" or "", k,
         mem:read_u8(0x4B20 + s) + 256 * mem:read_u8(0x4B40 + s) + o,
         mem:read_u8(0x4B60 + s) + 256 * mem:read_u8(0x4B80 + s) + oy)
@@ -238,6 +238,15 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
     end
     pf = pf .. " P" .. table.concat(pl, ";")
   end
+  -- z: the boulder (G3-3) and the armed tiki head (TIKIT $7FE8 > 0: "a" and its place,
+  -- its thing entry TIKIE $7FE9)
+  local zl = {}
+  if mem:read_u8(0x7FE8) > 0 then
+    local a = 0x7A40 + 6 * mem:read_u8(0x7FE9)
+    zl[#zl + 1] = string.format("a%d,%d", mem:read_u8(a + 2) * 16 + sb(mem:read_u8(a + 4)),
+      mem:read_u8(a + 3) * 16 + sb(mem:read_u8(a + 5)))
+  end
+  pf = pf .. " z" .. table.concat(zl, ";")
   -- r: the dice house's bet (PBET $7EA4-$7EA5: four BCD digits, low byte first, as the
   -- money; src/game.asm, G2-7)
   pf = pf .. string.format(" r%d", tonumber(string.format("%02X%02X", mem:read_u8(0x7EA5),

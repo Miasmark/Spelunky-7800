@@ -735,9 +735,11 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             hy_, hd_ = (-4, -2) if hv_ else (2, 4)
             if o == "oDice":                  # (oDice's own step: y - 2, ducking y; G2-5)
                 hy_, hd_ = -2, 0
+            if o == "oGoldIdol":              # (oItem's heavy "Gold Idol": y, ducking y + 2)
+                hv_, hy_, hd_ = 1, 0, 2
             ik.append((spr, t, hy_, hd_, hv_, 8 if w else 16,
                        o if o in A.sprites.thing_key else None))
-        assert len(ik) == 33
+        assert len(ik) == 34
         rows = []
         for spr, ty, hy, hd, hv, fl, obj in ik:
             (ox, oy), (l, r, b, t) = sinfo2[spr]["origin"], sinfo2[spr]["bbox_lrbt"]
@@ -757,8 +759,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                + [_lb.THING_CODE[n] for n in ("oBombBag", "oRopePile", "oBombBox")]
                + [_lb.THING_CODE["oDamsel"], _lb.THING_CODE["oShotgun"]]
                + [_lb.THING_CODE.get(k[0], 255) for k in g1kinds.KINDS[g1kinds.NEW_FIRST:]])
-        # a slot type's kind (16-56; $FF none): im_kind, im_sload
-        tyk = [255] * 41
+        # a slot type's kind (16-57; $FF none): im_kind, im_sload
+        tyk = [255] * 42
         for k, row_ in enumerate(ik):
             tyk[row_[1] - 16] = k
         stab("TYK", tyk)
@@ -1188,7 +1190,8 @@ def mines_equates(A):
     want = ("GO_WEB", "GK_BRICK", "GK_PUSH", "GK_SPIKES", "GV_GOLD", "GV_GOLDBIG", "GOFF",
             "GNOFF", "GSOL", "GNSOL", "GNSOLH", "GK_ARROWL", "GK_ARROWR", "GO_ROCK", "GO_JAR",
             "GO_SKULL", "GO_CRATE", "GO_CHEST", "GO_LOCKEDCHEST", "GO_KEY", "GO_FLARECRATE",
-            "GO_SHOPKEEPER", "GO_BOMBBAG", "GO_ROPEPILE", "GO_BOMBBOX", "GO_SHOTGUN", "GO_DICE")
+            "GO_SHOPKEEPER", "GO_BOMBBAG", "GO_ROPEPILE", "GO_BOMBBOX", "GO_SHOTGUN", "GO_DICE",
+            "GO_TIKI", "GK_SMOOTH")
     eq = [ln for ln in gencmp.equates(ROOT / "src" / "gen.asm") if ln.split("=")[0].strip() in want]
     assert len(eq) == len(want)
     vis = [k for k in A.terrain.keys if k not in A.terrain.empty]
@@ -1205,7 +1208,7 @@ def mines_equates(A):
                  "XBH        = $73D5", "BRX0       = $73D6", "BRX1       = $73D7",
                  "BRY0       = $73D8", "BRY1       = $73D9", "XNLL       = $7F50",
                  "XNLH       = $7F60", "XNLI       = $7F70", "XNN        = $7FD0",
-                 "XNI        = $7FD1", "XNX        = $7FD2", "WRP        = $7FD3",
+                 "XNI        = $7FD1", "XNX        = $7FD2", "WRP        = $7FD3",   # (WRP: 17 row pairs, to $7FE3)
                  # the builder's overlays (src/levelbuild.asm), kept through play
                  "NOV        = $7E00", "OVY        = $4600", "OVX        = $4700",
                  "OVL        = $4800"]
@@ -1391,6 +1394,8 @@ MESSAGES = [  # (name, timer, line 1, line 2)
     ("SEVEN", 200, ["YOU ROLLED A SEVEN!"], ["YOU WIN A PRIZE!"]),
     ("DWIN", 200, ["YOU ROLLED A ", 0xF7, "!"], ["CONGRATULATIONS! YOU WIN!"]),
     ("DLOSE", 200, ["YOU ROLLED A ", 0xF7, "!"], ["I'M SORRY, BUT YOU LOSE!"]),
+    # G3-2: the idol sold in a shop (oGoldIdol's step)
+    ("IDSOLD", 100, ["PLEASURE DOING BUSINESS!"], []),
 ]
 
 

@@ -93,6 +93,7 @@ DMCY       = $4F0F
     JMP dc_anger                ; 111: a die in view out of the shop (bank 1's hv_step)
     JMP dc_roll                 ; 114: a die's roll, its look (bank 1's mn_step: slot EK)
     JMP dc_draw                 ; 117: a die's red arrow (the fixed bank's en_draw: slot EK)
+    JMP id_step                 ; 120: the idol's own step (bank 1's mn_step: slot EK)
 ; (let go by a dead or stunned player: only no longer held, oPlayer1 line 606; line
 ; 1987's THROWN and yVel -6 never run, the held item already let go there)
 

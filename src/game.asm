@@ -320,6 +320,9 @@ PBET       = $7EA4            ; (2) the dice house's bet (oPlayer1.bet): four BC
 SKSTY      = $7EA6            ; the level's shop type (its sign: 5 a dice house, 6 a kissing
                               ;   parlour; levelbuild.SIGN_SPR), set at a level's start (kz_art)
 DCI        = $7EA7            ; (the bet's loop over the things: an entry's number)
+TIKIT      = $7FE8            ; the tiki head's alarm 0 (the idol picked up: 100; 0 none;
+                              ;   a level's start 0); (past WRP, $7FD3 + 17 row pairs, and rp_flags' reads past it)
+TIKIE      = $7FE9            ; ... its thing entry (GOFF's number; one a level)
 SKBUL      = $7F81            ; his bullets: any (bank 1's AREA_EXPL calls their collisions)
 BB0L       = $7F82            ; a bullet's box (inclusive): left, right, top, bottom
 BB0H       = $7F83

@@ -3665,6 +3665,197 @@ dcsv_s:
     STA SKC0
     RTS
 
+; ==========================================================================
+; The idol (G3; oGoldIdol): its own step after oItem's (bank 1's mn_step; slot EK: its x
+; the slot + 8, its y the slot + 12). EFACE bit 5: its trigger spent
+; ==========================================================================
+id_step:
+    JSR id_inv                  ; in view +-8, not held
+    BCC ids_r
+    LDX EK
+    INX
+    CPX HOLD
+    BEQ ids_r
+    JSR id_sale
+    BCS ids_r
+    LDX EK                      ; not on the ground with its trigger: the trigger off
+    LDA EFACE,X
+    AND #$20
+    BNE ids_r
+    JSR ecol_bot
+    BNE ids_r
+    LDX EK
+    LDA EFACE,X
+    ORA #$20
+    STA EFACE,X
+ids_r:
+    LDX EK
+    RTS
+
+id_inv:                         ; carry set: x in (VX - 8, VX + 328), y in (OVY - 8, OVY + 248)
+    LDX EK
+    LDA EXL,X                   ; x + 8 - VX (x: the slot + 8): 1 .. 335
+    CLC
+    ADC #16
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    LDA MT0
+    SEC
+    SBC VXL
+    STA MT0
+    LDA MT1
+    SBC VXH
+    BMI idv_no
+    STA MT1
+    ORA MT0
+    BEQ idv_no
+    LDA MT0
+    CMP #<336
+    LDA MT1
+    SBC #>336
+    BCS idv_no
+    LDA EYL,X                   ; y + 8 - OVY (y: the slot + 12): 1 .. 255
+    CLC
+    ADC #20
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    LDA MT0
+    SEC
+    SBC OVYL
+    STA MT0
+    LDA MT1
+    SBC OVYH
+    BNE idv_no
+    LDA MT0
+    BEQ idv_no
+    SEC
+    RTS
+idv_no:
+    CLC
+    RTS
+
+; ---- the sale (oGoldIdol's step): on a smooth brick at (x, y + 4), the first shopkeeper
+; IDLE within 80 of x, no crime: collect + 5000, collectCounter + 20, the coin, "PLEASURE
+; DOING BUSINESS!", gone (carry set) ----
+id_sale:
+    LDA SKCRIME
+    BNE idsa_no
+    LDX EK                      ; the cell at (x, y + 4): the generator's grid
+    LDA EYL,X
+    CLC
+    ADC #16
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    LSR A
+    ROR MT0
+    LSR A
+    ROR MT0
+    LSR A
+    ROR MT0
+    LSR A
+    ROR MT0
+    LDY MT0                     ; (its row)
+    CPY #LH
+    BCS idsa_no
+    LDA MGRL,Y
+    STA PTR
+    LDA MGRH,Y
+    STA PTR+1
+    LDA EXL,X
+    CLC
+    ADC #8
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    LSR A
+    ROR MT0
+    LSR A
+    ROR MT0
+    LSR A
+    ROR MT0
+    LSR A
+    ROR MT0
+    LDY MT0                     ; (its column)
+    LDA (PTR),Y
+    AND #31
+    CMP #GK_SMOOTH
+    BEQ idsa_sm
+idsa_no:                        ; (here: the branches before and after reach it)
+    CLC
+    RTS
+idsa_sm:
+    LDY #0                      ; the first shopkeeper: IDLE, |x - his x| < 80
+idsa_k:
+    CPY NEN
+    BCS idsa_no
+    LDA ETYP,Y
+    CMP #ET_SHOP
+    BEQ idsa_f
+    INY
+    JMP idsa_k
+idsa_f:
+    LDA ESTAT,Y
+    BNE idsa_no
+    LDA EXL,X                   ; x - his x
+    CLC
+    ADC #8
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    LDA MT0
+    SEC
+    SBC EXL,Y
+    STA MT0
+    LDA MT1
+    SBC EXH,Y
+    BPL idsa_p
+    EOR #$FF                    ; |.|
+    STA MT1
+    LDA MT0
+    EOR #$FF
+    CLC
+    ADC #1
+    STA MT0
+    LDA MT1
+    ADC #0
+idsa_p:
+    BNE idsa_no
+    LDA MT0
+    CMP #80
+    BCS idsa_no
+    SED                         ; sold
+    CLC
+    LDA COLL1
+    ADC #$50
+    STA COLL1
+    LDA COLL2
+    ADC #0
+    STA COLL2
+    CLD
+    LDA CCNT
+    CLC
+    ADC #20
+    CMP #101
+    BCC idsa_c
+    LDA #100
+idsa_c:
+    STA CCNT
+    LDA #SN_COIN
+    JSR sfx_req
+    LDX #M_IDSOLD
+    JSR msg_show
+    LDX EK
+    LDA #SH_IMGONE
+    JSR th_call
+    SEC
+    RTS
+
 dc_fast:                        ; A:Y (8.8): carry set if |v| > 2
     BMI dcf_n
     CMP #2

@@ -49,13 +49,13 @@ KINDS = [
     ("oKapala", 55, "Z", "Kapala", 8, 0, "hasKapala"),   # (reserved: Kali's gift, G3)
     # G2's (build/team/g2/plan.md): the dice house's dice, logged D<value><rolled><rolling>
     ("oDice", 56, "D", "Dice", 8, 0, None),
+    # G3's: the idol (EFACE bit 5 its trigger spent)
+    ("oGoldIdol", 57, "I", "Gold Idol", 12, 0, None),
 ]
 NEW_FIRST = 14                       # G1's first kind
 # kinds the logs know before the cart builds them (the idol until G3-2; the dice joined
 # KINDS in G2-5); stbuild.py doesn't see these
-LATER = [
-    ("oGoldIdol", 57, "I", "Gold Idol", 12, 0, None),   # (G3: the idol, kind 33)
-]
+LATER = []
 
 # the equipment flags (src: EQF $5FF8, EQF2 $5FF9; build/team/g1/plan.md G1-7): the
 # original's global, then (register, bit)

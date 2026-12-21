@@ -24,7 +24,7 @@ IMBDH      = $4F12            ;   or $80 + slot)
 IMBI       = $4F13
 IMN        = $4E29            ; (a loop's count)
 IMI        = $4E2A            ; (an entry's number)
-IKN        = 33               ; the item kinds (IK* tables; 12 the damsel, 13 the shotgun,
+IKN        = 34               ; the item kinds (IK* tables; 12 the damsel, 13 the shotgun,
                               ;   14-31 G1's, 32 the dice: tools/g1kinds.py; TYK: a slot
                               ;   type's kind)
 ECFL       = $4F20            ; (the caveman's flags, xVel's tenths, yVel's units: as in
@@ -269,9 +269,14 @@ imu_hold:
     STA EVYH,X
     LDA ETYP,X                ; (the damsel: sDamselHoldL)
     CMP #ET_DAMSEL
-    BNE imu_wh
+    BNE imu_id
     LDA #6
     JSR dm_call
+    JMP imu_wh
+imu_id:
+    CMP #ET_IDOL              ; (the idol with its trigger: the trap armed)
+    BNE imu_wh
+    JSR im_idgrab
 imu_wh:
     LDA #WHOAMAX
     STA WHOAT
@@ -290,6 +295,81 @@ imu_wh:
     JMP im_gone
 imu_r:
     RTS
+
+; ---- (imu_hold: slot X the idol, just picked up; oPlayer1 lines 1495-1503, the Mines)
+; its trigger on: off; the tiki head (the first: one a level, as the nearest to x, y - 64)
+; armed, alarm 100 (en_alarms counts it); scrShake(100) ----
+im_idgrab:
+    LDA EFACE,X
+    AND #$20
+    BNE imig_r
+    LDA EFACE,X
+    ORA #$20
+    STA EFACE,X
+    JSR im_first
+    BEQ imig_s
+imig_l:
+    LDY #0
+    LDA (PTR2),Y
+    CMP #GO_TIKI
+    BEQ imig_t
+    JSR im_next
+    BNE imig_l
+    BEQ imig_s
+imig_t:
+    LDA IMI
+    STA TIKIE
+    LDA #100
+    STA TIKIT
+imig_s:
+    LDA SHAKE                 ; scrShake(100)
+    CMP #100
+    BCS imig_r
+    LDA #100
+    STA SHAKE
+imig_r:
+    LDX HOLD
+    DEX
+    RTS
+
+; ---- the idol's money (Mines: levelType 0, so value 5000): collect + 5000 and
+; collectCounter + 20 (carried onto the exit), or the money + 5000 (up at the exit); the
+; coin's sound; the idol gone (slot X) ----
+im_idcol:
+    SED
+    CLC
+    LDA COLL1
+    ADC #$50
+    STA COLL1
+    LDA COLL2
+    ADC #0
+    STA COLL2
+    CLD
+    LDA CCNT
+    CLC
+    ADC #20
+    CMP #101
+    BCC imic_c
+    LDA #100
+imic_c:
+    STA CCNT
+    JMP imic_g
+im_idmon:
+    SED
+    CLC
+    LDA MONEY1
+    ADC #$50
+    STA MONEY1
+    LDA MONEY2
+    ADC #0
+    STA MONEY2
+    CLD
+imic_g:
+    LDA #SN_COIN
+    JSR sfx_req
+    LDX HOLD
+    DEX
+    JMP im_gone
 
 im_release:                   ; slot X no longer held
     LDA #0
@@ -634,7 +714,11 @@ imx_cy:
     STY CARRY
     JMP im_gone
 imx_d:
-    LDA ETYP,X                ; the damsel: through the door with the player (line 1055)
+    LDA ETYP,X                ; the damsel: through the door with the player (line 1055);
+    CMP #ET_IDOL              ;   the idol: the money + 5000 (line 1044)
+    BNE imx_dd
+    JMP im_idmon
+imx_dd:
     CMP #ET_DAMSEL
     BNE imx_d0
     LDA #12
@@ -919,7 +1003,7 @@ im_kind:                      ; slot X's item kind: IMQK (0 rock, 1 skull, 2 jar
     LDY #5                    ;   bag, 10 rope pile, 11 bomb box); an enemy: 5 (heavy)
     CMP #ET_BOMB
     BCC imkd_f
-    CMP #ET_BOMB+41           ; (TYK: the type's kind, 16-56; $FF or past it: 0)
+    CMP #ET_BOMB+42           ; (TYK: the type's kind, 16-57; $FF or past it: 0)
     BCS imkd_0
     TAY
     LDA TYK-ET_BOMB,Y
@@ -1330,7 +1414,7 @@ im_sload:                     ; slot X an item (rock, skull, jar, bomb, arrow): 
     LDA ETYP,X                ;   carry set
     CMP #ET_BOMB
     BCC isl_no
-    CMP #ET_BOMB+41
+    CMP #ET_BOMB+42
     BCS isl_no
     TAY                       ; (TYK: the type's kind)
     LDA TYK-ET_BOMB,Y
@@ -2398,8 +2482,11 @@ im_dmdoor:
     BEQ imdd_r
     DEX
     LDA ETYP,X
-    CMP #ET_DAMSEL
+    CMP #ET_DAMSEL              ; (or the idol: collect + 5000, line 2344)
+    BEQ imdd_go
+    CMP #ET_IDOL
     BNE imdd_r
+imdd_go:
     LDA #8
     STA CMASK
     LDA PXL
@@ -2418,6 +2505,11 @@ im_dmdoor:
     BEQ imdd_r
     LDX HOLD
     DEX
+    LDA ETYP,X
+    CMP #ET_IDOL
+    BNE imdd_dm
+    JMP im_idcol
+imdd_dm:
     LDA #21
     JMP dm_call
 imdd_r:
