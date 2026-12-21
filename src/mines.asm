@@ -87,10 +87,10 @@ mn_hl:
     BEQ mn_dc                   ;   not in the step its slot was made)
     CMP #ET_IDOL                ; the idol: oItem's step, then its own (bank 3)
     BEQ mn_id
-    CMP #ET_BOULDER             ; the boulder: bank 4
+    CMP #ET_BOULDER             ; the boulder: bank 0
     BNE mn_hl2
-    LDA #93
-    JMP area2
+    LDA #36
+    JMP b0_call
 mn_hl2:
     CMP #ET_GUN                 ; (a shotgun, G1's kinds: oItem's flight)
     BCS mn_hv
@@ -577,8 +577,8 @@ en_alarms:
     BEQ eal_t
     DEC TIKIT
     BNE eal_t
-    LDA #87
-    JSR area2
+    LDA #30
+    JSR b0_call
 eal_t:
     LDA FLAL                    ; the flare crate (W1: oFlareCrate's alarm 0, a level
     BEQ eal_f                   ;   object's: before every slot), active (the last step's

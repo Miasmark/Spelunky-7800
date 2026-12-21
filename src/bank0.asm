@@ -16,6 +16,11 @@
     JMP blk_init              ; 21: the blocks at a level's start (the shell's)
     JMP obj_hide              ; 24: a still sprite hidden (MT0-MT3: its table x, y)
     JMP tr_bank               ; 27: the collected into the money (the exit, the counting)
+    JMP bl_make               ; 30: the tiki's alarm 0: the boulder (src/boulder.asm)
+    JMP bl_ms                 ; 33: the moving solids' move (the main loop)
+    JMP bl_step               ; 36: the boulder's step (bank 1's mn_step: slot EK)
+    JMP bl_draw               ; 39: drawn (en_draw: slot EK)
+    JMP bl_hole               ; 42: the tiki head's hole drawn (en_draw's end)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:

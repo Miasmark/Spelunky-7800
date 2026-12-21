@@ -2039,10 +2039,10 @@ en_draw:
 end_l:
     CPX NEN
     BCC end_go
-    LDA TIKIH                   ; (the tiki head's hole, over its cells: bank 4)
+    LDA TIKIH                   ; (the tiki head's hole, over its cells: bank 0)
     BEQ end_rt
-    LDA #102
-    JMP area2
+    LDA #42
+    JMP b0_call
 end_rt:
     RTS
 end_go:
@@ -2072,10 +2072,10 @@ end_sk:
     JSR dm_call
     JMP end_next
 end_dc:
-    CMP #ET_BOULDER             ; the boulder: two parts (bank 4)
+    CMP #ET_BOULDER             ; the boulder: two parts (bank 0)
     BNE end_dc1
-    LDA #99
-    JSR area2
+    LDA #39
+    JSR b0_call
     JMP end_next
 end_dc1:
     CMP #ET_DICE                ; a die: its red arrow while a bet is on (bank 3), then

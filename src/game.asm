@@ -495,10 +495,10 @@ main:
     LDA #1                    ;@PROF
     STA MARK                  ;@PROF
     JSR blk_gravity           ; gameStepEvent first: the push blocks fall, the
-    LDA BLS                   ;   boulder moves (bank 4)
+    LDA BLS                   ;   boulder moves (bank 0)
     BEQ mn_nobl
-    LDA #90
-    JSR area2
+    LDA #33
+    JSR b0_call
 mn_nobl:
     LDA #8
     STA MARK
@@ -521,7 +521,7 @@ mn_nopl:
 mn_nocol:
     LDA BLS                   ; the boulder's collision with solids (bank 4)
     BEQ mn_nobc
-    LDA #96
+    LDA #87
     JSR area2
 mn_nobc:
     LDA #70                    ;@PROF

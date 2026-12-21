@@ -993,6 +993,23 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             b0src = [ln for ln in b0src if ";@VERIFY" not in ln]
         if not (measure or not game):
             b0src = [ln for ln in b0src if ";@MEASURE" not in ln]
+        # the boulder (G3: src/boulder.asm, after bank0.asm): the generator's names, its
+        # frames' and the tiki hole's headers (two parts each: bl_draw, bl_hole)
+        import area as _ar0
+        b0t = []
+
+        def b0tab(name, vals):
+            b0t.append(f"{name}:")
+            b0t.append("    .byte " + ",".join(f"${v & 0xFF:02X}" for v in vals))
+        bh0 = [A.sprites.header(k, 0) for k in _ar0.BOULDER_KEYS]
+        bh1 = [A.sprites.header(k, 1) for k in _ar0.BOULDER_KEYS]
+        b0tab("BLG0", [v[0] for v in bh0])
+        b0tab("BLG1", [v[0] for v in bh1])
+        b0tab("BLPW", [v[1] for v in bh0])
+        b0tab("BLP0", [v[2] for v in bh0])
+        b0tab("BLP1", [v[2] for v in bh1])
+        if game and (ROOT / "src" / "boulder.asm").exists():
+            b0src = b0src + mines_equates(A) + (ROOT / "src" / "boulder.asm").read_text().splitlines() + b0t
         b0a = asm.Assembler()
         b0a.sym.update(a.sym)
         b0c = bytes(b0a.assemble(b0src))
@@ -1260,15 +1277,6 @@ def mines2_tables(A, R):
     tab("ARGLO", [ah0[0]])
     L.append(f"ARPW0 = ${ah0[1] & 0xFF:02X}")
     L.append(f"ARPG0 = ${ah0[2] & 0xFF:02X}")
-    # the boulder's frames (sBoulderRotateR 0-3) and the tiki's hole: two parts each
-    # (G3-3: bl_draw, bl_hole)
-    bh0 = [A.sprites.header(k, 0) for k in area.BOULDER_KEYS]
-    bh1 = [A.sprites.header(k, 1) for k in area.BOULDER_KEYS]
-    tab("BLG0", [v[0] for v in bh0])
-    tab("BLG1", [v[0] for v in bh1])
-    tab("BLPW", [v[1] for v in bh0])
-    tab("BLP0", [v[2] for v in bh0])
-    tab("BLP1", [v[2] for v in bh1])
     h0 = [A.sprites.header(k, 0) for k in area.GSP_KEYS]
     h1 = [A.sprites.header(k, 1) for k in area.GSP_KEYS]
     tab("GSG0", [v[0] for v in h0])
