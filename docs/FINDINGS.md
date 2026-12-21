@@ -2302,7 +2302,10 @@ their whole flight.
   assembled as `LDA ($39),Y`, no error: an indirect operand must be zero page, and the
   high byte is dropped silently. The first build's search for the other half read the
   wrong pointer, so the blast's own walk destroyed it later, unguarded: two defiles, favour
-  -32. The search uses PTR2 now. The assembler should refuse it (a toolkit fix, not made).
+  -32. The search uses PTR2 now. The assembler now refuses it on the toolkit's branch
+  asm-operand-checks (8aac6a9, local: operands that don't fit their mode are errors; a
+  forward zero-page name stays absolute). Spelunky's carts build byte-identical with it;
+  it stopped Triangulum's build at a real bug (its FINDINGS, 2026-12-20).
 - **An older spider bug**: spd_hop kept its test's x offset (+8) in ET0, which en_rand uses
   as its range, so the hop's "player left of x + 8" became "left of x + something". It
   showed when a head spider hopped with the player 6 pixels to its right. The offset is
