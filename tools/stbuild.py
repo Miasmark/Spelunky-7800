@@ -620,7 +620,6 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         ram_eq = [f"{n:10s} = ${TABRAM + o:04X}" for n, o in offs.items()] + [
             f"TABSRC     = ${tab_src:04X}", f"TABPG      = ${(len(img) + 255) // 256:02X}",
             f"TABRAM     = ${TABRAM:04X}", f"LVLEN      = ${lvl_len:04X}"]
-        assert TABRAM + len(img) <= 0x5FE4, f"the RAM tables reach the counters at $5FE4 ({len(img)})"
         print(f"tables in RAM: {len(img)} bytes at ${TABRAM:04X} (the level's block "
               f"{lvl_len}, the constants {len(img) - lvl_len}; from bank 0 at ${tab_src:04X})")
 
@@ -1057,7 +1056,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             b0src = (b0src + mines_equates(A) + (ROOT / "src" / "boulder.asm").read_text().splitlines()
                      + (ROOT / "src" / "kali.asm").read_text().splitlines()
                      + (ROOT / "src" / "skeleton.asm").read_text().splitlines()
-                     + (ROOT / "src" / "ghost.asm").read_text().splitlines() + b0t)
+                     + (ROOT / "src" / "ghost.asm").read_text().splitlines()
+                     + (ROOT / "src" / "transition.asm").read_text().splitlines() + b0t)
         b0a = asm.Assembler()
         b0a.sym.update(a.sym)
         b0c = bytes(b0a.assemble(b0src))

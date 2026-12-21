@@ -330,8 +330,18 @@ KALIE      = $7F91            ;   the generator's CC0 .. CR1 bytes, free in play
 KALIH      = $7F92            ;   entry, its hole drawn; the defile under way (ex_altar's
 KBUSY      = $7F93            ;   guard: the other half's destroy has defile off)
 KPUN       = $5FFD            ; global.kaliPunish (kept from level to level, beside FAVOR)
-CNT        = $5FE4            ; the loot and kill counters (G3-9: 20, $5FE4-$5FF7; kept from
-                              ;   level to level; KC_* their numbers)
+CNT        = $2140            ; the loot and kill counters (G3-9: 21, $2140-$2154; kept from
+                              ;   level to level, at the stack page's bottom: the stack never
+                              ;   went below $01D4; sh_clear leaves the page; KC_* their
+                              ;   numbers)
+GTL        = $2155            ; the game's time: living steps mod 2000 (60 s), minutes
+GTH        = $2156
+GTM        = $2157
+LTM        = $2158            ; the level's minutes (beside LSTEPL, LSTEPH)
+XMON0      = $2159            ; global.xmoney: six BCD digits, low byte first (the level's)
+XMON1      = $215A
+XMON2      = $215B
+KC_DAMSELSKILLED = 20
 KC_XDAMSELS = 10
 KC_SCARABS = 11
 KC_IDOLS   = 12
@@ -2268,7 +2278,26 @@ la_t1:
     LDA #0
     STA LSTEPL
     STA LSTEPH
+    INC LTM                   ; (its minutes, at most 255)
+    BNE la_t2
+    DEC LTM
 la_t2:
+    INC GTL                   ; the game's time (global.time) likewise
+    BNE la_g1
+    INC GTH
+la_g1:
+    LDA GTL
+    CMP #<2000
+    LDA GTH
+    SBC #>2000
+    BCC la_g2
+    LDA #0
+    STA GTL
+    STA GTH
+    INC GTM
+    BNE la_g2
+    DEC GTM
+la_g2:
     LDA PEXIT                 ; leaving: the exit's animation (sPExit, 16 frames at 0.5)
     BNE la_t3
     JMP pl_exit
@@ -2288,6 +2317,8 @@ la_n:
     ROL A
     EOR #1
     STA NDARK
+    LDA #84                   ; the transition room (bank 0: src/transition.asm)
+    JSR b0_call
     JMP level_new
 la_dead:
     LDA DTIME                 ; dead: the button, 50 steps on ("GAME OVER" shows then),

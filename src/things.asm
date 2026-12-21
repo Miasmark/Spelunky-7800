@@ -68,6 +68,13 @@ tr_100:
     LDA MONEY2
     ADC #0
     STA MONEY2
+    CLC                       ; (global.xmoney too)
+    LDA XMON1
+    ADC #1
+    STA XMON1
+    LDA XMON2
+    ADC #0
+    STA XMON2
     SEC
     LDA COLL1
     SBC #1

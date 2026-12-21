@@ -34,6 +34,7 @@
     JMP gh_col                ; 75: its collision with the player (after the blasts')
     JMP gh_draw               ; 78: drawn (en_draw's end)
     JMP gh_anim               ; 81: its frame on (bank 1's an_dz)
+    JMP tn_run                ; 84: the transition room (the level's end; src/transition.asm)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:
@@ -430,7 +431,7 @@ gn_init:
     STA KGIFT
     LDA #0                    ; (global.kaliPunish 0)
     STA KPUN
-    LDX #19                   ; (the loot and kill counters: 0)
+    LDX #XMON2-CNT            ; (the counters, the times, xmoney: 0)
 gni_c:
     STA CNT,X
     DEX
@@ -539,6 +540,16 @@ tr_bank:                      ; the collected into the money (the exit; the coun
     LDA MONEY2
     ADC COLL2
     STA MONEY2
+    CLC                       ; (global.xmoney too)
+    LDA XMON0
+    ADC COLL0
+    STA XMON0
+    LDA XMON1
+    ADC COLL1
+    STA XMON1
+    LDA XMON2
+    ADC COLL2
+    STA XMON2
     CLD
     LDA #0
     STA COLL0

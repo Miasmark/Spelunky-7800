@@ -177,6 +177,13 @@ dms_iv:
     LDY #8
     JSR ept_solid
     BEQ dms_spk
+    LDX EK                      ; (hp > 0: global.damselsKilled + 1)
+    LDA EHP,X
+    BMI dmsc_n
+    BEQ dmsc_n
+    LDA #KC_DAMSELSKILLED
+    JSR kc_inc
+dmsc_n:
     LDA #3                      ; blood: 3 at her (x, y)
     LDY #8
     JSR dm_blood
@@ -412,6 +419,12 @@ dmt_hp:
     BEQ dmt_d
     BPL dmt_r
 dmt_d:
+    LDA ECFL,X                  ; (not dead before: global.damselsKilled + 1)
+    AND #DF_DEAD
+    BNE dmt_d2
+    LDA #KC_DAMSELSKILLED
+    JSR kc_inc
+dmt_d2:
     LDA #DS_DIEL
     STA EAL1,X
     LDA #DM_DEAD

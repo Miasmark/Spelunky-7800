@@ -33,8 +33,57 @@ local function time()
   if t < 0 then t = 0 end   -- before reset has set it
   return t
 end
+-- the transition room (G3-9b, src/transition.asm): a line each room step, at TNSTP's
+-- write ($216E: its step's end), to trans.log beside the log: k s<the script's step it
+-- read: time() - 1, as the player's lines>
+-- d<drawLoot> c<the 21 counters> m<moneyCount> h<hurryup> g<the next level> t<its rows:
+-- x,y,colour,text; the row's text from TNTX $1900 + 32 r, 31 glyphs>
+local tout = nil
+TTAP = mem:install_write_tap(0x216E, 0x216E, "tstep", function(a, d)
+  if d == 0 then return end   -- (the create's)
+  if tout == nil then
+    tout = io.open((os.getenv("O") or "player.log"):gsub("[^/\\]*$", "") .. "trans.log", "w")
+  end
+  local function bcd(a) return tonumber(string.format("%02X%02X%02X", mem:read_u8(a + 2),
+    mem:read_u8(a + 1), mem:read_u8(a)), 10) end
+  local cl = {}
+  for k = 0, 20 do cl[#cl + 1] = tostring(mem:read_u8(0x2140 + k)) end
+  local dl = mem:read_u8(0x2160)
+  if dl >= 128 then dl = dl - 256 end
+  local rows, ry, rx = {}, {48, 64, 80, 96, 112, 216}, {32, 32, 32, 32, 32, 128}
+  for r = 0, 5 do
+    local s = {}
+    for k = 0, 30 do s[#s + 1] = string.char(mem:read_u8(0x1900 + 32 * r + k) + 32) end
+    local txt = table.concat(s):gsub("%s+$", "")
+    if txt ~= "" then
+      rows[#rows + 1] = string.format("%d,%d,%s,%s", rx[r + 1], ry[r + 1], r == 0 and "Y" or "W", txt)
+    end
+  end
+  tout:write(string.format("%d s%d d%d c%s m%d h%d g%d t%s\n", d - 1, time() - 1, dl,
+    table.concat(cl, ","), bcd(0x2169), mem:read_u8(0x2168), mem:read_u8(0x216D),
+    table.concat(rows, ";")))
+  tout:flush()
+  if mem:read_u8(0x216D) ~= 0 then M:exit() end   -- (the next level: the run ends here)
+end)
+-- (tests: SPL_COUNT, the 21 counters, and SPL_XMONEY, poked in before the first step's
+-- line, as tools/playertwin.py sets them at the level's start)
 TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   local step = time() - 1
+  if step < 0 then             -- (each call before the first step: the last one is after
+                               --   the game's clears)
+    local sc = os.getenv("SPL_COUNT")
+    if sc then
+      local k = 0
+      for v in sc:gmatch("%d+") do mem:write_u8(0x2140 + k, tonumber(v)); k = k + 1 end
+    end
+  end
+  if step <= 0 then            -- (xmoney: the level's start clears it, after those)
+    local xm = os.getenv("SPL_XMONEY")
+    if xm then
+      local s = string.format("%06d", tonumber(xm))
+      for k = 0, 2 do mem:write_u8(0x2159 + k, tonumber(s:sub(5 - 2 * k, 6 - 2 * k), 16)) end
+    end
+  end
   local bl = {}
   for k = 0, mem:read_u8(0x1F70) - 1 do
     bl[#bl + 1] = string.format("%d,%d", mem:read_u8(0x1F20 + k) + 256 * mem:read_u8(0x1F30 + k),
@@ -289,10 +338,14 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   else
     pf = pf .. " h"
   end
-  -- c: the loot and kill counters (G3-9: CNT $5FE4-$5FF7, 20)
+  -- c: the loot and kill counters (G3-9: CNT $2140-$2154, 21); l: xmoney (XMON
+  -- $2159-$215B), the game's steps (GTM * 2000 + GT), the level's (LTM * 2000 + LSTEP)
   local cl = {}
-  for k = 0, 19 do cl[#cl + 1] = tostring(mem:read_u8(0x5FE4 + k)) end
+  for k = 0, 20 do cl[#cl + 1] = tostring(mem:read_u8(0x2140 + k)) end
   pf = pf .. " c" .. table.concat(cl, ",")
+  pf = pf .. string.format(" l%d,%d,%d", bcd(0x2159),
+    mem:read_u8(0x2157) * 2000 + mem:read_u8(0x2155) + 256 * mem:read_u8(0x2156),
+    mem:read_u8(0x2158) * 2000 + mem:read_u8(0x4E02) + 256 * mem:read_u8(0x4E03))
   -- n: every live ported enemy (types 1-9), sorted (enemies made in play too; G3-6)
   local nl = {}
   for k = 0, mem:read_u8(0x1FC0) - 1 do

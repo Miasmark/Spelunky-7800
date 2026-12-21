@@ -357,6 +357,10 @@ ss_pal:
     LDA #0
     STA LSTEPL
     STA LSTEPH
+    STA LTM
+    STA XMON0                 ; (global.xmoney: oLevel's create)
+    STA XMON1
+    STA XMON2
     STA DTIME
     STA PEXIT
     LDA #GSTART               ; (a test's own start, on a generated level)

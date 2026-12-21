@@ -44,12 +44,13 @@ def load(path):
         nfield = next((w[1:] for w in v[6:] if w.startswith("n")), None)
         hfield = next((w[1:] for w in v[6:] if w.startswith("h")), "")
         cfield = next((w[1:] for w in v[6:] if w.startswith("c")), "")
+        lfield = next((w[1:] for w in v[6:] if w.startswith("l")), "")
         if int(v[0]) in rows and int(v[0]) >= 0:   # (a later level's rows: the step count starts
             continue                             #   again after the exit)
         rows[int(v[0])] = (float(v[1]), float(v[2]), float(v[3]), float(v[4]), int(float(v[5])),
                            blocks, enemies, pfield, mfield, ifield, kfield, qfield, tfield,
                            ofield, dfield, gfield, ufield, rfield, zfield, ffield, nfield,
-                           hfield, cfield)
+                           hfield, cfield, lfield)
     return rows
 
 
@@ -198,6 +199,11 @@ def main():
               f"{t[cdiff[0]][22]} cart {c[cdiff[0]][22]}")
     elif any(v not in ("0", "") for v in t[steps[-1]][22].split(",")):
         print(f"counters match every step (the last {t[steps[-1]][22]})")
+    # xmoney and the times (G3-9b): shown when they differ
+    wdiff = [s for s in steps if t[s][23] != c[s][23]]
+    if wdiff:
+        print(f"xmoney and times differ on {len(wdiff)} steps; first at step {wdiff[0]}: "
+              f"original {t[wdiff[0]][23]} cart {c[wdiff[0]][23]}")
     # the ghost (G3-8): shown when there is one
     hdiff = [s for s in steps if t[s][21] != c[s][21]]
     hseen = sum(1 for s in steps if t[s][21] or c[s][21])

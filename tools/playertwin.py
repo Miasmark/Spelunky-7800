@@ -25,7 +25,8 @@ from gmrun import Bag  # noqa: E402
 
 DBGV = bool(os.environ.get("DBGV"))
 DBGV_S = os.environ.get("DBGV") == "s"          # (DBGV=s: the shopkeepers' speeds too)
-COUNTERS = ['gold', 'nuggets', 'goldbar', 'goldbars', 'emeralds', 'bigemeralds', 'sapphires', 'bigsapphires', 'rubies', 'bigrubies', 'xdamsels', 'scarabs', 'idols', 'bats', 'snakes', 'spiders', 'skeletons', 'cavemen', 'giantspiders', 'shopkeepers']   # (the c field: the cart's CNT order)
+LTIME0 = int(os.environ.get("SPL_LTIME") or 0)   # (the k field: the level's own steps)
+COUNTERS = ['gold', 'nuggets', 'goldbar', 'goldbars', 'emeralds', 'bigemeralds', 'sapphires', 'bigsapphires', 'rubies', 'bigrubies', 'xdamsels', 'scarabs', 'idols', 'bats', 'snakes', 'spiders', 'skeletons', 'cavemen', 'giantspiders', 'shopkeepers', 'damselsKilled']   # (the c field: the cart's CNT order)
 N_ENEMIES = {"oSnake", "oBat", "oSpiderHang", "oSpider", "oCaveman", "oGiantSpiderHang",
              "oGiantSpider", "oScarab", "oShopkeeper", "oSkeleton"}   # (the n field: the cart's ported types)
 KEYS = {"l": "left", "r": "right", "u": "up", "d": "down", "j": "jump", "a": "attack",
@@ -130,6 +131,13 @@ def main():
     if os.environ.get("SPL_MONEY"):              # (a test's money, the cart's too)
         G.money = int(os.environ["SPL_MONEY"])
     R.RV.room_speed = 30                         # (oGame's step: global.time, xtime + 30)
+    if os.environ.get("SPL_COUNT"):              # (a test's counters, xmoney: the cart's too)
+        for n, v in zip(COUNTERS, os.environ["SPL_COUNT"].split(",")):
+            setattr(G, n, int(v))
+    if os.environ.get("SPL_XMONEY"):
+        G.xmoney = int(os.environ["SPL_XMONEY"])
+    G.testLevel = ""                             # (no level editor: the exit's end isn't
+                                                 #   scrClearGlobals' and rLevelEditor)
     if os.environ.get("SPL_LTIME"):              # (a test's level time in steps: the cart's too)
         G.xtime = 30 * int(os.environ["SPL_LTIME"])
     if os.environ.get("SPL_FAVOR"):              # (a test's favour, kaliGift: the cart's too)
@@ -436,6 +444,8 @@ def main():
                      + f" r{getattr(i, 'bet', 0):g}"          # the dice house's bet (G2)
                      + f" f{getattr(G, 'favor', 0):g},{getattr(G, 'kaliGift', 0):g}"  # (G3-5)
                      + " c" + ",".join(f"{getattr(G, n, 0):g}" for n in COUNTERS)  # (G3-9)
+                     + f" l{getattr(G, 'xmoney', 0):g},{getattr(G, 'time', 0) / 30:g},"
+                     + f"{getattr(G, 'xtime', 0) / 30 - LTIME0:g}"   # (G3-9b: steps)
                      + " h" + ";".join(                       # the ghost (G3-8): x, y, status
                          f"{math.floor(o.x)},{math.floor(o.y)},{getattr(o, 'status', 0):g}"
                          for o in every() if o._alive and R.objs[o.object_index]["name"] == "oGhost")

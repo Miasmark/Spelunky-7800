@@ -2277,6 +2277,75 @@ GAME.md "G2" has the steps. What was learned on the way:
   step's "not on the ground" rule spends the trigger without arming anything, so an idol
   knocked off its shelf (a blast) is then safe to take, as in the original.
 
+## G3-9b: the transition room's screen and clock (2026-12-21)
+
+Patch build/harness/patch_g3_9b.py and src/transition.asm (bank 0, entry 84). Step plan:
+build/team/g3/w4plan.md (step 1 of 3; the icons and the room's art and actors follow).
+
+- **The room is its own screen**, like the title's: no DLIs, 24 rows of 8 lines, the
+  320A font at $D000. The original's room y 32-224 is exactly the 192 lines of the safe
+  area: the box, the tunnel row and the floor's first row (where "MY HERO!" goes).
+- **oTransition ported whole**: alarm[1] steps drawLoot -2 -> 0, alarm[0] the icons
+  (each counter taken down in oTransition's order, drawPosX and drawPosY kept for the
+  icons to come), the money climbing 100 a step to xmoney, either button hurrying until
+  drawLoot 2 and the money are done, then the next level. The text: "LEVEL n
+  COMPLETED!", TIME m:ss / m2:ss2, LOOT/KILLS NONE, MONEY $count / $money.
+- **A 21st counter, damselsKilled** (G3-9a missed it: the transition's kill list has it
+  before the shopkeepers). Counted when she's crushed in a solid with hp > 0, or dies the
+  first time (DF_DEAD is the original's `dead`, which the spikes set too).
+- **xmoney** is not "the money made this level": oPlayer1 adds the collected at the exit
+  (line 1137) and any change to the money between line 2224 and its step's end (the
+  collected trickling in). Shop buys, bets, kisses and the idol carried out by pressing
+  up (line 1047) change the money without it. The cart counts it in tr_bank and tr_100.
+- **The level's minutes and the game's clock**: the cart kept the level's living steps
+  mod 2000 only (enough for noDarkLevel). Now LTM counts its minutes (2000 steps are 60.000
+  seconds exactly), and GTL/GTH/GTM keep global.time the same way.
+- **RAM between levels is full**; the counters and clocks moved to the stack page's
+  bottom ($2140-$215B; the room's state $2160-$2174). The stack's deepest write over
+  four heavy runs and a generated level was $01D4 (build/harness/stackmin.lua), so the
+  stack keeps $2180-$21FF (128 bytes for a measured 44). sh_clear leaves the page alone;
+  gn_init clears the counters and clocks. $5FE4-$5FF7 are free again for the RAM tables.
+- **Checked**:
+  - tools/transtwin.py runs rTransition1 itself (gmrun: the room's instances, its alarms,
+    steps and draws; draw_text captured), from the state at the level's end.
+  - tools/transcmp.py runs a level (playercmp), then compares the cart's room
+    (playerlog's trans.log, a line a room step) with the twin's room.
+  - dmexa's level (the damsel carried out) with a press at the end: all 233 room steps
+    equal.
+  - With 20 counters, xmoney 3,750 and money 4,100 preset (SPL_COUNT, SPL_XMONEY; both
+    sides): all 159 room steps equal (the drain, NONE, the money, the hurry, the press).
+  - The game cart through level 1's exit (build/harness/looptest2.lua, --genseed
+    0x12345678): XS at the room is $45D318CD, so level 2 is made as before.
+  - Screenshot: build/shots/g39/room0_3x.png.
+- **Harness lessons**:
+  - A write tap sees a read-modify-write's dummy write, so `INC` logged each step twice.
+    The step counter is written once (LDX/INX/STX).
+  - The cart's clock (oGame.time) stands still during the exit's animation (step 41
+    repeats 32 times in its log): the room's keys are at time() - 1, as the player's.
+  - The test cart restarts the level with the player beside the exit, and its clock
+    restarts, so the script replayed from the top and the player left again and again
+    (dmexa's 124 damsels in G3-9a). The logger now stops MAME when the room ends.
+  - Free log letters were scarce: k, j and w were taken; the new field is l (xmoney, the
+    game's steps, the level's steps).
+  - The twin called scrClearGlobals at the exit's end: `global.testLevel != ""` is true
+    for an undefined global. playertwin sets it to "".
+- **A difference found, not yet fixed: the exit's length.** GM8 keeps image_index when the
+  sprite changes, so sPExit (16 frames at 0.5) starts at the run's frame: dmexa's player
+  enters it at 4.81 and the room starts after step 64, not 73. The cart waits a fixed 32
+  steps. It moves the room's start, the TIME shown and noDarkLevel's seconds. Fixing it
+  needs the player's image_index tracked in every state (the cart's ANIM follows only
+  running, looking and climbing). Until then transcmp feeds the original's room the
+  cart's own level-end state, so the room's logic is compared alone.
+- **Room**: bank 0 9,057 bytes (the room 1,408), fixed $C000-$FA15, bank 2 13,585,
+  bank 3 15,328.
+- **The full regression** (build/harness/fullreg_g3_9b.txt, with the two room runs
+  g3_room and g3_roomx added to fullreg.sh): as G3-9a's apart from the counters' 21st
+  value, which matches wherever it is counted (the boulder runs crush a damsel), and the
+  xmoney and clocks (l) match in every run. dmexa now ends at its room: the damsel matches
+  on every step, and only the exit's invincible 999 differs (old). dmsteal2's cart counts a
+  killed damsel at step 83: her flight has differed since step 63 (hp -5 against -4, old),
+  and the cart's lands first.
+
 ## G3-9a: the loot and kill counters (2026-12-21)
 
 Patch build/harness/patch_g3_9a.py. The transition room (G3-9b) counts these down as its
