@@ -580,6 +580,9 @@ dm_door:
     STY EYCH
 dm_door2:
     INC DMSAVED
+    LDA #KC_XDAMSELS            ; (global.xdamsels + 1: G3-9)
+    JSR kc_inc
+    LDX EK
     LDA #DM_EXIT
     STA ESTAT,X
     LDA #0

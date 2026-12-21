@@ -642,6 +642,8 @@ sk_dead:
     LDA ECFL,X
     ORA #SKF_DEAD
     STA ECFL,X
+    LDA #KC_SHOPKEEPERS         ; (global.shopkeepers + 1: G3-9)
+    JSR kc_inc
     JSR sk_murd
     LDA #4
     JSR en_rand
@@ -3829,7 +3831,9 @@ idsa_p:
     LDA MT0
     CMP #80
     BCS idsa_no
-    SED                         ; sold
+    LDA #KC_IDOLS               ; sold (global.idols + 1: G3-9)
+    JSR kc_inc
+    SED
     CLC
     LDA COLL1
     ADC #$50

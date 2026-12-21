@@ -89,6 +89,9 @@ gh_hp:
     BPL gh_live
 gh_die:
     JSR gs_gems
+    LDX EK
+    LDA #KC_GIANTSPIDERS        ; (counted: countsAsKill)
+    JSR kc_kill
     JMP dz_gsbleed              ; gone, its blood
 gh_live:
     CMP #10
@@ -216,6 +219,9 @@ gl_hp:
     BPL gl_live
 gl_die:
     JSR gs_gems                 ; its gems (its paste: not yet)
+    LDX EK
+    LDA #KC_GIANTSPIDERS        ; (counted: countsAsKill)
+    JSR kc_kill
     JMP dz_gsbleed              ; gone, its blood
 
 ; ---- dead (either kind): rand(1,3) big gems at (x + 16, y + 24), each rand(1,3) an
@@ -1820,6 +1826,8 @@ scr_v0y:                        ; yVel 0
 ; ---- the player meets it (its collision with oCharacter): collect + 4000 (the Mines),
 ; collectCounter + 20 (100 at most); gone ----
 scr_col:
+    LDA #KC_SCARABS             ; (global.scarabs + 1)
+    JSR kc_inc
     SED
     CLC
     LDA COLL1
@@ -2344,6 +2352,8 @@ bat_hp:
     BMI bat_die
     BNE bat_alive
 bat_die:
+    LDA #KC_BATS                ; (counted: countsAsKill)
+    JSR kc_kill
     JMP dz_bleed                ; gone, its blood
 bat_alive:
     LDA ESPR,X                  ; its image_index (EANH, halves in EANL's bit 7): sBatLeft
@@ -5474,6 +5484,7 @@ eni_l:
     STA EVXH,X
     LDA #0
     STA EN0VXL,X                ; (read: now src/kali.asm's sacCount, KSAC)
+    STA EN0T,X                  ; (read: now the "not a kill" byte, G3-9)
     STA EVYL,X
     STA EVYH,X
     STA ESTAT,X
@@ -5483,18 +5494,15 @@ eni_l:
     STA EACT,X
     STA EAL0,X
     STA EAL1,X
+    STA NSPID
+    STA ESPR,X
     LDA EN0F,X
     STA EFACE,X
-    LDA #0
-    STA NSPID
     LDA #$FF                    ; (ebase's cache: no x or y is $FFxx)
     STA ECKXH
     STA ECKYH
     STA NBCX
-    LDA #0
-    STA ESPR,X
-    LDA #$FF                    ; (a new run for en_grav)
-    STA ESTRT,X
+    STA ESTRT,X                 ; (a new run for en_grav)
     LDA #1
     STA EHP,X
     LDA EN0RL,X

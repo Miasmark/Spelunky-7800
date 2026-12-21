@@ -336,6 +336,8 @@ imig_r:
 ; collectCounter + 20 (carried onto the exit), or the money + 5000 (up at the exit); the
 ; coin's sound; the idol gone (slot X) ----
 im_idcol:
+    LDA #KC_IDOLS             ; (global.idols + 1: G3-9)
+    JSR kc_inc
     SED
     CLC
     LDA COLL1

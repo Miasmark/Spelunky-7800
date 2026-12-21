@@ -358,6 +358,12 @@ ta_r:
     RTS
 
 tr_value:                     ; kind Y's value to the collected, 20 on the counter
+    TYA                       ; (its counter: TKCNT; G3-9)
+    PHA
+    LDA TKCNT,Y
+    JSR kc_inc
+    PLA
+    TAY
     LDA #SN_GEM               ; (sound: gold the coin, kinds 0, 1, 5, 6; gems the gem)
     CPY #2
     BCC trv_c
@@ -391,6 +397,9 @@ tv_c:
     STA CCNT
     RTS
 
+TKCNT:                        ; the kinds' counters (levelbuild.TREASURES, then the made
+    .byte 2,3,9,7,5,0,1,4,6,8 ;   ones: goldbar, goldbars, bigrubies, bigsapphires,
+                              ;   bigemeralds, gold, nuggets, emeralds, sapphires, rubies)
 tr_scol:                      ; slot X's treasure collected: its value; the slot gone
     LDY EHP,X
     JSR tr_value

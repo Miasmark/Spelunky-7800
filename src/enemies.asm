@@ -1802,6 +1802,8 @@ ewa_l:
     JSR ecl_box
     BCC ewa_n
     LDX EK
+    LDA #0                      ; (oEnemy's whip events: countsAsKill true)
+    STA EN0T,X
     LDA ETYP,X
     CMP #ET_GSP
     BNE ewa_ncv
@@ -1861,8 +1863,25 @@ enn_go:
     STA EAL1,X
     STA ESPR,X
     STA EN0VXL,X                ; (src/kali.asm's sacCount, KSAC)
+    STA EN0T,X                  ; (counts as a kill: G3-9)
     CLC
 enn_r:
+    RTS
+
+; ---- the loot and kill counters (G3-9): kc_kill counts counter A for slot X's death
+; unless it doesn't count (EN0T: countsAsKill false); kc_inc counts it always (at most
+; 255). X kept, Y lost ----
+kc_kill:
+    LDY EN0T,X
+    BNE kck_r
+kc_inc:
+    TAY
+    LDA CNT,Y
+    CMP #$FF
+    BEQ kck_r
+    ADC #1
+    STA CNT,Y
+kck_r:
     RTS
 
 ; ---- BXL/BXR: the player's sprite box (PBL/PBR by PSPR), mirrored when facing right

@@ -289,6 +289,10 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   else
     pf = pf .. " h"
   end
+  -- c: the loot and kill counters (G3-9: CNT $5FE4-$5FF7, 20)
+  local cl = {}
+  for k = 0, 19 do cl[#cl + 1] = tostring(mem:read_u8(0x5FE4 + k)) end
+  pf = pf .. " c" .. table.concat(cl, ",")
   -- n: every live ported enemy (types 1-9), sorted (enemies made in play too; G3-6)
   local nl = {}
   for k = 0, mem:read_u8(0x1FC0) - 1 do

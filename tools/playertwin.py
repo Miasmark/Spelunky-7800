@@ -25,6 +25,7 @@ from gmrun import Bag  # noqa: E402
 
 DBGV = bool(os.environ.get("DBGV"))
 DBGV_S = os.environ.get("DBGV") == "s"          # (DBGV=s: the shopkeepers' speeds too)
+COUNTERS = ['gold', 'nuggets', 'goldbar', 'goldbars', 'emeralds', 'bigemeralds', 'sapphires', 'bigsapphires', 'rubies', 'bigrubies', 'xdamsels', 'scarabs', 'idols', 'bats', 'snakes', 'spiders', 'skeletons', 'cavemen', 'giantspiders', 'shopkeepers']   # (the c field: the cart's CNT order)
 N_ENEMIES = {"oSnake", "oBat", "oSpiderHang", "oSpider", "oCaveman", "oGiantSpiderHang",
              "oGiantSpider", "oScarab", "oShopkeeper", "oSkeleton"}   # (the n field: the cart's ported types)
 KEYS = {"l": "left", "r": "right", "u": "up", "d": "down", "j": "jump", "a": "attack",
@@ -434,6 +435,7 @@ def main():
                          and R.objs[o.object_index]["name"] == "oBullet"))
                      + f" r{getattr(i, 'bet', 0):g}"          # the dice house's bet (G2)
                      + f" f{getattr(G, 'favor', 0):g},{getattr(G, 'kaliGift', 0):g}"  # (G3-5)
+                     + " c" + ",".join(f"{getattr(G, n, 0):g}" for n in COUNTERS)  # (G3-9)
                      + " h" + ";".join(                       # the ghost (G3-8): x, y, status
                          f"{math.floor(o.x)},{math.floor(o.y)},{getattr(o, 'status', 0):g}"
                          for o in every() if o._alive and R.objs[o.object_index]["name"] == "oGhost")

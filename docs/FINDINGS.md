@@ -2277,6 +2277,62 @@ GAME.md "G2" has the steps. What was learned on the way:
   step's "not on the ground" rule spends the trigger without arming anything, so an idol
   knocked off its shelf (a blast) is then safe to take, as in the original.
 
+## G3-9a: the loot and kill counters (2026-12-21)
+
+Patch build/harness/patch_g3_9a.py. The transition room (G3-9b) counts these down as its
+LOOT and KILLS icons, so they are built and checked first, on their own.
+
+- **The original's globals**: gold, nuggets, goldbar, goldbars, emeralds, bigemeralds,
+  sapphires, bigsapphires, rubies, bigrubies (treasure by kind), xdamsels, scarabs, idols,
+  bats, snakes, spiders, skeletons, cavemen, giantspiders, shopkeepers. scrClearGlobals
+  zeroes them at a game's start; the transition takes each back to 0 as it draws its icon,
+  so nothing else resets them.
+- **Where they are counted**:
+  - Treasure, by kind: tr_value (bank 2) through TKCNT.
+  - A damsel saved: dm_door2, which the carried and the walking damsel both reach. It
+    already counted DMSAVED.
+  - A scarab: scr_col.
+  - An idol carried out (im_idcol) or sold (the sale in id_sale).
+  - Kills: each enemy's death (en_bleed by type, bat_die, the giant spider's two, the
+    skeleton's gone, the caveman's and the shopkeeper's first deaths).
+- **countsAsKill** (oEnemy) is a byte a slot, kept in EN0T (a level-start table, free in
+  play):
+  - The spikes set it while the enemy's hp is above 0; the whip's hit clears it. en_new and
+    en_init clear it.
+  - kc_kill counts only while it is 0; kc_inc counts always.
+  - The hanging spider always counts.
+  - The shopkeeper counts when crushed in a solid with hp above 0, and on his first death.
+- **The original's quirk kept**: a crushed caveman isn't counted. Only "dead the first
+  time" counts him, and a crush skips that path.
+- **RAM**: CNT $5FE4-$5FF7, beside EQF. The RAM tables are 4,068 bytes ($5000-$5FE3),
+  not 4,060 as the screen shake's note above has it: they have grown since, so the first
+  choice ($5FE0) overlapped them. The build now refuses tables that reach $5FE4. There is
+  no slack left there: a table that grows has to move the counters.
+- **Two branches out of range, fixed by trimming instead of a JMP**:
+  - en_init's loop (bank 4): its repeated `LDA #0` and `LDA #$FF` are folded into the
+    groups already holding A (6 bytes).
+  - en_spikes (bank 1): the opening tests end in their own RTS.
+- **The logs' c field**: the 20 numbers in the cart's order, from the twin's globals and
+  the cart's CNT. playercmp reports "counters match every step" when any is counted.
+- **The first regression found two hooks in the wrong place** (build/harness/wtapc.lua:
+  a write tap with the return addresses on the stack, found them both):
+  - id_sale is the idol's per-step test, not the sale: the count went up on every step
+    of an idol's life. It is now at the sale itself.
+  - The shopkeeper dies in his own step (sk_dead, bank 3), not the caveman's cv_dead. His
+    count is now at sk_dead's first time, beside sk_murd; cv_dead counts cavemen only.
+- **dmexa's 124 damsels are the harness, not the count**: the player carries the damsel
+  out at step 42, then the test cart restarts the level with the player beside the exit,
+  and each restart saves her again (once every 181 frames). The first count lands on the
+  original's step. This restart is dmexa's old divergence at step 42; the transition room
+  replaces it.
+- **arrthrow's snake** is counted a step late because it dies a step late on the cart, a
+  difference older than the counters.
+- **The full regression** (build/harness/fullreg_g3_9a2.txt): identical to the ghost's
+  apart from the new c lines; the counters match on every step of every run but dmexa and
+  arrthrow (above).
+- **Room** (KEEP_g3count9a): fixed $C000-$F9E4 (+27), bank 0 7,649, bank 1 15,506, bank 2
+  13,556, bank 3 15,301, bank 4 15,692 (about 690 free).
+
 ## G3-8: the ghost (2026-12-21)
 
 Patches build/harness/patch_g3_8a.py (tools) and patch_g3_8b.py, src/ghost.asm (bank 0).

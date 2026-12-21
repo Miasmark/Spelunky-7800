@@ -332,6 +332,8 @@ skl_dead:
     STA EVXL,X
 skl_gone:
     LDX EK
+    LDA #KC_SKELETONS           ; (counted: countsAsKill)
+    JSR kc_kill
     LDA #ET_NONE
     STA ETYP,X
     RTS
@@ -934,6 +936,24 @@ and_r:
 ; ---- the enemy being run (slot EK, its place in EXC/EYC) is dead: gone, and its blood,
 ; 3 at (x + 8, y + 8) (the particles: bank 4); X: EK after ----
 en_bleed:
+    LDX EK                      ; (counted: a snake, a spider with countsAsKill; a hanging
+    LDA ETYP,X                  ;   spider always; not a caveman or the shopkeeper here)
+    CMP #ET_SPHANG
+    BNE enb_k
+    LDA #KC_SPIDERS
+    JSR kc_inc
+    JMP enb_g
+enb_k:
+    LDY #KC_SNAKES
+    CMP #ET_SNAKE
+    BEQ enb_kk
+    LDY #KC_SPIDERS
+    CMP #ET_SPIDER
+    BNE enb_g
+enb_kk:
+    TYA
+    JSR kc_kill
+enb_g:
     LDX EK
     LDA #ET_NONE
     STA ETYP,X
@@ -2785,6 +2805,12 @@ cv_in:
     LDA #45                     ; (the shopkeeper's: a murderer, his gun)
     JSR dm_call
     BCS cv_alive
+    LDX EK                      ; (in a solid with hp > 0: counted)
+    LDA EHP,X
+    BMI cv_cry
+    BEQ cv_cry
+    LDA #KC_SHOPKEEPERS
+    JSR kc_inc
 cv_cry:
     LDA #SN_CAVEMANDIE               ; (sound)
     JSR sfx_req
@@ -3229,7 +3255,9 @@ cv_dead:
     BNE cvd_d
     LDA #SN_CAVEMANDIE               ; (sound)
     JSR sfx_req
-    LDX EK
+    LDX EK                      ; (dead the first time: counted with countsAsKill; the
+    LDA #KC_CAVEMEN             ;   shopkeeper's own step is src/shopkeeper.asm's sk_dead)
+    JSR kc_kill
 cvd_d:
     LDA ECFL,X
     ORA #2
@@ -5969,12 +5997,14 @@ psd_r:
 en_spikes:
     LDX EK
     LDA EVYH,X                  ; yVel > 2
-    BMI ens_r
+    BMI ens_rr
     CMP #2
-    BCC ens_r
+    BCC ens_rr
     BNE ens_go
     LDA EVYL,X
-    BEQ ens_r
+    BNE ens_go
+ens_rr:
+    RTS
 ens_go:
     LDA EXCL
     CLC
@@ -5994,6 +6024,12 @@ ens_go:
     BCC ens_r
     JSR spk_blood
     LDX EK
+    LDA EHP,X                   ; (hp > 0: countsAsKill false)
+    BMI ens_k
+    BEQ ens_k
+    LDA #1
+    STA EN0T,X
+ens_k:
     LDA #0
     STA EHP,X
     STA EVXL,X

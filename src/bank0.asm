@@ -430,6 +430,11 @@ gn_init:
     STA KGIFT
     LDA #0                    ; (global.kaliPunish 0)
     STA KPUN
+    LDX #19                   ; (the loot and kill counters: 0)
+gni_c:
+    STA CNT,X
+    DEX
+    BPL gni_c
     RTS
 
 camera_snap:                    ; the level's start: the room's view (0, 0), then the

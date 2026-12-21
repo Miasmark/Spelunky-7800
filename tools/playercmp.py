@@ -43,12 +43,13 @@ def load(path):
         ffield = next((w[1:] for w in v[6:] if w.startswith("f")), "0,0")
         nfield = next((w[1:] for w in v[6:] if w.startswith("n")), None)
         hfield = next((w[1:] for w in v[6:] if w.startswith("h")), "")
+        cfield = next((w[1:] for w in v[6:] if w.startswith("c")), "")
         if int(v[0]) in rows and int(v[0]) >= 0:   # (a later level's rows: the step count starts
             continue                             #   again after the exit)
         rows[int(v[0])] = (float(v[1]), float(v[2]), float(v[3]), float(v[4]), int(float(v[5])),
                            blocks, enemies, pfield, mfield, ifield, kfield, qfield, tfield,
                            ofield, dfield, gfield, ufield, rfield, zfield, ffield, nfield,
-                           hfield)
+                           hfield, cfield)
     return rows
 
 
@@ -190,6 +191,13 @@ def main():
     if ndiff:
         print(f"all enemies (sorted) differ on {len(ndiff)} steps; first at step {ndiff[0]}: "
               f"original {t[ndiff[0]][20]} cart {c[ndiff[0]][20]}")
+    # the loot and kill counters (G3-9): shown when they differ, or when any is counted
+    cdiff = [s for s in steps if t[s][22] != c[s][22]]
+    if cdiff:
+        print(f"counters differ on {len(cdiff)} steps; first at step {cdiff[0]}: original "
+              f"{t[cdiff[0]][22]} cart {c[cdiff[0]][22]}")
+    elif any(v not in ("0", "") for v in t[steps[-1]][22].split(",")):
+        print(f"counters match every step (the last {t[steps[-1]][22]})")
     # the ghost (G3-8): shown when there is one
     hdiff = [s for s in steps if t[s][21] != c[s][21]]
     hseen = sum(1 for s in steps if t[s][21] or c[s][21])
