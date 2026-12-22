@@ -2995,3 +2995,20 @@ what differs is listed below.
 - **Bank 4 can't hold it**: the boulder's code is 1,737 bytes and left bank 4 with 451
   free. G3-4 moves its step, moves and draw to bank 0 (PLAN puts G3's other rows there);
   its collision stays beside ex_gsol.
+
+## G4: the shop measured before building (2026-12-22)
+
+- **The plan's rows had gone stale:** two of G4's six (bullets against jars, the dice art)
+  were built in G2. Check a plan's row against the code before estimating it.
+- **The wall hurt is real:** seed 17 L2, SPL_CRIME=2, --start 640,416: his throw into the wall
+  costs a life in the original (4 -> 3 at step 72), none on the cart.
+- **His throw ends early on the cart** (--start 624,432: step 10 against 13), then he attacks 3
+  steps sooner. The other run's throw doesn't show it. Cause open: his image_index isn't logged.
+- **SPL_CARRY with --start can't test a dropped item:** the twin's item stays where the level
+  made it, 424,40, until he throws the player. Pick one up in the run instead.
+- **A second shopkeeper rarely matters:** `with oShopkeeper` skips a deactivated one, and only
+  25% of shop levels (290 of 1,170) have the exit within a view of the shop, on a crime level.
+- **A calm shop is already late:** seed 17 L2 with four bags, a median 62,185 cycles a step
+  against two frames' 59,736. The goods' sparkle has to be drawn as one strip.
+- **The sparkle's art:** the original's frames halved read as a "$"; the one drawn by hand at 4
+  pixels reads as stripes (build/shots/g4/sparkle.png).

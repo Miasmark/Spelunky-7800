@@ -196,14 +196,17 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 
 #### G4: the shop, priority 2
 
+**Planned 2026-12-22** (build/team/g4/plan.md: steps G4-1..G4-6, measured on 730bbf1). Two rows were already built; one gap was added. It fits without room work; G5, G6 and saving don't (2.3, "Measured after W2").
+
 | Gap | Status | Bank: bytes (est.) | Art/sound | Test |
 |---|---|---|---|---|
 | shop-multi-keeper, the rest: sk_anger picks the nearest shopkeeper; bombs and the vandal anger all of them; 'angered' kept per shopkeeper (in EN0VXH) | partial | 3: about 125; 1: about 10 | - | the gunscan.txt starts; a bomb in the shop with SPL_CRIME=2 seed 17 |
 | shop-throw-drop: his throw drops the player's held item at the player's new speed | open | 3: about 35 | - | a shopsteal variant holding a bag |
 | shop-wallhurt: a life lost on the first wall or floor after his throw; fallTimer > 16 clears it (oPlayer1:530) | open | fixed: about 15; 1: about 35 | SN_HURT exists | SPL_CRIME=2 seed 17 --start 640,416 '80:-' (life 4 -> 2 in the twin) |
-| shop-bullets-jars: bullets break jars and skulls, contents included | open | 1: about 180 | SN_BREAK exists | dmsteal2: the jar at 504,122 breaks at step 59 in both |
+| shop-bullets-jars: bullets break jars and skulls, contents included | **Done 2026-12-20** (G2-3; dmsteal2's jar matches since 786c2f8) | 1: about 180 | SN_BREAK exists | dmsteal2: the jar at 504,122 breaks at step 59 in both |
 | shop-sparkle over goods, the caged prize and the damsel for sale | open | 4: about 160 | 3 cols | snapshots: seed 17 L2, seed 12 L2, seed 2 L2 |
-| shop-dice-art: faces, roll frames, the BET arrow, poofs | open | 3: about 600 (512 art); 4: about 40 (DZ_POOF) | 32 cols in RAM $40's shop reserve, dice levels only (fits: one shop type a level) | snapshots, seed 2 L2 |
+| shop-throw-length: his throw ends 3 steps early in one run (seed 17 L2, SPL_CRIME=2, --start 624,432 '80:-': step 10, the original's 13) | **bug, measured 2026-12-22**; the cause not known (his image_index isn't logged) | 3: about 20 | - | that run |
+| shop-dice-art: faces, roll frames, the BET arrow, poofs | **Done 2026-12-20** (G2-5, G2-7: the faces and marker hand-drawn; smoke puffs for the poofs) | 3: about 600 (512 art); 4: about 40 (DZ_POOF) | 32 cols in RAM $40's shop reserve, dice levels only (fits: one shop type a level) | snapshots, seed 2 L2 |
 
 #### G5: items, priority 2
 
@@ -265,6 +268,11 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 | G4 shop P2 | 1,565 | 5,220 | 1,963 | 3,376 | 2,987 | 2,160 | 1,457 |
 | G5 items P2 | 1,341 | 3,560 | 1,743 | 3,376 | 2,967 | 1,860 | 1,357 |
 | G6 Mines P2 | 1,240 | 2,910 | 1,703 | 3,341 | 2,697 | 1,160 | 1,293 |
+| **Measured after W2** (730bbf1, 2026-12-22, test carts; bank 5: 1,151) | 568 | 1,631 | 832 | 2,685 | 1,056 | 405 | about 20 |
+| after G4 (est. from there) | 543 | 1,631 | 782 | 2,360 | 671 | 395 | 20 |
+| after saving, G5 and G6 (est.) | 218 | **-2,679** | 522 | 2,325 | 381 | **-605** | **-144** |
+
+**G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. Room work comes before G5 (build/team/g4/plan.md, "After G4").
 
 **Bank 4 after G0 (2026-12-05):** the player region's work took about 1,650 bytes of bank 4 (2,261 free), the room this ledger kept there for the boulder (G3, about 1,300-1,600 next to ex_solids). Before G3: move lv_step's region code (lv_preg, lv_pfoot, lv_bkact/lv_bkoff/lvb_px, the traps' and slots' second tests) to bank 0 through b0_call, or place the boulder there.
 
