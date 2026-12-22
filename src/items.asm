@@ -24,7 +24,8 @@ IMBDH      = $4F12            ;   or $80 + slot)
 IMBI       = $4F13
 IMN        = $4E29            ; (a loop's count)
 IMI        = $4E2A            ; (an entry's number)
-IKN        = 34               ; the item kinds (IK* tables; 12 the damsel, 13 the shotgun,
+IK_FLARE   = 35               ; oFlare's kind
+IKN        = 36               ; the item kinds (IK* tables; 12 the damsel, 13 the shotgun,
                               ;   14-31 G1's, 32 the dice: tools/g1kinds.py; TYK: a slot
                               ;   type's kind)
 ECFL       = $4F20            ; (the caveman's flags, xVel's tenths, yVel's units: as in
@@ -1005,7 +1006,7 @@ im_kind:                      ; slot X's item kind: IMQK (0 rock, 1 skull, 2 jar
     LDY #5                    ;   bag, 10 rope pile, 11 bomb box); an enemy: 5 (heavy)
     CMP #ET_BOMB
     BCC imkd_f
-    CMP #ET_BOMB+42           ; (TYK: the type's kind, 16-57; $FF or past it: 0)
+    CMP #ET_BOMB+45           ; (TYK: the type's kind, 16-60; $FF or past it: 0)
     BCS imkd_0
     TAY
     LDA TYK-ET_BOMB,Y
@@ -1416,7 +1417,7 @@ im_sload:                     ; slot X an item (rock, skull, jar, bomb, arrow): 
     LDA ETYP,X                ;   carry set
     CMP #ET_BOMB
     BCC isl_no
-    CMP #ET_BOMB+42
+    CMP #ET_BOMB+45
     BCS isl_no
     TAY                       ; (TYK: the type's kind)
     LDA TYK-ET_BOMB,Y
@@ -2032,21 +2033,36 @@ imo_fl:
     LDA #GO_FLARECRATE
     JSR im_findpt
     BCC imo_rt
-    LDA #9                    ; 3 flares: xVel rand(0,3) - rand(0,3), yVel rand(1,3)
-    STA IMN
-imof_l:
+    STX IMBI
+    LDA #SN_PICKUP            ; (sound)
+    JSR sfx_req
+    LDA #3                    ; three flares at its place: xVel rand(0,3) - rand(0,3),
+imof_l:                       ;   yVel -rand(1,3)
+    PHA
+    JSR im_rr
+    PHA
     LDA #3
     JSR lr_rand
-    DEC IMN
+    EOR #$FF
+    PHA
+    LDA #IK_FLARE
+    JSR im_make
+    PLA
+    BCS imof_n                ; (no slot left)
+    STA EVYH,X
+    PLA
+    STA EVXH,X
+    JMP imof_x
+imof_n:
+    PLA
+imof_x:
+    PLA
+    SEC
+    SBC #1
     BNE imof_l
-    LDY #0                    ; gone (its flares not made yet; its alarm too: W1)
-    TYA
-    STA (PTR2),Y
+    LDA #0                    ; the crate gone, held or not, its alarm too (W1)
     STA FLAL
-    LDA #$F8
-    STA MT2
-    STA MT3
-    JSR im_hidexy
+    JSR imcr_gone
 imo_take:
     LDA KPRS
     AND #$FF-K_I
@@ -2377,6 +2393,11 @@ im_make:                      ; an item of kind A at IMQ: its slot, still, new t
     STA EHP,X
     LDA #$80
     STA ESTAT,X
+    CPY #IK_FLARE             ; (oFlare's create: alarm 0 1)
+    BNE imk_nf
+    LDA #1
+    STA EAL0,X
+imk_nf:
     LDA IKGLO,Y
     STA EN0GLO,X
     LDA IKPW,Y

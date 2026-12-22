@@ -1,5 +1,5 @@
 ; ==========================================================================
-; The dark levels (W2-1; bank 6 at $9D00, after the builder; docs/FINDINGS.md "W2").
+; The dark levels (W2-1; bank 6 at $9CA0, after the builder; docs/FINDINGS.md "W2").
 ; The original multiplies the view by a surface black outside its lights' circles. Here
 ; the light is whole tiles (the user's choice): each zone keeps up to three spans of lit
 ; columns (a tile is lit if its middle is inside a circle), its background's runs are made
@@ -7,10 +7,10 @@
 ; bank's dp_go).
 ; The dimming (1 - d on red and green there) is five steps of the palettes (tools/
 ; stbuild.py's dark_tables): each colour's hue kept, up to four brightness steps down.
-; Entries (dk_call, the fixed bank): 0 dk_build (frame_build, for the background), 3
-; dk_start (a level's start), 6 dk_pals (the flip).
+; Entries (dk_call, the fixed bank): $9CA0 dk_build (frame_build, for the background), $9CA3
+; dk_start (a level's start), $9CA6 dk_pals (the flip).
 ; ==========================================================================
-    .org $9D00
+    .org $9CA0
     JMP dk_build
     JMP dk_start
     JMP dk_pals
@@ -169,6 +169,29 @@ dk_build:
 dkb_d:
     RTS
 dkb_go:
+    LDX KMAX                  ; (se_place: every sprite to dp_go)
+    INX
+    INX
+    STX DKSD
+    LDA #0
+    STA ZLIM
+; set B's step, in the same column and row as set A's: its spans (a step old; the light is
+; whole tiles, and a step's move at most a few pixels)
+    LDA BUILD
+    BEQ dkb_a
+    LDA DKSV                  ; ($FF: a cell changed)
+    CMP #$FF
+    BEQ dkb_a
+    AND #4                    ; (made before the level's first step: no traps' boxes, the
+    BEQ dkb_a                 ;   crate not active yet)
+    LDA R
+    CMP DKLR0
+    BNE dkb_a
+    LDA COL
+    CMP DKLC0
+    BNE dkb_a
+    JMP dsm_u
+dkb_a:
     LDA COL                   ; the first tiles' middles
     LDX #0
     JSR dk_mid
@@ -183,12 +206,6 @@ dkb_go:
     CLC
     SBC COL
     STA DCM
-    LDX KMAX                  ; (se_place: every sprite to dp_go)
-    INX
-    INX
-    STX DKSD
-    LDA #0
-    STA ZLIM
     LDA PXL                   ; the player's tile
     LSR A
     LSR A
@@ -221,8 +238,42 @@ dkb_go:
 ; spans kept (from 2 columns before the view to 2 past it) while the camera stays in the
 ; same row and within 2 columns, until a cell changes
 ; (cell_fix) or the crate moves or goes
+    LDA #0                    ; (the flares at rest, ESTAT bit 6: their places, hashed)
+    LDX NEN
+    BEQ dfh_e
+dfh_l:
+    LDY ETYP-1,X
+    CPY #ET_FLARE
+    BNE dfh_n
+    LDY EACT-1,X
+    BEQ dfh_n
+    PHA
+    LDA ESTAT-1,X
+    AND #$40
+    BEQ dfh_p
+    PLA
+    ASL A
+    ADC EXL-1,X
+    ASL A
+    ADC EYL-1,X
+    ADC #1
+    JMP dfh_n
+dfh_p:
+    PLA
+dfh_n:
+    DEX
+    BNE dfh_l
+dfh_e:
+    CMP DKFH
+    BEQ dfh_s
+    STA DKFH
+    LDA #$FF
+    STA DKSV
+dfh_s:
     LDX #0                    ; the crate: 0 none, 1 still, 2 moved
     LDA FLAL
+    BEQ dkc_k
+    LDA FLACT                 ; (switched off: no light)
     BEQ dkc_k
     LDA DKCP+1
     BEQ dkc_k
@@ -243,24 +294,26 @@ dkc_k:
 dkc_k1:
     TAX
     CPX DKSV
-    BNE dst_go
+    BEQ dkc_k2                 ; (too far for a branch)
+    JMP dst_go
+dkc_k2:
     LDA COL
     SEC
     SBC DKSC0
     CMP #5
-    BCS dst_go
+    BCC dkf_0                 ; (too far for a branch)
+    JMP dst_go
+dkf_0:
     LDA R
     CMP DKSR0
-    BNE dst_go
-; set B's step, in the same column and row as set A's: its spans (a step old; the light is
-; whole tiles, and a step's move at most a few pixels)
+    BEQ dkf_1                 ; (too far for a branch)
+    JMP dst_go
+dkf_1:
     CMP DKLR0
     BNE dsm_n
     LDA COL
     CMP DKLC0
     BNE dsm_n
-    LDA BUILD
-    BNE dsm_u
 ; nothing moving gives light, and the player where they were: the spans, and the set's rows
 ; if they are the last set's too
     LDA GHS
@@ -276,6 +329,13 @@ dsm_l:
     CMP #ET_SCAR
     BEQ dsm_s
     CMP #ET_EXPL
+    BEQ dsm_n
+    CMP #ET_FLARE             ; (a flare moving or held)
+    BNE dsm_x
+    LDA EACT-1,X
+    BEQ dsm_x
+    LDA ESTAT-1,X
+    AND #$40
     BEQ dsm_n
 dsm_x:
     DEX
@@ -386,7 +446,40 @@ dst_t1:
 dst_tn:
     LDX DKI
     BNE dst_t1
-dst_s:                        ; kept
+dst_s:
+    LDX NEN                   ; the flares at rest (the first column's middle 2 columns
+    BEQ dst_f                 ;   back for them, as COL)
+    LDA DOXL
+    SEC
+    SBC #32
+    STA DOXL
+    BCS dst_f0
+    DEC DOXH
+dst_f0:
+    DEX
+    STX DKI
+    LDA ETYP,X
+    CMP #ET_FLARE
+    BNE dst_f1
+    LDA EACT,X
+    BEQ dst_f1
+    LDA ESTAT,X
+    AND #$40
+    BEQ dst_f1
+    LDA #4
+    JSR dk_slot
+    LDA #96
+    JSR dk_light
+dst_f1:
+    LDX DKI
+    BNE dst_f0
+    LDA DOXL
+    CLC
+    ADC #32
+    STA DOXL
+    BCC dst_f
+    INC DOXH
+dst_f:                        ; kept
     PLA
     STA KMAX
     PLA
@@ -526,7 +619,9 @@ dkt_x:
 dkt_n:
 ; the scarabs and the explosions
     LDX NEN
-    BEQ dke_n
+    BNE dkf_9                 ; (too far for a branch)
+    JMP dke_n
+dkf_9:
 dke_l:
     DEX
     LDA ETYP,X
@@ -534,6 +629,8 @@ dke_l:
     BEQ dke_s
     CMP #ET_EXPL
     BEQ dke_e
+    CMP #ET_FLARE
+    BEQ dke_fl
 dke_x:
     CPX #0
     BNE dke_l
@@ -544,6 +641,20 @@ dke_s:
     JSR dk_slot
     LDA #16
     BNE dke_d
+dke_fl:
+    LDA EACT,X                ; (switched off: no light)
+    BEQ dke_x
+    STX DKI
+    LDA #4
+    JSR dk_slot
+    LDX #10
+    LDY #11
+    JSR dk_near
+    LDX DKI
+    LDA ESTAT,X               ; (at rest: among the still ones)
+    AND #$40
+    BNE dke_x
+    JMP dke_f
 dke_e:
     STX DKI
     LDA #24
@@ -583,7 +694,9 @@ dke_f:
 dke_d:
     JSR dk_light
     LDX DKI
-    BNE dke_l
+    BEQ dkf_10               ; (too far for a branch)
+    JMP dke_l
+dkf_10:
 dke_n:
 ; the shotgun's flash: its distance only
     LDA DZN
@@ -1088,7 +1201,7 @@ dk_light:
     STA DQX
     CLC
     ADC #7
-    CMP #35                   ; (out of view to either side)
+    CMP #40                   ; (out of view to either side)
     BCC dkj_1                 ; (too far for a branch)
     RTS
 dkj_1:
@@ -1327,6 +1440,13 @@ dki_0:
 dki_r:
     RTS
 dki_go:
+    LDA DLA                   ; (inside the first: most are, where lights overlap)
+    CMP DKLO,X
+    BCC dki_gn
+    LDA DKHI,X
+    CMP DLB
+    BCS dki_r
+dki_gn:
     LDA DKHI,X
     CLC
     ADC #1

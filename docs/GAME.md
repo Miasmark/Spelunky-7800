@@ -1217,7 +1217,7 @@ shifting EXC, `bm_body`'s middle from the type's origin, `ITOX`/`ITOY`).
     65535 / N on the level stream's next), then rand(1,2) a rope pile, else a bomb bag. The
     bomb box, rope pile and bomb bag are made; the other items not yet (their numbers are
     drawn). The crate goes.
-  - **A flare crate** (dark levels): its 3 flares' 9 numbers; it goes (no flares yet).
+  - **A flare crate** (dark levels): its 3 flares, 9 numbers (W2-2); it goes.
 - **The touch pickups** (lines 2291-2335, after the attack's chain): the first bomb bag
   (+3 bombs), bomb box (+12), rope pile (+3 ropes) whose box meets x - 8 .. x + 8 by
   y - 8 .. y + 8, not held, not in a solid. Only ones from crates (cost 0); a level's are a
@@ -2569,7 +2569,7 @@ scripts: build/harness/patch_g1_*.py.
 
 FINDINGS "W2" has the original's rules, the looks chosen, the times and the checks.
 
-### W2-1: the light (`src/dark.asm`, bank 6 from $9D00)
+### W2-1: the light (`src/dark.asm`, bank 6 from $9CA0; $9D00 before W2-2)
 
 Three entries, called through the fixed bank's `dk_call`:
 
@@ -2593,14 +2593,32 @@ Three entries, called through the fixed bank's `dk_call`:
   level the DLL has a DLI on zone 1 even without a message.
 - **Dead:** the lit builder takes over from nothing, as the original drops the darkness.
 - **RAM:** $4594-$45FF (past the logic map), $4900-$4962 (the builder's row space),
-  $5FE8-$5FF7, $1EB0 and $1ED0 (the lit builder's FRT, LRT), $2180, $218D-$2190, $219D-$219E.
+  $5FE8-$5FF7, $1EB0 and $1ED0 (the lit builder's FRT, LRT), $2180, $218D-$2190, $219D-$219F.
 - **Tables:** tools/stbuild.py `dark_tables` (the dimmed palettes, the circles' half widths, the
   radius and the step by the distance).
 - **Tests:** SPL_DARKLOG=1 adds a `D` field to both logs; `python -I tools/darkcmp.py TAG...`
   compares. build/harness/darkrun.sh, darkrun2.sh, darkrun3.sh run the scenes; seven are in
   fullreg.sh.
-- **To do:** W2-2 the crate's flares, and the crate and flares carried as lights; W2-3 a lamp
-  falling when the block above it goes.
+
+### W2-2: the flares, and the crate carried (built 2026-12-22)
+
+- **Two item kinds** (tools/g1kinds.py): 34 the flare crate (slot type 59, `ET_FLCR`: heavy,
+  origin 8) and 35 the flare (type 60, `ET_FLARE`: origin 4, made again past the exit).
+- **Opening the crate** (`imo_fl`, src/items.asm), still, moved or held: the pick-up sound, three
+  flares (their speeds from the level's numbers, as the original's), the crate gone.
+- **The sparks' numbers** (`eal_spk`, src/mines.asm): the crate and every active flare draw 4 of
+  the level's numbers every 2nd step. The sparks themselves aren't drawn.
+- **As lights** (src/dark.asm): radius 96, like the crate. A flare at rest joins the still
+  lights (DKFH $219F, a hash of their places: a change makes them again); one held or flying is
+  made each time set A's light is. The crate carried lights from its slot; one the original
+  has switched off, far away, gives none.
+- **At rest, an item costs almost nothing:** `en_step` tests an item slot's rest (ESTAT bit 6
+  and hv_step's own conditions) before loading it, for every item type, lit levels too.
+- **The picture:** two frames alternating, in the palette with the orange and cream
+  (tools/area.py; SPL_FLPAL=5 builds them red and white, 6 peach).
+- **Tests:** build/harness/flarerun.sh (11 scenes), flaretime.sh and flyprof.sh (the time);
+  seven scenes in fullreg.sh (`w22_*`).
+- **To do:** W2-3 a lamp falling when the block above it goes.
 
 ## G3: the Mines, priority 1 (started 2026-12-20)
 

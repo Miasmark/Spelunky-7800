@@ -72,6 +72,7 @@ DKVER      = $218E            ; the spans' number, and each set's rows'
 DKVB       = $218F            ; (2)
 DKLC0      = $219D            ;   the column and row they were made for
 DKLR0      = $219E
+DKFH       = $219F            ;   the resting flares' places then, hashed
 DKSV       = $5FF5            ;   ... the crate's state; $FF: to make again (cell_fix)
 BLANK      = $1880        ; an empty list
 HUDMAP     = $1890        ; the HUD's 20 characters
@@ -530,7 +531,7 @@ lvn_nd:
     JSR th_call
     LDA #15
     JSR b0_call
-    LDA #3                    ; a dark level: its lamps (src/dark.asm's dk_start)
+    LDA #$A3                  ; a dark level: its lamps (src/dark.asm's dk_start)
     JSR dk_call
     LDA #$FF ;@MEASURE
     STA MNLO ;@MEASURE
@@ -729,7 +730,7 @@ flip:
     STA NDK
     CMP DKCUR
     BEQ fl_nodk
-    LDA #6
+    LDA #$A6
     JSR dk_call
 fl_nodk:
     LDA #$40
@@ -849,7 +850,7 @@ fb_zp:
     STA IBASE
     LDA DKLV                  ; a dark level, the player alive: the lit tiles only (bank
     BEQ fb_lit                ;   6's dk_build)
-    LDA #0
+    LDA #$A0
     JSR dk_call
     LDX BUILD
     LDA DKSET,X
@@ -2812,11 +2813,11 @@ dm_call:
     LDA #DAMSEL_BANK
     JMP a2_in
 
-; ---- the dark levels' (src/dark.asm, bank 6 from $9D00): A = an entry's offset in its
-; header; the caller's bank back after ----
+; ---- the dark levels' (src/dark.asm, bank 6 from $9CA0): A = an entry's low
+; byte; the caller's bank back after ----
 dk_call:
     STA A2V
-    LDA #$9D
+    LDA #$9C
     STA A2V+1
     LDA CURBANK
     PHA

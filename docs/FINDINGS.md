@@ -2344,6 +2344,46 @@ GAME.md "G2" has the steps. What was learned on the way:
   `LDX #0` before a `BEQ` on GDARK's value in dk_start changed the flags, so the lamps were
   never found and every still light was missing.
 
+### W2-2: the flares (built 2026-12-22)
+
+- **Right against the original** (build/harness/flarerun.sh, 11 scenes: opened, thrown, carried,
+  opened in the hand, the crate thrown and blown up, a flare carried in through the exit on dark
+  and lit levels): the player, the items and the level's numbers match but for one flare's
+  bounce a pixel off (8.8 against double) and a jar's edge known before; 0-15 wrong tiles a
+  scene out of 16,000-38,000. The logic of 19 dark runs without the crate in play is the
+  committed tree's on every step (build/harness/logicdiff.py).
+- **The time** (build/harness/flaretime.sh; seed 41, work a step, median, even/odd steps):
+
+  | | cycles |
+  |---|---|
+  | no flares, standing | 47,000 / 54,500 |
+  | three flares at rest | 55,300 / 61,800 |
+  | three flares flying (steps 10-30) | 81,700 / 99,100 |
+
+  So the game runs slow for about two seconds after a crate is opened. At rest, 6 of 54 steps
+  are late (30 before the two savings below).
+- **What a flying flare costs:** 5,300-5,900 cycles a step without DMA, all of it the shared
+  item flight (bm_body: five collision tests, the hits, the origin shifts; flyprof.sh). No part
+  stands out, and any three loose items cost the same, so it stays. Skipping the origin
+  shift for a 4,4 origin saved 400 a flare. Making the light only every other time
+  while a flare flies would save about 15,000 on those steps and show as light that lags.
+- **What made resting flares cheap:** kept with the still lights, and an item at rest skipped
+  before its slot is loaded (this helps every level).
+- **Dead end:** a hash of every flare's place to say "nothing moved" saved nothing on seed 41:
+  a live scarab there makes the light again each time anyway.
+- **The first step's light must not be reused:** set A's first build comes before the level's
+  first step, with no traps' boxes and the crate not active yet. Letting set B take its spans
+  early (one of the savings) showed a wrong light for one step at each level's start, 40 tiles
+  on seed 41's trap scene; found by the regression's light section. DKSV's bit 2 now guards it.
+- **A known small risk:** the resting flares' places are kept as a one-byte hash, so about 1 time
+  in 256 a flare coming to rest isn't noticed and gives no light till the view moves on or a
+  cell changes.
+- **The nearest palette isn't the best look:** by colour distance the flare goes peach. Red and
+  white is nearer the original's picture, but at 4 by 8 pixels against the brown it reads as
+  rust; orange and cream reads as a light (build/shots/dark/flarepal2.png).
+- **A new kind in the log makes every step differ:** logicdiff.py leaves the flares (letters q,
+  f) out, since older trees log none.
+
 ## G3-9d: the transition's room (built 2026-12-21)
 
 - **The original** (rTransition1; build/harness/roomview.py lists its 303 instances): bricks

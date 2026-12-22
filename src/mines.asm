@@ -803,6 +803,9 @@ eal_k:
     BNE eal_f
     LDA #2
     STA FLAL
+    JSR eal_spk
+    JMP eal_f
+eal_spk:                        ; a spark's 4 numbers
     LDX #4
 eal_fs:
     LSR LRNH                    ; (lr_rand's LFSR step)
@@ -814,6 +817,7 @@ eal_fs:
 eal_fn:
     DEX
     BNE eal_fs
+    RTS
 eal_f:
     LDA NSPID                   ; (only spiders, giant spiders, the shopkeeper (NCAVE) and
     ORA NGSP                    ;   things have alarms here)
@@ -840,6 +844,13 @@ eal_a0:
     LDA EAL0,X
     BEQ eal_next
     DEC EAL0,X
+    BNE eal_next
+    LDA ETYP,X                  ; a flare's (oFlare's): a spark every 2nd step
+    CMP #ET_FLARE
+    BNE eal_next
+    LDA #2
+    STA EAL0,X
+    JSR eal_spk
     JMP eal_next
 eal_b:
     CMP #ET_BOMB
@@ -2260,17 +2271,17 @@ it_box:                         ; slot X's thing (type Y): its sprite's box in O
     LDA ITBY1,Y
     JMP ex_oc1
 ITBX0:                          ; from the slot (x - 4, y - 4): sBombArmed, -, sRopeEnd,
-    .byte 1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1,2,0,2,2,1,2,1,2,0,0,3,3,1,2,1,1,0,1,2,2,0,2,3,2,0 ; sArrowRight; treasure from x, y less its
+    .byte 1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1,2,0,2,2,1,2,1,2,0,0,3,3,1,2,1,1,0,1,2,2,0,2,3,2,0,1,0 ; sArrowRight; treasure from x, y less its
 ITBX1:                          ;   origin: small, big, the gold bars, a gold bar (its
-    .byte 7,0,7,7,3,7,15,7,7,7,12,14,13,14,13,13,13,14,13,15,5,14,14,13,14,12,15,15,15,11,14,13,14,14,15,12,13,14,15,14,14,13,31 ; sprite's box); a rock, a skull,
+    .byte 7,0,7,7,3,7,15,7,7,7,12,14,13,14,13,13,13,14,13,15,5,14,14,13,14,12,15,15,15,11,14,13,14,14,15,12,13,14,15,14,14,13,31,14,7 ; sprite's box); a rock, a skull,
 ITBY0:                          ;   a jar; a crate, a chest, a locked chest, a key, a
-    .byte 1,0,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5,0,0,2,1,0,3,1,1,1,4,0,1,2,0,0,0,4,2,0,0,1,2,6,1,0 ;   bomb bag, a rope pile, a bomb box;
+    .byte 1,0,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5,0,0,2,1,0,3,1,1,1,4,0,1,2,0,0,0,4,2,0,0,1,2,6,1,0,2,0 ;   bomb bag, a rope pile, a bomb box;
 ITBY1:                          ;   a damsel, "HELP!", a bullet, a shotgun
-    .byte 7,0,7,7,3,7,15,7,7,7,13,15,15,15,11,11,9,15,15,15,5,7,11,15,15,15,15,11,6,6,15,11,11,11,8,12,11,11,11,15,15,15,31
+    .byte 7,0,7,7,3,7,15,7,7,7,13,15,15,15,11,11,9,15,15,15,5,7,11,15,15,15,15,11,6,6,15,11,11,11,8,12,11,11,11,15,15,15,31,15,7
 ITOX:                           ; the things' origins (types 16 on: the slot keeps x, y less
-    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,8,8,8,8,8,4,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,16 ;   them; a damsel, "HELP!", a bullet, a gun)
+    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,8,8,8,8,8,4,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,16,8,4 ;   them; a damsel, "HELP!", a bullet, a gun)
 ITOY:
-    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,6,5,8,8,8,0,4,6,8,8,12,8,6,4,4,8,6,6,6,6,8,6,6,6,8,8,12,16
+    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,6,5,8,8,8,0,4,6,8,8,12,8,6,4,4,8,6,6,6,6,8,6,6,6,8,8,12,16,8,4
 
 ar_box:                         ; slot X's arrow: its box in EXA .. EYA? no: OB, OC
     LDY #ET_ARROW
@@ -4534,6 +4545,11 @@ HVS3       = $7F9B
 hv_shift:                       ; A 1: EXC, EYC + (the origin - 4); $FF: back
     STA MT3
     JSR it_org
+    CMP #4                      ; (an origin of 4, 4, a flare's: nothing to add)
+    BNE hvs_do
+    CPY #4
+    BEQ hvs_r
+hvs_do:
     STY MT2                     ; (its y)
     JSR hvs_n                   ; x: EXC + the signed amount
     LDX #0

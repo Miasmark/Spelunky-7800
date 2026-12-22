@@ -5,7 +5,7 @@ build/team/g1/plan.md (the kind list), docs/PLAN.md G1.
 A kind is the cart's item kind (src/items.asm's IK* tables, by index); its slot type is
 the ET_ number its slot gets (src/enemies.asm). Kinds 0-13 are the cart's before G1;
 14-31 are G1's (slot types 38-55, the original's THINGS order); 32 the dice (G2, slot type
-56); 33 (the flare, darkness) is reserved.
+56); 33 the idol (G3); 34, 35 the flare crate and the flare (W2).
 
 Each row: object, slot type, log letter (the o field), the original's type string (what
 scrHoldItem and scrStealItem test), its sprite's origin y (the slot keeps y less it),
@@ -51,6 +51,9 @@ KINDS = [
     ("oDice", 56, "D", "Dice", 8, 0, None),
     # G3's: the idol (EFACE bit 5 its trigger spent)
     ("oGoldIdol", 57, "I", "Gold Idol", 12, 0, None),
+    # W2's: the flare crate and its flares (58: the boulder's slot type)
+    ("oFlareCrate", 59, "q", "Flare Crate", 8, 0, None),
+    ("oFlare", 60, "f", "Flare", 4, 0, None),
 ]
 NEW_FIRST = 14                       # G1's first kind
 # kinds the logs know before the cart builds them (the idol until G3-2; the dice joined

@@ -499,7 +499,8 @@ class Sprites:
             ("sExplosion", k) for k in range(10)] + [
             ("sRopeEnd", 0), ("sRopeTop", 0), ("sRope", 0), ("sRope2", 0)] + [
             ("sArrowRot", k) for k in range(8)] + PART_KEYS + SHOT_KEYS + [
-            ("sUdjatEye", 0)]                  # (G1: the Udjat eye, made in play)
+            ("sUdjatEye", 0),                  # (G1: the Udjat eye, made in play)
+            ("sFlare", 0), ("sFlare", 1)]      # (W2: a flare, its frames side by side)
         self.win_keys += PART_KEYS + SHOT_KEYS
         for key in self.late_keys:
             if key[0] == "sArrowRot":           # sArrowRight turned 45 * k degrees (image_angle)
@@ -599,6 +600,8 @@ class Sprites:
             px = self.frames[key]
             errs = [quantize(px, NTSC[self.pals[p]], bg_rgb)[1] for p in range(6)]
             kind_pal[key] = 2 + int(np.argmin(errs))
+            if key[0] == "sFlare":              # (orange and cream: the nearest is peach; 5: red, white)
+                kind_pal[key] = int(os.environ.get("SPL_FLPAL", 7))
         for key, px in self.frames.items():
             if key in self.kz_keys or key in self.dc_keys:
                 continue
@@ -610,6 +613,9 @@ class Sprites:
                 pal = kind_pal["sStandLeft" if key in self.player_keys or key in self.whip_keys
                                else key[0]]
             idx, _ = quantize(px, NTSC[self.pals[pal - 2]], bg_rgb)
+            if key[0] == "sFlare" and pal == 5:
+                # (its ring red, all inside it white: the palette's grey left out)
+                idx = np.where(idx > 0, np.where(px[..., 1] < 140, 1, 3), 0)
             if key in self.player_keys and not os.environ.get("SPL_SEETHRU"):
                 # (its body solid: see stbuild.solid_inside; SPL_SEETHRU=1: as before)
                 idx = solid_inside(px, idx, NTSC[self.pals[pal - 2]])

@@ -67,7 +67,8 @@ ET_KAPALA  = 55               ; oKapala (kind 31: G1, tools/g1kinds.py)
 ET_DICE    = 56               ; oDice (kind 32: G2, tools/g1kinds.py; EFACE bits 0-2 its value)
 ET_IDOL    = 57               ; oGoldIdol (kind 33: G3; EFACE bit 5 its trigger spent)
 ET_BOULDER = 58               ; oBoulder (G3: src/mines2.asm's bl_*; its x, y less 16)
-                              ; (56 the dice: G2; 57 the flare: darkness)
+ET_FLCR    = 59               ; oFlareCrate, moved (kind 34: W2)
+ET_FLARE   = 60               ; oFlare (kind 35: W2; EAL0 its alarm 0)
 ET_OTHER   = $FF              ; an enemy not ported yet: in the static table, skipped here
 
 ; the area's bank (src/mines.asm for the Mines): in during play, selected at reset (a
@@ -217,6 +218,35 @@ ens_one:
     LDA EACT,X
     BEQ ens_next
     JSR ens_blp
+    LDA ESTAT,X                 ; an item at rest (hv_step's test, before the load and the
+    AND #$40                    ;   dispatch; not a jar or a skull, the damsel, a die, the
+    BEQ ens_run                  ;   idol): nothing to do
+    LDA ETYP,X
+    CMP #ET_CRATE
+    BCC ens_run
+    CMP #ET_DAMSEL
+    BCC ens_rst
+    CMP #ET_GUN
+    BCC ens_run
+    CMP #ET_DICE
+    BCC ens_rst
+    CMP #ET_FLCR
+    BCC ens_run
+ens_rst:
+    LDA EANL,X
+    CMP ENVG
+    BNE ens_run
+    LDA EVXL,X
+    ORA EVXH,X
+    ORA EVYL,X
+    ORA EVYH,X
+    BNE ens_run
+    LDA EFACE,X
+    BMI ens_run
+    INX
+    CPX HOLD
+    BNE ens_next
+ens_run:
     JSR en_load
     LDX EK                      ; burning (oEnemy's, before its own: bank 4): a
     LDA ETYP,X                  ;   caveman's or the shopkeeper's body
@@ -332,13 +362,13 @@ en_store:
 ; the types' bounds (setCollisionBounds): snake (2,0,14,16), bat (2,2,14,14),
 ; hanging spider (4,0,12,12), spider (1,5,15,16)
 ETBL:
-    .byte 0,2,2,4,1,2,0,2,4,2,2,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,4,2,2,2,4,2,2,2,4,0,2,4,4,3,2,4,2,2,4,4,2,2,2,2,4,4,2,2,2,2,2,4,2
+    .byte 0,2,2,4,1,2,0,2,4,2,2,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,4,2,2,2,4,2,2,2,4,0,2,4,4,3,2,4,2,2,4,4,2,2,2,2,4,4,2,2,2,2,2,4,2,2,0
 ETBT:
-    .byte 0,0,2,0,5,0,0,16,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,8,8,6,4,4,0,6,4,0,2,0,0,3,2,8,2,0,0,0,2,4,0,0,2,4,0,0,0,2,8,8,0
+    .byte 0,0,2,0,5,0,0,16,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,8,8,6,4,4,0,6,4,0,2,0,0,3,2,8,2,0,0,0,2,4,0,0,2,4,0,0,0,2,8,8,0,8,0
 ETBR:
-    .byte 0,14,14,12,15,14,32,30,12,14,14,0,0,0,0,0,8,0,8,8,4,8,15,8,8,8,12,14,14,14,12,14,14,14,12,0,6,12,12,13,14,12,14,14,12,12,14,14,14,14,12,12,14,14,14,14,14,12,30
+    .byte 0,14,14,12,15,14,32,30,12,14,14,0,0,0,0,0,8,0,8,8,4,8,15,8,8,8,12,14,14,14,12,14,14,14,12,0,6,12,12,13,14,12,14,14,12,12,14,14,14,14,12,12,14,14,14,14,14,12,30,14,8
 ETBB:
-    .byte 0,16,14,12,16,16,16,32,12,16,16,0,0,0,0,0,8,0,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,0,6,8,12,16,14,16,16,12,8,8,16,12,12,12,10,12,12,12,12,16,16,16,32
+    .byte 0,16,14,12,16,16,16,32,12,16,16,0,0,0,0,0,8,0,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,0,6,8,12,16,14,16,16,12,8,8,16,12,12,12,10,12,12,12,12,16,16,16,32,16,8
 ; (the types' activation boxes and oLevel's activation: src/mines2.asm, lv_step)
 
 ; ---- the push blocks an in-view enemy could have near (blk_near's 40 about its middle):
@@ -2179,7 +2209,18 @@ end_o2:
     STA SYL
     LDA EYH,X
     STA SYH
+    LDA ETYP,X                  ; (a flare: its two frames in turn, a column apart)
+    CMP #ET_FLARE
+    BNE end_nfl
+    LDA LSTEPL
+    AND #4
+    CMP #4                      ; (carry: the second)
     LDA EN0GLO,X
+    ADC #0
+    JMP end_glo
+end_nfl:
+    LDA EN0GLO,X
+end_glo:
     STA SGLO
     LDA EN0PW,X
     STA SPW
