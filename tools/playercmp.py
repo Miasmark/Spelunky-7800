@@ -46,12 +46,13 @@ def load(path):
         cfield = next((w[1:] for w in v[6:] if w.startswith("c")), "")
         lfield = next((w[1:] for w in v[6:] if w.startswith("l")), "")
         afield = next((w[1:] for w in v[6:] if w.startswith("a")), "")
+        jfield = next((w[1:] for w in v[6:] if w.startswith("j")), "")
         if int(v[0]) in rows and int(v[0]) >= 0:   # (a later level's rows: the step count starts
             continue                             #   again after the exit)
         rows[int(v[0])] = (float(v[1]), float(v[2]), float(v[3]), float(v[4]), int(float(v[5])),
                            blocks, enemies, pfield, mfield, ifield, kfield, qfield, tfield,
                            ofield, dfield, gfield, ufield, rfield, zfield, ffield, nfield,
-                           hfield, cfield, lfield, afield)
+                           hfield, cfield, lfield, afield, jfield)
     return rows
 
 
@@ -234,6 +235,13 @@ def main():
         print(f"image_index: the frame differs on {len(afr)} of {an} steps; the largest gap "
               f"{agap[0]:.3f} (step {agap[1]})"
               + (f"; first at step {s0}: original {t[s0][24]} cart {c[s0][24]}" if afr else ""))
+    # the shopkeepers' look, gun, anger and the crime (G4): shown when they differ
+    for name, part in (("the crime", lambda f: f.split(";")[0]),
+                       ("the shopkeepers' look, gun or anger", lambda f: ";".join(f.split(";")[1:]))):
+        jdiff = [s for s in steps if part(t[s][25]) != part(c[s][25])]
+        if jdiff:
+            print(f"{name} differs on {len(jdiff)} steps; first at step {jdiff[0]}: original "
+                  f"{part(t[jdiff[0]][25])} cart {part(c[jdiff[0]][25])}")
     # the ghost (G3-8): shown when there is one
     hdiff = [s for s in steps if t[s][21] != c[s][21]]
     hseen = sum(1 for s in steps if t[s][21] or c[s][21])

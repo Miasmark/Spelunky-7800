@@ -2640,6 +2640,26 @@ Three entries, called through the fixed bank's `dk_call`:
   `SPL_LAMPAT=x,y` moves the level's lamp for the original's run and the cart alike;
   `SPL_CARRY=oLampItem` (or `oLampRedItem`) starts with one in hand.
 
+## G4: the shop, priority 2 (started 2026-12-22)
+
+The step plan: build/team/g4/plan.md. Patches: build/harness/patch_g4_*.py.
+
+- **G4-1, the log's `j` field** (tools/playertwin.py, playerlog.lua, playercmp.py): the thief
+  level and murderer, then each awake shopkeeper's picture, facing, gun and anger. Printed only
+  when they differ. `SPL_CARRY`'s item now moves with `--start`, so a dropped thing can be tested.
+- **G4-2, the wall hurt** (`WALLH` $7EA8, set by the throw; `pl_wallh`, src/mines.asm, called from
+  pl_hurtspr): stunned or dead after his throw, the first wall or floor touched costs a life, three
+  drops of blood and the hurt sound. A fall over 16 steps clears it.
+- **G4-3, what the player holds flies off** (`skl_ts`, src/shopkeeper.asm): the throw's xVel (+-6)
+  and yVel -6; the idol 8 higher first. An enemy's body takes the speeds in exact units (sk_yset,
+  sk_xv), the items and the damsel plain 8.8.
+- **G4-4, the throw's length** (`sk_anim`): at a sprite's end one length is taken off the frame
+  count, once, as in GM8; the cart took it down to 0. A one-frame sprite (standing) leaves the
+  count over it, so the throw may start part way in.
+- **His bullets stop at a push block** (`skc_sol` calls en_near first).
+- **Tests** (fullreg.sh): g4a_wall, g4a_wall2, g4b_rock, g4b_gun, g4b_idol, g4b_dam, and with a
+  caveman's body in hand (sactwin.py, saccart.lua: SAC_OBJ, SAC_ET, SAC_HOLD) g4c_b4, b5, b6.
+
 ## G3: the Mines, priority 1 (started 2026-12-20)
 
 PLAN's G3 rows: the idol, the boulder trap, Kali's sacrifice, the skeleton, the ghost, the transition room. The step plan: build/team/g3/plan.md (idol and boulder first: the boulder is the first moving solid, built and measured first). Patch scripts: build/harness/patch_g3_*.py.

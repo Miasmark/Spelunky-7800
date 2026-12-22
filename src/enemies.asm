@@ -104,6 +104,7 @@ AREA_PBNC  = $8033            ; the player's first landing dead or stunned: boun
 AREA_PGIB  = $8036            ; ... life under -99: hidden, blood (Z clear after)
 AREA_PBLIF = $8039            ; ... blood if life is under 1 (the long drop)
 AREA_PBURN = $803C            ; ... burning's flame (its two numbers from the level stream)
+AREA_WALLH = $803F            ; ... thrown by the shopkeeper: a wall or floor hurts him (WALLH)
 
 ; the particles (src/mines2.asm, bank 4 through area2): blood, flames, smoke puffs and
 ; burning's flames, a pool of 8 outside the slots, cosmetic only (their own random

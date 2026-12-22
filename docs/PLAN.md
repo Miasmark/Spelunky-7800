@@ -201,11 +201,11 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 | Gap | Status | Bank: bytes (est.) | Art/sound | Test |
 |---|---|---|---|---|
 | shop-multi-keeper, the rest: sk_anger picks the nearest shopkeeper; bombs and the vandal anger all of them; 'angered' kept per shopkeeper (in EN0VXH) | partial | 3: about 125; 1: about 10 | - | the gunscan.txt starts; a bomb in the shop with SPL_CRIME=2 seed 17 |
-| shop-throw-drop: his throw drops the player's held item at the player's new speed | open | 3: about 35 | - | a shopsteal variant holding a bag |
-| shop-wallhurt: a life lost on the first wall or floor after his throw; fallTimer > 16 clears it (oPlayer1:530) | open | fixed: about 15; 1: about 35 | SN_HURT exists | SPL_CRIME=2 seed 17 --start 640,416 '80:-' (life 4 -> 2 in the twin) |
+| shop-throw-drop: his throw drops the player's held item at the player's new speed | **Done 2026-12-22** (G4-3) | 3: about 35 | - | a shopsteal variant holding a bag |
+| shop-wallhurt: a life lost on the first wall or floor after his throw; fallTimer > 16 clears it (oPlayer1:530) | **Done 2026-12-22** (G4-2) | fixed: about 15; 1: about 35 | SN_HURT exists | SPL_CRIME=2 seed 17 --start 640,416 '80:-' (life 4 -> 2 in the twin) |
 | shop-bullets-jars: bullets break jars and skulls, contents included | **Done 2026-12-20** (G2-3; dmsteal2's jar matches since 786c2f8) | 1: about 180 | SN_BREAK exists | dmsteal2: the jar at 504,122 breaks at step 59 in both |
 | shop-sparkle over goods, the caged prize and the damsel for sale | open | 4: about 160 | 3 cols | snapshots: seed 17 L2, seed 12 L2, seed 2 L2 |
-| shop-throw-length: his throw ends 3 steps early in one run (seed 17 L2, SPL_CRIME=2, --start 624,432 '80:-': step 10, the original's 13) | **bug, measured 2026-12-22**; the cause not known (his image_index isn't logged) | 3: about 20 | - | that run |
+| shop-throw-length: his throw ends 3 steps early in one run (seed 17 L2, SPL_CRIME=2, --start 624,432 '80:-': step 10, the original's 13) | **Fixed 2026-12-22** (G4-4: GM8 takes a sprite's length off once a step) | 3: about 20 | - | that run |
 | shop-dice-art: faces, roll frames, the BET arrow, poofs | **Done 2026-12-20** (G2-5, G2-7: the faces and marker hand-drawn; smoke puffs for the poofs) | 3: about 600 (512 art); 4: about 40 (DZ_POOF) | 32 cols in RAM $40's shop reserve, dice levels only (fits: one shop type a level) | snapshots, seed 2 L2 |
 
 #### G5: items, priority 2

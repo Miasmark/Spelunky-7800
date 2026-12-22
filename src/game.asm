@@ -359,6 +359,8 @@ PBET       = $7EA4            ; (2) the dice house's bet (oPlayer1.bet): four BC
                               ;   byte first, as the money; 0 at a level's start (G2-7)
 SKSTY      = $7EA6            ; the level's shop type (its sign: 5 a dice house, 6 a kissing
                               ;   parlour; levelbuild.SIGN_SPR), set at a level's start (kz_art)
+WALLH      = $7EA8            ; wallHurt (G4): the shopkeeper's throw, till a wall or floor (the
+                              ;   generator's GALTAR byte, free in play); 0 at a level's start
 DCI        = $7EA7            ; (the bet's loop over the things: an entry's number)
 TIKIT      = $7FE8            ; the tiki head's alarm 0 (the idol picked up: 100; 0 none;
                               ;   a level's start 0); (past WRP, $7FD3 + 17 row pairs, and rp_flags' reads past it)

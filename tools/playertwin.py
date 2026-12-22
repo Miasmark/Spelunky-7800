@@ -34,6 +34,8 @@ KEYS = {"l": "left", "r": "right", "u": "up", "d": "down", "j": "jump", "a": "at
 FIELDS = ["left", "right", "up", "down", "jump", "attack", "run", "start"]
 # the logs' o field: the items the cart has (src/items.asm), by letter
 import g1kinds  # noqa: E402
+SHOP_SPR = ["sShopLeft", "sShopRunLeft", "sShopStunL", "sShopBounceL", "sShopFallL", "sShopDieLL",  # (area.py's
+            "sShopDieLR", "sShopDieL", "sShopHeldL", "sShopDHeldL", "sShopThrowL"]            #   SHOP_SPRITES)
 ITEM_LETTER = g1kinds.letters_by_object()      # (tools/g1kinds.py: G1's kinds too)
 # the logs' d field: the damsel's sprites in the cart's order (src/damsel.asm DS_*)
 DAMSEL_SPR = ["sDamselLeft", "sDamselYellL", "sDamselRunL", "sDamselStunL", "sDamselDieLL",
@@ -148,6 +150,10 @@ def main():
     player = R.ref(R.res["oPlayer1"])
     if a.start:
         player.x, player.y = (float(v) for v in a.start.split(","))
+        it = R.inst.get(getattr(player, "holdItem", 0))     # (SPL_CARRY: with him, or oLevel
+        if it is not None:                                  #   deactivates it at the entrance)
+            it.x, it.y = player.x, player.y
+            R.reindex(it)
     steps = parse(a.script)
 
     def follow():
@@ -259,6 +265,16 @@ def main():
                     b2 = R.bbox(j)
                     if b2 and bb[0] < b2[2] and b2[0] < bb[2] and bb[1] < b2[3] and b2[1] < bb[3]:
                         R.event(o, 4, target, other=j)
+
+    def shop_log():                   # the crime (thiefLevel, murderer), then each shopkeeper
+        out = [f"{getattr(G, 'thiefLevel', 0):g},{int(bool(getattr(G, 'murderer', 0)))}"]   # (G4):
+        for o in every():             #   sprite.frame, facing right, hasGun, angered
+            if o._alive and R.objs[o.object_index]["name"] == "oShopkeeper":
+                sn = R.spr[o.sprite_index]["name"]
+                sid = SHOP_SPR.index(sn) if sn in SHOP_SPR else sn
+                out.append(f"{sid}.{math.floor(o.image_index) % R.spr[o.sprite_index]['frames']},"
+                           f"{int(o.facing == o.RIGHT)},{int(bool(o.hasGun))},{int(bool(o.angered))}")
+        return ";".join(out)
 
     def damsel_log():                 # the damsel: status, x, y, facing, sprite.frame,
         out = []                      #   counter, hp; "HELP!": h x, y (drawn: floored)
@@ -450,6 +466,7 @@ def main():
                         else f" a{math.floor(i.image_index * 1e4) / 1e4:.4f},{i.image_speed:.4f},"
                              f"{max(1, R.spr[i.sprite_index]['frames'])}")  #   image_index (cut,
                                        #   not rounded: 0.1 ten times is 0.9999...), speed, frames
+                     + " j" + shop_log()
                      + " h" + ";".join(                       # the ghost (G3-8): x, y, status
                          f"{math.floor(o.x)},{math.floor(o.y)},{getattr(o, 'status', 0):g}"
                          for o in every() if o._alive and R.objs[o.object_index]["name"] == "oGhost")

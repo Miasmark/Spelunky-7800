@@ -3576,6 +3576,10 @@ phs_air:
     LDA #SP_DIELL
 phs_set:
     STA PSPR
+    LDA WALLH                   ; (line 2088) thrown by the shopkeeper: a wall hurts (bank 1)
+    BEQ phs_nw
+    JSR AREA_WALLH
+phs_nw:
     LDA BOUNCED                 ; (line 2101) a floor now, not bounced yet: bounced
     BNE phs_done
     JSR col_bot

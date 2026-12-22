@@ -376,6 +376,19 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
     pf = pf .. string.format(" a%.4f,%.4f", (mem:read_u8(0xFB) + 256 * mem:read_u8(0xFC)) / 256,
       (mem:read_u8(0x1F06) + 256 * mem:read_u8(0x1F07)) / 256)
   end
+  -- j: the crime (SKCRIME $213F: bits 0-6 thiefLevel, bit 7 murderer), then each shopkeeper
+  -- (slot type 9): sprite.frame (ESPR, EANH), facing, hasGun (ECFL bit 7), angered (G4)
+  local sk = mem:read_u8(0x213F)
+  local SKNF = {[0] = 1, 6, 6, 1, 1, 1, 1, 1, 6, 1, 7}   -- (each sprite's frames)
+  local jl = {string.format("%d,%d", sk & 127, sk >> 7)}
+  for k = 0, mem:read_u8(0x1FC0) - 1 do
+    if mem:read_u8(0x4B00 + k) == 9 then
+      jl[#jl + 1] = string.format("%d.%d,%d,%d,%d", mem:read_u8(0x4D80 + k),
+        mem:read_u8(0x4D00 + k) % (SKNF[mem:read_u8(0x4D80 + k)] or 1),
+        mem:read_u8(0x4C60 + k), mem:read_u8(0x4F20 + k) >> 7, mem:read_u8(0x7F80) > 0 and 1 or 0)
+    end
+  end
+  pf = pf .. " j" .. table.concat(jl, ";")
   -- n: every live ported enemy (types 1-9), sorted (enemies made in play too; G3-6)
   local nl = {}
   for k = 0, mem:read_u8(0x1FC0) - 1 do

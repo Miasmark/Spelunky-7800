@@ -999,10 +999,49 @@ skl_tl:
     LDA #$FA
     STA XVH
 skl_ts:
-    LDA #1                      ; stunned, not bounced (wallHurt 1: later)
+    LDA #1                      ; stunned, not bounced, wallHurt 1
     STA STUNNED
+    STA WALLH
     LDA #0
     STA BOUNCED
+    LDX HOLD                    ; what the player holds let go at his speeds (scrDropItem):
+    BEQ skl_dr                  ;   xVel +-6, yVel -6; the idol 8 higher
+    DEX
+    STA HOLD
+    LDA ETYP,X
+    CMP #ET_BOMB                ; (an enemy's body: its exact speeds)
+    BCC skl_db
+    CMP #ET_IDOL
+    BNE skl_di
+    LDA EYL,X
+    SEC
+    SBC #8
+    STA EYL,X
+    BCS skl_di
+    DEC EYH,X
+skl_di:
+    LDA #0
+    STA EVXL,X
+    STA EVYL,X
+    LDA XVH
+    STA EVXH,X
+    LDA #$FA
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+skl_dr:
+    LDX EK
+    RTS
+skl_db:
+    LDA #$FA
+    JSR sk_yset
+    LDA #60
+    LDY XVH
+    BPL skl_dx
+    LDA #$C4
+skl_dx:
+    JSR sk_xv
+    LDX EK
     RTS
 
 ; ---- the whip meets him (oWhip, oWhipPre; slot EK): not whipped lately: yVel -2,
@@ -1088,10 +1127,7 @@ skn_w:
     LDA EANH,X
     CMP SKNF,Y
     BCC sk_look
-skn_l:
-    SBC SKNF,Y
-    CMP SKNF,Y
-    BCS skn_l
+    SBC SKNF,Y                  ; (once, as GM: a one-frame sprite keeps the count over it)
     STA EANH,X
     CPY #SKS_THROW
     BNE sk_look
@@ -2107,6 +2143,7 @@ skp2_l:
 
 skc_sol:                        ; a solid at a corner of its box: a smoke puff at (x, y),
     JSR en_load                 ;   the hit sound; gone
+    JSR en_near                 ; (the push blocks near it, for ept_solid)
     LDA #2
     LDY #2
     JSR ept_solid

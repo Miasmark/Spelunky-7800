@@ -25,6 +25,7 @@
     JMP pl_gibd                 ; AREA_PGIB
     JMP pl_blif                 ; AREA_PBLIF
     JMP pl_burnf                ; AREA_PBURN
+    JMP pl_wallh                ; AREA_WALLH
 
 mn_step:
     CMP #ET_SNAKE
@@ -920,6 +921,32 @@ pl_bleedn:                      ; A drops ...
     JMP area2
 plb_r:
     RTS
+; ---- (WALLH, stunned or dead) oPlayer1 lines 2088-2099, the throw's wallHurt: a wall or
+; a floor beside him: a life off, blood 3, sndHurt, once; fallen over 16 steps (line 530,
+; earlier this step): none ----
+pl_wallh:
+    LDA FALLT
+    CMP #17
+    BCS pwh_0
+    LDA TBOFF
+    STA VTOP
+    JSR col_right_v
+    BNE pwh_hit
+    JSR col_left_v
+    BNE pwh_hit
+    JSR col_bot
+    BEQ pwh_r
+pwh_hit:
+    DEC PLIFE
+    LDA #SN_HURT
+    JSR sfx_req
+    JSR pl_bleed3
+pwh_0:
+    LDA #0
+    STA WALLH
+pwh_r:
+    RTS
+
 pl_burnf:
     LDA #78
     JMP area2

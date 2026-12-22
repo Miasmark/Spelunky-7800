@@ -3012,3 +3012,24 @@ what differs is listed below.
   against two frames' 59,736. The goods' sparkle has to be drawn as one strip.
 - **The sparkle's art:** the original's frames halved read as a "$"; the one drawn by hand at 4
   pixels reads as stripes (build/shots/g4/sparkle.png).
+
+## G4-1 to G4-4: his throw (2026-12-22)
+
+- **The throw's length was GM8's animation wrap:** past a sprite's end, image_index loses the
+  sprite's length once a step. sShopLeft has one frame, so while he stands the count stays above
+  it, and the throw begins at a later frame. The cart wrapped fully. One subtraction fixes it.
+- **Everything held is let go as in the original:** the rock, the gun, the damsel and a caveman's
+  body match on every step; the idol is 1 pixel lower from step 16 (8.8).
+- **What still differs in g4a_wall2, g4b_rock, g4b_idol and g4b_dam** (one start, 624,432):
+  the stunned player is 1 pixel lower from step 38 and bounces a step earlier (8.8: his speeds agree
+  within 0.01 to step 42), so his state differs on 7 steps. The places meet again.
+- **His dropped gun** (g4a_wall, g4b_gun, step 71): in the original he takes it back in the step he
+  throws the player; on the cart the throw comes first and the gun waits 8 steps. Left as is.
+- **g4b_dam's hp and counter** come from the test hook: her slot is made with hp 1 (the original's
+  4). The game never carries her into a level.
+- **An old fault found on the way: his bullets went through push blocks.** ept_solid only looks at
+  blocks when NNEAR is set, and the bullets' pass never set it for the bullet: it used whatever the
+  last enemy left. Seed 171 L2 shows it (a block at 544,496). Any new user of ept_solid needs
+  en_near first.
+- **A dead end:** the injected body at step 1, or with its status not yet 99, doesn't stay in the
+  twin's hand (oEnemy lets go of anything under status 98). Inject at step 2, status 99.
