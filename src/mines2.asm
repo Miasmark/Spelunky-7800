@@ -4672,13 +4672,13 @@ nbe_cn:
 ; the types' activation boxes (the sprite each moves with most: tools' build/harness/
 ; actbox.py): left, top, right and bottom (exclusive) from the slot's x, y
 ETAX:
-    .byte 0,0,3,0,0,0,1,1,1,2,1,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1,2,0,2,2,1,2,1,2,0,0,3,3,1,2,1,1,0,1,2,2,0,2,3,2,0,1,0
+    .byte 0,0,3,0,0,0,1,1,1,2,1,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1,2,0,2,2,1,2,1,2,0,0,3,3,1,2,1,1,0,1,2,2,0,2,3,2,0,1,0,1,1
 ETAY:
-    .byte 0,3,0,0,5,0,0,0,2,1,0,0,0,0,0,0,1,2,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5,0,0,2,1,0,3,1,1,1,4,0,1,2,0,0,0,4,2,0,0,1,2,6,1,0,2,0
+    .byte 0,3,0,0,5,0,0,0,2,1,0,0,0,0,0,0,1,2,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5,0,0,2,1,0,3,1,1,1,4,0,1,2,0,0,0,4,2,0,0,1,2,6,1,0,2,0,0,0
 ETAR:
-    .byte 0,16,14,16,16,16,31,31,14,14,13,0,0,0,0,0,8,48,8,8,4,8,16,8,8,8,13,15,14,15,14,14,14,15,14,16,6,15,15,14,15,13,16,16,16,12,15,14,15,15,16,13,14,15,16,15,15,14,32,15,8
+    .byte 0,16,14,16,16,16,31,31,14,14,13,0,0,0,0,0,8,48,8,8,4,8,16,8,8,8,13,15,14,15,14,14,14,15,14,16,6,15,15,14,15,13,16,16,16,12,15,14,15,15,16,13,14,15,16,15,15,14,32,15,8,15,15
 ETAB:
-    .byte 0,16,12,10,16,16,16,32,13,16,16,0,0,0,0,0,8,46,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,16,6,8,12,16,16,16,16,12,7,7,16,12,12,12,9,13,12,12,12,16,16,16,32,16,8
+    .byte 0,16,12,10,16,16,16,32,13,16,16,0,0,0,0,0,8,46,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,16,6,8,12,16,16,16,16,12,7,7,16,12,12,12,9,13,12,12,12,16,16,16,32,16,8,16,16
 
 ; ---- the arrow traps' boxes and traps (src/mines.asm's tables) against the region: TTF
 ; bit 3 the trap's cell outside it, bit 4 the box (x0 .. x1 inclusive, rows y+1 .. y+14)
@@ -5954,6 +5954,14 @@ mfb_007:
     LDA (PTR),Y                 ; a shop's wall: the shopkeeper's anger (oSolid's
     AND #2                      ;   destroy: a vandal)
     BEQ exs_nw
+    LDX EXR
+    LDA MGRL,X
+    STA PTR
+    LDA MGRH,X
+    STA PTR+1
+    LDA (PTR),Y
+    JSR ex_inh                  ; (not oBlock's, a sign's: their own events only)
+    BNE exs_nw
     LDA #1
     JSR ex_anger
 exs_nw:
@@ -6037,13 +6045,14 @@ exs_lm:
 exs_alt:
     JSR ex_altar
 exs_nalt:
-    LDA EXR                     ; spikes on it go
+    LDA EXR                     ; spikes on it go, a lamp under it falls
     BEQ exs_done
     SEC
     SBC #1
     TAX
     LDY EXQ
     JSR ex_spk
+    JSR ex_lamp
 exs_done:
     LDA #94                    ;@PROF
     STA MARK                  ;@PROF
@@ -6150,6 +6159,128 @@ exal_x:
     STA EXQ
     DEC KBUSY
 exal_r:
+    RTS
+
+; a lamp in the cell below (EXQ, EXR + 1) falls (oSolid's destroy): off the level's list,
+; its thing gone, an oLampItem (or oLampRedItem) at its x + 8, y + 12
+LMQXL      = $4F0C              ; (src/items.asm's IMQXL .. IMQK)
+LMQXH      = $4F0D
+LMQYL      = $4F0E
+LMQYH      = $4F0F
+LMQK       = $4F10
+ex_lamp:
+    LDA EXT
+    JSR ex_inh
+    BNE elp_r
+    LDX DKLN
+elp_l:
+    DEX
+    BMI elp_r
+    LDA DKLC,X
+    CMP EXQ
+    BNE elp_l
+    LDA DKLR,X
+    CLC                         ; (its row - EXR - 1)
+    SBC EXR
+    BNE elp_l
+    DEC DKLN                    ; the last in its place
+    LDY DKLN
+    LDA DKLC,Y
+    STA DKLC,X
+    LDA DKLR,Y
+    STA DKLR,X
+    LDA #<GOFF                  ; its thing
+    STA PTR2
+    LDA #>GOFF
+    STA PTR2+1
+    LDX GNOFF
+elp_f:
+    LDY #0
+    LDA (PTR2),Y
+    CMP #GO_LAMP
+    BEQ elp_c
+    CMP #GO_LAMPRED
+    BNE elp_n
+elp_c:
+    LDY #2
+    LDA (PTR2),Y
+    CMP EXQ
+    BNE elp_n
+    INY
+    LDA (PTR2),Y
+    CLC
+    SBC EXR
+    BEQ elp_go
+elp_n:
+    LDA PTR2
+    CLC
+    ADC #6
+    STA PTR2
+    BCC elp_n1
+    INC PTR2+1
+elp_n1:
+    DEX
+    BNE elp_f
+elp_r:
+    RTS
+elp_go:
+    LDY #0
+    LDA (PTR2),Y                ; (6, 7: IK_LAMP, IK_LAMP + 1)
+    CLC
+    ADC #IK_LAMP-GO_LAMP
+    STA LMQK
+    TYA
+    STA (PTR2),Y
+    LDA EXQ                     ; MT0, MT1 = 8 x column (its still sprite's), then x + 8
+    STA MT0
+    TYA
+    LDX #3
+elp_x:
+    ASL MT0
+    ROL A
+    DEX
+    BNE elp_x
+    STA MT1
+    STA LMQXH
+    LDA MT0
+    ASL A
+    ROL LMQXH
+    ORA #8
+    STA LMQXL
+    LDX EXR                     ; MT2, MT3 = 16 x row, then y + 12
+    INX
+    STX MT2
+    TYA
+    LDX #4
+elp_y:
+    ASL MT2
+    ROL A
+    DEX
+    BNE elp_y
+    STA MT3
+    STA LMQYH
+    LDA MT2
+    ORA #12
+    STA LMQYL
+    LDA #24                     ; the still sprite hidden (bank 0's obj_hide)
+    JSR b0_call
+    LDA #SH_IMMAKE              ; (bank 2; no slot free: only gone)
+    JSR th_call
+    BCS elp_r2
+    LDA BLCOL                   ; (a blast's, after the slots' steps: its own from the next
+    BNE elp_r2                  ;   step; the boulder's, among them: not in this one)
+    STA ESTAT,X
+elp_r2:
+    RTS
+
+ex_inh:                         ; A a solid's cell: Z set if its destroy event calls oSolid's
+    AND #31                     ;   (oBrick, oBrickSmooth, a shop's oSolid in ice)
+    CMP #GK_BRICK
+    BEQ exi_r
+    CMP #GK_SMOOTH
+    BEQ exi_r
+    CMP #GK_ICE
+exi_r:
     RTS
 
 ex_spk:                         ; spikes in the cell (column Y, row X) go

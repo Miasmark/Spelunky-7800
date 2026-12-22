@@ -1,5 +1,5 @@
 ; ==========================================================================
-; The dark levels (W2-1; bank 6 at $9CA0, after the builder; docs/FINDINGS.md "W2").
+; The dark levels (W2-1; bank 6 at $9C90, after the builder; docs/FINDINGS.md "W2").
 ; The original multiplies the view by a surface black outside its lights' circles. Here
 ; the light is whole tiles (the user's choice): each zone keeps up to three spans of lit
 ; columns (a tile is lit if its middle is inside a circle), its background's runs are made
@@ -7,10 +7,10 @@
 ; bank's dp_go).
 ; The dimming (1 - d on red and green there) is five steps of the palettes (tools/
 ; stbuild.py's dark_tables): each colour's hue kept, up to four brightness steps down.
-; Entries (dk_call, the fixed bank): $9CA0 dk_build (frame_build, for the background), $9CA3
-; dk_start (a level's start), $9CA6 dk_pals (the flip).
+; Entries (dk_call, the fixed bank): $9C90 dk_build (frame_build, for the background), $9C93
+; dk_start (a level's start), $9C96 dk_pals (the flip).
 ; ==========================================================================
-    .org $9CA0
+    .org $9C90
     JMP dk_build
     JMP dk_start
     JMP dk_pals
@@ -69,9 +69,7 @@ dk_start:
     STX DKVER
     STX DKVB
     STX DKVB+1
-    LDA DKLV
-    BEQ dks_r
-    LDA GNOFF
+    LDA GNOFF                 ; (lit levels too: a shop's lamp can fall)
     BEQ dks_r
     STA DKI
     LDA #<GOFF
@@ -242,9 +240,11 @@ dkb_a:
     LDX NEN
     BEQ dfh_e
 dfh_l:
-    LDY ETYP-1,X
+    LDY ETYP-1,X              ; (ET_LAMP too)
     CPY #ET_FLARE
-    BNE dfh_n
+    BCC dfh_n
+    CPY #ET_LAMPR
+    BCS dfh_n
     LDY EACT-1,X
     BEQ dfh_n
     PHA
@@ -330,8 +330,10 @@ dsm_l:
     BEQ dsm_s
     CMP #ET_EXPL
     BEQ dsm_n
-    CMP #ET_FLARE             ; (a flare moving or held)
-    BNE dsm_x
+    CMP #ET_FLARE             ; (a flare or a lamp moving or held)
+    BCC dsm_x
+    CMP #ET_LAMPR
+    BCS dsm_x
     LDA EACT-1,X
     BEQ dsm_x
     LDA ESTAT-1,X
@@ -460,14 +462,15 @@ dst_f0:
     STX DKI
     LDA ETYP,X
     CMP #ET_FLARE
-    BNE dst_f1
+    BCC dst_f1
+    CMP #ET_LAMPR
+    BCS dst_f1
     LDA EACT,X
     BEQ dst_f1
     LDA ESTAT,X
     AND #$40
     BEQ dst_f1
-    LDA #4
-    JSR dk_slot
+    JSR dk_flsl
     LDA #96
     JSR dk_light
 dst_f1:
@@ -630,7 +633,9 @@ dke_l:
     CMP #ET_EXPL
     BEQ dke_e
     CMP #ET_FLARE
-    BEQ dke_fl
+    BCC dke_x
+    CMP #ET_LAMPR
+    BCC dke_fl
 dke_x:
     CPX #0
     BNE dke_l
@@ -645,10 +650,13 @@ dke_fl:
     LDA EACT,X                ; (switched off: no light)
     BEQ dke_x
     STX DKI
-    LDA #4
-    JSR dk_slot
+    JSR dk_flsl
     LDX #10
     LDY #11
+    BCC dke_fn                ; (a flare; a lamp's box: a still one's)
+    LDX #12
+    LDY #15
+dke_fn:
     JSR dk_near
     LDX DKI
     LDA ESTAT,X               ; (at rest: among the still ones)
@@ -1020,6 +1028,15 @@ dkr_r2:
     RTS
 
 ; ---- X = slot, A added to its x and y -> the light's middle ----
+dk_flsl:                      ; a flare's or a lamp's (carry set): 4, 4 or 8, 8 (its
+    LDA ETYP,X                ;   y - 4) in its slot
+    CMP #ET_LAMP
+    LDA #4
+    BCC dk_slot
+    ASL A
+    JSR dk_slot
+    SEC
+    RTS
 dk_slot:
     PHA
     CLC
@@ -1545,7 +1562,35 @@ dki_f:
 dki_h:
     DEC DKN,X
     JMP dk_ins
-dki_x:                        ; (a fourth apart from the others: not lit)
+dki_x:                        ; a fourth apart from the others: in a narrower one's
+    TXA                       ;   place, else not lit
+    PHA
+    LDA DLB
+    SEC
+    SBC DLA
+    STA TMP
+    LDY #3
+dki_w:
+    LDA DKHI,X
+    SEC
+    SBC DKLO,X
+    CMP TMP
+    BCC dki_rp
+    TXA
+    CLC
+    ADC #12
+    TAX
+    DEY
+    BNE dki_w
+    BEQ dki_wr
+dki_rp:
+    LDA DLA
+    STA DKLO,X
+    LDA DLB
+    STA DKHI,X
+dki_wr:
+    PLA
+    TAX
     RTS
 
 DKNP:                         ; the count (1-3), in DSA's bits 5-6

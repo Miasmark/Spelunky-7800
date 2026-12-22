@@ -25,7 +25,7 @@ IMBI       = $4F13
 IMN        = $4E29            ; (a loop's count)
 IMI        = $4E2A            ; (an entry's number)
 IK_FLARE   = 35               ; oFlare's kind
-IKN        = 36               ; the item kinds (IK* tables; 12 the damsel, 13 the shotgun,
+IKN        = 38               ; the item kinds (IK* tables; 12 the damsel, 13 the shotgun,
                               ;   14-31 G1's, 32 the dice: tools/g1kinds.py; TYK: a slot
                               ;   type's kind)
 ECFL       = $4F20            ; (the caveman's flags, xVel's tenths, yVel's units: as in
@@ -1006,7 +1006,7 @@ im_kind:                      ; slot X's item kind: IMQK (0 rock, 1 skull, 2 jar
     LDY #5                    ;   bag, 10 rope pile, 11 bomb box); an enemy: 5 (heavy)
     CMP #ET_BOMB
     BCC imkd_f
-    CMP #ET_BOMB+45           ; (TYK: the type's kind, 16-60; $FF or past it: 0)
+    CMP #ET_BOMB+47           ; (TYK: the type's kind, 16-62; $FF or past it: 0)
     BCS imkd_0
     TAY
     LDA TYK-ET_BOMB,Y
@@ -1417,7 +1417,7 @@ im_sload:                     ; slot X an item (rock, skull, jar, bomb, arrow): 
     LDA ETYP,X                ;   carry set
     CMP #ET_BOMB
     BCC isl_no
-    CMP #ET_BOMB+45
+    CMP #ET_BOMB+47
     BCS isl_no
     TAY                       ; (TYK: the type's kind)
     LDA TYK-ET_BOMB,Y

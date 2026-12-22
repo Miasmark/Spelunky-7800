@@ -51,6 +51,14 @@ def generate(dump, level, seed, quiet=True, graphics_high=True, cart_seed=None, 
         i = R.inst.get(iid)
         if i is not None:
             R.event(i, 7, 4)  # room start
+    obj = os.environ.get("SPL_CARRY", "")
+    if ptype and obj in R.res:           # (SPL_CARRY: a kind scrHoldItem doesn't re-make, a
+        for p in list(R.inst.values()):  #   lamp: made here, held as scrHoldItem would)
+            if p._alive and R.objs[p.object_index]["name"] == "oPlayer1" and not p.holdItem:
+                n = R.create(p.x, p.y, R.res[obj])
+                i = R.inst[n]
+                i.held, i.cost, i.new = 1, 0, 0
+                p.holdItem, p.pickupItemType, p.whoaTimer = n, ptype, p.whoaTimerMax
     dmat = os.environ.get("SPL_DMAT")    # (tests: playercmp --dmat x,y: the damsel moved
     if dmat:                             #   there, for the twin and the cart alike)
         dx, dy = (float(v) for v in dmat.split(","))
@@ -60,6 +68,14 @@ def generate(dump, level, seed, quiet=True, graphics_high=True, cart_seed=None, 
                 break
         else:                            # (none in the level: one made there)
             R.create(dx, dy, R.res["oDamsel"])
+    lat = os.environ.get("SPL_LAMPAT")   # (tests: x,y: the level's lamp moved there, for the
+    if lat:                              #   twin and the cart alike)
+        for i in R.inst.values():
+            if i._alive and R.objs[i.object_index]["name"] in ("oLamp", "oLampRed"):
+                i.x, i.y = (float(v) for v in lat.split(","))
+                break
+        else:
+            raise SystemExit("SPL_LAMPAT: no lamp in this level")
     return R
 
 

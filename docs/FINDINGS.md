@@ -2384,6 +2384,43 @@ GAME.md "G2" has the steps. What was learned on the way:
 - **A new kind in the log makes every step differ:** logicdiff.py leaves the flares (letters q,
   f) out, since older trees log none.
 
+### W2-3: the lamp that falls (built 2026-12-22)
+
+- **Which blocks drop it:** the fall and the shopkeeper's anger are both in oSolid's destroy
+  event. Only oBrick, oBrickSmooth and plain oSolid (a shop's ice block) run it; oBlock, signs,
+  arrow traps and altars have events of their own that don't call it. So a lamp under an
+  oBlock stays in the air when the block goes, and breaking a shop's oBlock angers nobody.
+  The cart had the anger wrong before.
+- **Right against the original:** seven falls on dark levels, six on lit ones (white and red;
+  brick, smooth brick, oBlock), two by the boulder; picked up, carried, put down, thrown. Every
+  fall by a blast takes the original's path but for a pixel at some rests; of the boulder's
+  two lamps one is exact and one ends a pixel to the left.
+- **The step it starts on:** items made by a blast step first on the next step in the original.
+  Explosions act after the slot loop here, so the "made this step" flag (ESTAT bit 7) made the
+  lamp fall a step late; a blast's lamp has it cleared. The boulder steps inside the loop and
+  keeps it.
+- **The red item gives no light:** oScreen draws circles for oLamp and oLampItem only (the
+  red ones tint the picture, which isn't ported).
+- **Four spans in a zone:** with the player, a crate, a trap and a lamp apart, a zone can want a
+  fourth span. Dropping the last made left the lamp's 12 columns dark for one far trap's
+  tile (524 wrong tiles in one scene, 27 now). A wider span now takes a narrower one's place.
+- **An older gap, found by a lamp:** a falling lamp set off an arrow trap in the original and not here.
+  Rocks, jars, crates, bags, dice and the damsel never did either, and now do; the arrow then
+  matches step for step (traprun.sh; seeds 92, 96, 34, 131).
+  It was also why dmsteal2 differed: the damsel thrown there should have met a trap.
+- **Nothing else moved:** the full regression's older runs are W2-2's line for line but dmsteal2
+  (now right) and seed 38's light (32 wrong tiles, now 5); 8 dark runs' logic is e684a25's on every step; 10-80 cycles a
+  step more, the same steps late; the DLIs' writes on their lines. The stack's
+  deepest write is $01D0, in the boulder's run ($01E5 in the bomb runs); the dark level's
+  variables end at $019F.
+- **Where lit lamps are:** in shops only, under a ceiling three blocks thick with no way over it
+  (lampfind2.py, 400 seeds), and the shopkeeper kills a bomber before the fuse ends. So the
+  lit falls are tested with the lamp moved (SPL_LAMPAT).
+- **Dead end:** SPL_CARRY=oLampItem first compared a lamp in the cart's hand with none in the
+  original's: scrHoldItem doesn't know "Lamp". The test hook in tools/levelgen.py makes it now.
+- **Older, seen on the way:** a shopkeeper killed by a blast in his shop lands 2 pixels off
+  (seed 3; the same on e684a25). Two lamps side by side aren't handled.
+
 ## G3-9d: the transition's room (built 2026-12-21)
 
 - **The original** (rTransition1; build/harness/roomview.py lists its 303 instances): bricks

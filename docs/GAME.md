@@ -2569,18 +2569,19 @@ scripts: build/harness/patch_g1_*.py.
 
 FINDINGS "W2" has the original's rules, the looks chosen, the times and the checks.
 
-### W2-1: the light (`src/dark.asm`, bank 6 from $9CA0; $9D00 before W2-2)
+### W2-1: the light (`src/dark.asm`, bank 6 from $9C90; $9CA0 before W2-3)
 
 Three entries, called through the fixed bank's `dk_call`:
 
 | Offset | Entry | When | What |
 |---|---|---|---|
 | 0 | `dk_build` | frame_build, in place of the background's builder, on a dark level (DKLV) | the lights, the lit spans, the dimming's step, the background's headers |
-| 3 | `dk_start` | a level's start | DKLV from GDARK; the lamps' cells and the flare crate's thing found in GOFF |
+| 3 | `dk_start` | a level's start | DKLV from GDARK; the lamps' cells (lit levels too, W2-3) and the flare crate's thing found in GOFF |
 | 6 | `dk_pals` | the flip, if NDK is not DKCUR | the palettes for the shown set's step (0 lit, 1-5 dimmed), and the values the DLI needs |
 
 - **Spans:** DKN, DKLO, DKHI: per zone, up to 3 spans of lit columns from COL. dk_light makes a
-  circle's (DHLO/DHHI's half widths), dk_tile a still light's (DTW), dk_ins joins them.
+  circle's (DHLO/DHHI's half widths), dk_tile a still light's (DTW), dk_ins joins them; a fourth span
+  apart from the rest takes a narrower one's place, or isn't lit.
 - **Still lights kept:** DKSN, for columns COL-2 to COL+22 as they were made (DKSC0, DKSR0);
   thrown away by DKSV = $FF (`cell_fix`), by the crate moving, or by the camera leaving them.
 - **Headers kept:** DKSA, DKSB, DKSC hold each zone's spans packed; DKVER against the set's DKVB
@@ -2618,7 +2619,26 @@ Three entries, called through the fixed bank's `dk_call`:
   (tools/area.py; SPL_FLPAL=5 builds them red and white, 6 peach).
 - **Tests:** build/harness/flarerun.sh (11 scenes), flaretime.sh and flyprof.sh (the time);
   seven scenes in fullreg.sh (`w22_*`).
-- **To do:** W2-3 a lamp falling when the block above it goes.
+
+### W2-3: the lamp that falls (built 2026-12-22)
+
+- **When** (`ex_lamp`, src/mines2.asm, at the end of `ex_solid`): the block over a lamp goes, by
+  a blast or the boulder, and its kind is one that calls oSolid's destroy event (`ex_inh`: a
+  brick, a smooth brick, a shop's ice block). The lamp leaves the lamps' list and GOFF, and
+  the item is made at the lamp's x + 8, y + 12. A blast's lamp takes its first step the next step.
+- **The shopkeeper's anger** at a broken shop wall asks `ex_inh` too: an `oBlock` in it doesn't
+  anger him, as in the original.
+- **Two item kinds** (tools/g1kinds.py): 36 the lamp (slot type 61, `ET_LAMP`) and 37 the red one
+  (62, `ET_LAMPR`): heavy, origin 12, held as the idol is, drawn with the level's lamp's art, dropped
+  at the exit (scrHoldItem has no "Lamp").
+- **As a light** (src/dark.asm): the item lights like a flare, radius 96 round its x, y - 4; the red
+  one gives none.
+- **Arrow traps** (`ttc_fire`, src/mines.asm): every moving item sets one off now, not only bombs,
+  ropes, arrows and treasure.
+- **Tests:** build/harness/lamprun.sh (seven falls on dark levels), lamplit.sh (six on lit
+  ones), traprun.sh (things thrown at traps); ten `w23_*` scenes in fullreg.sh.
+  `SPL_LAMPAT=x,y` moves the level's lamp for the original's run and the cart alike;
+  `SPL_CARRY=oLampItem` (or `oLampRedItem`) starts with one in hand.
 
 ## G3: the Mines, priority 1 (started 2026-12-20)
 

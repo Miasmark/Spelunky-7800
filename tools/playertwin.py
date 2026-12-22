@@ -467,7 +467,7 @@ def main():
                                  or o.__dict__.get("alarm", {}).get((0, 0), 0) > 0)]))
         if os.environ.get("SPL_DARKLOG"):      # (W2, tools/darkcmp.py: oLevel.darkness, dead,
             LR = {"oFlare": (0, 0, 96), "oFlareCrate": (0, 0, 96), "oLamp": (8, 8, 96),   # then
-                  "oLampRed": (8, 8, 96), "oLampItem": (0, -4, 96), "oLampRedItem": (0, -4, 96),
+                  "oLampRed": (8, 8, 96), "oLampItem": (0, -4, 96),   # (not oLampRedItem)
                   "oArrowTrapLeftLit": (8, 8, 32), "oArrowTrapRightLit": (8, 8, 32),    # oScreen's
                   "oExplosion": (0, 0, 96), "oScarab": (8, 8, 16), "oGhost": (16, 16, 64)}   # circles)
             lev = R.ref(R.res["oLevel"])

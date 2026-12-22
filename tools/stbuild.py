@@ -820,11 +820,13 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             hy_, hd_ = (-4, -2) if hv_ else (2, 4)
             if o == "oDice":                  # (oDice's own step: y - 2, ducking y; G2-5)
                 hy_, hd_ = -2, 0
-            if o == "oGoldIdol":              # (oItem's heavy "Gold Idol": y, ducking y + 2)
+            if o in ("oGoldIdol", "oLampItem", "oLampRedItem"):   # (oItem's heavy "Gold Idol",
+                #                               "Lamp": y, ducking y + 2)
                 hv_, hy_, hd_ = 1, 0, 2
             ik.append((spr, t, hy_, hd_, hv_, 8 if w else 0 if o == "oFlare" else 16,
-                       o if o in A.sprites.thing_key else None))
-        assert len(ik) == 36 and ik[35][0] == "sFlare"
+                       o if o in A.sprites.thing_key else
+                       {"oLampItem": "oLamp", "oLampRedItem": "oLampRed"}.get(o)))   # (the same art)
+        assert len(ik) == 38 and ik[35][0] == "sFlare"
         f0_, f1_ = (A.sprites.header(("sFlare", k)) for k in (0, 1))
         assert f1_ == (f0_[0] + 1, f0_[1], f0_[2]), (f0_, f1_)     # (en_draw's end_glo)
         rows = []
@@ -846,8 +848,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                + [_lb.THING_CODE[n] for n in ("oBombBag", "oRopePile", "oBombBox")]
                + [_lb.THING_CODE["oDamsel"], _lb.THING_CODE["oShotgun"]]
                + [_lb.THING_CODE.get(k[0], 255) for k in g1kinds.KINDS[g1kinds.NEW_FIRST:]])
-        # a slot type's kind (16-60; $FF none): im_kind, im_sload
-        tyk = [255] * 45
+        # a slot type's kind (16-62; $FF none): im_kind, im_sload
+        tyk = [255] * 47
         for k, row_ in enumerate(ik):
             tyk[row_[1] - 16] = k
         stab("TYK", tyk)
@@ -1189,10 +1191,10 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         import gencmp
         lbc, _ = levelbuild.assemble_builder(A, gencmp.equates(ROOT / "src" / "gen.asm"))
         cpu[6 * BANK:6 * BANK + len(lbc)] = lbc
-        # the dark levels' code (W2: src/dark.asm) from $9CA0, with the fixed bank's names
+        # the dark levels' code (W2: src/dark.asm) from $9C90, with the fixed bank's names
         # and a few of the area's banks'
         assert set(A.hud.pal) <= {5, 6}, A.hud.pal
-        assert len(lbc) <= 0x1CA0, f"the builder reaches the dark levels' code: {len(lbc)}"
+        assert len(lbc) <= 0x1C90, f"the builder reaches the dark levels' code: {len(lbc)}"
         dkq = [f"{n} = ${am2.sym[n]:04X}" for n in
                ("GNOFF", "GOFF", "GO_FLARECRATE", "GK_ARROWL",
                 "TTC", "TTR", "GDARK")]
@@ -1205,9 +1207,9 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                                  + dark_tables(pal0, pal1, spr_pals, bg_c)))
         shadow = [n for n, v in a.sym.items() if dka.sym.get(n) != v]
         assert not shadow, f"dark.asm redefines fixed-bank names: {shadow[:8]}"
-        assert 0x9CA0 + len(dkc) <= OB_TAB6, f"dark.asm is {len(dkc)} bytes"
-        cpu[6 * BANK + 0x1CA0:6 * BANK + 0x1CA0 + len(dkc)] = dkc
-        print(f"bank 6: the dark levels' $9CA0-${0x9CA0 + len(dkc) - 1:04X}")
+        assert 0x9C90 + len(dkc) <= OB_TAB6, f"dark.asm is {len(dkc)} bytes"
+        cpu[6 * BANK + 0x1C90:6 * BANK + 0x1C90 + len(dkc)] = dkc
+        print(f"bank 6: the dark levels' $9C90-${0x9C90 + len(dkc) - 1:04X}")
         assert 0x8000 + len(lbc) <= OB_TAB6, "the builder reaches bank 6's data"
         o6 = OB_TAB6 - 0x8000                 # O13: the packed constants, the title's page,
         cpu[6 * BANK + o6:6 * BANK + o6 + len(OB_TPK)] = OB_TPK   # the RAM sprite image
@@ -1375,13 +1377,15 @@ def mines_equates(A):
             "GNOFF", "GSOL", "GNSOL", "GNSOLH", "GK_ARROWL", "GK_ARROWR", "GO_ROCK", "GO_JAR",
             "GO_SKULL", "GO_CRATE", "GO_CHEST", "GO_LOCKEDCHEST", "GO_KEY", "GO_FLARECRATE",
             "GO_SHOPKEEPER", "GO_BOMBBAG", "GO_ROPEPILE", "GO_BOMBBOX", "GO_SHOTGUN", "GO_DICE",
-            "GO_TIKI", "GK_SMOOTH", "GK_SACL", "GK_SACR", "GO_KALI", "GO_FAKEBONES")
+            "GO_TIKI", "GK_SMOOTH", "GK_SACL", "GK_SACR", "GO_KALI", "GO_FAKEBONES",
+            "GO_LAMP", "GO_LAMPRED", "GK_ICE")
     eq = [ln for ln in gencmp.equates(ROOT / "src" / "gen.asm") if ln.split("=")[0].strip() in want]
     assert len(eq) == len(want)
     vis = [k for k in A.terrain.keys if k not in A.terrain.empty]
     web = vis.index("sWeb#0@0,0") + 1 if "sWeb#0@0,0" in vis else 0
     return eq + [f"LW         = {levelbuild.W}", f"LH         = {levelbuild.H}",
                  f"WEBLY      = {web}",
+                 "IK_LAMP    = 36",        # (oLampItem's kind, tools/g1kinds.py; the red one's 37)
                  # the explosion's tables and lists (banks 1, 2, 4: src/mines.asm,
                  # mines2.asm, things.asm, items.asm): GSOL's chunks by row pair and
                  # column; the blast's cells for the loose checks; the things near it
