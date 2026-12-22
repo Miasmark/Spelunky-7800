@@ -465,6 +465,18 @@ def main():
                             and R.objs[o.object_index]["name"] == "oGiantTikiHead"
                             and (o.sprite_index == R.res["sGTHHole"]
                                  or o.__dict__.get("alarm", {}).get((0, 0), 0) > 0)]))
+        if os.environ.get("SPL_DARKLOG"):      # (W2, tools/darkcmp.py: oLevel.darkness, dead,
+            LR = {"oFlare": (0, 0, 96), "oFlareCrate": (0, 0, 96), "oLamp": (8, 8, 96),   # then
+                  "oLampRed": (8, 8, 96), "oLampItem": (0, -4, 96), "oLampRedItem": (0, -4, 96),
+                  "oArrowTrapLeftLit": (8, 8, 32), "oArrowTrapRightLit": (8, 8, 32),    # oScreen's
+                  "oExplosion": (0, 0, 96), "oScarab": (8, 8, 16), "oGhost": (16, 16, 64)}   # circles)
+            lev = R.ref(R.res["oLevel"])
+            dk = float(getattr(lev, "darkness", 0))
+            cs = [(i.x, i.y, 96 - 64 * dk)] + [
+                (o.x + LR[n][0], o.y + LR[n][1], LR[n][2]) for o in list(R.inst.values()) if o._alive
+                for n in [R.objs[o.object_index]["name"]] if n in LR]
+            lines[-1] += f" D{dk:.4f},{int(bool(getattr(i, 'dead', 0)))};" + ";".join(
+                f"{x:g},{y:g},{r:g}" for x, y, r in cs)
         if os.environ.get("SPL_UDBG"):         # (debugging: the bullets' exact x, y, speeds)
             def solids_at(o):
                 bb = R.bbox(o)

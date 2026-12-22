@@ -2277,6 +2277,73 @@ GAME.md "G2" has the steps. What was learned on the way:
   step's "not on the ground" rule spends the trigger without arming anything, so an idol
   knocked off its shelf (a blast) is then safe to take, as in the original.
 
+## W2: dark levels, the light (W2-1, built 2026-12-22)
+
+- **The original** (oScreen, oLevel, oPlayer1): the view is multiplied by a surface black
+  outside the lights' circles and (1-d, 1-d, 1) inside; the HUD and messages are drawn after,
+  undimmed; no darkness once the player is dead. Radii: the player 96 - 64d; flare, flare
+  crate, lamp, explosion 96; ghost 64; lit traps 32; scarab 16. d = the player's distance to
+  the nearest light / 160, at most 0.9 (a lit trap counts 48 further; the scarab and the
+  ghost don't count; a shotgun blast does). With no flare in the level the distance starts
+  at 160; an oFlare's own distance replaces it. A red lamp within 96 tints the light red
+  (the cart doesn't). The flare key's code (global.flares) is commented out in the original.
+- **Ten dark level 2s** (build/harness/darkgen.py: seeds 12, 14, 38, 41, 81, 85, 93, 99, 110,
+  114): one flare crate each by the entrance, 0-6 lamps, 0-5 lit traps, 0-6 scarabs.
+- **The looks (the user's choices):** whole tiles, a tile lit if its middle is inside a circle;
+  and a gentle dimming, each colour's hue kept and 1-4 brightness steps down (from 20, 60, 100
+  and 132 pixels off; never under brightness 2). Round edges would need about 100 columns of
+  masks for the 96 radius alone (my estimate) and an opaque black, and one circle's mask would
+  cover another's light. The exact dimming hardly shows in MARIA's colours: at d 0.9 browns go
+  black and greys go blue (build/shots/dark/looks.png, choice.png).
+- **How it is drawn** (src/dark.asm; GAME.md "The dark levels"): each zone keeps up to three
+  spans of lit columns and its background's runs are cut to them; a sprite whose middle column
+  is dark gets no header.
+- **Right against the original** (tools/darkcmp.py; 22 runs of six seeds): the lit tiles and
+  the dimming match on nearly every step. In the long runs 0-85 tiles a run are wrong, out of
+  2,500-55,000: a circle's radius kept to 4 pixels, the light a step old in one of the two
+  list sets, and an off-screen crate the original switches off for 2 steps. The flares and a
+  carried crate aren't made yet (W2-2): with those the cart is dark where the original is lit.
+- **The time** (build/harness/late.sh, work a step, median; steps late):
+
+  | run | before W2, drawn lit | W2-1 |
+  |---|---|---|
+  | dk_41 | 52,674; 17 of 140 | 56,929; 19 |
+  | dk_41r | 54,470; 27 of 163 | 54,304; 31 |
+  | dk_38 | 64,608; 92 of 133 | 70,917; 86 |
+  | dk_14p | 29,936; 2 of 113 | 25,541; 0 |
+  | dk_99 | 64,600; 134 of 143 | 67,024; 97 |
+  | dk_81 | 37,397; 0 of 143 | 42,834; 0 |
+  | dk_bomb | 31,864 | 25,807; 1 of 117 |
+  | df_hud | 41 of 323 late | 44 |
+  | df_hud38 | 130 of 303 late | 108 |
+  | df_bomb14 | 27 of 147 late | 16 |
+
+  Seeds 38 and 99 were late on most steps before the light (their enemies' logic is about 30K
+  cycles a step); the light doesn't fix that, and its worst single steps are longer (seed 38:
+  173K). Lit levels cost what they did.
+- **What made it fast enough:** the first version made every light every step. Kept: the still
+  lights' spans (crate, lamps, traps) for a window 2 columns wider than the view each way, till
+  a cell changes; a zone's headers when its spans are its last build's (only their x moved);
+  all of it when nothing that gives light moved; and set B's step takes set A's spans when the
+  camera kept its column and row. A light on a tile's middle uses a table of half widths in
+  tiles (DTW), not the circle's.
+- **The DLI under the HUD had no cycles to spare** (build/harness/ctrltap.lua, ctrlrun.sh:
+  each write's raster): it comes on line 57, after that line's DMA, and its first
+  WSYNC, after the saves, was missed in 40 of 413 frames with a message in the committed
+  build too: the playfield's first line drawn in the message's mode (320A), a flicker. Six
+  cycles more (the first version's test for a dark level) changed which frames. Now that
+  WSYNC comes before the saves, and a dark level has its own way (DLIV $20, through nmi_bot):
+  every write on line 59 in 1,927 frames, lit and dark. The dark's writes between the two
+  WSYNCs must fit what the first zone's DMA leaves: 71 cycles missed 7% of the frames, 51
+  none (with a message the icons' palettes stay dim, so there is less to write).
+- **Don't measure this with the logs' spare time (s):** a step that misses its deadline idles
+  through a third frame and looks quick, so a slower build can show more spare. Take the
+  steps' lengths (steps.txt; late.sh).
+- **Dead ends:** "drawn lit" by forcing the lit builder in this build overstated the lit cost
+  (DKSET stayed set, so every step rebuilt); the committed tree is the fair baseline.
+  `LDX #0` before a `BEQ` on GDARK's value in dk_start changed the flags, so the lamps were
+  never found and every still light was missing.
+
 ## G3-9d: the transition's room (built 2026-12-21)
 
 - **The original** (rTransition1; build/harness/roomview.py lists its 303 instances): bricks

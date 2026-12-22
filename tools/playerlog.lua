@@ -289,6 +289,20 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
     table.sort(gl)
     pf = pf .. " G" .. table.concat(gl, ";")
   end
+  -- (SPL_DARKLOG=1, tools/darkcmp.py: the picture last built: its dimming (0 lit), COL, R,
+  -- KMAX, then each zone's lit spans; src/dark.asm)
+  if os.getenv("SPL_DARKLOG") then
+    local set = 1 - mem:read_u8(0x47)     -- (BUILD: the next one)
+    local dt = {}
+    for z = 0, mem:read_u8(0x48) do
+      local sp = {}
+      for k = 0, mem:read_u8(0x4594 + z) - 1 do
+        sp[#sp + 1] = mem:read_u8(0x45A0 + z + 12 * k) .. "-" .. mem:read_u8(0x45C4 + z + 12 * k)
+      end
+      dt[#dt + 1] = table.concat(sp, ",")
+    end
+    pf = pf .. string.format(" D%d,%d,%d;", mem:read_u8(0x5FEA + set), mem:read_u8(0x44), mem:read_u8(0x45)) .. table.concat(dt, ";")
+  end
   -- (SPL_DDBG=1: each die slot's xVel, yVel (8.8) and ESTRT, for debugging)
   if os.getenv("SPL_DDBG") then
     local ql = {}

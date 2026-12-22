@@ -2565,6 +2565,43 @@ scripts: build/harness/patch_g1_*.py.
 | G1-11 | the close (G1-10 waits on the $80 Pocket test). Every kind of build fits: game, --fixed, --verify, --measure, --prof (columns used 192: 256, 224: 239, 96: 204, 160: 248). Room (the game cart): fixed bank to $F7FA (1,926 free below $FF80), bank 0 1,029 code, bank 1 14,150 (2,234 free), bank 2 12,565 (3,819), bank 3 12,258 (4,126), bank 4 14,195 (2,189), bank 5 15,211 (1,173), bank 6 3,722 free; PLAN 2.3's measured G1 row. Headroom (build/harness/headroom.py over the 91 runs also in build/o1/headroom_g0l.txt; build/o1/headroom_g1all.txt): late steps 6,721 -> 6,750 of 21,012 (+29, about 0.1 point), the runs' medians -69 (the median change); g1_brick median -3,376, g1b_swap63 25,117, jar1 -4,321 (its pick-up run) | fullreg (with the G1-9 runs) identical to G1-9's: fullreg_d12.txt |
 
 
+## The dark levels (W2, started 2026-12-22)
+
+FINDINGS "W2" has the original's rules, the looks chosen, the times and the checks.
+
+### W2-1: the light (`src/dark.asm`, bank 6 from $9D00)
+
+Three entries, called through the fixed bank's `dk_call`:
+
+| Offset | Entry | When | What |
+|---|---|---|---|
+| 0 | `dk_build` | frame_build, in place of the background's builder, on a dark level (DKLV) | the lights, the lit spans, the dimming's step, the background's headers |
+| 3 | `dk_start` | a level's start | DKLV from GDARK; the lamps' cells and the flare crate's thing found in GOFF |
+| 6 | `dk_pals` | the flip, if NDK is not DKCUR | the palettes for the shown set's step (0 lit, 1-5 dimmed), and the values the DLI needs |
+
+- **Spans:** DKN, DKLO, DKHI: per zone, up to 3 spans of lit columns from COL. dk_light makes a
+  circle's (DHLO/DHHI's half widths), dk_tile a still light's (DTW), dk_ins joins them.
+- **Still lights kept:** DKSN, for columns COL-2 to COL+22 as they were made (DKSC0, DKSR0);
+  thrown away by DKSV = $FF (`cell_fix`), by the crate moving, or by the camera leaving them.
+- **Headers kept:** DKSA, DKSB, DKSC hold each zone's spans packed; DKVER against the set's DKVB
+  says nothing changed at all, and then the lit builder's `bg_patch` does the work.
+- **Sprites:** ZLIM 0 on a dark set sends `se_place` to `dp_go` (fixed), which tests the
+  sprite's middle column against the zone's spans.
+- **The HUD** keeps the full colours: the NMI writes palettes 5 and 6 full at the HUD (not
+  under a message), dims them on its last (blank) line and palette 6's second colour (with a
+  message 7's too, and CTRL) on zone 1's first: nmi_rd, armed by DLIV $20. On a dark
+  level the DLL has a DLI on zone 1 even without a message.
+- **Dead:** the lit builder takes over from nothing, as the original drops the darkness.
+- **RAM:** $4594-$45FF (past the logic map), $4900-$4962 (the builder's row space),
+  $5FE8-$5FF7, $1EB0 and $1ED0 (the lit builder's FRT, LRT), $2180, $218D-$2190, $219D-$219E.
+- **Tables:** tools/stbuild.py `dark_tables` (the dimmed palettes, the circles' half widths, the
+  radius and the step by the distance).
+- **Tests:** SPL_DARKLOG=1 adds a `D` field to both logs; `python -I tools/darkcmp.py TAG...`
+  compares. build/harness/darkrun.sh, darkrun2.sh, darkrun3.sh run the scenes; seven are in
+  fullreg.sh.
+- **To do:** W2-2 the crate's flares, and the crate and flares carried as lights; W2-3 a lamp
+  falling when the block above it goes.
+
 ## G3: the Mines, priority 1 (started 2026-12-20)
 
 PLAN's G3 rows: the idol, the boulder trap, Kali's sacrifice, the skeleton, the ghost, the transition room. The step plan: build/team/g3/plan.md (idol and boulder first: the boulder is the first moving solid, built and measured first). Patch scripts: build/harness/patch_g3_*.py.

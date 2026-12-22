@@ -37,6 +37,42 @@ BANKSEL    = $8000
 ; ---- console RAM ----
 DLLA       = $1800        ; two DLLs, 17 entries at most
 DLLB       = $1840
+; the dark levels (W2: src/dark.asm, bank 6). $4594-$45FF, past the logic map, and
+; $5FE8-$5FF7, past the RAM tables, are written only by a level's load
+DKN        = $4594            ; per zone row (12): its lit spans, 0-3
+DKLO       = $45A0            ;   their first and last columns from COL (12 each, three
+DKHI       = $45C4            ;   spans)
+DKLMAX     = 10
+DKLC       = $45E8            ; the lamps' cells
+DKLR       = $45F2
+DKCP       = $45FC            ; the flare crate's thing (GOFF; high byte 0: none)
+DKLN       = $5FE8            ; the lamps' count
+DKLV       = $5FE9            ; 1: a dark level
+DKSET      = $5FEA            ; each set: drawn dark (1-5, its dimming), or 0
+NDK        = $5FEC            ; the set shown: the same (the DLIs', the flip's)
+DKCUR      = $5FED            ; the palettes' now
+DKP5       = $5FEE            ; palettes 5 and 6 dimmed, 7's second colour: the DLI's under
+DKP6       = $5FF1            ;   the HUD (whose own are full)
+DKP72      = $5FF4
+DKSA       = $1EB0            ; per set and zone (X = Z + IBASE), its spans packed: FRT's and LRT's
+DKSB       = $1ED0            ;   room (the lit builder's; it starts from nothing after the dark)
+DKSC       = $2180            ;   (the stack comes down to $21D4)
+DKSN       = $4900            ; the still lights' spans (DKN, DKLO, DKHI: 84), kept in the
+                              ;   builder's row space, which only cell_fix uses in play
+DKTG       = $4954            ;   the arrow traps (12): 0 still there; their count
+DKTN       = $4960
+DKSC0      = $4961            ;   the column and row they were made for
+DKSR0      = $4962
+DKSD       = $5FF6            ; se_place: a dark set being built (KMAX + 2), or 0
+DKSTN      = $5FF7            ; the dimming's step now
+DKPX       = $45FE            ; the player's place at the last light (low bytes)
+DKPY       = $45FF
+DKMV       = $218D            ; ... something moving gave light then
+DKVER      = $218E            ; the spans' number, and each set's rows'
+DKVB       = $218F            ; (2)
+DKLC0      = $219D            ;   the column and row they were made for
+DKLR0      = $219E
+DKSV       = $5FF5            ;   ... the crate's state; $FF: to make again (cell_fix)
 BLANK      = $1880        ; an empty list
 HUDMAP     = $1890        ; the HUD's 20 characters
 MSGB1      = $18A8        ; a message's lines: their glyph codes (40 each; src/mines2.asm)
@@ -494,6 +530,8 @@ lvn_nd:
     JSR th_call
     LDA #15
     JSR b0_call
+    LDA #3                    ; a dark level: its lamps (src/dark.asm's dk_start)
+    JSR dk_call
     LDA #$FF ;@MEASURE
     STA MNLO ;@MEASURE
     STA MNHI ;@MEASURE
@@ -687,6 +725,13 @@ flip:
     LDX BUILD                 ; (its message: the HUD's DLI)
     LDA DLMA,X
     STA NMSG
+    LDA DKSET,X               ; (dark, or its dimming changed: the palettes)
+    STA NDK
+    CMP DKCUR
+    BEQ fl_nodk
+    LDA #6
+    JSR dk_call
+fl_nodk:
     LDA #$40
     STA DLIV
     LDA BUILD
@@ -802,6 +847,15 @@ fb_zp:
     ASL A
     ASL A
     STA IBASE
+    LDA DKLV                  ; a dark level, the player alive: the lit tiles only (bank
+    BEQ fb_lit                ;   6's dk_build)
+    LDA #0
+    JSR dk_call
+    LDX BUILD
+    LDA DKSET,X
+    BEQ fb_lit
+    JMP fb_spr
+fb_lit:
     LDX BUILD
     LDA R
     CMP BRR,X
@@ -918,12 +972,16 @@ fb_nover:
     JSR terminate
     LDA #6
     STA MARK
-    LDX BUILD                 ; the DLL depends on FINE and a message (bit 7): kept while
-    LDA MSGS                  ;   they stay
+    LDX BUILD                 ; the DLL depends on FINE, a message (bit 7) and the dark
+    LDA MSGS                  ;   (bit 6): kept while they stay
     BEQ fb_dk
     LDA #$80
 fb_dk:
     ORA FINE
+    LDY DKSET,X
+    BEQ fb_dk1
+    ORA #$40
+fb_dk1:
     CMP BFI,X
     BEQ fb_dll
     STA BFI,X
@@ -1860,6 +1918,10 @@ se_place:
     LSR A
     CMP ZLIM
     BCC sp_in
+    LDY DKSD                  ; (a dark level: ZLIM 0)
+    BEQ se_out1
+    JMP dp_go
+se_out1:
     RTS
 sp_in:
     TAX
@@ -1943,6 +2005,104 @@ sp_drop2:
     INC DROPS
     RTS
 
+; ---- a sprite on a dark level: a header in each of its zones where its middle column is
+; lit (src/dark.asm's spans); A = D>>4, DKSD the first zone past the playfield ----
+dp_go:
+    TAX
+    LDA T0
+    AND #$0F
+    STA FR
+    CLC
+    ADC SPG
+    STA HI
+    LDA SPW                   ; its middle: x + half its width (4 pixels a byte, 32 less
+    AND #$1F                  ;   bits 0-4 of them); its column from there
+    ASL A
+    EOR #$FF
+    SEC
+    ADC #64
+    CLC
+    ADC HPOS
+    CLC
+    ADC FX
+    LSR A
+    LSR A
+    LSR A
+    STA T0
+    CPX #0
+    BEQ dp_two
+    CPX DKSD
+    BCS dp_r
+    JSR dp_put
+dp_two:
+    LDA FR
+    BEQ dp_r
+    INX
+    CPX DKSD
+    BCS dp_r
+    LDA HI
+    SEC
+    SBC #16
+    STA HI
+dp_put:                       ; zone X, page HI, if T0 is in one of the zone's spans
+    LDY DKN-1,X
+    BEQ dp_r
+    LDA T0
+    CMP DKLO-1,X
+    BCC dp_2
+    CMP DKHI-1,X
+    BCC dp_in
+    BEQ dp_in
+dp_2:
+    DEY
+    BEQ dp_r
+    CMP DKLO+11,X
+    BCC dp_3
+    CMP DKHI+11,X
+    BCC dp_in
+    BEQ dp_in
+dp_3:
+    DEY
+    BEQ dp_r
+    CMP DKLO+23,X
+    BCC dp_r
+    CMP DKHI+23,X
+    BCC dp_in
+    BEQ dp_in
+dp_r:
+    RTS
+dp_in:
+    LDA ZLO,X
+    STA PTR
+    LDA ZPH,X
+    STA PTR+1
+    LDY ZFILL,X
+    CPY #106
+    BCS dp_dr
+    LDA SGLO
+    STA (PTR),Y
+    INY
+    LDA SPW
+    STA (PTR),Y
+    INY
+    LDA HI
+    CPX #12
+    BNE dp_h
+    CLC
+    ADC ADJ12
+dp_h:
+    STA (PTR),Y
+    INY
+    LDA HPOS
+    STA (PTR),Y
+    INY
+    STY ZFILL,X
+    INC NHDR
+    RTS
+dp_dr:
+    INC DROPS
+    RTS
+
 terminate:
     LDX #12
 tm:
@@ -2002,7 +2162,10 @@ bd_hud:
     LDA #$CF                  ; the HUD: DLI (CHARBASE $40), holey 16
     LDX #0
     JSR bd_zone
-    LDA #0
+    LDX BUILD                 ; (dark: a DLI on the zone below, its palettes dimmed)
+    LDA DKSET,X
+    BEQ bd_z1
+    LDA #$80
 bd_z1:
     STA MT0
     LDA #$4F
@@ -2131,8 +2294,8 @@ nmi:
     BMI nmi_tnj               ; $C0: the transition room's
 nmi_rs:                         ; the playfield's first zone: CHARBASE now (its first line's
     STA CHBASE                  ;   fetch; A is $40); CTRL and the palettes after two WSYNCs
-                                ;   (its first line's start)
-    LDA DLIS
+    STA $24                     ;   (its first line's start), the first before the saves:
+    LDA DLIS                    ;   there are few cycles left on this line
     STA DLIV
     TXA
     PHA
@@ -2141,7 +2304,7 @@ nmi_rs:                         ; the playfield's first zone: CHARBASE now (its 
     LDX #SPP6C2
     LDY #SPP7C2
     LDA #CTRLON
-    STA $24
+nmi_rl:
     STA $24
     STA CTRL
     STX $3A
@@ -2152,6 +2315,38 @@ nmi_rs:                         ; the playfield's first zone: CHARBASE now (its 
     TAX
     PLA
     RTI
+nmi_rd:                         ; a dark level ($20: by nmi_bot): palettes 5 and 6 dimmed, on
+    ASL A                       ;   the HUD's last line (nothing of it there); palette 6's
+    STA CHBASE                  ;   second colour (and a message's CTRL and 7's) at the
+    STA $24                     ;   zone's first line
+    LDA DLIS
+    STA DLIV
+    LDA NMSG
+    BNE nmi_rm
+    LDA DKP5
+    STA $35
+    LDA DKP5+1
+    STA $36
+    LDA DKP5+2
+    STA $37
+    LDA DKP6
+    STA $39
+    LDA DKP6+2
+    STA $3B
+    LDA DKP6+1
+    STA $24
+    STA $3A
+    PLA
+    RTI
+nmi_rm:                         ; (a message: the icons' palettes weren't made full)
+    TXA
+    PHA
+    TYA
+    PHA
+    LDX DKP6+1
+    LDY DKP72
+    LDA #CTRLON
+    BNE nmi_rl
 nmi_tnj:
     JMP nmi_tn
 nmi_n41:
@@ -2170,9 +2365,29 @@ nmi_hud:
     STA $3A
     LDA #MSGYE
     STA $3E
+    LDA NDK
+    BNE nmi_hk
     LDA #$A0
     BNE nmi_h1
 nmi_h0:
+    LDA NDK                   ; (a dark level: the HUD's icons' palettes full, dimmed again
+    BEQ nmi_h2                ;   below it)
+    LDA #SPP5C1
+    STA $35
+    LDA #SPP5C2
+    STA $36
+    LDA #SPP5C3
+    STA $37
+    LDA #SPP6C1
+    STA $39
+    LDA #SPP6C2
+    STA $3A
+    LDA #SPP6C3
+    STA $3B
+nmi_hk:
+    LDA #$20                  ; (nmi_rd)
+    BNE nmi_h1
+nmi_h2:
     LDA DLIS
 nmi_h1:
     STA DLIV
@@ -2230,6 +2445,10 @@ nmi_hr:
     PLA
     RTI
 nmi_bot:
+    CMP #$20
+    BNE nmi_bt
+    JMP nmi_rd
+nmi_bt:
     LDA #$40
     STA DLIV
     PLA
@@ -2591,6 +2810,17 @@ dm_call:
     LDA CURBANK
     PHA
     LDA #DAMSEL_BANK
+    JMP a2_in
+
+; ---- the dark levels' (src/dark.asm, bank 6 from $9D00): A = an entry's offset in its
+; header; the caller's bank back after ----
+dk_call:
+    STA A2V
+    LDA #$9D
+    STA A2V+1
+    LDA CURBANK
+    PHA
+    LDA #6
     JMP a2_in
 
 ; ---- bank 0's code (src/bank0.asm, the common bank): A = an entry's offset in its

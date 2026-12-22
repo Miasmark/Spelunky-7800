@@ -46,6 +46,60 @@ SPR_BLOCKS = [0xC0, 0xE0]   # MARIA's fixed half: 16-line sprite blocks (holes $
 NTSC = np.array([palette.mame7800(c) for c in range(256)], dtype=float)
 
 
+DARK_RADII = [16, 32] + list(range(36, 100, 4))
+
+
+def dark_step(d):
+    """The dimming's step for the nearest light's distance d (0-160): 0-4."""
+    return sum(d >= t for t in (20, 60, 100, 132))
+
+
+def dark_radius(d):
+    """The player's circle there, 96 - 64 * min(d / 160, 0.9), to a multiple of 4."""
+    return 4 * round((96 - 64 * min(d / 160, .9)) / 4)
+
+
+def dark_pals(pals, bg, n):
+    """The palettes (BACKGRND's place, three colours; eight) dimmed: n 0 as lit, 1-5 on a
+    dark level (the back black; n - 1 brightness steps down, never under 2, hue kept)."""
+    out = []
+    for k, p in enumerate(pals):
+        out.append((bg if n == 0 else 0) if k == 0 else 0)
+        out += [c if n == 0 else (c & 0xF0) | max(min(c & 15, 2), (c & 15) - (n - 1)) for c in p]
+    return out
+
+
+def dark_tables(pal0, pal1, spr_pals, bg):
+    """src/dark.asm's tables: the palettes, the player's circle and the step by the nearest
+    light's distance / 4, half a circle's width by the height / 2, the grid's rows."""
+    import math
+    import levelbuild
+    L = []
+
+    def tab(name, vals):
+        L.append(f"{name}:")
+        for i in range(0, len(vals), 16):
+            L.append("    .byte " + ",".join(f"${v & 0xFF:02X}" for v in vals[i:i + 16]))
+    pals = [list(pal0), list(pal1)] + [list(p[:3]) for p in spr_pals]
+    assert len(pals) == 8
+    tab("DPAL", sum((dark_pals(pals, bg, n) for n in range(6)), []))
+    tab("DPOF", [32 * n for n in range(6)])
+    tab("DRAD", [dark_radius(4 * k + 2 if k < 40 else 160) for k in range(41)])
+    tab("DSTEP", [1 + dark_step(4 * k) for k in range(41)])
+    rad = [r for r in DARK_RADII]
+    ofs, at = {}, 0
+    for r in rad:
+        ofs[r] = at
+        at += r // 2 + 1
+    for nm, fn in (("DHLO", "<"), ("DHHI", ">")):
+        L.append(f"{nm}:")
+        L.append("    .byte " + ",".join(f"{fn}DHALF+{ofs.get(4 * k, 0)}" for k in range(25)))
+    tab("DHALF", sum(([math.isqrt(r * r - y * y) for y in range(0, r + 1, 2)] for r in rad), []))
+    tab("DGRL", [(0x6000 + levelbuild.GW * y) & 0xFF for y in range(levelbuild.H)])
+    tab("DGRH", [(0x6000 + levelbuild.GW * y) >> 8 for y in range(levelbuild.H)])
+    return L
+
+
 def nearest7800(rgb, avoid=()):
     d = ((NTSC - np.array(rgb, dtype=float)) ** 2).sum(axis=1)
     for a in avoid:
@@ -365,6 +419,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                             ("FT FK FR FY", icons320.FOLK_PAL), ("B1 B2 B3", roomart.WALL[1:]),
                             ("GR", [roomart.GREY])):
             eq += [f"TNC_{n} = ${v:02X}" for n, v in zip(names.split(), vals)]
+    eq += [f"SPP{p}C{c + 1}     = ${spr_pals[p - 2][c]:02X}" for p, c in
+           ((5, 0), (5, 1), (5, 2), (6, 0), (6, 2))]     # (the HUD's: a dark level's DLIs)
     eq.append(f"SPP6C2     = ${spr_pals[4][1]:02X}")
     eq.append(f"SPP7C2     = ${spr_pals[5][1]:02X}")
     if game:
@@ -1131,6 +1187,25 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         import gencmp
         lbc, _ = levelbuild.assemble_builder(A, gencmp.equates(ROOT / "src" / "gen.asm"))
         cpu[6 * BANK:6 * BANK + len(lbc)] = lbc
+        # the dark levels' code (W2: src/dark.asm) from $9D00, with the fixed bank's names
+        # and a few of the area's banks'
+        assert set(A.hud.pal) <= {5, 6}, A.hud.pal
+        assert len(lbc) <= 0x1D00, f"the builder reaches the dark levels' code: {len(lbc)}"
+        dkq = [f"{n} = ${am2.sym[n]:04X}" for n in
+               ("GNOFF", "GOFF", "GO_FLARECRATE", "GK_ARROWL",
+                "TTC", "TTR", "GDARK")]
+        dkq += [ln for ln in gencmp.equates(ROOT / "src" / "gen.asm")
+                if ln.split("=")[0].strip() in ("GO_LAMP", "GO_LAMPRED")]
+        dkq += [f"{n} = ${b0a.sym[n]:04X}" for n in ("GHXL", "GHXH", "GHYL", "GHYH")]
+        dka = asm.Assembler()
+        dka.sym.update(a.sym)
+        dkc = bytes(dka.assemble(dkq + (ROOT / "src" / "dark.asm").read_text().splitlines()
+                                 + dark_tables(pal0, pal1, spr_pals, bg_c)))
+        shadow = [n for n, v in a.sym.items() if dka.sym.get(n) != v]
+        assert not shadow, f"dark.asm redefines fixed-bank names: {shadow[:8]}"
+        assert 0x9D00 + len(dkc) <= OB_TAB6, f"dark.asm is {len(dkc)} bytes"
+        cpu[6 * BANK + 0x1D00:6 * BANK + 0x1D00 + len(dkc)] = dkc
+        print(f"bank 6: the dark levels' $9D00-${0x9D00 + len(dkc) - 1:04X}")
         assert 0x8000 + len(lbc) <= OB_TAB6, "the builder reaches bank 6's data"
         o6 = OB_TAB6 - 0x8000                 # O13: the packed constants, the title's page,
         cpu[6 * BANK + o6:6 * BANK + o6 + len(OB_TPK)] = OB_TPK   # the RAM sprite image

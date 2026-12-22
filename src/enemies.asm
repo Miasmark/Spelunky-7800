@@ -423,6 +423,8 @@ lrr_m:
 ; area's): MARIA's half of banks 0-6 is the same (zeros), so the switch mid-frame shows
 ; nothing
 cell_fix:
+    LDA #$FF                    ; (a dark level's still lights: made again)
+    STA DKSV
     LDA #58                    ;@PROF
     STA MARK                  ;@PROF
     LDA #6
