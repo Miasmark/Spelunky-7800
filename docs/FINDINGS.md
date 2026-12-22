@@ -2277,6 +2277,51 @@ GAME.md "G2" has the steps. What was learned on the way:
   step's "not on the ground" rule spends the trigger without arming anything, so an idol
   knocked off its shelf (a blast) is then safe to take, as in the original.
 
+## G3-9c: the transition's icons (2026-12-21)
+
+- **Two ways, compared** (build/harness/iconprev.py, build/shots/g39c/icons.png): the
+  icons share their lines with "LOOT  =" and "KILLS =", and a line has one read mode.
+  - 320C: every pixel, a colour a pixel pair, 4 colours a header; text and icons in one
+    read mode. The user's choice, touched up by hand.
+  - 160B: half width, 12 colours; needs the labels in a 3-wide font and the read mode
+    switched partway down.
+  - Both cost the same bitmap: 48 bytes a line (x 88-279).
+- **Colours:** the loot's lines use palettes 4-7 (gold $1C, green $C8, blue $98, red $36),
+  the kills' 0-3 (white $0F, tan $39, green $D9, purple $67). The title's yellow is the
+  loot's gold, which frees the fourth kills colour (purple: without it the bats vanish).
+- **By hand** (tools/icons320.py, its pairs checked): the gems, the chunk, the nugget, the
+  damsel (one for each row's colours), the shopkeeper, the giant spider. The rest are
+  converted. Small gems have a black right edge, or a row of them 4 pixels apart is a bar.
+- **Built as a bitmap, each icon drawn into it once** (src/transition.asm tn_icon): up to
+  44 loot icons 4 pixels apart would be far too many headers.
+  - The CPU can't read MARIA's RAM, and a new icon goes over the old ones, so the CPU
+    keeps a copy at $6000 (the level grid's place, free between levels) and stores each
+    byte in both. An icon is two planes: the bits kept (AND), the bits put (ORA). A
+    see-through pixel keeps what was there; a pair takes the newest lit pixel's colour.
+  - The layout is the same in both RAMs: five rows of 8 lines, 48 bytes each, side by side
+    in one set of 8 pages (240 bytes of each page), so one offset serves both.
+  - The palettes change at y 91, in the middle of a row of 8 lines. Its zone is split in
+    two (3 lines, 5 lines) reading the same bytes: the upper zone's page is 5 more.
+  - Every icon's left edge has one value mod 4 for its kind, so the shift is done by the
+    build. The tables are 1.8K; bank 0 grew 2,080 bytes in all (11,141).
+- **MARIA's $4000 pages are the level's characters**, so the room clears the bitmap when it
+  ends: columns $D6-$EF there are otherwise zero from the boot on. Level 2 after the room:
+  MARIA's 16K byte for byte as before the change.
+- **DMA off in the blank at the room's end** (one more frame). The write mode stays as the
+  last 5-byte header left it; cut off below an icon line it would be 320C in the next
+  level's first frame until its first 5-byte header.
+- **Checked** (build/harness/iconcmp.py: a snapshot of every room step, each pixel's
+  palette entry against the approved preview's renderer): 49 icons of all 21 kinds, 192
+  steps; 188 icons, both rows wrapped, 281 steps. No pixel differs.
+- **Differs from the original on purpose:** past 44 loot icons the row wraps 2 lines lower,
+  and what it draws at y 91-95 shows in the kills' colours.
+- **Harness lessons:**
+  - Compare palette entries, not RGB: the fork's palette is up to 42 off the preview's
+    table on a channel. The check is that each colour seen maps to its own entry.
+  - A snapshot's row is the original's y less 16.
+  - The regression waited for each batch of four on a 16-core machine. Its `wait` now holds
+    only while 8 runs are going, and the battery runs 8 at once, printed in order.
+
 ## G3-9b2: the player's image_index, and the exit's length from it (2026-12-21)
 
 - **What the original keeps:** one image_index and one image_speed for the player, in

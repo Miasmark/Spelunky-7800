@@ -32,5 +32,8 @@
 
 ## Made for the port
 
+- The level-complete screen's icons redrawn by hand for the 7800's 320C mode after the
+  original's sprites (`tools/icons320.py`: the gems, the gold chunk and nugget, the damsel,
+  the shopkeeper, the giant spider). The designs are the original's, under its licence.
 - The drum sounds (hat, open hat, snare, kick, kick and snare together; the
   `DRUMS` tables in `tools/sfxconv.py`).

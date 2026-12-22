@@ -1052,6 +1052,22 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         b0tab("GHPW", [a[1] for a, b in gp])
         b0tab("GHP0", [a[2] for a, b in gp])
         b0tab("GHP1", [b[2] for a, b in gp])
+        import json
+        import icons320 as _ic                          # (the transition's icons: G3-9c)
+        ikw, ikh, ikx, iky, iko, ikb = _ic.tables(
+            ROOT / "build" / "gmk" / "sprites",
+            json.load(open(ROOT / "build" / "gmk" / "index.json"))["sprite_info"], NTSC)
+        assert a.sym["KC_BATS"] == 13 and a.sym["KC_DAMSELSKILLED"] == 20 and len(ikw) == 21
+        b0tab("IKW", ikw)
+        b0tab("IKH", ikh)
+        b0tab("IKX", ikx)
+        b0tab("IKY", iky)
+        b0tab("IKOL", [v & 0xFF for v in iko])
+        b0tab("IKOH", [v >> 8 for v in iko])
+        b0tab("TNPAL", _ic.KILL_PAL + _ic.LOOT_PAL)
+        b0t.append("IKART:")
+        for k in range(0, len(ikb), 16):
+            b0t.append("    .byte " + ",".join(f"${v:02X}" for v in ikb[k:k + 16]))
         import math as _m
         kt = [(_m.cos(_m.atan(r / 256)), _m.sin(_m.atan(r / 256))) for r in range(256)]
         b0tab("KTC", [min(255, round(c * 256)) for c, s in kt])

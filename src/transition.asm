@@ -4,8 +4,14 @@
 ; number in GLV); the next level starts when it returns. Its own screen, like the title's:
 ; no DLIs, 320A text in the font at $D000 (24 rows of 8 lines in the safe area; the
 ; original's y = 32 + 8 * row). The original's room (320 x 240): its y 32-224 is the 192
-; lines shown. Not yet (build/team/g3/w4plan.md): the icons (3), the room's bricks, the
-; walking player, the damsel's kiss (4).
+; lines shown. Not yet (build/team/g3/w4plan.md): the room's bricks, the walking player, the
+; damsel's kiss (4).
+;
+; The icons (G3-9c): drawn once each into a bitmap, 320C, 48 bytes by 40 lines (x 88-279,
+; y 72-111), kept in the CPU's RAM (TNBM: free between levels) to be read and in MARIA's
+; (TNBMM: the characters' place, the next level's load fills it) to be shown. Line y is page
+; TNBM + 7 - (y & 7), its byte b at 48 * ((y - 72) >> 3) + b: five zones of 8 lines in one
+; set of 8 pages. The loot's lines (to y 90) take palettes 4-7, the kills' (from 91) 0-3.
 ;
 ; oTransition: alarm[1] at 30 steps drawLoot -2 -> -1 -> 0 (then 1 if hurried); alarm[0]
 ; from 10, every 3 steps (1 hurried), an icon: the loot first (each counter taken down
@@ -19,9 +25,13 @@
 ; ==========================================================================
 TNDLL      = $1800            ; the room's DLL, an empty list, the rows' lists (the game's
 TNBLANK    = $1880            ;   list RAM: free between levels; sh_clear clears it after)
-TNLS       = $1890            ; (6 lists of 7 bytes: a header, then the end)
+TNLS       = $1890            ; (10 lists: text 7 bytes, icons 12, both 17)
 TNTX       = $1900            ; the rows' glyph codes: 6 rows of 32 (31 shown)
 TNROWS     = 6
+TNBM       = $6000            ; the icons' bitmap, the CPU's copy (the level grid's place)
+TNBMM      = $C000            ; ... MARIA's $4000, as the CPU writes it
+TNKP       = PTR3             ; (an icon's planes: the bits kept, the bits put)
+TNDP       = MT0
 TNDL       = $2160            ; drawLoot (signed: -2 .. 2)
 TNA0       = $2161            ; alarm[0], alarm[1] (0: off)
 TNA1       = $2162
@@ -54,7 +64,7 @@ tnr_d:
     STA TNDLL,X
     DEX
     BPL tnr_d
-    LDX #41                   ; (6 * 7 - 1)
+    LDX #TNLSN-1
 tnr_l:
     LDA TNLSI,X
     STA TNLS,X
@@ -69,15 +79,20 @@ tnr_t:
     DEX
     CPX #$FF
     BNE tnr_t
-    STA BACKGRND              ; black; palette 0 white, palette 1 yellow (320A: every
-    LDA #MSGWH                ;   colour of a palette alike)
-    STA $21
-    STA $22
-    STA $23
-    LDA #MSGYE
-    STA $25
-    STA $26
-    STA $27
+    STA BACKGRND              ; black; the kills' colours in palettes 0-3 (0 white: the
+    LDY #7                    ;   text's), the loot's in 4-7 (4 gold: the title's); every
+tnr_p:                        ;   colour of a palette alike
+    TYA
+    ASL A
+    ASL A
+    TAX
+    LDA TNPAL,Y
+    STA $21,X
+    STA $22,X
+    STA $23,X
+    DEY
+    BPL tnr_p
+    JSR tn_bmclr
     LDA #$D0
     STA CHBASE
     LDA #>TNDLL
@@ -124,8 +139,141 @@ tnr_s:                        ; a step every two frames
     JSR tn_step
     LDA TNGO
     BEQ tnr_s
-    LDA #$60                  ; DMA off: the next level's load
-    STA CTRL
+    JSR tn_frame              ; DMA off, in the blank (the last list was text: the write
+    LDA #$60                  ;   mode is 160A's again): the next level's load
+    STA CTRL                  ; (the bitmap cleared: she has zeros above the characters)
+
+; ---- the icons' bitmap, zero in both RAMs (8 pages) ----
+tn_bmclr:
+    LDA #0
+    STA PTR
+    STA PTR2
+    LDA #>TNBM
+    STA PTR+1
+    LDA #>TNBMM
+    STA PTR2+1
+    LDX #8
+    LDY #0
+    TYA
+tnbc_l:
+    STA (PTR),Y
+    STA (PTR2),Y
+    INY
+    BNE tnbc_l
+    INC PTR+1
+    INC PTR2+1
+    DEX
+    BNE tnbc_l
+    RTS
+
+; ---- the icon TNSPR (1 on) at TNIX, TNIY into the bitmap, over what is there: a pixel it
+; doesn't cover stays, a pixel pair it lights takes its colour ----
+tn_icon:
+    LDX TNSPR
+    DEX
+    LDA IKOL,X                ; its planes: the kept bits', then the put bits'
+    CLC
+    ADC #<IKART
+    STA TNKP
+    LDA IKOH,X
+    ADC #>IKART
+    STA TNKP+1
+    LDA IKW,X                 ; (width * height between them: 128 at most)
+    STA TNT0
+    LDA IKH,X
+    STA TNT1
+    TAY
+    LDA #0
+    CLC
+tnic_m:
+    ADC TNT0
+    DEY
+    BNE tnic_m
+    ADC TNKP                  ; (no carry: the sum's 128 at most)
+    STA TNDP
+    LDA TNKP+1
+    ADC #0
+    STA TNDP+1
+    LDA TNIX                  ; its byte: (x - 88) >> 2, and the kind's own
+    SEC
+    SBC #88
+    LSR A
+    LSR A
+    CLC
+    ADC IKX,X
+    STA PTR
+    LDA TNIY                  ; its line from y 72: the row of 8's 48 bytes, the page
+    CLC
+    ADC IKY,X
+    SEC
+    SBC #72
+    PHA
+    LSR A
+    LSR A
+    LSR A
+    TAY
+    LDA PTR
+    CPY #0
+    BEQ tnic_p
+    CLC
+tnic_z:
+    ADC #48
+    DEY
+    BNE tnic_z
+tnic_p:
+    STA PTR
+    STA PTR2
+    PLA
+    AND #7
+    EOR #7
+    ORA #>TNBM
+    STA PTR+1
+    EOR #$A0                  ; ($60 to $C0)
+    STA PTR2+1
+    LDX TNT1
+tnic_r:                       ; a line
+    LDY TNT0
+    DEY
+tnic_b:
+    LDA (PTR),Y
+    AND (TNKP),Y
+    ORA (TNDP),Y
+    STA (PTR),Y
+    STA (PTR2),Y
+    DEY
+    BPL tnic_b
+    DEX
+    BEQ tnic_e
+    LDA TNKP
+    CLC
+    ADC TNT0
+    STA TNKP
+    BCC tnic_d
+    INC TNKP+1
+    CLC
+tnic_d:
+    LDA TNDP
+    ADC TNT0
+    STA TNDP
+    BCC tnic_n
+    INC TNDP+1
+tnic_n:
+    DEC PTR2+1                ; the line below: a page down
+    DEC PTR+1
+    LDA PTR+1
+    CMP #>TNBM
+    BCS tnic_r
+    LDA #$67                  ; (past the row of 8: the next one's top line)
+    STA PTR+1
+    LDA #$C7
+    STA PTR2+1
+    LDA PTR
+    CLC
+    ADC #48
+    STA PTR
+    STA PTR2
+    BCC tnic_r                ; (always: 240 bytes a page)
+tnic_e:
     RTS
 
 tn_frame:
@@ -147,6 +295,9 @@ tns_t:
     DEC TNA0
     BNE tns_a1
     JSR tn_al0
+    LDA TNSPR                 ; (its icon, if it made one)
+    BEQ tns_a1
+    JSR tn_icon
 tns_a1:
     LDA TNA1
     BEQ tns_b
@@ -668,23 +819,21 @@ TNS_SLASH:
     .byte $00,$0F,$00,$04,$FF
 TNS_HERO:
     .byte $2D,$39,$00,$28,$25,$32,$2F,$01,$FF
-TNDLLI:                       ; the DLL: 25 blank lines, 24 rows of 8, 26 blank
-    .byte $0F,$18,$80
+TNDLLI:                       ; the DLL: 25 blank lines, 24 rows of 8 (y 88's in two, at 91:
+    .byte $0F,$18,$80         ;   the loot's lines, the kills'), 26 blank
     .byte $08,$18,$80
     .byte $07,$18,$80
     .byte $07,$18,$80
-    .byte $07,$18,$90
+    .byte $07,$18,$90         ; y 48
     .byte $07,$18,$80
-    .byte $07,$18,$97
-    .byte $07,$18,$80
-    .byte $07,$18,$9E
-    .byte $07,$18,$80
-    .byte $07,$18,$A5
-    .byte $07,$18,$80
-    .byte $07,$18,$AC
-    .byte $07,$18,$80
-    .byte $07,$18,$80
-    .byte $07,$18,$80
+    .byte $07,$18,$97         ; y 64
+    .byte $07,$18,$9E         ; y 72
+    .byte $07,$18,$AA         ; y 80
+    .byte $02,$18,$BB         ; y 88
+    .byte $04,$18,$C7         ; y 91
+    .byte $07,$18,$D3         ; y 96
+    .byte $07,$18,$E4         ; y 104
+    .byte $07,$18,$F0         ; y 112
     .byte $07,$18,$80
     .byte $07,$18,$80
     .byte $07,$18,$80
@@ -694,14 +843,23 @@ TNDLLI:                       ; the DLL: 25 blank lines, 24 rows of 8, 26 blank
     .byte $07,$18,$80
     .byte $07,$18,$80
     .byte $07,$18,$80
-    .byte $07,$18,$B3
+    .byte $07,$18,$80
+    .byte $07,$18,$80
+    .byte $07,$18,$80
+    .byte $07,$18,$F7         ; y 216
     .byte $0F,$18,$80
     .byte $09,$18,$80
-TNDLLN     = 84
-TNLSI:                        ; the rows' lists: 31 glyphs from TNTX + 32 k (320A)
-    .byte $00,$60,$19,$21,16,0,0
-    .byte $20,$60,$19,$01,16,0,0
-    .byte $40,$60,$19,$01,16,0,0
-    .byte $60,$60,$19,$01,16,0,0
-    .byte $80,$60,$19,$01,16,0,0
-    .byte $A0,$60,$19,$01,64,0,0
+TNDLLN     = 87
+TNLSI:                        ; the rows' lists: glyphs from TNTX + 32 k (320A; 31, or the 12 of
+                              ;   the icons' rows), the icons' bitmap in two halves (320C)
+    .byte $00,$60,$19,$81,$10,$00,$00
+    .byte $20,$60,$19,$01,$10,$00,$00
+    .byte $00,$C0,$40,$88,$2C,$18,$C0,$40,$88,$5C,$00,$00
+    .byte $40,$60,$19,$14,$10,$30,$C0,$40,$88,$2C,$48,$C0,$40,$88,$5C,$00,$00
+    .byte $60,$C0,$45,$88,$2C,$78,$C0,$45,$88,$5C,$00,$00
+    .byte $60,$C0,$40,$08,$2C,$78,$C0,$40,$08,$5C,$00,$00
+    .byte $60,$60,$19,$14,$10,$90,$C0,$40,$08,$2C,$A8,$C0,$40,$08,$5C,$00,$00
+    .byte $C0,$C0,$40,$08,$2C,$D8,$C0,$40,$08,$5C,$00,$00
+    .byte $80,$60,$19,$01,$10,$00,$00
+    .byte $A0,$60,$19,$01,$40,$00,$00
+TNLSN      = 110
