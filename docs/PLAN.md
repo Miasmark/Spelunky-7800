@@ -200,7 +200,7 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 
 | Gap | Status | Bank: bytes (est.) | Art/sound | Test |
 |---|---|---|---|---|
-| shop-multi-keeper, the rest: sk_anger picks the nearest shopkeeper; bombs and the vandal anger all of them; 'angered' kept per shopkeeper (in EN0VXH) | partial | 3: about 125; 1: about 10 | - | the gunscan.txt starts; a bomb in the shop with SPL_CRIME=2 seed 17 |
+| shop-multi-keeper, the rest: sk_anger picks the nearest shopkeeper; bombs and the vandal anger all of them; 'angered' kept per shopkeeper (in EN0VXH) | **Done 2026-12-22** (G4-5) | 3: about 125; 1: about 10 | - | the gunscan.txt starts; a bomb in the shop with SPL_CRIME=2 seed 17 |
 | shop-throw-drop: his throw drops the player's held item at the player's new speed | **Done 2026-12-22** (G4-3) | 3: about 35 | - | a shopsteal variant holding a bag |
 | shop-wallhurt: a life lost on the first wall or floor after his throw; fallTimer > 16 clears it (oPlayer1:530) | **Done 2026-12-22** (G4-2) | fixed: about 15; 1: about 35 | SN_HURT exists | SPL_CRIME=2 seed 17 --start 640,416 '80:-' (life 4 -> 2 in the twin) |
 | shop-bullets-jars: bullets break jars and skulls, contents included | **Done 2026-12-20** (G2-3; dmsteal2's jar matches since 786c2f8) | 1: about 180 | SN_BREAK exists | dmsteal2: the jar at 504,122 breaks at step 59 in both |

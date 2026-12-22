@@ -73,7 +73,7 @@ DMCY       = $4F0F
     JMP sk_bcol                 ; 60: the bullets' collision events (bank 1's AREA_EXPL)
     JMP sk_bomb                 ; 63: a bomb near a shopkeeper (bank 1's bomb_step)
     JMP sk_pay                  ; 66: the pay key (bank 2's im_use: carry set, used up)
-    JMP sk_anger                ; 69: scrShopkeeperAnger (A: why, for the message later)
+    JMP sk_angers               ; 69: every shopkeeper's scrShopkeeperAnger (X: why)
     JMP sk_theft                ; 72: goods held out of the shop (bank 2: carry set, gone)
     JMP sk_goods                ; 75: goods for sale, their own step (bank 1's hv_step)
     JMP sk_sqrt                 ; 78: sqrt(dist^2) in 8.8 (bank 3's FOLLOW)
@@ -749,6 +749,7 @@ dm_sanger:
     BEQ dsa_r
     TXA
     PHA
+    TAY
     LDX #4
     JSR sk_anger                ; (bank 3's own, O9)
     PLA

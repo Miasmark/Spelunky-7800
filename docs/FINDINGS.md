@@ -3033,3 +3033,15 @@ what differs is listed below.
   en_near first.
 - **A dead end:** the injected body at step 1, or with its status not yet 99, doesn't stay in the
   twin's hand (oEnemy lets go of anything under status 98). Inject at step 2, status 99.
+
+## G4-5: each shopkeeper's anger (2026-12-22)
+
+- **`angered` is set by his own ATTACK step, not by the call**, so a shopkeeper who isn't stepping (out
+  of view) and is called every step adds + 3 crime every step while a bomb lies in the shop: seed 71
+  L2, thiefLevel 128 at step 42 in the original. The cart does the same up to 127; past it the
+  sum ran into the murderer's bit. Only "over 0" and the count down by 1 a level are ever read.
+- **Which one attacks matches step by step** in six crime levels with both near (seeds 69, 71, 78, 101,
+  120; build/harness/twoshop.py finds them), the crime too. They need the bomb thrown on the first
+  step ("1:da"): the shopkeeper shoots the player before a later one.
+- **A simplification:** two shopkeepers both over 160 pixels away from the caller on either axis: the
+  first is angered, not the nearest.

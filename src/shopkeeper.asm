@@ -43,6 +43,8 @@ BFR        = $4E26
 BFB        = $4E27
 BFT        = $4E28
 SKTURN     = EN0F
+SKANGK     = EN0VXH           ; he is angered (the start table, free after en_init; SKANG:
+                              ;   any of them)
                               ; (SKCRIME $213F: src/game.asm)
 SKT0       = $4F0C            ; (temporaries: the giant spider's, the damsel's, never at once)
 SKT1       = $4F0D
@@ -74,6 +76,7 @@ sk_init:
     STA EAL0,X
     STA EAL1,X
     STA SKTURN,X
+    STA SKANGK,X
     STA ESPR,X
     INC NCAVE                   ; (the animation pass runs for him)
     STX SKT3                    ; his shop's room: where he starts (scrGetRoomX,
@@ -434,8 +437,12 @@ skwt_r:
 ; at a wall ahead, or at a gap ahead with the player not below; in the air with the
 ; player below: xVel +-1.5; the player dead: walking ----
 sk_attack:
-    LDA SKANG                   ; the first time: every item's cost 0 (the shop's bags
-    BNE ska_a                   ;   made slots: picked up by touch)
+    LDX EK
+    LDA SKANGK,X                ; the first time (each): angered; every item's cost 0 (the
+    BNE ska_a                   ;   shop's bags made slots: picked up by touch)
+    INC SKANGK,X
+    LDA SKANG                   ;   (once a level)
+    BNE ska_a
     INC SKANG
     LDA #SH_IMFREE
     JSR th_call
@@ -2461,7 +2468,9 @@ skg_1:
     INY
     JMP skg_l
 skg_k:
-    LDA EHP,Y                   ; hp > 0, ATTACK, no gun
+    LDA EACT,Y                  ; awake, hp > 0, ATTACK, no gun
+    BEQ skg_no
+    LDA EHP,Y
     BEQ skg_no
     BMI skg_no
     LDA ESTAT,Y
@@ -2519,31 +2528,23 @@ SKROOM     = EN0RL            ; his shop's room (column + row * 4; the start tab
                               ;   after en_init)
 
 ; ---- oBomb's step's end (bank 1's bomb_step, slot EK the bomb, its x, y in EXC, EYC):
-; armed (every bomb slot is), in the shop's room, distance_to_object(oShopkeeper) < 96:
-; scrShopkeeperAnger(2): not dead, not angered: ATTACK, thiefLevel + 2 (+ 3 if a thief
-; already) ----
+; armed (every bomb slot is), in the shop's room, distance_to_object(oShopkeeper) (the
+; nearest) < 96: every awake one's scrShopkeeperAnger(2) ----
 sk_bomb:
-    LDY #0
-skb2_l:
-    CPY NEN
-    BCC skb2_1
-    RTS
-skb2_1:
-    LDA ETYP,Y
-    CMP #ET_SHOP
-    BEQ skb2_k
-    INY
-    JMP skb2_l
-skb2_q:
+    JSR sk_shoproom
+    BCS skb2_sr
+skb2_x:
     LDX EK
     RTS
-skb2_k:
-    LDA ECFL,Y                  ; not dead, not angered
-    AND #SKF_DEAD
-    ORA SKANG
-    BNE skb2_q
-    STY SKT3
-    LDA EXCL                    ; the bomb's room: its x, y (the slot keeps x - 4, y - 4)
+skb2_sr:
+    LDA EYCL                    ; the bomb's room: its x, y (the slot keeps x - 4, y - 4)
+    CLC
+    ADC #4
+    STA MT2
+    LDA EYCH
+    ADC #0
+    STA MT3
+    LDA EXCL
     CLC
     ADC #4
     PHA
@@ -2551,23 +2552,9 @@ skb2_k:
     ADC #0
     TAY
     PLA
-    JSR sk_cellx
-    STA MT2
-    LDA EYCL
-    CLC
-    ADC #4
-    PHA
-    LDA EYCH
-    ADC #0
-    TAY
-    PLA
-    JSR sk_celly
-    ASL A
-    ASL A
-    ORA MT2
-    LDY SKT3
-    CMP SKROOM,Y
-    BNE skb2_q
+    JSR sk_roomof
+    CMP SKT2
+    BNE skb2_x
     LDA EXCL                    ; the bomb's box (sBombArmed: x + 1 .. x + 7, inclusive)
     CLC                         ;   as sk_dist's other box
     ADC #1
@@ -2596,8 +2583,8 @@ skb2_k:
     LDA EYCH
     ADC #0
     STA CPBH
-    LDA EK                      ; sk_dist from him: his slot as EK, his x, y in EXC, EYC
-    PHA
+    LDA EK                      ; sk_dist from each: his slot as EK, his x, y in EXC, EYC
+    PHA                         ;   (kept here)
     LDA EXCL
     PHA
     LDA EXCH
@@ -2606,7 +2593,15 @@ skb2_k:
     PHA
     LDA EYCH
     PHA
-    LDY SKT3
+    LDY #0
+skb2_l:
+    CPY NEN
+    BCS skb2_e                  ; (none near: carry set)
+    LDA ETYP,Y
+    CMP #ET_SHOP
+    BNE skb2_n
+    LDA EACT,Y
+    BEQ skb2_n
     STY EK
     LDA EXL,Y
     STA EXCL
@@ -2617,8 +2612,15 @@ skb2_k:
     LDA EYH,Y
     STA EYCH
     JSR sk_dist2
-    LDX EK                      ; (his slot: X from here; sk_dist2 used SKT0 .. SKT3)
-    PLA
+    LDA SKDH                    ; dist < 96: dist^2 < $2400
+    CMP #$24
+    BCC skb2_e
+    LDY EK
+skb2_n:
+    INY
+    BNE skb2_l
+skb2_e:
+    PLA                         ; (the carry kept)
     STA EYCH
     PLA
     STA EYCL
@@ -2628,26 +2630,9 @@ skb2_k:
     STA EXCL
     PLA
     STA EK
-    LDA SKDH                    ; dist < 96: dist^2 < $2400
-    CMP #$24
     BCS skb2_r
-    LDA #SK_ATTACK              ; angered
-    STA ESTAT,X
-    LDA SKCRIME
-    AND #$7F
-    CLC
-    ADC #2
-    CMP #3
-    BCC skb2_t
-    ADC #0                      ; (a thief already: + 3; carry set here)
-skb2_t:
-    STA MT2
-    LDA SKCRIME
-    AND #$80
-    ORA MT2
-    STA SKCRIME
     LDX #2                      ; TERRORIST! (a murderer: his crimes)
-    JSR msg_anger               ; (bank 3's own, O9)
+    JMP sk_angers
 skb2_r:
     LDX EK
     RTS
@@ -3138,24 +3123,103 @@ SKGY       = $4F12            ;   use while sk_got runs)
 SK_ATTACK  = 2
 SKF_DEAD   = 2
 
-; ---- scrShopkeeperAnger (A: why: 0 a thief, 1 a vandal, 2 a terrorist; the message is
-; later): the shopkeeper (the first: one a level so far) not dead and not angered:
-; ATTACK, thiefLevel + 2 (+ 3 a thief already) ----
+; ---- scrShopkeeperAnger (X: why, 0 a thief, 1 a vandal, 2 a terrorist, 4 only I): the
+; awake shopkeeper nearest to slot Y (the caller; their squares, each side under 160; else
+; the first), if not dead and not angered: ATTACK, thiefLevel + 2 (+ 3 a thief already) ----
 sk_anger:
-    STX SKWHY                   ; (X: why)
-    LDY #0
+    STX SKWHY
+    STY MT2
+    LDA #$FF
+    STA SKDH                    ; (the nearest so far: SKDL, SKDH, its slot MT3)
+    STA SKDL
+    STA MT3
+    LDX #0
 skan_l:
-    CPY NEN
-    BCS skan_r
-    LDA ETYP,Y
+    CPX NEN
+    BCS skan_e
+    LDA ETYP,X
     CMP #ET_SHOP
-    BEQ skan_k
-    INY
-    JMP skan_l
+    BNE skan_n
+    LDA EACT,X
+    BEQ skan_n
+    LDY MT2
+    LDA EXL,Y
+    SEC
+    SBC EXL,X
+    STA MT0
+    LDA EXH,Y
+    SBC EXH,X
+    JSR skan_abs
+    BCS skan_f
+    STA MT1
+    LDA EYL,Y
+    SEC
+    SBC EYL,X
+    STA MT0
+    LDA EYH,Y
+    SBC EYH,X
+    JSR skan_abs
+    BCS skan_f
+    TAY
+    LDA SQL,Y
+    STA MT0
+    LDA SQH,Y
+    LDY MT1
+    PHA
+    LDA MT0
+    CLC
+    ADC SQL,Y
+    STA MT0
+    PLA
+    ADC SQH,Y
+    STA MT1
+    LDA MT0
+    CMP SKDL
+    LDA MT1
+    SBC SKDH
+    BCS skan_n
+    LDA MT0
+    STA SKDL
+    LDA MT1
+    STA SKDH
+    BCC skan_k
+skan_f:                         ; (far: the first, till one is near)
+    LDA MT3
+    BPL skan_n
 skan_k:
+    STX MT3
+skan_n:
+    INX
+    BNE skan_l
+skan_e:
+    LDY MT3
+    BPL sk_anger1
+skan_r:
+    RTS
+skan_abs:                       ; |A, MT0|: A, carry set if 160 or more
+    BPL skan_a
+    LDA MT0
+    EOR #$FF
+    CLC
+    ADC #1
+    BCS skan_a2                 ; (-256: far)
+    PHA
+    CMP #160
+    PLA
+    RTS
+skan_a:
+    BNE skan_a2
+    LDA MT0
+    CMP #160
+    RTS
+skan_a2:
+    SEC
+    RTS
+
+sk_anger1:                      ; slot Y: not dead, not angered
     LDA ECFL,Y
     AND #SKF_DEAD
-    ORA SKANG
+    ORA SKANGK,Y
     BNE skan_r
     LDA #SK_ATTACK
     STA ESTAT,Y
@@ -3166,20 +3230,39 @@ skan_k:
     CMP #3
     BCC skan_t
     ADC #0                      ; (a thief already: + 3; carry set here)
+    BPL skan_t                  ; (127 at most: bit 7 is the murderer's; the original's
+    LDA #127                    ;   runs on, + 3 a step for one out of view)
 skan_t:
     STA MT2
     LDA SKCRIME
     AND #$80
-    STA MT3
     ORA MT2
     STA SKCRIME
-    LDX SKWHY                   ; (a murderer as he was: his crimes)
-    LDA MT3
-    BEQ skan_m
-    LDX #3
-skan_m:
-    JSR msg_anger2
-skan_r:
+    LDX SKWHY                   ; (a murderer: his crimes)
+    JMP msg_anger
+
+; ---- with oShopkeeper: scrShopkeeperAnger (entry 69, X: why): each awake one's. X: EK ----
+sk_angers:
+    STX SKWHY
+    LDY #0
+skas_l:
+    CPY NEN
+    BCS skas_r
+    LDA ETYP,Y
+    CMP #ET_SHOP
+    BNE skas_n
+    LDA EACT,Y
+    BEQ skas_n
+    TYA
+    PHA
+    JSR sk_anger1
+    PLA
+    TAY
+skas_n:
+    INY
+    BNE skas_l
+skas_r:
+    LDX EK
     RTS
 
 ; ---- the shop's room: SKT2 (the first shopkeeper's), carry set if there is one ----
@@ -3190,11 +3273,13 @@ sksr_l:
     BCS sksr_n
     LDA ETYP,Y
     CMP #ET_SHOP
-    BEQ sksr_k
+    BNE sksr_i
+    LDA SKROOM,Y                ; (the exit's: none)
+    BPL sksr_k
+sksr_i:
     INY
-    JMP sksr_l
+    BNE sksr_l
 sksr_k:
-    LDA SKROOM,Y
     STA SKT2
     SEC
     RTS
@@ -3234,7 +3319,10 @@ sk_theft:
     CMP SKT2
     BEQ skth_n
     LDX HOLD                    ; scrStealItem, then the anger (its message last)
-    LDA ETYP-1,X
+    DEX
+    TXA
+    PHA
+    LDA ETYP,X
     CMP #ET_DAMSEL
     BNE skth_g
     JSR kz_love                 ; (her: YOU MUST BE IN LOVE!)
@@ -3242,6 +3330,8 @@ sk_theft:
 skth_g:
     JSR sk_stealit
 skth_a:
+    PLA                         ; (the held thing's slot: the caller's place; carry kept)
+    TAY
     PHP
     LDX #0                      ; (COME BACK HERE, THIEF!)
     JSR sk_anger
@@ -3287,6 +3377,7 @@ sk_goods:
     CMP SKT2
     BEQ skgo_r
     LDX #0                      ; (stolen: COME BACK HERE, THIEF!)
+    LDY EK
     JSR sk_anger
 skgo_f:
     LDX EK
@@ -3390,6 +3481,7 @@ dc_anger:
     CMP SKT2
     BEQ dcan_r
     LDX #0                      ; (COME BACK HERE, THIEF!)
+    LDY EK
     JSR sk_anger
 dcan_r:
     LDX EK
@@ -3421,6 +3513,7 @@ dc_roll:
     AND #DCF_ROLLED
     BEQ dcr_ok
     LDX #0                      ; (a thief)
+    LDY EK
     JSR sk_anger
     LDX EK
 dcr_ok:
@@ -4322,6 +4415,7 @@ kzs_s:
     BNE kzs_r
 kzs_a:
     LDX #4
+    LDY EK
     JSR sk_anger
 kzs_r:
     LDX EK

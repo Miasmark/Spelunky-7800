@@ -2657,7 +2657,13 @@ The step plan: build/team/g4/plan.md. Patches: build/harness/patch_g4_*.py.
   count, once, as in GM8; the cart took it down to 0. A one-frame sprite (standing) leaves the
   count over it, so the throw may start part way in.
 - **His bullets stop at a push block** (`skc_sol` calls en_near first).
-- **Tests** (fullreg.sh): g4a_wall, g4a_wall2, g4b_rock, g4b_gun, g4b_idol, g4b_dam, and with a
+- **G4-5, each shopkeeper angered on his own** (`SKANGK` = EN0VXH + slot; SKANG stays "any of
+  them", for the goods). `sk_anger` (src/shopkeeper.asm) angers the awake one nearest to the
+  caller's slot (Y); `sk_angers`, every awake one: a bomb in the shop (`sk_bomb`: any awake one
+  within 96) and a broken shop wall. An angered or dead one adds no crime. The shop's room comes
+  from a shopkeeper that has one (`sk_shoproom` skips the exit's). thiefLevel stops at 127: bit
+  7 of SKCRIME is the murderer's.
+- **Tests** (fullreg.sh): g4d_* (a bomb in the shop, two shopkeepers on the level); g4a_wall, g4a_wall2, g4b_rock, g4b_gun, g4b_idol, g4b_dam, and with a
   caveman's body in hand (sactwin.py, saccart.lua: SAC_OBJ, SAC_ET, SAC_HOLD) g4c_b4, b5, b6.
 
 ## G3: the Mines, priority 1 (started 2026-12-20)

@@ -385,7 +385,7 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
     if mem:read_u8(0x4B00 + k) == 9 then
       jl[#jl + 1] = string.format("%d.%d,%d,%d,%d", mem:read_u8(0x4D80 + k),
         mem:read_u8(0x4D00 + k) % (SKNF[mem:read_u8(0x4D80 + k)] or 1),
-        mem:read_u8(0x4C60 + k), mem:read_u8(0x4F20 + k) >> 7, mem:read_u8(0x7F80) > 0 and 1 or 0)
+        mem:read_u8(0x4C60 + k), mem:read_u8(0x4F20 + k) >> 7, mem:read_u8(0x51A7 + k) > 0 and 1 or 0)
     end
   end
   pf = pf .. " j" .. table.concat(jl, ";")
