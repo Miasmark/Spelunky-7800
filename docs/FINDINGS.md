@@ -2380,7 +2380,8 @@ GAME.md "G2" has the steps. What was learned on the way:
   cell changes.
 - **The nearest palette isn't the best look:** by colour distance the flare goes peach. Red and
   white is nearer the original's picture, but at 4 by 8 pixels against the brown it reads as
-  rust; orange and cream reads as a light (build/shots/dark/flarepal2.png).
+  rust; orange and cream reads as a light (build/shots/dark/flarepal2.png). The user chose red
+  and white (2026-12-22), so that is the build's; the other two stay as SPL_FLPAL=7 and 6.
 - **A new kind in the log makes every step differ:** logicdiff.py leaves the flares (letters q,
   f) out, since older trees log none.
 

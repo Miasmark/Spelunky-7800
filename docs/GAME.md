@@ -2615,8 +2615,8 @@ Three entries, called through the fixed bank's `dk_call`:
   has switched off, far away, gives none.
 - **At rest, an item costs almost nothing:** `en_step` tests an item slot's rest (ESTAT bit 6
   and hv_step's own conditions) before loading it, for every item type, lit levels too.
-- **The picture:** two frames alternating, in the palette with the orange and cream
-  (tools/area.py; SPL_FLPAL=5 builds them red and white, 6 peach).
+- **The picture:** two frames alternating, red and white like the original's (the user's
+  choice, 2026-12-22; tools/area.py; SPL_FLPAL=7 builds them orange and cream, 6 peach).
 - **Tests:** build/harness/flarerun.sh (11 scenes), flaretime.sh and flyprof.sh (the time);
   seven scenes in fullreg.sh (`w22_*`).
 

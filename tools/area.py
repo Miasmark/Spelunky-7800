@@ -600,8 +600,8 @@ class Sprites:
             px = self.frames[key]
             errs = [quantize(px, NTSC[self.pals[p]], bg_rgb)[1] for p in range(6)]
             kind_pal[key] = 2 + int(np.argmin(errs))
-            if key[0] == "sFlare":              # (orange and cream: the nearest is peach; 5: red, white)
-                kind_pal[key] = int(os.environ.get("SPL_FLPAL", 7))
+            if key[0] == "sFlare":              # (red and white, chosen; 7: orange, cream; 6: peach)
+                kind_pal[key] = int(os.environ.get("SPL_FLPAL", 5))
         for key, px in self.frames.items():
             if key in self.kz_keys or key in self.dc_keys:
                 continue
