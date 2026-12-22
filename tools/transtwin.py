@@ -8,7 +8,7 @@ as its text lines.
 
 One line a step:
   k d<drawLoot> c<the 20 counters> m<moneyCount> h<hurryup> p<oPDummy's x or -> g<1 once
-  room_goto is called> t<the text: x,y,colour,string;...>
+  room_goto is called> a<oPDummy/oDamselKiss/oHeart: sprite.frame.x.y or -> t<the text: x,y,colour,string;...>
 The counters in tools/playertwin.py's COUNTERS order (the cart's CNT).
 """
 import argparse
@@ -133,9 +133,17 @@ def main():
         dummy = next((o for o in R.inst.values()
                       if o._alive and R.objs[o.object_index]["name"] == "oPDummy"), None)
         px = f"{dummy.x:g}" if dummy is not None else "-"
+        def look(name):                        # (its sprite, its frame, x, y)
+            o = next((o for o in R.inst.values()
+                      if o._alive and R.objs[o.object_index]["name"] == name), None)
+            if o is None or o.sprite_index < 0:
+                return "-"
+            return f"{R.spr[o.sprite_index]['name']}.{int(o.image_index)}.{o.x:g}.{o.y:g}"
+
+        acts = "/".join(look(n) for n in ("oPDummy", "oDamselKiss", "oHeart"))
         lines.append(f"{k} d{trans.drawLoot:g} c" + ",".join(f"{getattr(G, n, 0):g}" for n in COUNTERS)
                      + f" m{trans.moneyCount:g} h{1 if trans.hurryup else 0} p{px}"
-                     + f" g{1 if went else 0} t" + ";".join(text))
+                     + f" g{1 if went else 0} a{acts} t" + ";".join(text))
         if went:
             break
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)

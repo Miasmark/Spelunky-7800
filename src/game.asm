@@ -238,6 +238,9 @@ SH_SNDFILL = $30               ;   sound: the rings filled to seven frames (src/
 SH_SNDSTART = $33              ;   sound: a level's start, the song from the top
 SH_IMGONE  = $36               ;   an item's slot gone (slot X; the damsel's bank)
 SH_IMFREE  = $39               ;   the shop's bags free (a shopkeeper angered; bank 3)
+SH_SNDFRAME = $42              ;   sound: a frame played, no DLI (the title, the transition)
+SH_MUSTOP  = $45               ;   sound: the music off
+TNDS       = $2175             ; the transition room's next DLI (0-4)
 SH_PRIZE   = $3F               ;   the dice house's prize won (a seven; bank 3's dc_result)
 SH_IMMAKE  = $3C               ;   an item of kind IMQK at IMQXL..IMQYH (its slot: X, carry
                               ;   set if none free; bank 3's shotgun)
@@ -2123,8 +2126,34 @@ nmi:
     CLD                       ; (D isn't cleared by an interrupt: SED blocks run with DLIs on)
     PHA
     LDA DLIV
-    BPL nmi_n41               ; $80: the message's way back (not a CHARBASE: the bottom
-    JMP nmi_rs                ;   zone's $50-FINE reaches $41, which hung the game)
+    BPL nmi_n41               ; $A0: the message's way back (not a CHARBASE: the bottom
+    ASL A                     ;   zone's $50-FINE reaches $41, which hung the game); A $40
+    BMI nmi_tnj               ; $C0: the transition room's
+nmi_rs:                         ; the playfield's first zone: CHARBASE now (its first line's
+    STA CHBASE                  ;   fetch; A is $40); CTRL and the palettes after two WSYNCs
+                                ;   (its first line's start)
+    LDA DLIS
+    STA DLIV
+    TXA
+    PHA
+    TYA
+    PHA
+    LDX #SPP6C2
+    LDY #SPP7C2
+    LDA #CTRLON
+    STA $24
+    STA $24
+    STA CTRL
+    STX $3A
+    STY $3E
+    PLA
+    TAY
+    PLA
+    TAX
+    PLA
+    RTI
+nmi_tnj:
+    JMP nmi_tn
 nmi_n41:
     STA CHBASE
     CMP #$40
@@ -2141,7 +2170,7 @@ nmi_hud:
     STA $3A
     LDA #MSGYE
     STA $3E
-    LDA #$80
+    LDA #$A0
     BNE nmi_h1
 nmi_h0:
     LDA DLIS
@@ -2205,25 +2234,84 @@ nmi_bot:
     STA DLIV
     PLA
     RTI
-nmi_rs:                         ; the playfield's first zone: CHARBASE now (its first line's
-    LDA #$40                    ;   fetch); CTRL and the palettes after two WSYNCs (its
-    STA CHBASE                  ;   first line's start)
-    LDA DLIS
-    STA DLIV
-    TXA
+nmi_tn:                         ; the transition room's (src/transition.asm; G3-9d): its five
+    TXA                         ;   DLIs down the screen, each changing palettes' colour 2
     PHA
-    TYA
-    PHA
-    LDX #SPP6C2
-    LDY #SPP7C2
-    LDA #CTRLON
+    LDX TNDS
+    INC TNDS
+    DEX
+    BMI ntn_0
+    BEQ ntn_1
+    DEX
+    BEQ ntn_2
+    DEX
+    BEQ ntn_3
+    LDA #0                      ; 4, below the picture: the loot's colours again
+    STA TNDS
+    STA $24                     ;   (line 224: 223's bricks are still going out)
+    LDA #TNC_G
+    STA $32
+    LDA #TNC_E
+    STA $36
+    LDA #TNC_S
+    STA $3A
+    LDA #TNC_R
+    STA $3E
+    BNE ntn_x
+ntn_0:                          ; 0, y 75 (it comes on line 73): the kills' colours for the
+    LDX #14                     ;   browns by line 90, white and the browns for the loot's
+ntn_w:                          ;   from line 91 (the bricks there are drawn with those; none
+    STA $24                     ;   on lines 90 and 91). Each store in a line's blank, two a
+    DEX                         ;   line before its DMA: one in the picture repeats a pixel
+    BNE ntn_w                   ;   there. The bricks of lines 84-97 have only the second
+    LDA #TNC_T                  ;   brown, so the others change early (88) and late (92)
+    LDX #TNC_P
+    STA $24
+    STA $26                     ; line 88
+    STX $2E
+    LDA #TNC_L
     STA $24
     STA $24
-    STA CTRL
+    STA $2A                     ; line 90
+    LDA #TNC_W
+    LDX #TNC_B2
+    STA $24
+    STA $32                     ; line 91
     STX $3A
-    STY $3E
-    PLA
-    TAY
+    LDA #TNC_B1
+    LDX #TNC_B3
+    STA $24
+    STA $36                     ; line 92
+    STX $3E
+    BNE ntn_x
+ntn_1:                          ; 1, y 112: the browns again (line 111 has no icon), then,
+    LDA #TNC_B1                 ;   the bricks there done with them, the people's
+    STA $26
+    LDA #TNC_B2
+    STA $2A
+    LDA #TNC_B3
+    STA $2E
+    LDA #TNC_FT                 ;   (in the blanks of 113 and 114: MONEY's row is there)
+    LDX #TNC_FK
+    STA $24
+    STA $24
+    STA $32
+    STX $36
+    LDA #TNC_FR
+    LDX #TNC_FY
+    STA $24
+    STA $3A
+    STX $3E
+    BNE ntn_x
+ntn_2:                          ; 2, y 136: the back wall's grey (from y 144)
+    LDA #TNC_GR
+    BNE ntn_p
+ntn_3:                          ; 3, y 208: white (MY HERO!)
+    LDA #TNC_W
+ntn_p:
+    STA $24                     ; (in the next line's blank)
+    STA $22
+ntn_x:
     PLA
     TAX
     PLA

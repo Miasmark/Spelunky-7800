@@ -36,7 +36,7 @@ end
 -- the transition room (G3-9b, src/transition.asm): a line each room step, at TNSTP's
 -- write ($216E: its step's end), to trans.log beside the log: k s<the script's step it
 -- read: time() - 1, as the player's lines>
--- d<drawLoot> c<the 21 counters> m<moneyCount> h<hurryup> g<the next level> t<its rows:
+-- d<drawLoot> c<the 21 counters> m<moneyCount> h<hurryup> g<the next level> a<the people> t<its rows:
 -- x,y,colour,text; the row's text from TNTX $1900 + 32 r, 31 glyphs>
 local tout = nil
 TTAP = mem:install_write_tap(0x216E, 0x216E, "tstep", function(a, d)
@@ -59,8 +59,16 @@ TTAP = mem:install_write_tap(0x216E, 0x216E, "tstep", function(a, d)
       rows[#rows + 1] = string.format("%d,%d,%s,%s", rx[r + 1], ry[r + 1], r == 0 and "Y" or "W", txt)
     end
   end
-  tout:write(string.format("%d s%d d%d c%s m%d h%d g%d t%s\n", d - 1, time() - 1, dl,
+  -- (the people, G3-9d: oPDummy, oDamselKiss, oHeart, as tools/transtwin.py names them)
+  local f, hx, kt, ht = mem:read_u8(0x2177), mem:read_u8(0x2176), mem:read_u8(0x217B), mem:read_u8(0x217D)
+  local him = f < 6 and "sRunLeft." .. f or f == 6 and "sStandLeft.0" or "sPExit." .. (f - 7)
+  him = mem:read_u8(0x2179) == 16 and "-" or string.format("%s.%d.184", him, 2 * hx + 8)
+  local her = mem:read_u8(0x217A) == 0 and "-"
+    or (kt > 0 and "sDamselKissL." .. ((kt + 1) >> 1) or "sDamselLeft.0") .. ".184.184"
+  local heart = ht == 0 and "-" or string.format("sSmoochHeart.%d.176.%d", ht & 1, 177 - ht)
+  tout:write(string.format("%d s%d d%d c%s m%d h%d g%d a%s t%s\n", d - 1, time() - 1, dl,
     table.concat(cl, ","), bcd(0x2169), mem:read_u8(0x2168), mem:read_u8(0x216D),
+    him .. "/" .. her .. "/" .. heart,
     table.concat(rows, ";")))
   tout:flush()
   if mem:read_u8(0x216D) ~= 0 then M:exit() end   -- (the next level: the run ends here)

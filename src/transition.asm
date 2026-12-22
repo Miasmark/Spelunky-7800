@@ -2,10 +2,17 @@
 ; The transition room (G3-9b; bank 0, after src/ghost.asm): oTransition, between levels.
 ; Entered from the level's end (lv_after: the exit's animation over, the next level's
 ; number in GLV); the next level starts when it returns. Its own screen, like the title's:
-; no DLIs, 320A text in the font at $D000 (24 rows of 8 lines in the safe area; the
+; 320A text in the font at $D000 (24 rows of 8 lines in the safe area; the
 ; original's y = 32 + 8 * row). The original's room (320 x 240): its y 32-224 is the 192
-; lines shown. Not yet (build/team/g3/w4plan.md): the room's bricks, the walking player, the
-; damsel's kiss (4).
+; lines shown.
+;
+; The room (G3-9d): 320C columns in MARIA's pages $B0 and $F0 (tools/roomart.py, which also
+; makes the lists TNLSI and the DLL TNDLLI). Five DLIs (nmi_tn, src/game.asm) change the
+; palettes down the screen. oPDummy walks from x 40, 2 a step; met by the damsel
+; (oDamselKiss, if one was saved) it stands 30 steps at x 170: her kiss, a frame every two
+; steps, the heart and sndKiss at its 14th step, "MY HERO!" after its 18th; at x 280 its
+; exit, sPExit's frames 1-15 and sndSteps. The heart rises a line a step for 30 steps: drawn
+; into MARIA's $5000 (zero otherwise), 16 lines by 4 bytes, a column block a zone.
 ;
 ; The icons (G3-9c): drawn once each into a bitmap, 320C, 48 bytes by 40 lines (x 88-279,
 ; y 72-111), kept in the CPU's RAM (TNBM: free between levels) to be read and in MARIA's
@@ -24,8 +31,8 @@
 ; start): with drawLoot 2 and moneyCount at xmoney the next level, else it hurries.
 ; ==========================================================================
 TNDLL      = $1800            ; the room's DLL, an empty list, the rows' lists (the game's
-TNBLANK    = $1880            ;   list RAM: free between levels; sh_clear clears it after)
-TNLS       = $1890            ; (10 lists: text 7 bytes, icons 12, both 17)
+TNBLANK    = $1880            ;   list RAM: free between levels; sh_clear clears it after;
+TNLS       = $1A00            ;   the lists, two pages)
 TNTX       = $1900            ; the rows' glyph codes: 6 rows of 32 (31 shown)
 TNROWS     = 6
 TNBM       = $6000            ; the icons' bitmap, the CPU's copy (the level grid's place)
@@ -47,6 +54,14 @@ TNM2       = $216B
 TNPRV      = $216C            ; the buttons at the step before (bit 7)
 TNGO       = $216D            ; the next level now
 TNSTP      = $216E            ; the room's steps (the harness's tap: written at each end)
+TNPX       = $2176            ; oPDummy's left edge / 2 ((x - 8) / 2)
+TNPF       = $2177            ; ... its frame: 0-5 running, 6 standing, 7 + sPExit's
+TNPT       = $2178            ; ... its steps still to stand (0: walking)
+TNPG       = $2179            ; ... leaving: sPExit's frame (0 not yet; 16: gone)
+TNDM       = $217A            ; the damsel is there
+TNKT       = $217B            ; her kiss's step (1-18; 0: none)
+TNKD       = $217C            ; kissed ("MY HERO!")
+TNHT       = $217D            ; the heart's step (1-30; 0: none)
 TNSPR      = $216F            ; the newest icon's kind (a counter's number + 1; 0 none)
 TNIX       = $2170            ; ... its x (low; x - 96 fits a byte), y
 TNIY       = $2171
@@ -64,12 +79,14 @@ tnr_d:
     STA TNDLL,X
     DEX
     BPL tnr_d
-    LDX #TNLSN-1
+    LDX #0
 tnr_l:
     LDA TNLSI,X
     STA TNLS,X
-    DEX
-    BPL tnr_l
+    LDA TNLSI+256,X
+    STA TNLS+256,X
+    INX
+    BNE tnr_l
     LDA #0
     STA TNBLANK
     STA TNBLANK+1
@@ -79,8 +96,8 @@ tnr_t:
     DEX
     CPX #$FF
     BNE tnr_t
-    STA BACKGRND              ; black; the kills' colours in palettes 0-3 (0 white: the
-    LDY #7                    ;   text's), the loot's in 4-7 (4 gold: the title's); every
+    STA BACKGRND              ; black; white and the bricks' browns in palettes 0-3,
+    LDY #7                    ;   the loot's in 4-7 (4 gold: the title's); every
 tnr_p:                        ;   colour of a palette alike
     TYA
     ASL A
@@ -118,6 +135,21 @@ tnr_p:                        ;   colour of a palette alike
     STA TNGO
     STA TNSTP
     STA TNSPR
+    STA TNPF
+    STA TNPT
+    STA TNPG
+    STA TNKT
+    STA TNKD
+    STA TNHT
+    STA TNDS
+    LDA #16
+    STA TNPX
+    LDA CNT+KC_XDAMSELS       ; (oTransition's create: she is there if one was saved)
+    STA TNDM
+    LDA #$C0                  ; (the DLIs' own way: nmi)
+    STA DLIV
+    LDA #SH_MUSTOP
+    JSR th_call
     LDA #83
     STA TNPY
     LDA INPT0                 ; (a button held from the level: not pressed)
@@ -282,7 +314,8 @@ tn_frame:
 tnf_v:
     BIT MSTAT
     BPL tnf_v
-    RTS
+    LDA #SH_SNDFRAME          ; the sound's frame
+    JMP th_call
 
 ; ---- a step: the alarms (0, then 1), the step event, the draw ----
 tn_step:
@@ -373,6 +406,7 @@ tns_all:
     LDA XMON2
     STA TNM2
 tns_d:
+    JSR tn_act
     JSR tn_draw
     LDX TNSTP                 ; (one write: a write tap sees INC's first, unchanged)
     INX
@@ -533,14 +567,9 @@ tna0_r:
     RTS
 
 ; ---- the draw: the rows' text (oTransition's draw event) ----
+; (each row written over itself and only its rest blanked, never cleared first: a step's
+; draw may run into the picture, the heart's do, and cleared rows would flicker)
 tn_draw:
-    LDA #0                    ; the rows blank
-    LDX #191
-tnd_c:
-    STA TNTX,X
-    DEX
-    CPX #$FF
-    BNE tnd_c
     LDY #0                    ; row 0 (y 48, yellow): LEVEL n COMPLETED!
     LDA #<TNS_LEVEL
     LDX #>TNS_LEVEL
@@ -552,6 +581,7 @@ tnd_c:
     LDA #<TNS_COMP
     LDX #>TNS_COMP
     JSR tn_puts
+    JSR tn_rest
     LDY #32                   ; row 1 (y 64): TIME  = m:ss / m2:ss2 (drawLoot over -2)
     LDA #<TNS_TIME
     LDX #>TNS_TIME
@@ -564,16 +594,16 @@ tnd_c:
     STX TNT0
     LDX LSTEPH
     JSR tn_mss
-    LDA #<TNS_SLASH           ; (" / $": the dollar dropped)
-    LDX #>TNS_SLASH
+    LDA #<TNS_SL2             ; (" / ")
+    LDX #>TNS_SL2
     JSR tn_puts
-    DEY
     LDA GTM
     LDX GTL
     STX TNT0
     LDX GTH
     JSR tn_mss
 tnd_l:
+    JSR tn_rest
     LDY #64                   ; row 2 (y 80): LOOT  = (NONE: drawLoot 1 or 2, no loot)
     LDA #<TNS_LOOT
     LDX #>TNS_LOOT
@@ -587,6 +617,7 @@ tnd_l:
     LDX #>TNS_NONE
     JSR tn_puts
 tnd_k:
+    JSR tn_rest
     LDY #96                   ; row 3 (y 96): KILLS = (NONE: drawLoot 2, no kills)
     LDA #<TNS_KILLS
     LDX #>TNS_KILLS
@@ -600,6 +631,7 @@ tnd_k:
     LDX #>TNS_NONE
     JSR tn_puts
 tnd_m:
+    JSR tn_rest
     LDY #128                  ; row 4 (y 112): MONEY = $moneyCount / $money (drawLoot 2)
     LDA #<TNS_MONEY
     LDX #>TNS_MONEY
@@ -623,6 +655,185 @@ tnd_m:
     LDX MONEY0
     JSR tn_bcd
 tnd_r:
+    JSR tn_rest
+    LDY #160                  ; row 5 (y 216, from x 128): MY HERO! (kissed)
+    LDA TNKD
+    BEQ tn_rest
+    LDA #<TNS_HERO
+    LDX #>TNS_HERO
+    JSR tn_puts
+
+; ---- the row's rest from Y (its place in the rows, 32 each) blank ----
+tn_rest:
+    LDA #0
+    STA TNTX,Y
+    INY
+    TYA
+    AND #31
+    BNE tn_rest
+    RTS
+
+; ---- the people, a step: the heart, the damsel's kiss, then oPDummy; their headers ----
+tn_act:
+    LDA TNHT                  ; the heart: up a line, its frames in turn, 30 steps
+    BEQ tnc_k
+    INC TNHT
+    JSR tn_heart
+tnc_k:
+    LDA TNKT                  ; the kiss: its 14th step the heart, after the 18th kissed
+    BEQ tnc_p
+    INC TNKT
+    LDA TNKT
+    CMP #14
+    BNE tnc_k2
+    LDA #1
+    STA TNHT
+    JSR tn_heart
+    LDA #SN_KISS
+    JSR sfx_req
+tnc_k2:
+    LDA TNKT
+    CMP #19
+    BNE tnc_p
+    LDA #0
+    STA TNKT
+    INC TNKD
+tnc_p:
+    LDA TNPG                  ; leaving: the next frame, then gone
+    BEQ tnc_w
+    CMP #16
+    BEQ tnc_d
+    INC TNPG
+    CLC
+    ADC #8                    ; (7 + its frame, one on)
+    STA TNPF
+    BNE tnc_d
+tnc_w:
+    LDA TNPT                  ; standing
+    BEQ tnc_m
+    DEC TNPT
+    BNE tnc_d
+    LDA #5                    ; (sRunLeft's image_index stood at 5)
+    STA TNPF
+    BNE tnc_go
+tnc_m:
+    LDA TNPX
+    CMP #136                  ; x 280: the exit
+    BNE tnc_s
+    LDA #1
+    STA TNPG
+    LDA #8
+    STA TNPF
+    LDA #SN_STEPS
+    JSR sfx_req
+    JMP tnc_d
+tnc_s:
+    CMP #81                   ; x 170, the damsel there: she kisses
+    BNE tnc_go
+    LDA TNDM
+    BEQ tnc_go
+    LDA #30
+    STA TNPT
+    LDA #6
+    STA TNPF
+    LDA #1
+    STA TNKT
+    BNE tnc_d
+tnc_go:
+    INC TNPX
+    LDX TNPF
+    INX
+    CPX #6
+    BCC tnc_f
+    LDX #0
+tnc_f:
+    STX TNPF
+tnc_d:                        ; the headers: his frame and place (gone: off the screen)
+    LDX TNPF
+    LDY TNPX
+    LDA TNPG
+    CMP #16
+    BNE tnc_d1
+    LDX #0
+    LDY #168
+tnc_d1:
+    LDA TNFLO,X
+    STA TNLPL
+    LDA TNFHI,X
+    STA TNLPL+2
+    STY TNLPL+4
+    LDY #168                  ; hers: 23 + the kiss's frame (1 + (its step - 1) / 2; 0)
+    LDA TNDM
+    BEQ tnc_d3
+    LDY #88
+    LDA TNKT
+    BEQ tnc_d2
+    CLC
+    ADC #1
+    LSR A
+tnc_d2:
+    CLC
+    ADC #23
+    TAX
+    LDA TNFLO,X
+    STA TNLDM
+    LDA TNFHI,X
+    STA TNLDM+2
+tnc_d3:
+    STY TNLDM+4
+    RTS
+
+; ---- the heart at its step TNHT: its 16 lines into MARIA's $5000 (line y at page $50 + 15
+; - (y & 15), column 4 * ((y - 128) >> 4)), from line 169 - TNHT; its own last line is blank,
+; so it wipes what it leaves. Step 31: blank, and none ----
+tn_heart:
+    LDX #0
+    LDA TNHT
+    CMP #31
+    BCC tnh_a
+    LDX #128                  ; (the blank one: after the two)
+    BNE tnh_b
+tnh_a:
+    LSR A
+    BCC tnh_b                 ; (frame 1 on its odd steps)
+    LDX #64
+tnh_b:
+    LDA #41                   ; its first line from y 128
+    SEC
+    SBC TNHT
+    STA TNT0
+    LDA #0
+    STA PTR
+    LDA #16
+    STA TNT1
+tnh_l:
+    LDA TNT0
+    AND #15
+    EOR #$DF                  ; (the CPU's $D0 + 15 - it)
+    STA PTR+1
+    LDA TNT0
+    LSR A
+    LSR A
+    AND #$FC
+    TAY
+    LDA #4
+    STA TNT2
+tnh_c:
+    LDA TNHB,X
+    STA (PTR),Y
+    INX
+    INY
+    DEC TNT2
+    BNE tnh_c
+    INC TNT0
+    DEC TNT1
+    BNE tnh_l
+    LDA TNHT
+    CMP #31
+    BCC tnh_r
+    LDA #0
+    STA TNHT
+tnh_r:
     RTS
 
 ; ---- the string at X:A (glyph codes, $FF ends) at the row's place Y; Y moves on ----
@@ -817,49 +1028,7 @@ TNS_NONE:
     .byte $2E,$2F,$2E,$25,$FF
 TNS_SLASH:
     .byte $00,$0F,$00,$04,$FF
+TNS_SL2:
+    .byte $00,$0F,$00,$FF
 TNS_HERO:
     .byte $2D,$39,$00,$28,$25,$32,$2F,$01,$FF
-TNDLLI:                       ; the DLL: 25 blank lines, 24 rows of 8 (y 88's in two, at 91:
-    .byte $0F,$18,$80         ;   the loot's lines, the kills'), 26 blank
-    .byte $08,$18,$80
-    .byte $07,$18,$80
-    .byte $07,$18,$80
-    .byte $07,$18,$90         ; y 48
-    .byte $07,$18,$80
-    .byte $07,$18,$97         ; y 64
-    .byte $07,$18,$9E         ; y 72
-    .byte $07,$18,$AA         ; y 80
-    .byte $02,$18,$BB         ; y 88
-    .byte $04,$18,$C7         ; y 91
-    .byte $07,$18,$D3         ; y 96
-    .byte $07,$18,$E4         ; y 104
-    .byte $07,$18,$F0         ; y 112
-    .byte $07,$18,$80
-    .byte $07,$18,$80
-    .byte $07,$18,$80
-    .byte $07,$18,$80
-    .byte $07,$18,$80
-    .byte $07,$18,$80
-    .byte $07,$18,$80
-    .byte $07,$18,$80
-    .byte $07,$18,$80
-    .byte $07,$18,$80
-    .byte $07,$18,$80
-    .byte $07,$18,$80
-    .byte $07,$18,$F7         ; y 216
-    .byte $0F,$18,$80
-    .byte $09,$18,$80
-TNDLLN     = 87
-TNLSI:                        ; the rows' lists: glyphs from TNTX + 32 k (320A; 31, or the 12 of
-                              ;   the icons' rows), the icons' bitmap in two halves (320C)
-    .byte $00,$60,$19,$81,$10,$00,$00
-    .byte $20,$60,$19,$01,$10,$00,$00
-    .byte $00,$C0,$40,$88,$2C,$18,$C0,$40,$88,$5C,$00,$00
-    .byte $40,$60,$19,$14,$10,$30,$C0,$40,$88,$2C,$48,$C0,$40,$88,$5C,$00,$00
-    .byte $60,$C0,$45,$88,$2C,$78,$C0,$45,$88,$5C,$00,$00
-    .byte $60,$C0,$40,$08,$2C,$78,$C0,$40,$08,$5C,$00,$00
-    .byte $60,$60,$19,$14,$10,$90,$C0,$40,$08,$2C,$A8,$C0,$40,$08,$5C,$00,$00
-    .byte $C0,$C0,$40,$08,$2C,$D8,$C0,$40,$08,$5C,$00,$00
-    .byte $80,$60,$19,$01,$10,$00,$00
-    .byte $A0,$60,$19,$01,$40,$00,$00
-TNLSN      = 110

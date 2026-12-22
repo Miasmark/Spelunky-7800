@@ -35,5 +35,8 @@
 - The level-complete screen's icons redrawn by hand for the 7800's 320C mode after the
   original's sprites (`tools/icons320.py`: the gems, the gold chunk and nugget, the damsel,
   the shopkeeper, the giant spider). The designs are the original's, under its licence.
+- The transition room's people touched up by hand for the same mode (`tools/icons320.py`: the
+  player's colours, the damsel and the heart redrawn), after the original's sprites; its
+  bricks, wall and doors are converted from the original's by `tools/roomart.py`.
 - The drum sounds (hat, open hat, snare, kick, kick and snare together; the
   `DRUMS` tables in `tools/sfxconv.py`).

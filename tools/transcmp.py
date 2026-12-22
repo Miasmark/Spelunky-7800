@@ -4,10 +4,12 @@
 began: its counters (c), money (m), xmoney and times (l), the level (--level), and the
 rest of the script.
 
-Compared each room step: drawLoot, the counters, moneyCount, hurryup, the next level, and
+Compared each room step: drawLoot, the counters, moneyCount, hurryup, the next level, the
+people (a: oPDummy, oDamselKiss, oHeart: sprite, frame, place), and
 the text (each row's string from x 32, or its own x: the twin's draw_text calls merged by
 y, the label and its value). python -I tools/transcmp.py --tag t1 [playercmp's arguments]
 """
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -33,9 +35,6 @@ def words(line):
     return out
 
 
-SKIP_Y = {216}                  # (the kiss's "MY HERO!": not built yet, w4plan step 3)
-
-
 def rows(t):
     """x,y,colour,text;... -> {y: (colour, the row's text from its first x)}"""
     by = {}
@@ -50,8 +49,6 @@ def rows(t):
             for k, ch in enumerate(s):
                 line[(x - x0) // 8 + k] = ch
         out[y] = (x0, items[0][1], "".join(line).rstrip())
-    for y in SKIP_Y:
-        out.pop(y, None)
     return out
 
 
@@ -121,7 +118,8 @@ def main():
     bad = 0
     for k in range(min(len(cart), len(tw))):
         a, b = fields("x " + tw[k][1]), fields("x " + cart[k][1])
-        diffs = [f for f in "dcmhg" if a.get(f) != b.get(f)]
+        a["a"] = re.sub(r"sStandLeft\.\d+", "sStandLeft.0", a["a"])   # (its one frame)
+        diffs = [f for f in "dcmhga" if a.get(f) != b.get(f)]
         ra, rb = rows(a.get("t", "")), rows(b.get("t", ""))
         if ra != rb:
             diffs.append("t")

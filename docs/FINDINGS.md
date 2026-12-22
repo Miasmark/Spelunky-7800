@@ -2277,6 +2277,53 @@ GAME.md "G2" has the steps. What was learned on the way:
   step's "not on the ground" rule spends the trigger without arming anything, so an idol
   knocked off its shelf (a blast) is then safe to take, as in the original.
 
+## G3-9d: the transition's room (built 2026-12-21)
+
+- **The original** (rTransition1; build/harness/roomview.py lists its 303 instances): bricks
+  round a framed black box (its white line x 17-302, y 37-130), a tunnel (x 32-287, y
+  144-191) with the back wall bgCave showing, two doors, the floor from y 192.
+- **Two looks, compared** (build/harness/roomprev.py, build/shots/g39d/rooms.png): 320C
+  everywhere (the user's choice, the people touched up by hand), or 160A below the box with
+  the levels' own art (less art, blockier, a change of mode down the screen).
+- **320C gives 4 colours a header and 8 a line**, and one lit pixel of a pair draws its
+  partner black. The bricks beside the box take whichever four palettes the icons there
+  don't: 0-3 above y 91, 4-7 to y 111. The side bricks of lines 90-91 are left black (all
+  eight palettes are the icons' there); a grey pixel beside a brown one in the floor's
+  stones (94, y 188-191) is black. A pair with neither lit is see-through, so the wall's
+  grey shows through a few of the people's black pixels.
+- **The art sits in MARIA's hole pages**: every zone of play has the 16-line holes, so
+  MARIA never reads $B000-$BFFF or $F000-$FFFF then, and those pages were empty in her half
+  (426 of their 512 columns used now, the window's copy in banks 0-6). The room's zones have
+  no holes. No CPU ROM but the lists (tools/roomart.py builds art, lists and DLL).
+- **The palettes change down the screen**: five DLIs (nmi_tn, TNDS their stage).
+- **A palette write in the picture spoils a pixel.** MARIA's colour RAM has one port: a write
+  shows the previous pixel again at the beam (the fork's model, from the schematics). It
+  took one gold pixel off line 90, for about 14 steps in every 60 (the
+  WSYNC's phase drifting, I think), and one off MONEY's digits every other frame. So: **each store in a line's blank,
+  at most two a line** (they land 1-5 cycles after WSYNC, before the DMA at 8), with A and X
+  loaded before the WSYNC; or on lines that are dark where they land (y 111, 224). To
+  find them: build/harness/palwrites.lua logs the line and cycle of each write.
+- **A NMI's store may land a line late** after a wide line's DMA: the wall's grey is set from
+  a zone at y 136, not 144 (white specks on the tunnel's top line before).
+- **The text flickered while the heart rose** (found by looking at every frame, not one a
+  step): tn_draw cleared the 192 characters and wrote them again each step, and the
+  heart's drawing before it pushed that into the picture. The rows
+  are now written over themselves and only each row's rest is blanked (tn_rest), so a late
+  draw shows nothing. The lesson: a snapshot a step hides what happens in the other frame.
+- **The people** (oPDummy, oDamselKiss, oSmoochHeart; tn_act, tn_heart): the walk from x 40 at
+  2 a step, the stop at x 170, the kiss with its heart and sound, MY HERO!, the exit's 15
+  frames and the steps' sound. oPDummy's jetpack and held item are not drawn.
+- **Checked** (build/harness/roomrun.sh: the damsel, 188 icons, no damsel): the logic, the
+  people and the text equal the original's on 253, 342 and 223 steps; every pixel of every
+  frame equals the approved picture. The sounds are asked for at steps 78 (kiss) and 150
+  (steps). Level 2 after the room: the same generator state, MARIA's 16K identical. Level
+  2's music the same (musloop.lua, 167 frames). Play (oldnew.sh, the committed version
+  against this one): three runs' pictures the same; the trap bomb's explosion shows a frame
+  later: its step had 28 cycles to spare, and moved code costs a few dozen cycles more or less
+  (page crossings). The steps' logic is the same (the full regression, identical).
+- Dead ends: the comparison's nearest-colour match took $23 for $34 (it now learns each
+  colour from where it is drawn); my own mask read the art's 0 (palette 0's colour) as black.
+
 ## G3-9c: the transition's icons (2026-12-21)
 
 - **Two ways, compared** (build/harness/iconprev.py, build/shots/g39c/icons.png): the

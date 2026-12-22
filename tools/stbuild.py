@@ -239,6 +239,13 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     maria[7 * BANK:] = S.maria
     for k in range(7):                        # the window block's image, in every bank
         maria[k * BANK:(k + 1) * BANK] = S.win
+    if game:                                  # the transition room's art, in pages every zone
+        import roomart                        #   of play has as holes (G3-9d)
+        ROOM = roomart.build(ROOT / "build" / "gmk", NTSC)
+        assert not any(maria[7 * BANK + 0x3000:]) and not any(S.win[0x3000:])
+        for k in range(7):
+            maria[k * BANK + 0x3000:(k + 1) * BANK] = ROOM[0].image(0xB0)
+        maria[7 * BANK + 0x3000:] = ROOM[0].image(0xF0)
     px0, py0, cx0, cy0 = LV.start
 
     # ---- bank 0 (CPU): what reset copies to MARIA's RAM ----
@@ -352,6 +359,12 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     # a message's colours (320A: colour 2) and the sprite palettes 6, 7 put back after
     eq.append(f"MSGWH      = ${nearest7800((255, 255, 255)):02X}")
     eq.append(f"MSGYE      = ${nearest7800((255, 255, 0)):02X}")
+    if game:                                  # the transition room's DLIs' colours
+        import icons320
+        for names, vals in (("W T L P", icons320.KILL_PAL), ("G E S R", icons320.LOOT_PAL),
+                            ("FT FK FR FY", icons320.FOLK_PAL), ("B1 B2 B3", roomart.WALL[1:]),
+                            ("GR", [roomart.GREY])):
+            eq += [f"TNC_{n} = ${v:02X}" for n, v in zip(names.split(), vals)]
     eq.append(f"SPP6C2     = ${spr_pals[4][1]:02X}")
     eq.append(f"SPP7C2     = ${spr_pals[5][1]:02X}")
     if game:
@@ -706,11 +719,12 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     # MARIA draws from her fixed half, her RAM and the window blocks ($80, $A0), and an
     # object straddling zones can read up to 15 pages below a block: her bytes in the
     # window must be the same in every bank, so switching banks mid-frame changes nothing
-    # she reads; the gaps' headers ($9000-$9FFF) and the holes read zeros; block $80 only
+    # she reads; the gaps' headers ($9000-$9FFF) and the holes read zeros ($B000-$BFFF is a
+    # hole too in every zone of play: the transition room's art is there); block $80 only
     # in columns 0-213 (a straddle below it reads MARIA RAM, zero only there)
     for k in range(1, 7):
         assert maria[k * BANK:(k + 1) * BANK] == maria[0:BANK], f"MARIA's bank {k} differs"
-    assert not any(maria[0x1000:0x2000]) and not any(maria[0x3000:BANK]) \
+    assert not any(maria[0x1000:0x2000]) and (game or not any(maria[0x3000:BANK])) \
         and not any(any(maria[pg * 256 + 214:pg * 256 + 256]) for pg in range(16)), \
         "the window has bytes outside blocks $80 (columns 0-213) and $A0"
 
@@ -1064,7 +1078,15 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         b0tab("IKY", iky)
         b0tab("IKOL", [v & 0xFF for v in iko])
         b0tab("IKOH", [v >> 8 for v in iko])
-        b0tab("TNPAL", _ic.KILL_PAL + _ic.LOOT_PAL)
+        b0tab("TNPAL", roomart.WALL + _ic.LOOT_PAL)
+        _, rl, rd, rf, rat, rh = ROOM             # (the room: G3-9d)
+        b0tab("TNLSI", rl)
+        b0tab("TNDLLI", rd)
+        b0t.append(f"TNDLLN = {len(rd)}")
+        b0tab("TNFLO", [c for c, pg in rf])
+        b0tab("TNFHI", [pg for c, pg in rf])
+        b0tab("TNHB", rh + bytes(64))
+        b0t += [f"{n} = ${v:04X}" for n, v in rat.items()]
         b0t.append("IKART:")
         for k in range(0, len(ikb), 16):
             b0t.append("    .byte " + ",".join(f"${v:02X}" for v in ikb[k:k + 16]))

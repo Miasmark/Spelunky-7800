@@ -203,3 +203,145 @@ def tables(sprites, info, ntsc):
         off.append(len(blob))
         blob += bytes(keep) + bytes(put)
     return w_, h_, dx_, dy_, off, blob
+
+
+# ---- the room's people (G3-9d): each of the original's colours given one of the four by
+# hand, '#' black; where a pair's two lit pixels differ, the earlier letter of the order wins
+FOLK_PAL = [0x29, 0x3D, 0x34, 0x1C]      # palettes 4-7: T tan, K skin, R red, Y yellow
+_PLAYER = {(200, 122, 44): "T", (142, 89, 37): "R", (237, 175, 56): "Y", (255, 216, 181): "K",
+           (227, 166, 136): "K", (255, 255, 255): "K", (237, 28, 36): "K", (255, 0, 0): "K",
+           (115, 115, 115): "T", (75, 75, 75): "T"}
+# the damsel (sDamselLeft is her kiss's frame 0; its frames 2-6 are one drawing) and the
+# heart, drawn by hand: her lips clear of the dress, her hair yellow
+_KISS = {0: (0,), 1: (1,), 3: (2, 3, 4, 5, 6), 7: (7,), 8: (8,), 9: (9,)}
+_FACE = {
+    0: ["....#######.....",
+        "...#YYYYYYY#....",
+        "..#YYYYYYYYY#...",
+        "..#YTTTTTTTTT#..",
+        "..#TKKKKKKTTT#..",
+        "...###KK##YY#...",
+        "...#K#KK#KYY#...",
+        "..#KKKRRKKYYT#..",
+        "..##KKKKKKYYT#.."],
+    1: ["...#######......",
+        "..#YYYYYYY#.....",
+        ".#YYYYYYYYT#....",
+        ".#YYTTTTTTTT#...",
+        ".#TTKKKKKKTT#...",
+        "..###KK##YY#....",
+        "..#KRRKKYYY#....",
+        ".#KKRRKKYYT#....",
+        ".##KKKKKYYT#...."],
+    3: ["..#######.......",
+        ".#YYYYYYY#......",
+        "#YYYYYYYYY#.....",
+        "#YTTTTTTTTT#....",
+        "#TKKKKKKTTT#....",
+        ".###KK##YY#.....",
+        ".#RRRRKKYY#.....",
+        "#KRR#RKKYYT#....",
+        "#KRRRRKKYYT#...."],
+    7: ["...#YYYYYYY#....",
+        "..#YYYYYYYYY#...",
+        "..#YTTTTTTTTT#..",
+        "..#TKKKKKKTTT#..",
+        "...###KK##YY#...",
+        ".K.#KKRRKKYY#...",
+        "..#KK###KKYYT#..",
+        "K.#KK###KKYYT#..",
+        "....##KKKK####.."],
+    8: ["....#YYYYYYY#...",
+        "...#YYYYYYYYT#..",
+        "...#YYTTTTTTTT#.",
+        "...#TTKKKKKKTT#.",
+        "....###KK##YY#..",
+        "....#KRRKKYYY#..",
+        "...#KK##KKKKYY#.",
+        ".K.#KK##KKKKYY#.",
+        "K...##KKKK####.."],
+}
+_FACE[9] = _FACE[8][:7] + ["...#KK##KKKKYY#.", ".K..##KKKK####.."]
+_BODY = {
+    0: ["...##RKKRRR##...",
+        "...#RRKKRRK#....",
+        "...#K#RRRRK#....",
+        "....##RRRR#.....",
+        ".....#RRRR#.....",
+        ".....#K#.K#.....",
+        "......#..##....."],
+    1: ["..##KKKKRR#.....",
+        "..#KRRKKRRK#....",
+        "...#K#RRRRK#....",
+        "....##RRRR#.....",
+        ".....#RRRR#.....",
+        ".....#K#.K#.....",
+        "......#..##....."],
+    2: ["...##RKKRRR##...",
+        "...#RRKKRRK#....",
+        "K..#K#RRRRK#....",
+        "....##RRRR#.....",
+        ".....#RRRR#.....",
+        ".....#K#.K#.....",
+        "......#..##....."],
+}
+_LEAN = {3: 1, 9: 2}
+_E = ["." * 16]
+HEARTS = [_E * 3 + ["....##...##.....",
+                    "...#RR#.#RR#....",
+                    "..#RRRR#RRRR#...",
+                    "..#RKKRRRRRR#...",
+                    "..#RRRRRRRRR#...",
+                    "..#RRRRRRRRR#...",
+                    "...#RRRRRRR#....",
+                    "....#RRRRR#.....",
+                    ".....#RRR#......",
+                    "......#R#.......",
+                    ".......#........"] + _E * 2,
+          _E * 4 + [".....##.##......",
+                    "....#RR#RR#.....",
+                    "...#RRRRRRR#....",
+                    "...#KKRRRRR#....",
+                    "...#RRRRRRR#....",
+                    "....#RRRRR#.....",
+                    ".....#RRR#......",
+                    "......#R#.......",
+                    ".......#........"] + _E * 3]
+
+
+def folk(name, frame, a):
+    """a frame (RGBA, as it is shown) -> rows of letters, as ICONS"""
+    if name in ("sDamselLeft", "sDamselKissL"):
+        f = [k for k, v in _KISS.items() if frame in v][0] if name == "sDamselKissL" else 0
+        return _FACE[f] + _BODY[_LEAN.get(f, 0)]
+    if name == "sSmoochHeart":
+        return HEARTS[frame]
+    cols, order = (_PLAYER, "YKTR")
+    rows = []
+    for y, r in enumerate(a):
+        out = ["." if p[3] <= 127 else cols.get(tuple(int(v) for v in p[:3]), "#") for p in r]
+        if y < 11:                                   # (the greys up here are his eyes)
+            out = ["#" if c == "T" and int(p[0]) == int(p[2]) else c for c, p in zip(out, r)]
+        if y < 5 and name != "sPExit":               # (his hat's dark brown, inside its edge)
+            out = ["R" if tuple(int(v) for v in p[:3]) == (99, 47, 29) and 0 < x < 15
+                   and out[x - 1] not in ".#" and "." not in out[x + 1] else c
+                   for x, (c, p) in enumerate(zip(out, r))]
+        for x in range(0, len(out), 2):
+            pr = out[x:x + 2]
+            if all(c not in ".#" for c in pr) and pr[0] != pr[1]:
+                out[x:x + 2] = [min(pr, key=order.index)] * 2
+        rows.append("".join(out))
+    return rows
+
+
+def check_rows(name, rows):
+    assert len(rows) == 16 and all(len(r) == 16 for r in rows), (name, len(rows), [len(r) for r in rows])
+    for y, r in enumerate(rows):
+        for x in range(0, 16, 2):
+            assert r[x] in ".#" or r[x + 1] in ".#" or r[x] == r[x + 1], f"{name} row {y} column {x}: {r}"
+
+
+for _f in range(10):
+    check_rows(f"kiss {_f}", folk("sDamselKissL", _f, None))
+for _h in HEARTS:
+    check_rows("heart", _h)

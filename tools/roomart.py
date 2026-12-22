@@ -1,0 +1,240 @@
+"""The transition room's picture in 320C (G3-9d): rTransition1's bricks, box, tunnel and
+doors, and the people (icons320.folk), as columns for MARIA's pages $B0-$BF and $F0-$FF,
+and the display lists that show them.
+
+Those 32 pages are holes in every zone of play (16-line holey zones: she reads none of
+$9000-$9FFF, $B000-$BFFF, $D000-$DFFF, $F000-$FFFF there); the room's zones have no holes.
+$B0's are in the window, the same in every bank as the rest of it.
+
+The look is the user's choice (docs/FINDINGS.md G3-9d): 4 colours for the room (white or
+the wall's grey, three browns), 4 for the people. A colour a pixel pair.
+"""
+import numpy as np
+from PIL import Image
+
+import icons320
+
+WALL = [0x0F, 0x12, 0x23, 0x1A]          # palettes 0-3 of the room's lines: the first is
+GREY = 0x03                              #   white (the box, the text), grey in the tunnel
+# the bricks as one visit to rTransition1 rolled them (oBrick's create is random)
+GRID = ["bb2bg2bbbbbbGbbbbbgb", "bbbbgbbbbggbbbbb2Gbb", "bbddddddddddddddddbb",
+        "Gb................b2", "b2................gb", "bb................bb",
+        "bb................22", "bb................bb", "2bUUUUUUUUUUUUUUUUb2",
+        "Gb................gb", "bg................b2", "bb................bb",
+        "Gguuuuuuuuuuuuuuuugb", "bGb2bbGgbbbbGbbbbbb2", "bbbbgbbbGGbggbbgbbbb"]
+BRICKS = {"b": "sBrick", "2": "sBrick2", "g": "sBrickGold", "G": "sBrickGoldBig",
+          "u": "sCaveUp", "U": "sCaveUp2", "d": "sBrickDown"}
+
+
+def original(dump):
+    """the room's picture without its people and text: 240 x 320 x 3"""
+    cv = np.zeros((240, 320, 3))
+    bg = np.asarray(Image.open(dump / "backgrounds" / "bgCave.png").convert("RGB")).astype(float)
+    cv[:] = np.tile(bg, (4, 5, 1))[:240, :320]
+
+    def put(im, x, y):
+        a = np.asarray(im.convert("RGBA")).astype(float)
+        h, w = min(a.shape[0], 240 - y), a.shape[1]
+        m = a[:h, :, 3] > 127
+        cv[y:y + h, x:x + w][m] = a[:h, :, :3][m]
+
+    def spr(n):
+        return Image.open(dump / "sprites" / f"{n}_0.png")
+    put(spr("sEntrance"), 32, 176)
+    put(spr("sExit"), 272, 176)
+    for r, row in enumerate(GRID):
+        for c, k in enumerate(row):
+            if k != ".":
+                put(spr(BRICKS[k]), 16 * c, 16 * r)
+    cv[48:128, 32:288] = 0
+    for k in range(16):
+        put(spr("sMenuTop"), 32 + 16 * k, 32)
+        put(spr("sMenuBottom"), 32 + 16 * k, 128)
+    for y in range(48, 128, 16):
+        put(spr("sMenuLeft"), 16, y)
+        put(spr("sMenuRight"), 288, y)
+    for n, x, y in (("LL", 16, 128), ("LR", 288, 128), ("UL", 16, 32), ("UR", 288, 32)):
+        put(spr("sMenu" + n), x, y)
+    top = Image.open(dump / "backgrounds" / "bgCaveTop.png")
+    for k in range(16):
+        put(top.crop((0, 0, 16, 16) if k % 3 else (16, 0, 32, 16)), 32 + 16 * k, 176)
+    return cv
+
+
+def letters(dump, ntsc):
+    """-> 240 rows of 320: '.' off, 0-3 lit in that colour of the room's four"""
+    o = original(dump)
+    out = np.full((240, 320), -1)
+    browns = np.array([ntsc[c] for c in WALL[1:]])
+
+    def lit(y0, y1, x0, x1, thr, src=None, grey=False, over=False):
+        s = o if src is None else src
+        for y in range(y0, y1):
+            for x in range(x0, x1, 2):
+                p = s[y, x:x + 2]
+                on = p.max(axis=1) >= thr
+                if over and not on.any():
+                    continue
+                c = 0
+                if on.any() and not grey:
+                    c = 1 + int(((browns - p[on].mean(axis=0)) ** 2).sum(1).argmin())
+                out[y, x:x + 2] = np.where(on, c, -1)
+    lit(0, 240, 0, 320, 45)
+    lit(144, 192, 32, 288, 26, grey=True)             # the back wall
+    lit(176, 192, 32, 48, 30, grey=True)              # the doors
+    lit(176, 192, 272, 288, 30, grey=True)
+    f = np.where((o[:, :, :1] > o[:, :, 2:3] + 20), o, 0)
+    lit(186, 192, 32, 288, 45, src=f, over=True)      # the floor's stones before them
+    white = o[32:144, 16:304].min(axis=2) > 170       # the box: black, its white line
+    out[37:131, 18:302] = -1
+    box = out[32:144, 16:304]
+    for y, x in zip(*np.nonzero(white)):
+        q = x ^ 1                                     # (its pair's other pixel: off unless
+        if not white[y, q]:                           #   white too)
+            box[y, q] = -1
+        box[y, x] = 0
+    # the palettes change on lines 90 and 91 (nmi_tn): no brick beside the box there
+    for y in (90, 91):
+        side = out[y]
+        side[side > 0] = -1
+    return out
+
+
+def column_bytes(rows):
+    """16 lines of 4k pixels (ints: -1 off, 0-3) -> k columns of 16 bytes, top line first"""
+    cols = []
+    for x in range(0, len(rows[0]), 4):
+        col = []
+        for r in rows:
+            b = 0
+            for i in range(4):
+                v = int(r[x + i])
+                if v >= 0:
+                    b |= (0x80 >> i) | v << (0 if i > 1 else 2)
+            col.append(b)
+        cols.append(tuple(col))
+    return cols
+
+
+class Blocks:
+    """runs of columns in two blocks of 16 pages ($B0, $F0), a run found again if there"""
+
+    def __init__(self):
+        self.b = {0xB0: [], 0xF0: []}
+
+    def add(self, cols):
+        n = len(cols)
+        for pg, have in self.b.items():
+            for k in range(len(have) - n + 1):
+                if have[k:k + n] == cols:
+                    return k, pg
+        for pg, have in self.b.items():
+            if len(have) + n <= 256:
+                have += cols
+                return len(have) - n, pg
+        raise AssertionError("the transition room's art is over 512 columns")
+
+    def image(self, pg):
+        out = bytearray(4096)
+        for c, col in enumerate(self.b[pg]):
+            for line, v in enumerate(col):
+                out[(15 - line) * 256 + c] = v        # (the zone's offset counts down)
+        return bytes(out)
+
+
+SETS = [("sRunLeft", range(6), True), ("sStandLeft", range(1), True), ("sPExit", range(16), True),
+        ("sDamselKissL", range(10), False)]
+LISTS, DLL = 0x1A00, 0x1800
+BLANK = 0x1880
+
+
+def build(dump, ntsc):
+    """-> (the blocks' images, the lists' image, the DLL's, the frames' (column, page), the
+    offsets of the moving headers, the heart's bytes)"""
+    pic = letters(dump, ntsc)
+    B = Blocks()
+
+    def strip(y, x0, x1):
+        return B.add(column_bytes(pic[y:y + 16, x0:x1]))
+    key = "TKRY"
+    frames = []
+    for n, fs, flip in SETS:
+        for f in fs:
+            im = Image.open(dump / "sprites" / f"{n}_{f}.png").convert("RGBA")
+            if flip:
+                im = im.transpose(Image.FLIP_LEFT_RIGHT)
+            rows = icons320.folk(n, f, np.asarray(im))
+            frames.append(B.add(column_bytes([[key.find(ch) for ch in r] for r in rows])))
+    hearts = b""
+    for h in icons320.HEARTS:                          # (16 lines of 4 bytes, top first)
+        cols = column_bytes([[key.find(ch) for ch in r] for r in h])
+        hearts += bytes(c[line] for line in range(16) for c in cols)
+
+    lists, dll, at = bytearray(), bytearray([0x0F, BLANK >> 8, BLANK & 255,
+                                             0x08, BLANK >> 8, BLANK & 255]), {}
+
+    def head(col, page, pal, w, x):                    # a 5-byte header, 320C, direct
+        return [col, 0xC0, page, pal << 5 | (32 - w) & 31, x // 2]
+
+    def art(top, y, h, x0, x1, pal=0, at_x=None):
+        """columns x0-x1 of the picture's 16 lines from top, in a zone at y of h lines"""
+        c, pg = strip(top, x0, x1)
+        return head(c, pg + 15 - (y - top) - (h - 1), pal, (x1 - x0) // 4, x0 if at_x is None else at_x)
+
+    def wide(top, y, h, step):
+        """a line across the screen: two bricks, 256 pixels a step at a time, two bricks"""
+        out = art(top, y, h, 0, 32) + art(top, y, h, 288, 320)
+        for x in range(32, 288, step):
+            out += art(top, y, h, x, x + step)
+        return out
+
+    def sides(y, h, pal=0):
+        top = y - y % 16
+        return art(top, y, h, 0, 20, pal) + art(top, y, h, 300, 320, pal)
+
+    def text(k, n=31, x=32, pal=0):
+        return [32 * k, 0x60, 0x19, pal << 5 | (32 - n), x // 2]
+
+    def icons(z, base, pal):
+        return [48 * z, 0xC0, base, pal << 5 | 8, 44, 48 * z + 24, 0xC0, base, pal << 5 | 8, 92]
+
+    def heart(z):                                      # MARIA's RAM $5000, 4 columns a zone
+        return head(4 * z, 0x50, 4, 4, 168)
+
+    def zone(y, h, body, dli=False):
+        nonlocal lists
+        a = LISTS + len(lists)
+        dll.extend([(0x80 if dli else 0) | (h - 1), a >> 8, a & 255])
+        lists += bytes(body) + b"\0\0"
+        return a
+    zone(32, 16, wide(32, 32, 16, 64))
+    zone(48, 8, sides(48, 8) + text(0, pal=4))
+    zone(56, 8, sides(56, 8))
+    zone(64, 8, sides(64, 8) + text(1))
+    zone(72, 3, sides(72, 3))
+    zone(75, 5, sides(75, 5) + icons(0, 0x40, 4), True)
+    zone(80, 8, sides(80, 8) + text(2, 12) + icons(1, 0x40, 4))
+    zone(88, 3, sides(88, 3) + icons(2, 0x45, 4))
+    zone(91, 5, sides(91, 5, 4) + icons(2, 0x40, 0))
+    zone(96, 8, sides(96, 8, 4) + text(3, 12) + icons(3, 0x40, 0))
+    zone(104, 8, sides(104, 8, 4) + icons(4, 0x40, 0))
+    zone(112, 8, sides(112, 8) + text(4), True)
+    zone(120, 8, sides(120, 8))
+    zone(128, 8, wide(128, 128, 8, 64))
+    # (the grey's DLI 8 lines early: after a wide line's DMA its store takes over a line;
+    # nothing on these lines is white)
+    zone(136, 8, wide(128, 136, 8, 64) + heart(0), True)
+    zone(144, 16, wide(144, 144, 16, 64) + heart(1))
+    zone(160, 16, wide(160, 160, 16, 64) + heart(2))
+    room = wide(176, 176, 16, 128)
+    a = zone(176, 16, room + head(*frames[23], 4, 4, 176) + head(*frames[0], 4, 4, 32) + heart(3))
+    at["TNLDM"], at["TNLPL"] = a + len(room), a + len(room) + 5
+    zone(192, 16, wide(192, 192, 16, 64))
+    floor = [(0, 128), (128, 256), (256, 320)]
+    zone(208, 8, sum((art(208, 208, 8, a, b) for a, b in floor), []), True)
+    zone(216, 8, sum((art(208, 216, 8, a, b) for a, b in floor), []) + text(5, 8, 128))
+    dll.extend([0x8F, BLANK >> 8, BLANK & 255, 0x09, BLANK >> 8, BLANK & 255])
+    lines = sum((dll[k] & 15) + 1 for k in range(0, len(dll), 3))
+    assert lines == 25 + 192 + 26, lines
+    assert len(lists) <= 0x200 and len(dll) <= 0x80, (len(lists), len(dll))
+    return B, bytes(lists), bytes(dll), frames, at, hearts
