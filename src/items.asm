@@ -217,7 +217,11 @@ imu_use:                      ; a gun (G2): bank 3's pl_fire (X the held slot); 
     CMP #ET_MACHETE
     BEQ imu_mj
     CMP #ET_MATTOCK
+    BEQ imu_mj
+    CMP #ET_WEB               ; the web cannon: bank 0's wf_gun
     BNE imu_gun
+    LDA #150
+    JMP b0_call
 imu_mj:
     JMP imu_mach
 imu_gun:

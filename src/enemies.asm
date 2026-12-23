@@ -72,6 +72,7 @@ ET_FLARE   = 60               ; oFlare (kind 35: W2; EAL0 its alarm 0)
 ET_LAMP    = 61               ; oLampItem (kind 36: W2)
 ET_LAMPR   = 62               ; oLampRedItem (kind 37): no light
 ET_MTHEAD  = 63               ; oMattockHead (kind 38: G5)
+ET_FWEB    = $FE              ; a web ball, the web it left (src/webball.asm: EACT always 0)
 ET_OTHER   = $FF              ; an enemy not ported yet: in the static table, skipped here
 
 ; the area's bank (src/mines.asm for the Mines): in during play, selected at reset (a

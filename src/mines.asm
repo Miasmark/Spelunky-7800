@@ -1242,8 +1242,7 @@ bm_free:
 bmf_s:
     LDA ESTAT,X
     AND #$20
-    BEQ bmf_g
-    JMP bm_cap
+    BNE bm_cap
 bmf_g:
     LDA BFB                     ; off the ground: yVel += 0.6, in exact tenths (vgrav) if
     BNE bm_cap                  ;   yVel is a sum of tenths (its fraction one of TENFR's,
@@ -1451,8 +1450,7 @@ bms_st:
 bms_slow:
     LDA ESTAT,X
     AND #$20
-    BEQ bm_side0
-    JMP bm_top
+    BNE bm_top
 bm_side0:
     JSR bh_sty                  ; a sticky bomb (line 168): still at whatever it meets, a
     BPL bm_side1                ;   pixel into the ground; no ceiling's bounce
@@ -2206,6 +2204,10 @@ trc_nk:
     LDA #78                    ;@PROF
     STA MARK                  ;@PROF
     JSR wb_coll
+    LDA NWB                     ; the web balls and the webs they left
+    BEQ trc_nw
+    JSR wf_pass
+trc_nw:
     LDA #79                    ;@PROF
     STA MARK                  ;@PROF
     LDA TTINIT
@@ -3103,17 +3105,13 @@ cv_yset:                        ; slot EK's yVel = A (whole, signed), its units 
 cv_ysetx:                       ; (slot X)
     STA EVYH,X
     STA CVT
-    LDA #0
-    STA EVYL,X
+    STA ECYH,X                  ; A * 320 = A * 256 + A * 64
+    STA CYT0                    ; A * 64: (A << 6) with the sign
     LDA #$FF
     STA ESTRT,X
-    LDA #0                      ; A * 320 = A * 256 + A * 64
-    STA ECYL,X
-    LDA CVT
-    STA ECYH,X
-    LDA CVT                     ; A * 64: (A << 6) with the sign
-    STA CYT0
     LDA #0
+    STA EVYL,X
+    STA ECYL,X
     BIT CVT
     BPL cvy_p
     LDA #$FF
@@ -3485,14 +3483,14 @@ cck_y:
     BNE cck_b
     INC EYCL                    ; colTop only: y + 1
     BEQ mfb_014
-    JMP cck_r
+    RTS
 mfb_014:
     INC EYCH
     RTS
 cck_b:
     LDA BFB
     BNE mfb_025
-    JMP cck_r
+    RTS
 mfb_025:
     LDX EK                      ; yVel > 1: * -0.5
     LDA EVYH,X
@@ -3811,7 +3809,7 @@ cp_hit:
     LDA ETYP,X
     CMP #ET_OTHER               ; not ported: nothing yet
     BNE mfb_016
-    JMP cp_r
+    RTS
 mfb_016:
     CMP #ET_SHOP
     BEQ cp_cv
@@ -3821,7 +3819,7 @@ cp_cv:
     LDA ESTAT,X                 ; a caveman: not stunned, its xVel this one's
     CMP #CV_STUN
     BCC mfb_017
-    JMP cp_r
+    RTS
 mfb_017:
     LDY EK
     LDA EVXL,Y
@@ -5273,6 +5271,14 @@ jrg_t:
 ; oJar's collision with oWhip: 3 rubble pieces (xVel rand(1,3) - rand(1,3): 6 numbers),
 ; its contents; then its destroy event (any break's) ----
 jr_whip:
+    LDA NWBW                    ; (the slash cuts the free webs: bank 0's wf_cut)
+    BEQ jw_nw
+    LDA EWK
+    AND #4
+    BEQ jw_nw
+    LDA #135
+    JSR b0_call
+jw_nw:
     JSR wb_first
     LDA EXN
     BNE jw_l
@@ -5300,8 +5306,7 @@ jw_n1:
 jw_st:
     JSR ex_thing_box
     JSR jw_meet
-    BCS jw_st1
-    JMP jw_n
+    BCC jw_n
 jw_st1:
     JSR ex_tplace
     LDA #0
@@ -5429,9 +5434,10 @@ pr_items:
     SBC #0
     STA CPBH
     LDX #0
+    STX WBC1                    ; (1: a web ball's, wf_pass: every one, carry set if met)
 pri_l:
     CPX NEN
-    BCS pri_r
+    BCS pri_e
     LDY ETYP,X
     CPY #ET_BOMB
     BCC pri_n
@@ -5452,6 +5458,12 @@ pri_l:
     CPY #ET_TRBAR+1
     BCC pri_n
 pri_i:
+    LDA WBC1
+    BEQ pri_i1
+    LDA EACT,X
+    BEQ pri_n
+    BNE pri_v
+pri_i1:
     INX                         ; (the held one: still)
     CPX HOLD
     BEQ pri_n1
@@ -5471,8 +5483,12 @@ pri_v:
     JSR jw_meet
     LDX ARI
     BCC pri_n
+    LDA WBC1
+    BNE pri_r
     LDA #$FF
     STA PARAO
+pri_e:
+    CLC
 pri_r:
     RTS
 pri_n:
@@ -5696,8 +5712,7 @@ jb_en:                          ; an enemy of type A at (x + Y, y - 8): its stre
     ADC #$FF
     STA EXH,X
     LDA MT3
-    BEQ jbe_x0
-    JMP jbe_y
+    BNE jbe_y
 jbe_x0:
     LDA JBXH                    ; (+ 0: no borrow)
     STA EXH,X
@@ -5804,11 +5819,15 @@ pl_webjump:
     STA CMASK
     JSR cell_at
     BNE pwj_in
+    LDA PINW                    ; a free one (bank 0's wf_jump)
+    BNE pwj_fw
     CLC
     RTS
+pwj_fw:
+    LDA #141
+    JSR b0_call
+    JMP pwj_go
 pwj_in:
-    LDA #$80                    ; (a rise from -7, though the web's friction makes it -1.4
-    STA RISEV                   ;   before the move: move_y)
     JSR wb_first                ; its entry: the web at (CCOL, CROW)
     BEQ pwj_go
 pwj_l:
@@ -5835,6 +5854,8 @@ pwj_n:
     JSR wb_next
     BNE pwj_l
 pwj_go:
+    LDA #$80                    ; (a rise from -7, though the web's friction makes it -1.4
+    STA RISEV                   ;   before the move: move_y)
     LDA YAH                     ; yAcc += initialJumpAcc * 2 (-4)
     SEC
     SBC #4
@@ -5900,6 +5921,7 @@ wbg_fix:
 ; boulder) ----
 wb_coll:
     LDA NWEB
+    ORA NWBW
     BNE wbc_go
     RTS
 wbc_go:
@@ -5912,27 +5934,28 @@ wbc_one:
     STX WBR
     LDA EACT,X
     BEQ wbc_n1
-    JSR rp_flags                ; no web in its rows
+    JSR rp_flags                ; no web in its rows (a free one: anywhere)
     AND #1
+    ORA NWBW
     BEQ wbc_n1
     LDY ETYP,X
-    BEQ wbc_n
+    BEQ wbc_n1
     CPY #ET_SPIDER
-    BEQ wbc_n
+    BEQ wbc_n1
     CPY #ET_GSP
-    BEQ wbc_n
+    BEQ wbc_n1
     CPY #ET_ROPE
-    BEQ wbc_n
+    BEQ wbc_n1
     CPY #ET_EXPL
-    BEQ wbc_n
+    BEQ wbc_n1
     CPY #ET_OTHER
-    BEQ wbc_n
+    BEQ wbc_n1
     CPY #ET_HELP
-    BEQ wbc_n
+    BEQ wbc_n1
     CPY #ET_BULLET
-    BEQ wbc_n
+    BEQ wbc_n1
     CPY #ET_BOULDER
-    BEQ wbc_n
+    BEQ wbc_n1
     CPY #ET_BOMB
     BCS wbc_th
     LDA EBOXB,Y                 ; an enemy's box
@@ -5969,7 +5992,16 @@ wbc_t:
     BCS wbc_it
     STA ECXS,X
     JSR cv_ysetx
-    JMP wbc_n
+    LDX WBR                     ; (the shopkeeper, alive: he attacks)
+    LDA ETYP,X
+    CMP #ET_SHOP
+    BNE wbc_n
+    LDA EHP,X
+    BEQ wbc_n
+    BMI wbc_n
+    LDA #2
+    STA ESTAT,X
+    BNE wbc_n
 wbc_it:                         ; (treasure, items: 8.8 only; ECFL is the damsel's own)
     STA EVYL,X
     STA EVYH,X
@@ -6060,8 +6092,50 @@ wbb_nr:
     INC WBR0
     JMP wbb_r
 wbb_no:
+    LDA NWBW                    ; a free one (bank 0's wf_stop: carry)
+    BEQ wbb_r1
+    LDA #144
+    JSR b0_call
     LDA #0
+    ROL A
 wbb_r1:
+    RTS
+
+; ---- the web balls' step and their collisions with the items, each in turn (bank 0's
+; wf_first, wf_cont: carry set, one to look at in CPL .. CPB; then set if it met one) ----
+wf_pass:
+    LDA #129
+wfp_l:
+    JSR b0_call
+    BCC wfp_r
+    LDA #1                      ; the slots (pr_items' loop, the held one too)
+    STA WBC1
+    LDX #0
+    JSR pri_l
+    BCS wfp_m
+    JSR wb_first                ; the level's things still in its list
+    LDA EXN
+    BEQ wfp_n
+wfp_t:
+    LDY #0
+    LDA (PTR2),Y
+    BMI wfp_tn
+    TAY
+    LDA TITEM,Y
+    AND #3
+    BEQ wfp_tn
+    JSR ex_thing_box
+    JSR jw_meet
+    BCS wfp_m
+wfp_tn:
+    JSR wb_next
+    BNE wfp_t
+wfp_n:
+    CLC
+wfp_m:
+    LDA #132
+    BNE wfp_l
+wfp_r:
     RTS
 
 ; ==========================================================================
@@ -6832,6 +6906,11 @@ exni_l:
     RTS
 
 ex_webs:
+    LDA NWBW                    ; (the free ones: bank 0's wf_excut)
+    BEQ exw_nw
+    LDA #138
+    JSR b0_call
+exw_nw:
     JSR exn_first
     LDA EXN
     BEQ exw_r
@@ -6947,7 +7026,7 @@ ex_items:
     JSR exn_first
     LDA EXN
     BNE mfb_026
-    JMP exi_r
+    RTS
 mfb_026:
 exi_l:
     LDY #0

@@ -531,7 +531,19 @@ def main():
                     ws.append(WL[n] + ("L" if sn.endswith("L") or "Left" in sn else "R")
                               + (f"{int(o.image_index)}" if n in ("oSlash", "oMattockHit") else ""))
             lines[-1] += (" W" + ";".join(sorted(ws)) + "/"      # ; the webs left
-                          + str(sum(1 for o in every() if o._alive and R.objs[o.object_index]["name"] == "oWeb")))
+                          + str(sum(1 for o in every() if o._alive and R.objs[o.object_index]["name"] == "oWeb"
+                                and not getattr(o, "dying", 0))))
+        if os.environ.get("SPL_BLOG"):         # (G6-3: the web balls, b x, y or c frame x, y
+            bl = []                            #   opening; the webs off the grid, w x, y)
+            for o in every():
+                n = R.objs[o.object_index]["name"]
+                if o._alive and n == "oWebBall":
+                    s = (f"c{int(o.image_index)}," if R.spr[o.sprite_index]["name"] == "sWebCreate"
+                         else "b")
+                    bl.append(f"{s}{math.floor(o.x)},{math.floor(o.y)}")
+                elif o._alive and n == "oWeb" and getattr(o, "dying", 0):
+                    bl.append(f"w{math.floor(o.x)},{math.floor(o.y)}")
+            lines[-1] += " V" + ";".join(sorted(bl))
         if os.environ.get("SPL_DARKLOG"):      # (W2, tools/darkcmp.py: oLevel.darkness, dead,
             LR = {"oFlare": (0, 0, 96), "oFlareCrate": (0, 0, 96), "oLamp": (8, 8, 96),   # then
                   "oLampRed": (8, 8, 96), "oLampItem": (0, -4, 96),   # (not oLampRedItem)

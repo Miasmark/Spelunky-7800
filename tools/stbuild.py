@@ -727,8 +727,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         else:
             bank0 += img
         assert len(bank0) <= BANK
-        assert TABRAM + len(img) <= 0x5FE5, (    # (HUEQ, player.asm's CANTJ, then the dark levels')
-            f"the RAM tables run to ${TABRAM + len(img):04X}, over HUEQ at $5FE5")
+        assert TABRAM + len(img) <= 0x5FDA, (    # (NWB .. WBLS, HUEQ, player.asm's CANTJ, then the dark levels')
+            f"the RAM tables run to ${TABRAM + len(img):04X}, over NWB at $5FDA")
         ram_eq = [f"{n:10s} = ${TABRAM + o:04X}" for n, o in offs.items()] + [
             f"TABSRC     = ${tab_src:04X}", f"TABPG      = ${(len(img) + 255) // 256:02X}",
             f"TABRAM     = ${TABRAM:04X}", f"LVLEN      = ${lvl_len:04X}"]
@@ -1183,6 +1183,11 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         sbh = A.sprites.header(("sSpikesBlood", 0))
         b0t += [f"XT_PW = ${xth[0][1]:02X}", f"XT_PG = ${xth[0][2]:02X}", f"SB_GLO = ${sbh[0]:02X}",
                 f"SB_PW = ${sbh[1]:02X}", f"SB_PG = ${sbh[2]:02X}"]
+        wbh = [A.sprites.header(k) for k in _ar0.WEBBALL_KEYS]  # (the web ball: G6-3)
+        assert len({v[2] for v in wbh}) == 1 and len({v[1] for v in wbh}) == 1, wbh
+        b0tab("WBGLO", [v[0] for v in wbh])
+        b0tab("WBPW", [(p << 5) | (wbh[0][1] & 31) for p in _ar0.WEB_SHADES])
+        b0t.append(f"WB_PG = ${wbh[0][2]:02X}")
         prh = [A.sprites.header(k) for k in _ar0.PARA_KEYS]     # (the parachute: G5-5)
         b0tab("PRGLO", [v[0] for v in prh])
         b0tab("PRPW", [v[1] for v in prh])
@@ -1249,6 +1254,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                      + (ROOT / "src" / "skeleton.asm").read_text().splitlines()
                      + (ROOT / "src" / "ghost.asm").read_text().splitlines()
                      + (ROOT / "src" / "equip.asm").read_text().splitlines()
+                     + (ROOT / "src" / "webball.asm").read_text().splitlines()
                      + (ROOT / "src" / "transition.asm").read_text().splitlines() + b0t)
         b0a = asm.Assembler()
         b0a.sym.update(a.sym)

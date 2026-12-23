@@ -982,7 +982,7 @@ every step.
 - **Gravity 0.3 in doubles:** a second table (`NOISE3`) for en_grav's x.4 points.
 - **Drawn:** two 16-line parts (`gs_draw`), 14 frames in the RAM block (its flip's
   every other frame; its squirt drawn with its walk).
-- **Not yet:** its web ball (the squirt makes none; W9). Its paste: G5-7.
+- Its web ball: G6-3. Its paste: G5-7.
 
 **Checked** (seed 38, its spider at 256, 112):
 
@@ -2931,6 +2931,23 @@ The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
 - **Checked:** every scene of the regression as before (the light too), every kind of cart builds, the loop
   test on three seeds. Late steps 16,342 -> 16,375 of 26,907 over the same 211 runs; the median
   step about 60 cycles longer.
+- **G6-3, web balls and the webs they leave** (W9; src/webball.asm, bank 0; patches build/harness/patch_g6_3*.py):
+  - **Who makes one:** a giant spider's squirt, at frame 5 with squirtTimer out (`wf_spit`), and the web cannon (`wf_gun`, with the shotgun's blast).
+    The spider's flies; the cannon's meets the cannon in his hands at once, so it opens on the spot (the original does the same).
+  - **The ball** (oWebBall): opens after its time, or on a solid, a web, an item or an enemy (not a giant spider). Five frames (sWebCreate), then a web.
+  - **The web it leaves** (oWeb with `dying`): off the grid, 551 steps. A jump out of it costs it 50 of them. It fades in thirds: palettes 5, 1, 3.
+    The machete and an explosion clear it. It holds the player, items and enemies as the level's webs do; a shopkeeper in it turns angry.
+  - **Slots:** type `ET_FWEB` ($FE) with EACT 0, so every other pass skips them; WBLS lists them, oldest first. Eight at most: a ninth puts the oldest out
+    (the original has no limit).
+  - **RAM:** NWB, NWBW, PINW (the web he is in, + 1) and WBLS, $5FDA-$5FE4. The RAM tables may now go to $5FD9: 18 bytes left.
+  - **In the main loop:** `wf_first` and `wf_cont` step and collide the balls, with bank 1's `wf_pass` between them for the items; webs are drawn with
+    the furthest sprites, balls over the enemies.
+- **Not as the original:** its webs lie behind the bricks, ours over them. A ghost doesn't stop a ball. When the squirt's frame is a rounding below 5 the
+  original's ball is a step later than ours.
+- **A jump on the landing step** does nothing, as in the original (characterStepEvent line 338: fallTimer 0). The cart jumped.
+- **Tests:** wf_* and land* in fullreg.sh (sqtwin.py and sqcart.lua hold squirtTimer to 15, for many squirts); wbruns.sh, wbinter.sh (things meeting the
+  webs), listshot.lua (pictures at listed steps). SPL_BLOG=1 logs the balls and webs (field V).
+- **Room after it** (free): fixed 163, bank 0 496, bank 1 70, bank 2 367, bank 3 1,036, bank 4 356, bank 6 947; window $80 8 columns.
 
 ## G4: the shop, priority 2 (started 2026-12-22)
 

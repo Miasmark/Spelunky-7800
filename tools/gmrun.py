@@ -260,6 +260,11 @@ class Runtime:
             # an enemy made in play by something else (a jar's spider or snake): its own
             # stream, from the level stream's state then (the cart's en_new does the same)
             i.__dict__["_rng"] = Lfsr(self.level_rng.s)
+        elif obj == self.res.get("oWebBall") and self.__dict__.get("level_rng") is not None:
+            # a web ball (G6-3): its create event's numbers from its maker's stream (the giant
+            # spider's own; the player's web cannon: the level stream)
+            st = creator.__dict__.get("_rng") if isinstance(creator, Inst) else None
+            i.__dict__["_rng"] = st if st is not None else self.level_rng
         self.event(i, 0, 0, other=creator if creator is not None else i)
         return iid
 

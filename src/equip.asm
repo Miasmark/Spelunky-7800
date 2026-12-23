@@ -121,6 +121,7 @@ eqj_jet:
     LDA #64
     STA CMASK
     JSR cell_at
+    ORA PINW
     BNE eqj_n
     LDA EQF                     ; line 320: the cape, open or shut
     AND #$20

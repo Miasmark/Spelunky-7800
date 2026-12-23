@@ -50,12 +50,13 @@ def load(path):
         yfield = next((w[1:] for w in v[6:] if w.startswith("y")), "")
         hpfield = next((w[1:] for w in v[6:] if w.startswith("H")), "")
         wfield = next((w[1:] for w in v[6:] if w.startswith("W")), "")
+        blfield = next((w[1:] for w in v[6:] if w.startswith("V")), "")
         if int(v[0]) in rows and int(v[0]) >= 0:   # (a later level's rows: the step count starts
             continue                             #   again after the exit)
         rows[int(v[0])] = (float(v[1]), float(v[2]), float(v[3]), float(v[4]), int(float(v[5])),
                            blocks, enemies, pfield, mfield, ifield, kfield, qfield, tfield,
                            ofield, dfield, gfield, ufield, rfield, zfield, ffield, nfield,
-                           hfield, cfield, lfield, afield, jfield, yfield, hpfield, wfield)
+                           hfield, cfield, lfield, afield, jfield, yfield, hpfield, wfield, blfield)
     return rows
 
 
@@ -267,6 +268,14 @@ def main():
     elif any(t[s][28] for s in steps):
         print(f"the whips match every step ({sum(1 for s in steps if t[s][28][0] != '/')} steps with "
               f"one; webs {t[steps[0]][28].split('/')[1]} -> {t[steps[-1]][28].split('/')[1]})")
+    # the web balls and the webs they leave (SPL_BLOG=1)
+    bld = [s for s in steps if t[s][29] != c[s][29]]
+    if bld:
+        print(f"the web balls and free webs differ on {len(bld)} steps; first at step {bld[0]}: "
+              f"original {t[bld[0]][29]} cart {c[bld[0]][29]}")
+    elif any(t[s][29] for s in steps):
+        print(f"the web balls and free webs match every step ({sum(1 for s in steps if t[s][29])} "
+              f"steps with one, {max(t[s][29].count(',') for s in steps)} numbers at most)")
     # the ghost (G3-8): shown when there is one
     hdiff = [s for s in steps if t[s][21] != c[s][21]]
     hseen = sum(1 for s in steps if t[s][21] or c[s][21])

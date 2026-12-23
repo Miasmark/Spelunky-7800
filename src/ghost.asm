@@ -43,6 +43,7 @@ GE2        = $4F18
 
 ; ---- oGame's step (gameStepEvent: before the player's) ----
 gh_game:
+    JSR wf_pin                  ; (the web he is in: before his step)
     LDA CLSN                    ; the climbing sound (oPlayer1's alarm 2: the alarms before
     ASL A                       ;   the steps): climb2 first, then by turns
     BEQ ghg_nc

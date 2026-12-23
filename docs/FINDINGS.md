@@ -3487,3 +3487,23 @@ what differs is listed below.
 - **Checked:** the 18 blocks, three falls on the player; ten kinds of cart build; the loop test on three seeds, no warnings.
 - **The full regression** (fullreg_g62.txt): the earlier results are as before but seed 99's push, which matches now (and w23_pick's log, a step
   shorter at its end); 9 new runs. Late steps 25,962 of 47,880 against 25,898 in the same 353 runs.
+
+## G6-3: web balls, and the webs they leave (2026-12-23)
+
+- **The spider's position was a step old.** Her distance to the player, and so her leap's direction, were worked out from where she stood before the
+  step's move; now her ball starts there too, which showed it. `en_store` after her move (gl_go) puts it right.
+- **A web lives 551 steps, not 550:** 12 less 0.02 a step, in doubles, is a hair over 1 at 550.
+- **The web cannon's ball never flies** in the original: it meets the cannon he holds in its first step.
+- **Tenths against doubles, tried and dropped.** Her frame counter goes up 0.4 a step. In the original the sum at a whole number is sometimes a hair
+  under, and then the wrap, or the squirt at frame 5, comes a step later. In scene wf_33r that puts the squirt three steps late in ours. Two rules were
+  tried over the twelve fast-squirt scenes, "exactly whole counts as not yet" (4 of 12 the same all through) and the same for the jump alone (7 of 12). The
+  plain counter does better (9). Which way the sum falls depends on her whole path, and following it would take the doubles.
+- **An older fault, found by a control run** with no web in it: jump pressed on the very step he lands. The original wants fallTimer 0 and loses the press; the
+  cart jumped. Five bytes in the fixed bank.
+- **Bank 1 was 27 bytes over in the profiling carts,** which the game's own build doesn't show: variants.sh does. 37 bytes came back from bank 1 without a change in
+  what it does (branches for jumps over jumps, a jump to an RTS, a flag set once where two paths meet, a value still in the register).
+- **The tests' own faults:** three scenes started inside a wall (a start's y is the level's cell + 24), and in several he was dead before the web opened. A jump pressed
+  after a death restarts the level, and the harness then never ends.
+- **Checked:** scenes with machete, whip, rock, cape, jetpack, bomb, damsel, snake, caveman, bat, shop and the cannon beside the fast squirts;
+  pictures of the ball, its opening and the web in its three shades; ten kinds of cart build; the loop test on three seeds, no warnings.
+- **The full regression** (fullreg_g63b.txt): all 373 earlier results as G6-2's but st_16l, whose start was corrected; 25 new runs. Late steps 26,190 of 48,713 against 26,143 in the same 362 runs.

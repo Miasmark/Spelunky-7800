@@ -334,6 +334,10 @@ PRHI       = $7EE4
 LVPF       = $7EE5
 LVPC       = $7EE6
 EQF        = $5FF8            ; the equipment had (G1-7; kept across levels: above the RAM
+NWB        = $5FDA            ; the web balls and the webs they left (src/webball.asm): how
+NWBW       = $5FDB            ;   many, how many webs already, the one the player is in + 1,
+PINW       = $5FDC            ;   their slots, oldest first (8)
+WBLS       = $5FDD
 HUEQ       = $5FE5            ; the equipment the HUD shows (EQF, EQF2; hud_init: none yet)
 EQF2       = $5FF9            ;   tables): tools/g1kinds.py's EQUIP bits
 LVF1       = $7E50            ; the level's first lv_step to come (fl_init; LSTEP wraps at 2000)
@@ -1800,8 +1804,9 @@ bg_end:
 ; ---- the sprites: the player, then the level's objects ----
 build_spr:
     LDA PARAO                 ; the parachute, open or used: behind all (depth 900; bank 0),
-    ORA PARAU                 ;   the bloodied spikes
+    ORA PARAU                 ;   the bloodied spikes, the free webs
     ORA SBN
+    ORA NWBW
     BEQ bs_nopa
     LDA #105
     JSR b0_call
@@ -1852,6 +1857,7 @@ bs_nopl:
     LDA WFRONT                ; the whips, the slash, over them all (depth 1; bank 0's
     ORA WPRE                  ;   wh_draw), and the player leaving
     ORA PEXIT
+    ORA NWB                   ;   (the web balls)
     BEQ bw_done
     LDA #114
     JSR b0_call

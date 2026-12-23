@@ -451,6 +451,20 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
     table.sort(wl)
     pf = pf .. " W" .. table.concat(wl, ";") .. "/" .. nw
   end
+  if os.getenv("SPL_BLOG") then            -- (the web balls, the webs they left: NWB $5FDA, WBLS
+    local bl = {}                          --   $5FDD; ESPR 0 b, 1 c frame, 2 w; ball: x, y + 8)
+    for i = 0, mem:read_u8(0x5FDA) - 1 do
+      local k = mem:read_u8(0x5FDD + i)
+      local st = mem:read_u8(0x4D80 + k)
+      local x = mem:read_u8(0x4B20 + k) + 256 * mem:read_u8(0x4B40 + k)
+      local y = mem:read_u8(0x4B60 + k) + 256 * mem:read_u8(0x4B80 + k)
+      if st == 2 then bl[#bl + 1] = string.format("w%d,%d", x, y)
+      elseif st == 1 then bl[#bl + 1] = string.format("c%d,%d,%d", mem:read_u8(0x4C40 + k), x + 8, y + 8)
+      else bl[#bl + 1] = string.format("b%d,%d", x + 8, y + 8) end
+    end
+    table.sort(bl)
+    pf = pf .. " V" .. table.concat(bl, ";")
+  end
   -- f: global.favor (FAVORL/H $5FFA-$5FFB, signed) and kaliGift ($5FFC; src/kali.asm, G3-5)
   pf = pf .. string.format(" f%d,%d", s16(mem:read_u8(0x5FFA), mem:read_u8(0x5FFB)),
     mem:read_u8(0x5FFC))

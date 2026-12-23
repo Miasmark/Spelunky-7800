@@ -664,6 +664,8 @@ ps_jn:
     LDA KPRS
     AND #K_J
     BEQ ps_jt
+    LDA FALLT                   ; (line 338: only with fallTimer 0: not on the step he lands)
+    BNE ps_jt
     LDA YAH                     ; yAcc += initialJumpAcc * 2 (-4)
     SEC
     SBC #4
@@ -1182,6 +1184,7 @@ ps_frun:
     LDA #64
     STA CMASK
     JSR cell_at
+    ORA PINW
     BEQ ps_frun1
     LDA #51
     STA XFRIC

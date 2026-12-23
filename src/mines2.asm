@@ -199,6 +199,7 @@ gl_step:
     RTS
 gl_go:
     JSR en_moveto
+    JSR en_store                ; (the slot too: gs_pmid, gs_dist and her web ball read it)
     LDA #3                      ; yVel += 0.3, at most 10
     JSR en_grav
     LDX EK                      ; whipped - 1
@@ -371,7 +372,7 @@ gl_n3:
     CMP #GS_SQUIRT
     BNE gl_n5
     LDA #4                      ; squirting: Squirt; at frame 5 with the timer out: its web
-    STA ESPR,X                  ;   ball (not yet), squirtTimer = rand(100,1000)
+    STA ESPR,X                  ;   ball, squirtTimer = rand(100,1000)
     LDA EANL,X
     CMP #50
     BCS m2fb_002
@@ -380,6 +381,8 @@ m2fb_002:
     LDA ECYL,X
     ORA ECYH,X
     BNE gl_top
+    LDA #147                    ;   (bank 0's wf_spit)
+    JSR b0_call
     JSR gs_squirtt
     JMP gl_top
 gl_n5:
@@ -3705,8 +3708,8 @@ lva_one:
     STA EACT,X
     LDY ETYP,X
     BEQ lva_skip
-    CPY #ET_OTHER
-    BEQ lva_skip
+    CPY #ET_FWEB                ; (and ET_OTHER)
+    BCS lva_skip
     CPY #ET_EXPL                ; an explosion, a thrown rope: always (oLevel activates
     BEQ lva_ex                  ;   oExplosion and the ropes every step)
     CPY #ET_ROPE
@@ -6733,6 +6736,9 @@ wbi_z:
     STA WRP,X
     BNE wbi_z
     STA NWEB
+    STA NWB
+    STA NWBW
+    STA PINW
     JSR w4_first
     BEQ wbi_r
 wbi_l:

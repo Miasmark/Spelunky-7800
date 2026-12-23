@@ -300,6 +300,11 @@ SLASH_CUT.update(MATTOCK_CUT)
 PEXIT_AS = [f - 2 if f % 4 == 2 else f for f in range(16)]
 W80_KEYS = W80_KEYS + [(("sPExit", f), "sStandLeft") for f in range(16) if PEXIT_AS[f] == f] \
     + [(("sSpikesBlood", 0), "sDamselLeft")]
+# the web ball (oWebBall; src/webball.asm's WBGLO): itself, opening (sWebCreate's frames 1-3; 0
+# is never drawn, 4 is the web), the web off the grid; and the web's palettes as it fades
+WEBBALL_KEYS = [("sWebBall", 0), ("sWebCreate", 1), ("sWebCreate", 2), ("sWebCreate", 3), ("sWebCreate", 4)]
+W80_KEYS = W80_KEYS + [(k, "sWeb") for k in WEBBALL_KEYS]
+WEB_SHADES = [int(v) for v in os.environ.get("SPL_WEBPAL", "513")]
 # the level's own art (A1): the boulder's and the skeleton's columns, copied into the RAM
 # block $60 at a level's start only when the level holds a tiki head or fake bones, over the
 # giant spider's columns, or the caveman's in a level with a giant spider. A level with both
@@ -678,6 +683,8 @@ class Sprites:
             if self.kin_keys.get(key) == "sCape":  # (the cape worn: the terrain's palette, its
                 pal = 0                         #   yellow; the player's oranges hid it)
             if key[0] == "sSpikesBlood":            # (the palette with the red)
+                pal = 5
+            if key in WEBBALL_KEYS:                 # (white and grey)
                 pal = 5
             if "sMattockRight" in (key[0], self.kin_keys.get(key)):  # (its blade grey and white)
                 pal = int(os.environ.get("SPL_MTPAL", 5))

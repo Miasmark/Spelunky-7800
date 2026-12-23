@@ -46,6 +46,7 @@ DS_EXIT2   = 11
 DS_KISS    = 12               ; (sDamselKissL: its look bank 4's, kz_look)
 DMT0       = $4F0C            ; (temporaries: the giant spider's, never at once)
 DMT1       = $4F0D
+DMOB       = $4E3C            ; (src/mines.asm's OB0L .. OC1H)
 DMCX       = $4F0E            ; (a cell tested: its column, row)
 DMCY       = $4F0F
 
@@ -534,8 +535,38 @@ dmw_nr:
     INC DMT0
     JMP dmw_r
 dmw_no:
+    LDA NWBW                    ; a free one (bank 0's wf_stop)
+    BEQ dmw_y
+    LDX #0
+    LDA #4
+    JSR dmw_ox
+    LDA #12
+    JSR dmw_ox
+    LDA #2
+    JSR dmw_oy
+    LDA #16
+    JSR dmw_oy
+    LDA #144
+    JSR b0_call
     LDA #0
+    ROL A
 dmw_y:
+    RTS
+dmw_ox:                         ; x + A, y + A: into the box (OB0L on), X on
+    STX DMT0
+    JSR ex_plus
+    JMP dmw_o
+dmw_oy:
+    STX DMT0
+    JSR ey_plus
+dmw_o:
+    LDX DMT0
+    LDA MT0
+    STA DMOB,X
+    LDA MT1
+    STA DMOB+1,X
+    INX
+    INX
     RTS
 
 ; ---- the logic map's CMASK bit at (x - 8 + A, y - 8 + Y): Z clear if set; PTR3 its

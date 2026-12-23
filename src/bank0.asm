@@ -49,6 +49,14 @@
     JMP mt_nojump             ; 120: cantJump (ps_engine)
     JMP sb_add                ; 123: the spikes at SPHR, SPHC bloodied (banks 1 and 3)
     JMP mx_back               ; 126: the player at a block that can't move (mx_stuck)
+    JMP wf_first              ; 129: the web balls and the webs they left (src/webball.asm):
+    JMP wf_cont               ; 132:   their step, in turns with bank 1's wf_pass
+    JMP wf_cut                ; 135: the webs a slash cuts (jr_whip)
+    JMP wf_excut              ; 138: ... an explosion's box meets (ex_webs)
+    JMP wf_jump               ; 141: the player jumped out of one (pl_webjump)
+    JMP wf_stop               ; 144: a thing's box in one? (wb_box, dm_web)
+    JMP wf_spit               ; 147: a giant spider's ball (bank 4's gl_n3)
+    JMP wf_gun                ; 150: the web cannon fired (imu_gun)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:
@@ -864,14 +872,16 @@ sbd_pa:
     LDA PARAO
     ORA PARAU
     BNE sbd_pd
-    RTS
+    JMP wf_dwebs
 sbd_pd:
-    JMP eq_pdraw
+    JSR eq_pdraw
+    JMP wf_dwebs
 
 ; ---- the player leaving by the exit (sPExit, mirrored facing right), over the damsel
 ; (depth 1000 to his 999): its frame from the steps left (31 - 2 i at the first), with the
 ; jetpack or the cape (eq_draw) ----
 xt_draw:
+    JSR wf_dballs
     LDA PEXIT
     BEQ xtd_w
     LDA PXL
