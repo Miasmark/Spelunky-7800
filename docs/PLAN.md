@@ -210,6 +210,11 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 
 #### G5: items, priority 2
 
+**Planned 2026-12-22** (build/team/g5/plan.md: steps G5-1..G5-11, measured on 0c2d5ed). It fits: about
+2,500 bytes over seven banks, and at twice that; 146 of window $80's 192 columns, nothing cut. The
+defile row is done (G3-6). The compass and the HUD go to bank 3, not 0. The HUD's layout is still the
+user's decision. The table below holds the older estimates.
+
 **G1's hooks for these rows** (build/team/g1/plan.md, "Hooks G1 leaves"): imu_use (items.asm, an RTS: the weapons' use, X the held slot, IMQK its kind); the EQF/EQF2 bits set by sk_got (the passive kinds: test them as `LDA EQF / AND #bit / BEQ` in the player code); im_throw for the mitt; the bomb spawn for paste; the still-thing list and im_check for spectacles; sk_got's cape/jetpack action for the worn cape; im_conv/im_make for the bow's first-pick-up arrows; the HUD row for icons; sk_got for pop-ups.
 
 | Gap | Bank: bytes (est.) | Art/sound | Notes |

@@ -3127,3 +3127,15 @@ what differs is listed below.
 - **Pictures that differ are snapshots one step apart** (a web's flight, an arrow's, the scroll):
   the art in them is the same.
 - **scar1 is a dark level** (fullreg.sh's run2 passes --dark): without it there is no scarab in the scene.
+
+## G5's plan: what the equipment lacks (2026-12-22)
+
+- **The twin plays every piece of equipment already** (SPL_EQUIP, SPL_CARRY): nine scenes run, each
+  differing from the cart exactly where the effect is missing (build/team/g5/plan.md).
+- **An unbracketed `a or b and c`** is in three lines of the whole source: paste's two (oItem 532, 568) and the
+  Tomb Lord's (scrEntityGen 452). gml.py takes `and` first. For paste that can't be right: every
+  bomb thrown sideways would latch onto the nearest enemy, touching nothing. GameMaker 8's own rule isn't
+  confirmed: its manual page couldn't be read, and the Studio one lists the three operators on
+  one line, but `+` and `*` too.
+- **The cart shows what is inside bricks** (gems, items), which the original hides without spectacles.
+- **Long falls for the parachute:** L2 seed 28, column 7, 24 cells; L1 seed 31, column 35, 20.
