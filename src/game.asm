@@ -274,6 +274,7 @@ SH_IMCARRY = $2D               ;   a level's start: the carried item made, held
 SH_SNDFILL = $30               ;   sound: the rings filled to seven frames (src/sound.asm)
 SH_SNDSTART = $33              ;   sound: a level's start, the song from the top
 SH_IMGONE  = $36               ;   an item's slot gone (slot X; the damsel's bank)
+SH_ICONS   = $4B               ; the level-complete room's icons unpacked (bank 0's tn_run)
 SH_SPARK   = $48               ;   a level's start: the goods' sparkle (bank 3's kz_art)
 SH_IMFREE  = $39               ;   the shop's bags free (a shopkeeper angered; bank 3)
 SH_SNDFRAME = $42              ;   sound: a frame played, no DLI (the title, the transition)

@@ -3070,3 +3070,23 @@ what differs is listed below.
   must wait, not switch the sparkle off.
 - **What differs from the original:** a run is at one height and one phase; there, each good's
   height depends on its sprite's origin (up to 4 lines) and each counts its own frames.
+
+## Room work before G5 (2026-12-22)
+
+- **What is only read at a load packs well, and the unpacker was there already:** the RAM sprite
+  block 4,096 -> 1,932, a test level's block 2,433 -> about 1,150, its characters 4,096 -> about 1,150,
+  the level-complete icons 1,640 -> 1,286. The room's list images (512 -> 464) and the ghost's angle
+  table (256 -> 230) don't pay.
+- **The unpacker reads its own output back**, so it can't write MARIA's RAM directly: the CPU's
+  $6000 (packed) and $6800 (unpacked), then a copy. Nothing at $6000-$77FF outlives a level.
+- **MARIA's block $60 differs from level to level only in columns 215-254**, which are the character
+  map's rows (they lie in the same pages). So the sprites could be unpacked once, at the boot, and
+  a load would be 7 frames shorter. Left as it is: a tenth of a second, and a load starts clean.
+- **dz_rand's low table repeated every 32 bytes**, and the high one is y EOR a function of y >> 2:
+  checked for all 256 before the tables were cut (patch_r2.py).
+- **--measure didn't build since the dark levels:** its digits are in palette 1, which the dark dims, and
+  the build refused that. It is only a test build's look: allowed now.
+- **A picture can differ by one pixel at (146, 32)** between two builds with the same art: a palette
+  write under the message row lands a pixel later or earlier with the DLI's timing.
+- **The regression in a copy:** build/harness/regtree.sh OUT copies src, tools and the harness to
+  build/regtree and runs everything there, so the project can be edited meanwhile.

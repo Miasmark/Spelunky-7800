@@ -42,7 +42,8 @@ PKREF      = MT0
     JMP im_prize              ; SH_PRIZE $3F (the dice house's prize won: a seven)
     JMP snd_frame             ; SH_SNDFRAME $42 (the transition room's sound)
     JMP MU_STOP               ; SH_MUSTOP $45
-    JMP spk_init              ; SH_SPARK $48 (a level's start: the goods' sparkle)
+    JMP shop_art              ; SH_SPARK $48 (a level's start: the shop's art, the sparkle)
+    JMP sh_icons              ; SH_ICONS $4B (the level-complete room's icons unpacked)
 
 ; ---- the boot: the two buttons, RAM and MARIA's RAM cleared, the preloaded level and
 ; the tables, POKEY; a test's seed. A = 1: on to the title; 0: a new game ----
@@ -110,18 +111,60 @@ sc_z:
     LDA #$F0
     LDX #16
     JSR sc_pages
-    LDA #6                    ; the area's sprite block, raw from bank 6 to MARIA's $6000
-    STA BCB                   ;   (the CPU writes her RAM through $E000; 16 pages; O13)
-    LDA #<SPR6
-    STA PTR2
-    LDA #>SPR6
-    STA PTR2+1
-    LDA #0
-    STA PTR
+    LDA #<SPR6                ; the area's sprite block, packed in bank 6 (R1): unpacked
+    STA PTR2                  ;   to the CPU's $6800 (the level's own RAM, made again after
+    LDA #>SPR6                ;   this), then its 16 pages to MARIA's $6000 (the CPU writes
+    STA PTR2+1                ;   her RAM through $E000)
+    LDX #SPRPG
+    LDA #$68
+    LDY #0
+    JSR sh_unpk
     LDA #$E0
+sh_mar:                         ; 16 pages from the CPU's $6800 to MARIA's page A - $80
     STA PTR+1
+    LDA #0
+    STA PTR2
+    STA PTR
+    LDA #$68
+    STA PTR2+1
     LDX #16
     JMP bank_copy
+
+; ---- the level-complete room's icons, from bank 6 to the CPU's $6800 (IKART) ----
+sh_icons:
+    LDA #<IK6
+    STA PTR2
+    LDA #>IK6
+    STA PTR2+1
+    LDX #IKNPG
+    LDA #$68
+    LDY #0
+
+; ---- X pages at (PTR2) in bank 6, packed (lz): through the CPU's $6000 (8 pages at most:
+; free during a load), unpacked to page A, low byte Y ----
+sh_unpk:
+    PHA
+    LDA #6
+    STA BCB
+    PLA
+sh_unpb:                        ; (bank BCB)
+    PHA
+    TYA
+    PHA
+    LDA #0
+    STA PTR
+    LDA #$60
+    STA PTR+1
+    JSR bank_copy
+    LDA #0
+    STA PKSRC
+    LDA #$60
+    STA PKSRC+1
+    PLA
+    STA PKDST
+    PLA
+    STA PKDST+1
+    JMP pk_lz
 sc_pages:                       ; X pages from page A (the CPU's), zero
     STA PTR+1
     LDA #0
@@ -144,18 +187,18 @@ sh_copy:
     BEQ shc_pre
     JMP shc_tab
 shc_pre:
-    LDA #PREB                 ; (the test cart's image: bank 5 from $8000)
-    STA BCB
+    LDA #PREB                 ; (the test cart's image: bank 5 from $8000; the
+    STA BCB                   ;   characters and the level's block packed, R4)
     LDA #<CHRSRC
     STA PTR2
     LDA #>CHRSRC
     STA PTR2+1
-    LDA #0
-    STA PTR
+    LDX #CHRPG
+    LDA #$68
+    LDY #0
+    JSR sh_unpb
     LDA #$C0
-    STA PTR+1
-    LDX #16
-    JSR bank_copy
+    JSR sh_mar
     LDA #<MAPSRC              ; the map: to the CPU's $6000 first (the generator's RAM,
     STA PTR2                  ;   filled again below), then a row a page to MARIA's
     LDA #>MAPSRC              ;   $50D6
@@ -203,40 +246,23 @@ shm_n:
     STA PTR+1
     LDX #6
     JSR bank_copy
-    LDA #0                    ; the level's block, raw from bank 0's top (10 pages to
-    STA BCB                   ;   TABRAM; the constants are unpacked over its tail; O13)
-    LDA #<LBSRC
+    LDA #<LBSRC               ; the level's block, packed in bank 5 too, to TABRAM
     STA PTR2
     LDA #>LBSRC
     STA PTR2+1
-    LDA #<TABRAM
-    STA PTR
+    LDX #LBPG
     LDA #>TABRAM
-    STA PTR+1
-    LDX #10
-    JSR bank_copy
+    LDY #<TABRAM
+    JSR sh_unpb
 shc_tab:
-    LDA #6                    ; the tables' constants, packed in bank 6: to the CPU's
-    STA BCB                   ;   $6000 (free during a load: the generator or a test
-    LDA #<TAB6                ;   cart's play state writes it after), then unpacked (lz)
-    STA PTR2                  ;   to TABDST (O13)
+    LDA #<TAB6                ; the tables' constants, packed in bank 6, to TABDST (O13)
+    STA PTR2
     LDA #>TAB6
     STA PTR2+1
-    LDA #0
-    STA PTR
-    LDA #$60
-    STA PTR+1
     LDX #TABPKPG
-    JSR bank_copy
-    LDA #0
-    STA PKSRC
-    LDA #$60
-    STA PKSRC+1
-    LDA #<TABDST
-    STA PKDST
     LDA #>TABDST
-    STA PKDST+1
-    JSR pk_lz
+    LDY #<TABDST
+    JSR sh_unpk
     LDA #LVGEN                ; a preloaded level: its play state from bank 5 at PSTSRC
     BNE shc_r                 ;   (the generator's RAM, the overlays, the builder's tables)
     LDA #PREB

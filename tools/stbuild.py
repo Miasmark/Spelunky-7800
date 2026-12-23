@@ -482,7 +482,6 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         timg = title(maria)                   # (O13: one page in bank 6 at $AF00)
         assert len(timg) <= 256
         OB_TTL = bytes(timg) + bytes(256 - len(timg))
-        eq.append("TTL6       = $AF00")
         eq.append(f"TITLELEN   = ${len(timg):02X}")
     # the character map's rows: columns 214-255 of pages $50.. (MAP_MARIA)
     tab("ROWLO", [(MAP_MARIA + 256 * y) & 0xFF for y in range(H)])
@@ -676,15 +675,38 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         if game:                              # O13: the constants only, packed (lz) in
             import pack                       #   bank 6 (the builder writes the level's block)
             OB_TPK = pack.pack_lz(bytes(img[lvl_len:]))
-            OB_TPG = (len(OB_TPK) + 255) // 256
-            OB_TAB6 = 0xAF00 - 256 * OB_TPG
-            eq.append(f"TAB6       = ${OB_TAB6:04X}")
-            eq.append(f"TABPKPG    = ${OB_TPG:02X}")
-            eq.append("SPR6       = $B000")
-            eq.append(f"TABDST     = ${TABRAM + lvl_len:04X}")
             assert lvl_len <= 0xA00
-            OB_LB = bytes(img[:0xA00])        # a test cart's level block: raw, bank 0 top
-            eq.append("LBSRC      = $B600")
+            OB_SPK = pack.pack_lz(bytes(A.sprites.ram))   # R1: the RAM sprite block, packed
+            OB_LBK = pack.pack_lz(bytes(img[:lvl_len])) if fixed else b""   # a test cart's level
+            # bank 6's data, down from its top: the sprite block, the title's page, the
+            # constants, the level-complete room's icons (R4)
+            import json
+            import icons320 as _ic                      # (the transition's icons: G3-9c)
+            IKT = _ic.tables(
+                ROOT / "build" / "gmk" / "sprites",
+                json.load(open(ROOT / "build" / "gmk" / "index.json"))["sprite_info"], NTSC)
+            OB_IKK = pack.pack_lz(bytes(IKT[5]))
+            OB_D6, top6 = [], 0xC000
+            for nm, dt, pg in (("SPR6", OB_SPK, "SPRPG"), ("TTL6", OB_TTL, None),
+                               ("TAB6", OB_TPK, "TABPKPG"), ("IK6", OB_IKK, "IKNPG")):
+                top6 -= len(dt)
+                OB_D6.append((top6, dt))
+                eq.append(f"{nm:10s} = ${top6:04X}")
+                if pg:
+                    eq.append(f"{pg:10s} = ${(len(dt) + 255) // 256:02X}")
+                    assert len(dt) <= 0x800, f"{nm}: {len(dt)} bytes, 8 pages at most"
+            OB_TAB6 = top6
+            eq += ["CHRPG      = $00", "LBSRC      = $8000", "LBPG       = $00"] if not fixed else []
+            if fixed:                         # a test cart's characters and level block, packed
+                chk = pack.pack_lz(bytes(bank0[:0x1000]))       # in the image's first 16 pages
+                assert len(chk) <= 0x800 and len(OB_LBK) <= 0x800, (len(chk), len(OB_LBK))
+                bank0[:0x1000] = (chk + OB_LBK).ljust(0x1000, b"\xFF")
+                eq += [f"CHRPG      = ${(len(chk) + 255) // 256:02X}",
+                       f"LBSRC      = ${0x8000 + len(chk):04X}",
+                       f"LBPG       = ${(len(OB_LBK) + 255) // 256:02X}"]
+            eq.append(f"TABDST     = ${TABRAM + lvl_len:04X}")
+            print(f"bank 6's data: the sprite block {len(OB_SPK)} of {len(A.sprites.ram)}, the "
+                  f"level block {len(OB_LBK)} of {lvl_len if fixed else 0}")
             print(f"the RAM tables' constants packed: {len(img) - lvl_len} -> {len(OB_TPK)} "
                   f"bytes (lz, bank 6 at ${OB_TAB6:04X})")
         else:
@@ -861,6 +883,16 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         # the goods' sparkle (G4-6: spk_init): its three pictures, page by page from the
         # lowest (row 9)
         SH.append(f"SPC0 = {A.sprites.spk_c0}")
+        # the kissing parlour's frames and the dice house's (G2-5), for the same room
+        # (shop_art): KZN, DCN a page from column KZC0, DCC0
+        import area as _arm
+        S6 = A.sprites
+        SH.append(f"KZC0 = {S6.kz_c0}")
+        SH.append(f"KZN = {_arm.KZ_END - S6.kz_c0}")
+        stab("KZART", [b for row in S6.kz_rows for b in row])
+        SH.append(f"DCC0 = {S6.dc_c0}")
+        SH.append(f"DCN = {_arm.KZ_END - S6.dc_c0}")
+        stab("DCART", [b for row in S6.dc_rows for b in row])
         stab("SPART", [A.sprites.spk_rows[k][r] for r in range(9, -1, -1) for k in range(3)])
         # held items' looks by facing (im_hold; each object's step while held): the
         #   kinds (GNK), then each one's left header and right header (GNHB, 6 bytes)
@@ -1056,17 +1088,11 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         DT += message_tables()
         dtab("MGRL", [(0x6000 + levelbuild.GW * y) & 0xFF for y in range(levelbuild.H)])
         dtab("MGRH", [(0x6000 + levelbuild.GW * y) >> 8 for y in range(levelbuild.H)])
-        DT.append(f"KZC0 = {S_.kz_c0}")
-        DT.append(f"KZN = {_ar.KZ_END - S_.kz_c0}")
-        dtab("KZART", [b for row in S_.kz_rows for b in row])
         kh = [S_.header(k) for k in _ar.KISS_KEYS]
         dtab("KZGLO", [v[0] for v in kh])
         dtab("KZPW", [v[1] for v in kh])
         dtab("KZPG", [v[2] for v in kh])
-        # the dice house's frames for the same room (G2-5: dc_art, a dice house's start)
-        DT.append(f"DCC0 = {S_.dc_c0}")
-        DT.append(f"DCN = {_ar.KZ_END - S_.dc_c0}")
-        dtab("DCART", [b for row in S_.dc_rows for b in row])
+        DT.append(f"DCC0 = {S_.dc_c0}")          # (the dice house's frames: bank 2's DCART)
         # the goods' sparkle (G4-6; its pictures: bank 2's SPART): a run's palette and
         # width by its count, the page
         DT.append(f"SPC0 = {S_.spk_c0}")
@@ -1135,11 +1161,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         b0tab("GHPW", [a[1] for a, b in gp])
         b0tab("GHP0", [a[2] for a, b in gp])
         b0tab("GHP1", [b[2] for a, b in gp])
-        import json
-        import icons320 as _ic                          # (the transition's icons: G3-9c)
-        ikw, ikh, ikx, iky, iko, ikb = _ic.tables(
-            ROOT / "build" / "gmk" / "sprites",
-            json.load(open(ROOT / "build" / "gmk" / "index.json"))["sprite_info"], NTSC)
+        ikw, ikh, ikx, iky, iko, ikb = IKT
+        import icons320 as _ic
         assert a.sym["KC_BATS"] == 13 and a.sym["KC_DAMSELSKILLED"] == 20 and len(ikw) == 21
         b0tab("IKW", ikw)
         b0tab("IKH", ikh)
@@ -1156,9 +1179,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         b0tab("TNFHI", [pg for c, pg in rf])
         b0tab("TNHB", rh + bytes(64))
         b0t += [f"{n} = ${v:04X}" for n, v in rat.items()]
-        b0t.append("IKART:")
-        for k in range(0, len(ikb), 16):
-            b0t.append("    .byte " + ",".join(f"${v:02X}" for v in ikb[k:k + 16]))
+        assert len(ikb) <= 0x800                  # (unpacked to the CPU's $6800: tn_run)
         import math as _m
         kt = [(_m.cos(_m.atan(r / 256)), _m.sin(_m.atan(r / 256))) for r in range(256)]
         b0tab("KTC", [min(255, round(c * 256)) for c, s in kt])
@@ -1178,7 +1199,6 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         assert len(dmc) <= BANK and dmc[0] == 0x4C
     cpu = bytearray(b"\xFF" * (8 * BANK))
     if game:                                  # the common bank's code (O11): bank 0
-        assert 0x8000 + len(b0c) <= 0xB600, "the common bank reaches the test level block"
         cpu[0:len(b0c)] = b0c
     if game and not lvgen:                    # a test cart: its preloaded level in bank 5
         assert len(bank0) == 0x1C00, len(bank0)   #   (no generator there), image at $8000
@@ -1202,7 +1222,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         cpu[6 * BANK:6 * BANK + len(lbc)] = lbc
         # the dark levels' code (W2: src/dark.asm) from $9C90, with the fixed bank's names
         # and a few of the area's banks'
-        assert set(A.hud.pal) <= {5, 6}, A.hud.pal
+        assert set(A.hud.pal) <= {5, 6} or measure, A.hud.pal   # (the digits: dim in the dark)
         assert len(lbc) <= 0x1C90, f"the builder reaches the dark levels' code: {len(lbc)}"
         dkq = [f"{n} = ${am2.sym[n]:04X}" for n in
                ("GNOFF", "GOFF", "GO_FLARECRATE", "GK_ARROWL",
@@ -1220,14 +1240,11 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         cpu[6 * BANK + 0x1C90:6 * BANK + 0x1C90 + len(dkc)] = dkc
         print(f"bank 6: the dark levels' $9C90-${0x9C90 + len(dkc) - 1:04X}")
         assert 0x8000 + len(lbc) <= OB_TAB6, "the builder reaches bank 6's data"
-        o6 = OB_TAB6 - 0x8000                 # O13: the packed constants, the title's page,
-        cpu[6 * BANK + o6:6 * BANK + o6 + len(OB_TPK)] = OB_TPK   # the RAM sprite image
-        cpu[6 * BANK + 0x2F00:6 * BANK + 0x3000] = OB_TTL
-        cpu[6 * BANK + 0x3000:7 * BANK] = bytes(A.sprites.ram)
+        assert pack.unpack_lz(OB_SPK) == bytes(A.sprites.ram), "the sprite block changed"
+        for a6, dt in OB_D6:                  # O13, R1: its data, against its top
+            cpu[6 * BANK + a6 - 0x8000:6 * BANK + a6 - 0x8000 + len(dt)] = dt
         print(f"bank 6: the builder to ${0x8000 + len(lbc) - 1:04X}, data ${OB_TAB6:04X}-$BFFF; "
-              f"{o6 - len(lbc)} free")
-        if not lvgen:                         # a test cart's level block (O13)
-            cpu[0x3600:0x4000] = OB_LB
+              f"{OB_TAB6 - 0x9C90 - len(dkc)} free after the dark levels' code")
     if game:
         cpu[3 * BANK:3 * BANK + len(dmc)] = dmc   # bank 3 from $8000 (O8)
     cpu[7 * BANK:8 * BANK] = code

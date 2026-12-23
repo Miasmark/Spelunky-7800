@@ -5529,18 +5529,6 @@ wb_is:                          ; (PTR2) a web on the grid: Z set
     AND #15
 wbs_r:
     RTS
-wb_cell:                        ; (PTR2)'s cell: PTR3 its logic map row, Y its column
-    LDY #3
-    LDA (PTR2),Y
-    TAX
-    LDA LMROWLO,X
-    STA PTR3
-    LDA LMROWHI,X
-    STA PTR3+1
-    LDY #2
-    LDA (PTR2),Y
-    TAY
-    RTS
 wb_clear:                       ; the web at (CFX, CFY) gone: its bit
     LDX CFY
     LDA LMROWLO,X

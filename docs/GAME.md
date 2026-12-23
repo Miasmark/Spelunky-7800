@@ -2444,6 +2444,25 @@ one, no rules warnings, a `KEEP_` checkpoint. Patch scripts in build/harness (pa
 - **Found on the way:** in Git Bash `ln -s` copies a folder instead of linking it (no
   symlink permission): never use it to share build/ with a worktree.
 
+### Room work before G5 (2026-12-22): R1-R4
+
+Patches: build/harness/patch_r1.py, patch_r2.py, patch_r3.py, patch_r3b.py.
+
+| Step | What | Bank: freed |
+|---|---|---|
+| R1 | the area's RAM sprite block packed in bank 6 (lz: 4,096 -> 1,932 bytes): `sh_unpk` (src/shell.asm) copies the packed pages to the CPU's $6000 and unpacks them to $6800, then 16 pages go to MARIA's $6000. The level's own RAM, made again after every load. Bank 6's data lies against its top with no page rounding (SPR6, TTL6, TAB6, IK6) | 6: 2,253 |
+| R2 | dz_rand's tables 512 -> 96 bytes: the low one repeats every 32; the high one is the byte itself EOR one of 64. 25 cycles more a number, four numbers a particle made | 4: 402 |
+| R3 | the shop's art (KZART, DCART) and its copy at a level's start to bank 2 (`shop_art`, SH_SPARK: with the sparkle's) | 3: 971 (2: -939) |
+| R4 | the level-complete room's icons packed in bank 6 (1,640 -> 1,286), unpacked to $6800 (IKART) when the room opens (`sh_icons`, SH_ICONS $4B); a test cart's level block no longer at bank 0's $B600: packed in bank 5, with the characters | 0: 1,635, and the test carts' 2,560 (6: -1,286) |
+| - | wb_cell (nothing called it) | 1: 21 |
+
+- **Room after it** (free, every kind of cart): fixed 550, bank 0 5,826, bank 1 806, bank 2
+  1,457, bank 3 1,404, bank 4 807, bank 6 987 (from $AAF1): 11,837 bytes. Before: 8,809 in the
+  game cart, 2,560 of it not usable in a test cart, with bank 3 at 433, bank 6 at 20.
+- **A level loads 6 or 7 frames later** (a tenth of a second: the sprite block unpacked each time).
+- **Checked:** MARIA's RAM after a load byte for byte as before; the level-complete room's 101
+  pictures and the dice house's the same; the full regression (build/harness/fullreg_r4.txt).
+
 ## Saving: the High Score Cart and the SaveKey (planned, 2026-12-03)
 
 The user raised it for later. Nothing is built yet.

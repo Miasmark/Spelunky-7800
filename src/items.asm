@@ -1549,6 +1549,57 @@ imcv_c:
 imcv_r:
     RTS
 
+; ---- a level's start (bank 3's kz_art; SKSTY the shop's type): the sparkle's pictures,
+; then a dice house's frames (5: DCART) or a kissing parlour's (6: KZART) to MARIA's RAM
+; block $40, page by page from their column (the CPU writes her RAM through $C000-$FFFF).
+; Another shop gets none: the sparkle's last column is the parlour's first ----
+shop_art:
+    JSR spk_init
+    LDX SKSTY
+    CPX #5
+    BCC sha_r
+    CPX #7
+    BCS sha_r
+    LDA SHA_L-5,X
+    STA PTR2
+    LDA SHA_H-5,X
+    STA PTR2+1
+    LDA SHA_C-5,X
+    STA PTR
+    LDA SHA_N-5,X
+    STA MT0
+    LDA #$C0
+    STA PTR+1
+    LDX #16
+sha_p:
+    LDY #0
+sha_c:
+    LDA (PTR2),Y
+    STA (PTR),Y
+    INY
+    CPY MT0
+    BCC sha_c
+    TYA
+    CLC
+    ADC PTR2
+    STA PTR2
+    BCC sha_n
+    INC PTR2+1
+sha_n:
+    INC PTR+1
+    DEX
+    BNE sha_p
+sha_r:
+    RTS
+SHA_L:
+    .byte <DCART, <KZART
+SHA_H:
+    .byte >DCART, >KZART
+SHA_C:
+    .byte DCC0, KZC0
+SHA_N:
+    .byte DCN, KZN
+
 ; ---- the sparkle over what is for sale (oItem's and oDamsel's draw: cost > 0:
 ; sSmallCollect, frame cimg 0-9, one a step, at (x, y - 12)). A level's start: the goods
 ; still on the shelf (GOFF: kinds 14-33, var 1 the goods, 2 the dice house's prize), and

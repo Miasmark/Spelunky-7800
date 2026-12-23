@@ -3598,50 +3598,13 @@ spl_n:
 SPBIT:
     .byte 1,2,4,8,0,0,0,0
 
-; ---- a level's start: the parlour's frames (KZART) to MARIA's RAM block $40, columns
-; KZC0 on in each page (the CPU writes her RAM through $C000-$FFFF) ----
+; ---- a level's start: the shop's type (its sign) kept, then its art and the goods'
+; sparkle to MARIA's RAM (bank 2's shop_art, src/items.asm) ----
 kz_art:
-    JSR msh_sign                ; a dice house (its sign: Craps, 5): the dice's frames
-    STY SKSTY                   ;   (dc_art); a parlour (6): hers; the type kept (SKSTY)
-    LDA #SH_SPARK               ; (the goods' sparkle, below them: bank 2)
-    JSR th_call
-    LDY SKSTY
-    CPY #6
-    BEQ kza_go
-    CPY #5
-    BNE kza_r                   ; (no other level needs them: the sparkle's last column
-    JMP dc_art                  ;   is the parlour's first)
-kza_r:
-    RTS
-kza_go:
-    LDA #<KZART
-    STA PTR2
-    LDA #>KZART
-    STA PTR2+1
-    LDA #KZC0
-    STA PTR
-    LDA #$C0
-    STA PTR+1
-    LDX #16
-kza_p:
-    LDY #0
-kza_c:
-    LDA (PTR2),Y
-    STA (PTR),Y
-    INY
-    CPY #KZN
-    BCC kza_c
-    LDA PTR2
-    CLC
-    ADC #KZN
-    STA PTR2
-    BCC kza_n
-    INC PTR2+1
-kza_n:
-    INC PTR+1
-    DEX
-    BNE kza_p
-    RTS
+    JSR msh_sign
+    STY SKSTY
+    LDA #SH_SPARK
+    JMP th_call
 
 ; ==========================================================================
 ; The dice house (G2; the original's "Craps"): oDice's own step's parts beside its
@@ -4202,38 +4165,6 @@ dcf_no:
     RTS
 dcf_y:
     SEC
-    RTS
-
-; ---- a dice house's start: its frames (DCART: the faces, the roll, the red arrow) to
-; the same room, columns DCC0 on (G2-5) ----
-dc_art:
-    LDA #<DCART
-    STA PTR2
-    LDA #>DCART
-    STA PTR2+1
-    LDA #DCC0
-    STA PTR
-    LDA #$C0
-    STA PTR+1
-    LDX #16
-dca_p:
-    LDY #0
-dca_c:
-    LDA (PTR2),Y
-    STA (PTR),Y
-    INY
-    CPY #DCN
-    BCC dca_c
-    LDA PTR2
-    CLC
-    ADC #DCN
-    STA PTR2
-    BCC dca_n
-    INC PTR2+1
-dca_n:
-    INC PTR+1
-    DEX
-    BNE dca_p
     RTS
 
 ; ---- SKC0..2 (BCD) = a kiss's price (kz_kval: 5000 * level) or hers (kz_dval: three) ----

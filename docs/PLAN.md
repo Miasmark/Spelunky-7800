@@ -271,9 +271,11 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 | **Measured after W2** (730bbf1, 2026-12-22, test carts; bank 5: 1,151) | 568 | 1,631 | 832 | 2,685 | 1,056 | 405 | about 20 |
 | after G4 (est. from there) | 543 | 1,631 | 782 | 2,360 | 671 | 395 | 20 |
 | **Measured after G4** (2026-12-22, the game cart; 0 and 6 unchanged) | 550 | 1,631 | 785 | 2,425 | 433 | 405 | about 20 |
-| after saving, G5 and G6 (est.) | 218 | **-2,679** | 522 | 2,325 | 381 | **-605** | **-144** |
+| after saving, G5 and G6 (est., before the room work) | 218 | **-2,679** | 522 | 2,325 | 381 | **-605** | **-144** |
+| **Measured after R1-R4** (2026-12-22, every kind of cart; GAME.md "Room work before G5") | 550 | 5,826 | 806 | 1,457 | 1,404 | 807 | 987 |
+| after saving, G5 and G6 (est.; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
-**G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. Room work comes before G5 (build/team/g4/plan.md, "After G4").
+**G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.
 
 **Bank 4 after G0 (2026-12-05):** the player region's work took about 1,650 bytes of bank 4 (2,261 free), the room this ledger kept there for the boulder (G3, about 1,300-1,600 next to ex_solids). Before G3: move lv_step's region code (lv_preg, lv_pfoot, lv_bkact/lv_bkoff/lvb_px, the traps' and slots' second tests) to bank 0 through b0_call, or place the boulder there.
 
@@ -319,6 +321,11 @@ A cut set that lands at about 210:
 That leaves no slack. Other sources: opt-spare-P7's blank columns ($E0 has 42 blank columns inside placed frames), or copying held-weapon frames into RAM $40 on pick-up, though not on parlour or dice levels. **Which art to cut is your call.**
 
 A straddling object in block $80 also needs one Pocket test before anything relies on it. The holes above $8000 are proved on the fork only.
+
+**Measured after G4 (2026-12-22): art is what G5 and G6 lack now.** Columns free: window $80 12 (of
+214), the RAM block $60 10 (of 214), fixed $E0 17, window $A0 8: about 47 in four pieces. Wanted
+(above, without the sparkle): about 150-185, or about 70-80 with the cut set. Loading art by level
+(2.4b) is the way that cuts nothing: a level uses a median of 60 of the RAM block's 214.
 
 ### 2.4b More room for art: MARIA's RAM by level, and the hole pages (2026-12-04, measured)
 
