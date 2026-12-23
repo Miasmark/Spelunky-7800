@@ -3507,3 +3507,19 @@ what differs is listed below.
 - **Checked:** scenes with machete, whip, rock, cape, jetpack, bomb, damsel, snake, caveman, bat, shop and the cannon beside the fast squirts;
   pictures of the ball, its opening and the web in its three shades; ten kinds of cart build; the loop test on three seeds, no warnings.
 - **The full regression** (fullreg_g63b.txt): all 373 earlier results as G6-2's but st_16l, whose start was corrected; 25 new runs. Late steps 26,190 of 48,713 against 26,143 in the same 362 runs.
+
+## R5, R6: room for the high scores and saving (2026-12-23)
+
+- **A table of lists packs badly.** The room's 512 bytes of display lists pack to 464 with three-byte repeats: their repeats are 2-4 bytes long and near.
+  With a two-byte repeat (one byte of distance) they take 398 by the size model. Every block gained about a tenth, most in the sprite block.
+- **Repeated code is worth looking for by machine.** build/harness/peep.py lists runs of the same instructions with no label inside; bank 1 had about 1,100
+  bytes of them, 673 taken. **They cost time where they are called in loops:** with all 104 places as calls, late steps went from 29,707 to 30,084 of 55,294; with two put back, 29,909. Tail calls (JSR, RTS) were already used everywhere: 3 left in all the banks.
+- **A read tap on the window's ROM never fires** in the fork: a banked routine's calls are counted by the return address its JSR pushes (subcount.lua, subsites.py).
+- **"Untouched in play" needs both traces.** ramuse.lua (from the first step on) showed the two gaps as free; gapw.lua (whole loops) showed the generator's
+  clear writing them at every load. Loaded before the generator, the ghost would have come up blank.
+- **ramuse.lua's count starts too early:** the step counter's address is written during the load too, so a few load-time reads (LVABUF) are counted as play.
+  It errs on the safe side.
+- **The original's high scores** (rHighscores, oHighscores): "TOP DEFILERS" (money, kills, saves; the time only after a win) and "STATISTICS" (plays, deaths, wins)
+  while the player stands low in the room; higher up, the challenge doors' texts. Trophies: money 50,000 / 100,000 / 200,000; time 960 / 720 / 600 s; kills 80 / 100 / 120;
+  saves 4 / 6 / 8.
+

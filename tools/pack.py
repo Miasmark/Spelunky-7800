@@ -2,7 +2,8 @@
 """Data in fewer bytes: two packed formats, and the 6502 that unpacks them.
 
 (A copy of the a7800 toolkit's tools/pack.py, its pull request #17 of 2026-12-02: use the
-toolkit's own once it is merged.)
+toolkit's own once it is merged. Since R5, 2026-12-23, this copy's lz differs from it: a
+short form of a repeat, with a one-byte distance.)
 
     python tools/pack.py data.bin --report
     python tools/pack.py data.bin -f runs -o data.pk           (the packed bytes)
@@ -15,10 +16,11 @@ Two formats, for two kinds of data:
          For pictures and sprite blocks, which are mostly empty. Its unpacker, pk_runs, is
          54 bytes and never reads what it wrote, so it can fill memory the CPU can't read
          back: on a BankSet cart with bank RAM, MARIA's RAM through $C000-$FFFF.
-  lz     runs and repeats. A byte n of 1-127 is n bytes as they are; 128 + n is n + 3
-         bytes copied from earlier in the output, the next two bytes saying how far back
-         (1-65535, low byte first); 0 ends. For tables, maps and anything that repeats
-         itself. Its unpacker, pk_lz, is 90 bytes and reads its own output back, so the
+  lz     runs and repeats. A byte n of 1-63 is n bytes as they are; 64 + n is n + 2 bytes
+         copied from earlier in the output, the next byte saying how far back (1-255);
+         128 + n is n + 3 bytes, the next two saying how far (1-65535, low byte first); 0
+         ends. For tables, maps and anything that repeats
+         itself. Its unpacker, pk_lz, is 111 bytes and reads its own output back, so the
          output must be readable RAM (console RAM, the CPU's cart RAM), never MARIA's.
 
 Both packers cut the data for the fewest bytes (a small dynamic program, not a greedy
@@ -49,9 +51,11 @@ import os
 import sys
 import zlib
 
-LITMAX = 127                  # a run of bytes as they are: 1-127
+LITMAX = 63                   # lz: a run of bytes as they are: 1-63
+RLITMAX = 127                 # runs: 1-127
 ZMAX = 127                    # a run of zeros: 1-127
 MMIN, MMAX = 3, 130           # a repeat: 3-130 bytes
+SMIN, SMAX = 2, 65            # a short one (from 1-255 back): 2-65 bytes
 FAR = 0xFFFF                  # how far back a repeat may reach
 CHAIN = 96                    # earlier places looked at for each repeat (the packer's time)
 
@@ -71,7 +75,7 @@ def pack_runs(data):
             c = 1 + best[i + k]
             if b is None or c < b:
                 b, s = c, ("z", k)
-        for k in range(1, min(LITMAX, n - i) + 1):
+        for k in range(1, min(RLITMAX, n - i) + 1):
             c = 1 + k + best[i + k]
             if b is None or c < b:
                 b, s = c, ("l", k)
@@ -129,6 +133,21 @@ def _longest(data):
     return found
 
 
+def _near(data, i):
+    """The longest repeat at i of bytes 1-255 back: (its length up to SMAX, how far)."""
+    bl, bd, n = 0, 0, len(data)
+    for d in range(1, min(255, i) + 1):
+        if data[i - d] == data[i] and (not bl or data[i - d:i - d + bl] == data[i:i + bl] or d <= bl):
+            ln = 1
+            while ln < SMAX and i + ln < n and data[i - d + ln] == data[i + ln]:
+                ln += 1
+            if ln > bl:
+                bl, bd = ln, d
+                if bl == SMAX:
+                    break
+    return bl, bd
+
+
 def pack_lz(data):
     """Runs and repeats, cut for the fewest bytes."""
     data = bytes(data)
@@ -143,6 +162,11 @@ def pack_lz(data):
             c = 3 + best[i + ln]
             if b is None or c < b:
                 b, s = c, ("m", ln, md)
+        sl, sd = _near(data, i)
+        for ln in range(SMIN, sl + 1):         # a short one
+            c = 2 + best[i + ln]
+            if b is None or c < b:
+                b, s = c, ("s", ln, sd)
         for k in range(1, min(LITMAX, n - i) + 1):
             c = 1 + k + best[i + k]
             if b is None or c < b:
@@ -151,7 +175,9 @@ def pack_lz(data):
     out, i = bytearray(), 0
     while i < n:
         kind, k, d = step[i]
-        if kind == "m":
+        if kind == "s":
+            out += bytes([0x40 | (k - SMIN), d])
+        elif kind == "m":
             out += bytes([0x80 | (k - MMIN), d & 0xFF, d >> 8])
         else:
             out.append(k)
@@ -170,6 +196,12 @@ def unpack_lz(packed):
         if t & 0x80:
             ln, d = (t & 0x7F) + MMIN, packed[i] | packed[i + 1] << 8
             i += 2
+        elif t & 0x40:
+            ln, d = (t & 0x3F) + SMIN, packed[i]
+            i += 1
+        else:
+            ln = 0
+        if ln:
             for _ in range(ln):                # (byte by byte: a repeat may overlap itself)
                 out.append(out[-d])
         else:
@@ -228,10 +260,10 @@ pkr_end:
     RTS
 """,
     "lz": """; pk_lz: the runs and repeats at (PKSRC) unpacked to (PKDST) (tools/pack.py). A byte n of
-; 1-127 is n bytes as they are; 128 + n is n + 3 bytes copied from the output, the next
-; two bytes how far back (low first); 0 ends. It reads its own output back: (PKDST) must
-; be readable RAM. A, X, Y used; PKREF two bytes of zero page; DST is left after the last
-; byte written, SRC after the end.
+; 1-63 is n bytes as they are; 64 + n is n + 2 bytes copied from the output, the next byte
+; how far back; 128 + n is n + 3, the next two how far (low first); 0 ends. It reads its
+; own output back: (PKDST) must be readable RAM. A, X, Y used; PKREF two bytes of zero
+; page; DST is left after the last byte written, SRC at the end mark.
 pk_lz:
     LDY #0
 pkz_tok:
@@ -243,6 +275,8 @@ pkz_tok:
 pkz_t:
     TAX
     BMI pkz_rep
+    CMP #$40
+    BCS pkz_sh
 pkz_lit:
     LDA (PKSRC),Y
     STA (PKDST),Y
@@ -257,23 +291,35 @@ pkz_l2:
     DEX
     BNE pkz_lit
     BEQ pkz_tok
+pkz_sh:                         ; (carry set)
+    SBC #$3E
+    TAX
+    TYA
+    STA PKREF+1
+    LDA #1
+    BNE pkz_far
 pkz_rep:
     AND #$7F
     CLC
     ADC #3
     TAX
+    INY
+    LDA (PKSRC),Y
+    STA PKREF+1
+    DEY
+    LDA #2
+pkz_far:                        ; A: the distance's bytes, its high one in PKREF+1
+    PHA
     LDA PKDST
     SEC
     SBC (PKSRC),Y
     STA PKREF
-    INY
     LDA PKDST+1
-    SBC (PKSRC),Y
+    SBC PKREF+1
     STA PKREF+1
-    DEY
-    LDA PKSRC
+    PLA
     CLC
-    ADC #2
+    ADC PKSRC
     STA PKSRC
     BCC pkz_c
     INC PKSRC+1

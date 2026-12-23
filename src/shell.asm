@@ -131,7 +131,8 @@ sh_mar:                         ; 16 pages from the CPU's $6800 to MARIA's page 
     LDX #16
     JMP bank_copy
 
-; ---- the level-complete room's icons, from bank 6 to the CPU's $6800 (IKART) ----
+; ---- the level-complete room's icons, from bank 6 to the CPU's $6800 (IKART), then its
+; tables (TNLSI on), from bank 5 to where the icons end (R5) ----
 sh_icons:
     LDA #<IK6
     STA PTR2
@@ -140,6 +141,53 @@ sh_icons:
     LDX #IKNPG
     LDA #$68
     LDY #0
+    JSR sh_unpk
+    LDA #5
+    STA BCB
+    LDA #<RM5
+    STA PTR2
+    LDA #>RM5
+    STA PTR2+1
+    LDX #RM5PG
+    LDA #>RMTAB
+    LDY #<RMTAB
+    JMP sh_unpb
+
+; ---- the ghost's frames (R5), packed in two blocks in bank 6: to the CPU's $65B8 and
+; $7200, which nothing uses in play (between GGRID and GFLG, and past LVABUF; the
+; generator's clear runs over them, so after it). Through the lists' RAM, $2200: DMA is
+; off, and it is zero again after ----
+sh_ghost:
+    LDA #6
+    STA BCB
+    LDA #<GH6
+    STA PTR2
+    LDA #>GH6
+    STA PTR2+1
+    LDA #0
+    STA PTR
+    LDA #$22
+    STA PTR+1
+    LDX #GH6PG
+    JSR bank_copy
+    LDA #0
+    STA PKSRC
+    LDA #$22
+    STA PKSRC+1
+    LDA #<GHR0
+    STA PKDST
+    LDA #>GHR0
+    STA PKDST+1
+    JSR pk_lz
+    INC PKSRC                 ; (past the end mark, never a page's last byte: stbuild.py
+    LDA #<GHR1                ;   asserts it)
+    STA PKDST
+    LDA #>GHR1
+    STA PKDST+1
+    JSR pk_lz
+    LDA #$22
+    LDX #GH6PG
+    JMP sc_pages
 
 ; ---- X pages at (PTR2) in bank 6, packed (lz): through the CPU's $6000 (8 pages at most:
 ; free during a load), unpacked to page A, low byte Y ----
@@ -368,6 +416,7 @@ stf_v:
 ; the HUD's headers (zone 0 of both sets, $1900 and $2200; the frame builder steps over
 ; them) and its icons and values ----
 sh_start:
+    JSR sh_ghost
     LDX #0
 ss_pal:
     LDA PALS,X

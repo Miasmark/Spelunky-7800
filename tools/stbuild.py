@@ -701,9 +701,33 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                 ROOT / "build" / "gmk" / "sprites",
                 json.load(open(ROOT / "build" / "gmk" / "index.json"))["sprite_info"], NTSC)
             OB_IKK = pack.pack_lz(bytes(IKT[5]))
+            # the level-complete room's tables, after its icons in RAM (R5: bank 5, RM5)
+            ikw, ikh, ikx, iky, iko, ikb = IKT
+            _, rl, rd, rf, rat, rh = ROOM
+            RMEQ, rmb = [f"RMTAB      = ${0x6800 + len(ikb):04X}"], bytearray()
+            for nm, v in (("IKW", ikw), ("IKH", ikh), ("IKX", ikx), ("IKY", iky),
+                          ("IKOL", [o & 0xFF for o in iko]), ("IKOH", [o >> 8 for o in iko]),
+                          ("TNLSI", rl), ("TNDLLI", rd), ("TNFLO", [c for c, pg in rf]),
+                          ("TNFHI", [pg for c, pg in rf]), ("TNHB", list(rh) + [0] * 64)):
+                RMEQ.append(f"{nm} = ${0x6800 + len(ikb) + len(rmb):04X}")
+                rmb += bytes(x & 0xFF for x in v)
+            assert 0x6800 + len(ikb) + len(rmb) <= 0x7340
+            OB_RMK = pack.pack_lz(bytes(rmb))
+            # the ghost's frames, in RAM in play (R5): 15 at $65B8, the others at $7200
+            GHR = [0x65B8 + 72 * i if i < 15 else 0x7200 + 72 * (i - 15)
+                   for i in range(len(A.sprites.gh_data))]
+            assert GHR[14] + 72 <= 0x6A00 and GHR[-1] + 72 <= 0x7340 and len(GHR) > 15
+            assert W * H <= 0x5B8, "the generator's grid reaches the ghost's frames"
+            gha = pack.pack_lz(b"".join(bytes(d) for d in A.sprites.gh_data[:15]))
+            OB_GHK = gha + pack.pack_lz(b"".join(bytes(d) for d in A.sprites.gh_data[15:]))
+            assert len(gha) & 0xFF, "sh_ghost: the second block at a page's start"
+            assert len(OB_GHK) <= 0x600
+            eq += [f"GHR0       = ${GHR[0]:04X}", f"GHR1       = ${GHR[15]:04X}",
+                   f"RM5PG      = ${(len(OB_RMK) + 255) // 256:02X}", RMEQ[0]]
             OB_D6, top6 = [], 0xC000
             for nm, dt, pg in (("SPR6", OB_SPK, "SPRPG"), ("TTL6", OB_TTL, None),
-                               ("TAB6", OB_TPK, "TABPKPG"), ("IK6", OB_IKK, "IKNPG")):
+                               ("TAB6", OB_TPK, "TABPKPG"), ("IK6", OB_IKK, "IKNPG"),
+                               ("GH6", OB_GHK, "GH6PG")):
                 top6 -= len(dt)
                 OB_D6.append((top6, dt))
                 eq.append(f"{nm:10s} = ${top6:04X}")
@@ -715,10 +739,14 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             if fixed:                         # a test cart's characters and level block, packed
                 chk = pack.pack_lz(bytes(bank0[:0x1000]))       # in the image's first 16 pages
                 assert len(chk) <= 0x800 and len(OB_LBK) <= 0x800, (len(chk), len(OB_LBK))
-                bank0[:0x1000] = (chk + OB_LBK).ljust(0x1000, b"\xFF")
+                assert len(chk + OB_LBK + OB_RMK) <= 0x1000
+                bank0[:0x1000] = (chk + OB_LBK + OB_RMK).ljust(0x1000, b"\xFF")
                 eq += [f"CHRPG      = ${(len(chk) + 255) // 256:02X}",
                        f"LBSRC      = ${0x8000 + len(chk):04X}",
-                       f"LBPG       = ${(len(OB_LBK) + 255) // 256:02X}"]
+                       f"LBPG       = ${(len(OB_LBK) + 255) // 256:02X}",
+                       f"RM5        = ${0x8000 + len(chk) + len(OB_LBK):04X}"]
+            else:                             # (the generator's bank: at its top)
+                eq.append(f"RM5        = ${0xC000 - len(OB_RMK):04X}")
             eq.append(f"TABDST     = ${TABRAM + lvl_len:04X}")
             print(f"bank 6's data: the sprite block {len(OB_SPK)} of {len(A.sprites.ram)}, the "
                   f"level block {len(OB_LBK)} of {lvl_len if fixed else 0}")
@@ -1219,29 +1247,18 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         b0t += [ln for ln in message_tables() if ln.startswith(("M_K", "M_CHILL"))]
         gs = A.sprites                                  # (the ghost, streamed: G3-8)
         for n, d in enumerate(gs.gh_data):
-            b0tab(f"GHD{n}", d)
-        for nm, op in (("GHFL", "<"), ("GHFH", ">")):   # (its frames, by GHOST_KEYS)
-            b0t.append(f"{nm}:")
-            b0t.append("    .byte " + ",".join(f"{op}GHD{i}" for i in gs.gh_index))
+            assert len(d) == 72, n
+        for nm, sh in (("GHFL", 0), ("GHFH", 8)):   # (its frames in RAM, by GHOST_KEYS)
+            b0tab(nm, [(GHR[i] >> sh) & 0xFF for i in gs.gh_index])
         b0t += [f"GHC0 = ${gs.gh_c0:02X}", f"GHPW = ${(gs.gh_pal << 5) | 29:02X}",
                 f"GHPG = ${_ar0.RAM_BLOCK:02X}"]
         ikw, ikh, ikx, iky, iko, ikb = IKT
         import icons320 as _ic
         assert a.sym["KC_BATS"] == 13 and a.sym["KC_DAMSELSKILLED"] == 20 and len(ikw) == 21
-        b0tab("IKW", ikw)
-        b0tab("IKH", ikh)
-        b0tab("IKX", ikx)
-        b0tab("IKY", iky)
-        b0tab("IKOL", [v & 0xFF for v in iko])
-        b0tab("IKOH", [v >> 8 for v in iko])
+        b0t += RMEQ[1:]                           # (IKW .. TNHB, in RAM: R5)
         b0tab("TNPAL", roomart.WALL + _ic.LOOT_PAL)
         _, rl, rd, rf, rat, rh = ROOM             # (the room: G3-9d)
-        b0tab("TNLSI", rl)
-        b0tab("TNDLLI", rd)
         b0t.append(f"TNDLLN = {len(rd)}")
-        b0tab("TNFLO", [c for c, pg in rf])
-        b0tab("TNFHI", [pg for c, pg in rf])
-        b0tab("TNHB", rh + bytes(64))
         b0t += [f"{n} = ${v:04X}" for n, v in rat.items()]
         assert len(ikb) <= 0x800                  # (unpacked to the CPU's $6800: tn_run)
         import math as _m
@@ -1281,7 +1298,11 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         assert len(st) == 0x2400, len(st)
         cpu[5 * BANK + 0x1C00:6 * BANK] = st
     if lvgen:
+        assert len(gen) + len(OB_RMK) <= BANK, (len(gen), len(OB_RMK))
         cpu[5 * BANK:5 * BANK + len(gen)] = gen
+        cpu[6 * BANK - len(OB_RMK):6 * BANK] = OB_RMK
+        print(f"bank 5: {BANK - len(gen) - len(OB_RMK)} free between the generator and the "
+              f"level-complete room's tables ({len(OB_RMK)} bytes)")
     if game:                                  # the builder: the loads, and cells in play
         import gencmp
         lbc, _ = levelbuild.assemble_builder(A, gencmp.equates(ROOT / "src" / "gen.asm"))

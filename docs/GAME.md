@@ -2472,6 +2472,25 @@ Patches: build/harness/patch_r1.py, patch_r2.py, patch_r3.py, patch_r3b.py.
 - **Checked:** MARIA's RAM after a load byte for byte as before; the level-complete room's 101
   pictures and the dice house's the same; the full regression (build/harness/fullreg_r4.txt).
 
+### Room work before the high scores and saving (2026-12-23): R5, R6
+
+Patches: build/harness/patch_r5.py, patch_r6.py.
+
+| Step | What | Bank: freed |
+|---|---|---|
+| R5 | **a denser lz** (tools/pack.py): a repeat from 1-255 bytes back takes two bytes instead of three. The sprite block 1,908 -> 1,718, the RAM tables' constants 898 -> 832; its unpacker is longer | 6: about 370 before the ghost |
+| R5 | **the ghost's 19 frames** (1,368 bytes) out of bank 0: packed in bank 6 (GH6, two blocks), unpacked by `sh_ghost` (src/shell.asm) at every level's start to the CPU's $65B8-$69EF (15) and $7200-$731F (4). `gh_draw` streams them from there as before (GHFL, GHFH) | 0: 1,368 |
+| R5 | **the level-complete room's tables** (IKW .. IKOH, TNLSI, TNDLLI, TNFLO, TNFHI, TNHB: 971 bytes) packed in bank 5 (RM5, 665 bytes at the generator's bank's top; in a test cart after its level block), unpacked by `sh_icons` after the icons, from RMTAB to $7233. `tn_run` unpacks first now | 0: 971 |
+| R6 | **bank 1's repeated code** as 20 subroutines (sb_*, at src/mines.asm's end): 102 places. Each leaves A, X, Y and the flags as the run did. Left in place for their time: the cell loops' repeats and the two busiest calls (the trap boxes' loop, `exe_bx`), up to 22 of 32 calls a step (build/harness/subcount.lua) | 1: 673 |
+
+- **The RAM:** $65B6-$69FF and $7200-$733F are the only large stretches there with no owner, and nothing touches them in play (build/harness/ramuse.lua,
+  twelve scenes; gapw.lua, three game loops). The generator's clear runs over them, so the ghost's frames are unpacked after it, through the lists' RAM at $2200
+  (DMA off, zeroed again). **They are taken now:** 16 bytes at $69F0 and 32 at $7320 are all that is left of them.
+- **Room after it** (free): fixed 163, bank 0 2,835, bank 1 743, bank 2 318, bank 3 1,036, bank 4 356, bank 5 280, bank 6 391.
+- **Still there if it is needed** (build/harness/peep.py's estimates, not built): repeats in bank 4 about 430, bank 5 440, bank 3 350, bank 0 190.
+- **Checked:** the ghost's frames in RAM as the last cart's in ROM; MARIA's RAM on level 2 and the room's pictures the same on three seeds; ten kinds of cart;
+  the loop test on three seeds with no warnings; the stack's deepest $01E2. The full regression (fullreg_r6b.txt): 398 results, all as G6-3's (one compares a step fewer), no rules warnings. Late steps 29,707 -> 29,909 of 55,294 over the same 387 runs.
+
 ### A1: the enemy block's art by level (2026-12-22)
 
 The boulder (32 columns) and the skeleton (36) left window $80 for MARIA's RAM block $60. Patch:

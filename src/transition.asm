@@ -36,7 +36,8 @@ TNLS       = $1A00            ;   the lists, two pages)
 TNTX       = $1900            ; the rows' glyph codes: 6 rows of 32 (31 shown)
 TNROWS     = 6
 TNBM       = $6000            ; the icons' bitmap, the CPU's copy (the level grid's place)
-IKART      = $6800            ; the icons' planes, unpacked there from bank 6 (R4)
+IKART      = $6800            ; the icons' planes, unpacked there from bank 6 (R4); the
+                              ;   tables (IKW .. TNHB) after them, from bank 5 (R5)
 TNBMM      = $C000            ; ... MARIA's $4000, as the CPU writes it
 TNKP       = PTR3             ; (an icon's planes: the bits kept, the bits put)
 TNDP       = MT0
@@ -74,6 +75,8 @@ tn_run:
     JSR snd_quiet             ; stopAllMusic
     LDA #$60                  ; DMA off while the lists are made
     STA CTRL
+    LDA #SH_ICONS             ; the icons and the tables unpacked (bank 2), through $6000:
+    JSR th_call               ;   so before the bitmap is cleared
     LDX #TNDLLN-1             ; the DLL and the rows' lists, from their images
 tnr_d:
     LDA TNDLLI,X
@@ -110,8 +113,6 @@ tnr_p:                        ;   colour of a palette alike
     STA $23,X
     DEY
     BPL tnr_p
-    LDA #SH_ICONS             ; the icons unpacked (bank 2), through $6000: so before
-    JSR th_call               ;   the bitmap is cleared
     JSR tn_bmclr
     LDA #$D0
     STA CHBASE
