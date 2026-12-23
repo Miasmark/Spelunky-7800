@@ -295,6 +295,9 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         maria[k * BANK:(k + 1) * BANK] = S.win
     if game:                                  # the transition room's art, in pages every zone
         import roomart                        #   of play has as holes (G3-9d)
+        for k in range(7):                    # (the HUD's small icons, in every bank)
+            for o, v in area.hud_small().items():
+                maria[k * BANK + o] = v
         ROOM = roomart.build(ROOT / "build" / "gmk", NTSC)
         assert not any(maria[7 * BANK + 0x3000:]) and not any(S.win[0x3000:])
         for k in range(7):
@@ -431,9 +434,15 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             hh = [HUDMAP & 0xFF, 0x60, HUDMAP >> 8, 0x2C, 0]
         else:
             hh = []
-            for (off, w), x, pal in zip(((0, 3), (3, 3), (6, 3), (9, 7)), area.HUD_X, A.hud.pal):
+            for off, w, x, grp in area.HUD_HDR:
                 hh += [(HUDMAP + off) & 0xFF, 0x60, (HUDMAP + off) >> 8,
-                       (pal << 5) | ((32 - w) & 31), x // 2]
+                       (A.hud.pal[grp] << 5) | ((32 - w) & 31), x // 2]
+            assert len(hh) == 20                  # (src/bank0.asm's hud_eq: the icons' after)
+        eq.append(f"HUDHN      = ${len(hh):02X}")
+        eq.append(f"HUDBP      = ${(A.hud.pal[1] << 5) | 29:02X}")
+        eq.append(f"HUDDP      = ${(A.hud.pal[1] << 5) | 30:02X}")
+        eq.append(f"HUDSP      = ${(getattr(A.hud, 'sticky_pal', 0) << 5) | 31:02X}")
+        eq += [f"HEP{k}{' ' * (8 - len(str(k)))}= ${(p << 5) | 30:02X}" for k, (_, p, _) in enumerate(area.HUD_SMALL)]
         stab("HUDHDR", hh)
         # the treasures' kinds (levelbuild.TREASURES; src/treasure.asm): value (BCD, the
         # Mines: levelType 0 adds nothing), box from the origin, origin, a 20-step wait
@@ -483,7 +492,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         tab("REGLO", [rh[0]])
         tab("REPW", [rh[1]])
         tab("REPG", [rh[2]])
-        eq.append(f"HUDLEN     = ${len(hh):02X}")
+        eq.append(f"HUDLEN     = ${len(hh) if A.hud.measure else 65:02X}")   # (with ten icons and the bombs' number)
         eq.append(f"HUDDBG     = ${1 if A.hud.measure else 0:02X}")
         timg = title(maria)                   # (O13: one page in bank 6 at $AF00)
         assert len(timg) <= 256
@@ -718,8 +727,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         else:
             bank0 += img
         assert len(bank0) <= BANK
-        assert TABRAM + len(img) <= 0x5FE7, (    # (player.asm's CANTJ, then the dark levels')
-            f"the RAM tables run to ${TABRAM + len(img):04X}, over CANTJ at $5FE7")
+        assert TABRAM + len(img) <= 0x5FE5, (    # (HUEQ, player.asm's CANTJ, then the dark levels')
+            f"the RAM tables run to ${TABRAM + len(img):04X}, over HUEQ at $5FE5")
         ram_eq = [f"{n:10s} = ${TABRAM + o:04X}" for n, o in offs.items()] + [
             f"TABSRC     = ${tab_src:04X}", f"TABPG      = ${(len(img) + 255) // 256:02X}",
             f"TABRAM     = ${TABRAM:04X}", f"LVLEN      = ${lvl_len:04X}"]
@@ -810,7 +819,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     # in columns 0-213 (a straddle below it reads MARIA RAM, zero only there)
     for k in range(1, 7):
         assert maria[k * BANK:(k + 1) * BANK] == maria[0:BANK], f"MARIA's bank {k} differs"
-    assert not any(maria[0x1000:0x2000]) and (game or not any(maria[0x3000:BANK])) \
+    assert not any(any(maria[pg * 256 + 44:pg * 256 + 256]) for pg in range(0x10, 0x20)) and (game or not any(maria[0x3000:BANK])) \
         and not any(any(maria[pg * 256 + 214:pg * 256 + 256]) for pg in range(16)), \
         "the window has bytes outside blocks $80 (columns 0-213) and $A0"
 

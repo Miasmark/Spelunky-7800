@@ -521,7 +521,7 @@ covers MARIA's whole DMA window"), and draws only in the middle 192:
 
 As the original's (`scrDrawHUD`): life, bombs, ropes and money, each an icon and its
 number, at the original's x (8, 64, 120, 176 of its 320), in the 16-line zone at the top
-of the safe area. Each number is left-aligned with no leading zeros, as `string()`
+of the safe area. (Closed up on 2026-12-23 for the equipment's icons: G5-11.) Each number is left-aligned with no leading zeros, as `string()`
 writes it. Life below 0 shows 0. The money is six BCD digits.
 - **Characters 1-16 of every level's set** (`area.Hud`):
   - the digits 0-9 are the original's big font (`sFont`), halved, its white as colour 3
@@ -2880,6 +2880,19 @@ The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
   takes the other one first; spikes on a push block dug away are not looked for.
 - **Room after it** (free): fixed 266, bank 0 2,638, bank 1 187, bank 2 526, bank 3 1,111, bank 4 373, bank 6 947; window $80
   44 columns; the RAM tables 31 bytes.
+- **G5-11, the HUD's equipment** (scrDrawHUD; the layout the user's choice of four, 2026-12-23: build/harness/hudmock.py). One row: the
+  counts closed up (x 2, 48, 94, 140 of 320) and up to ten small icons in two lines from x 250, in the original's order: the Udjat eye,
+  the Kapala, spectacles, gloves, mitt, spring shoes, spike shoes, cape or jetpack, compass, parachute. A six-digit money still fits.
+  - **Drawn by hand** (tools/area.py's HUD_SMALL): 6 wide pixels by 7 lines, each with its palette (0, 2, 4-7).
+  - **Their art is in page $90** of the window, the same in every bank: columns 0-21 for the first line, 22-43 the second, 212 left. Every
+    zone of play has it as a hole, so the HUD's zone isn't holey any more ($8F; no sprite is ever put in it).
+  - **Their headers** are in zone 0's list after the groups' (65 bytes at most), written by bank 0's `hud_eq` when EQF or EQF2 changed
+    (HUEQ, $5FE5), at most 4 steps later; the list ends after the last. The messages' lists moved after them ($1948, $1954).
+  - **The sticky bomb's icon** (character 15, palette 5) takes the bomb's place with paste; the bombs' number then has a header of its own.
+  - **Not as the original:** the held item isn't shown (it is in the player's hand), and the Kapala's blood isn't (the port doesn't count it).
+- **Tests:** pictures, build/harness/hudrow.sh (everything, three things, the jetpack with six digits, nothing, a dark level, bought in a shop).
+- **Room after it** (free): fixed 266, bank 0 2,436, bank 1 187, bank 2 521, bank 3 1,111, bank 4 373, bank 6 947; window $80
+  44 columns, page $90 212; the RAM tables 29 bytes.
 - **Checked:** every scene of the regression as before (the light too), every kind of cart builds, the loop
   test on three seeds. Late steps 16,342 -> 16,375 of 26,907 over the same 211 runs; the median
   step about 60 cycles longer.

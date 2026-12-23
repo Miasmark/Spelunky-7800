@@ -78,8 +78,8 @@ BLANK      = $1880        ; an empty list
 HUDMAP     = $1890        ; the HUD's 20 characters
 MSGB1      = $18A8        ; a message's lines: their glyph codes (40 each; src/mines2.asm)
 MSGB2      = $18D4
-MSGL1      = $1918        ; ... their lists (12 each: zone 0's room in set A, past the
-MSGL2      = $1924        ;   HUD's headers and terminator)
+MSGL1      = $1948        ; ... their lists (12 each: zone 0's room in set A, past the
+MSGL2      = $1954        ;   HUD's headers and terminator: 65 + 2)
 MSGT       = $1F9B        ; global.messageTimer: shown while > 0, down after each build
 MSGC       = $1F9C        ; (msg_show: a line's count)
 DLMA       = $1F9D        ; each set built with a message (the flip: NMSG)
@@ -334,6 +334,7 @@ PRHI       = $7EE4
 LVPF       = $7EE5
 LVPC       = $7EE6
 EQF        = $5FF8            ; the equipment had (G1-7; kept across levels: above the RAM
+HUEQ       = $5FE5            ; the equipment the HUD shows (EQF, EQF2; hud_init: none yet)
 EQF2       = $5FF9            ;   tables): tools/g1kinds.py's EQUIP bits
 LVF1       = $7E50            ; the level's first lv_step to come (fl_init; LSTEP wraps at 2000)
 NBOFF      = $7E56            ; push blocks off the grid (lv_bkact counts them; lv_bkoff)
@@ -2214,7 +2215,8 @@ bd1:
     LDA #$80                  ; (the zone below: the DLI back to 160A)
     BNE bd_z1
 bd_hud:
-    LDA #$CF                  ; the HUD: DLI (CHARBASE $40), holey 16
+    LDA #$8F                  ; the HUD: DLI (CHARBASE $40), 16 lines, not holey (its small
+                              ;   icons are in page $90, a hole to every zone of play)
     LDX #0
     JSR bd_zone
     LDX BUILD                 ; (dark: a DLI on the zone below, its palettes dimmed)

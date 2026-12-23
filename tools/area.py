@@ -906,7 +906,41 @@ HEX = ["111101101101111", "010110010010111", "111001111100111", "111001111001111
        "111101111101111", "111101111001111", "010101111101101", "110101110101110",
        "111100100100111", "110101101101110", "111100110100111", "111100110100100"]
 HUD_ICONS = ["sHeart", "sBombIcon", "sRopeIcon", "sDollarSign"]
-HUD_X = [8, 64, 120, 176]         # the original's x of each group (scrDrawHUD)
+# each header's characters (first, how many), its x (the original's 8, 64, 120, 176 closed up
+# for the equipment at the right end: the user's choice, 2026-12-23), its group
+HUD_HDR = [(0, 3, 2, 0), (3, 3, 48, 1), (6, 3, 94, 2), (9, 7, 140, 3)]
+# the equipment's small icons, drawn by hand after the original's (sUdjatEyeIcon ..): 6 wide
+# pixels by 7 lines, a palette and its colours 1-3; in the original's order
+HUD_SMALL = [
+    ("sUdjatEyeIcon", 7, ["......", ".2332.", "231132", "331133", "231132", ".2332.", "......"]),
+    ("sKapalaIcon", 5, [".3333.", "333333", "3.33.3", "333333", ".3333.", ".3.3..", "......"]),
+    ("sSpectaclesIcon", 7, ["......", "2....2", "2....2", "332233", "33..33", "......", "......"]),
+    ("sGlovesIcon", 4, ["3.3.3.", "3.3.3.", "333333", "333333", "233332", ".2222.", "......"]),
+    ("sMittIcon", 7, [".222..", "22222.", "222212", "222112", "122222", ".1222.", "......"]),
+    ("sSpringShoesIcon", 7, [".22...", ".22...", ".2222.", ".22222", "..3...", ".3333.", "..3..."]),
+    ("sSpikeShoesIcon", 6, [".22...", ".22...", ".2222.", ".22222", ".22222", ".3.3.3", "......"]),
+    ("sCapeIcon", 0, [".3333.", ".3333.", ".3332.", "33332.", "3332..", "33....", "......"]),
+    ("sJetpackIcon", 2, [".2..2.", "31..31", "312231", "31..31", "312231", "31..31", "......"]),
+    ("sCompassIcon", 5, [".333..", "33133.", "31113.", "33133.", ".333..", "......", "......"]),
+    ("sParachuteIcon", 6, [".222..", "23232.", "22322.", "23232.", ".222..", "......", "......"])]
+HUD_SMALL_PG = 0x90               # their page: a hole to the zones of play, in every bank
+
+
+def hud_small():
+    """-> {offset in the window: byte}: each icon twice, on the first line (columns 0-21)
+    and the second (22-43)."""
+    out = {}
+    for k, (_, _, rows) in enumerate(HUD_SMALL):
+        for low in (0, 1):
+            for r, row in enumerate(rows):
+                px = [0 if c == "." else int(c) for c in row] + [0, 0]
+                page = HUD_SMALL_PG + 15 - (r + 8 * low)
+                for b in (0, 1):
+                    v = px[4 * b] << 6 | px[4 * b + 1] << 4 | px[4 * b + 2] << 2 | px[4 * b + 3]
+                    out[(page << 8) + 2 * k + 22 * low + b - 0x8000] = v
+    return out
+
+
 
 
 class Hud:
@@ -966,7 +1000,16 @@ class Hud:
                     best = (e, p, idx)
             g.append(best[2])
             self.pal.append(best[1])
-        g += [np.zeros((16, 8), dtype=int)] * 2
+        # the sticky bomb's (character 15), in the palette with both grey and white
+        self.sticky_pal = max(range(2, 8), key=lambda p: NTSC[pals[p]].min(axis=1).max())
+        h = halve(Image.open(DUMP / "sprites" / "sStickyBombIcon_0.png").convert("RGBA"))
+        op = (h[:, :, 3] > 0) & (h[:, :, :3].max(axis=2) >= 8)
+        cols = NTSC[pals[self.sticky_pal]]
+        grey = [i for i in range(3) if cols[i].max() - cols[i].min() < 24]
+        idx = np.zeros((16, 8), dtype=int)
+        lum = h[op][:, :3].mean(axis=1)
+        idx[op] = [grey[int(np.argmin([abs(cols[i].mean() - v) for i in grey]))] + 1 for v in lum]
+        g += [idx, np.zeros((16, 8), dtype=int)]
         self.glyphs = g
 
 

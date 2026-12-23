@@ -469,7 +469,7 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   end
   local mt = mem:read_u8(0x1F9B)
   if mt > 0 then
-    pf = pf .. string.format(" g%d:%s|%s", mt, mline(0x1918), mline(0x1924))
+    pf = pf .. string.format(" g%d:%s|%s", mt, mline(0x1948), mline(0x1954))
   else
     pf = pf .. " g0"
   end

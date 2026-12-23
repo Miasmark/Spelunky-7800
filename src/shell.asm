@@ -513,7 +513,7 @@ ss_h:
     STA $1900,Y
     STA $2200,Y
     INY
-    CPY #HUDLEN
+    CPY #HUDHN
     BNE ss_h
     LDA #HUDDBG
     BNE ss_hud
@@ -526,6 +526,8 @@ ss_h:
     LDA #28
     STA HUDMAP+9
 ss_hud:
+    LDA #$FF                  ; (its small icons: to write)
+    STA HUEQ+1
     LDA #9                  ; the HUD (bank 0)
     JMP b0_call
 

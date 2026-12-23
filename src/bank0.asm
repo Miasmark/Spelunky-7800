@@ -353,7 +353,109 @@ hg_f:
     INX
     JMP hg_f
 hg_r:
+; ---- the equipment (G5-11), when it changed: up to ten small icons in two lines at the
+; right end, in the original's order (scrDrawHUD), in both sets' lists after the 20 bytes
+; of the groups' headers. With paste the sticky bomb for the bomb: a header of its icon
+; alone, its number's after the groups'. The list ends after the last (MARIA would read
+; headers off the screen too) ----
+hud_eq:
+    LDA EQF2
+    CMP HUEQ+1
+    BNE he_go
+    LDA EQF
+    CMP HUEQ
+    BNE he_go
     RTS
+he_go:
+    LDA EQF
+    STA HUEQ
+    LDX #0                    ; X the kind, Y the bytes so far, MT0 the next's x, MT1 how
+    LDY #0                    ;   many
+    LDA EQF2
+    STA HUEQ+1
+    LSR A                     ; bit 1: paste
+    LSR A
+    BCS he_s
+    LDA #24                   ; the bomb (character 12), its number with it
+    STA HUDMAP+3
+    LDA #HUDBP
+    BNE he_b
+he_s:
+    LDA HEDIG,Y
+    STA $1914,Y
+    STA $2214,Y
+    INY
+    CPY #5
+    BNE he_s
+    LDA #30                   ; the sticky one (15)
+    STA HUDMAP+3
+    LDA #HUDSP
+he_b:
+    STA $1908
+    STA $2208
+    LDA #125
+    STA MT0
+    LDA #0
+    STA MT1
+he_l:
+    LDA EQF
+    CPX #2                    ; (0, 1, 10: EQF2's)
+    BCC he_2
+    CPX #10
+    BCC he_1
+he_2:
+    LDA EQF2
+he_1:
+    AND HEMSK,X
+    BEQ he_n
+    LDA MT1                   ; (ten shown at most)
+    CMP #10
+    BCS he_n
+    CMP #5                    ; its art's column: 2 a kind, the second line's 22 on
+    TXA
+    BCC he_c
+    ADC #10                   ; (carry set)
+he_c:
+    ASL A
+    STA $1914,Y
+    STA $2214,Y
+    LDA HEPAL,X
+    STA $1915,Y
+    STA $2215,Y
+    LDA #$90
+    STA $1916,Y
+    STA $2216,Y
+    LDA MT0
+    STA $1917,Y
+    STA $2217,Y
+    CLC
+    ADC #7
+    CMP #160                  ; (the first line full: the second)
+    BCC he_x
+    LDA #125
+he_x:
+    STA MT0
+    INC MT1
+    INY
+    INY
+    INY
+    INY
+he_n:
+    INX
+    CPX #11
+    BNE he_l
+    LDA #0                    ; the end
+    STA $1915,Y
+    STA $2215,Y
+    RTS
+HEDIG:                        ; the bombs' number: its two characters
+    .byte <HUDMAP+4,$60,>HUDMAP+4,HUDDP,32
+; the Udjat eye, the Kapala, spectacles, gloves, mitt, spring shoes, spike shoes, cape,
+; jetpack, compass, parachute (tools/area.py's HUD_SMALL)
+HEMSK:
+    .byte $04,$08,$01,$02,$04,$08,$10,$20,$40,$80,$01
+HEPAL:
+    .byte HEP0,HEP1,HEP2,HEP3,HEP4,HEP5,HEP6,HEP7,HEP8,HEP9,HEP10
 hud_bcd:                      ; two BCD digits of A
     PHA
     LSR A

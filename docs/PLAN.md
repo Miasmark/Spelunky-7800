@@ -218,7 +218,7 @@ user's decision. The table below holds the older estimates.
 **Built 2026-12-22:** G5-1 (tools), G5-2 (spring shoes, gloves, spike shoes), G5-3 (the jetpack) and G5-4
 (the cape; GAME.md "G5"). G5-5, the parachute, built 2026-12-23. G5-6, the compass, built 2026-12-23. G5-7, paste
 and the giant spider's drop, built 2026-12-23. G5-8, the spectacles, built
-2026-12-23. G5-9, the machete, built 2026-12-23. G5-10, the mattock, built 2026-12-23. Next G5-11, the HUD's equipment. Webs stop treasure and items
+2026-12-23. G5-9, the machete, built 2026-12-23. G5-10, the mattock, built 2026-12-23. G5-11, the HUD's equipment, built 2026-12-23: G5 is complete. Webs stop treasure and items
 since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 
 **G1's hooks for these rows** (build/team/g1/plan.md, "Hooks G1 leaves"): imu_use (items.asm, an RTS: the weapons' use, X the held slot, IMQK its kind); the EQF/EQF2 bits set by sk_got (the passive kinds: test them as `LDA EQF / AND #bit / BEQ` in the player code); im_throw for the mitt; the bomb spawn for paste; the still-thing list and im_check for spectacles; sk_got's cape/jetpack action for the worn cape; im_conv/im_make for the bow's first-pick-up arrows; the HUD row for icons; sk_got for pop-ups.
@@ -296,6 +296,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | **Measured after G5-8** (2026-12-23) | 250 | 3,209 | 248 | 723 | 1,199 | 703 | 915 |
 | **Measured after G5-9** (2026-12-23) | 348 | 2,893 | 202 | 669 | 1,111 | 703 | 915 |
 | **Measured after G5-10** (2026-12-23) | 266 | 2,638 | 187 | 526 | 1,111 | 373 | 947 |
+| **Measured after G5-11** (2026-12-23) | 266 | 2,436 | 187 | 521 | 1,111 | 373 | 947 |
 | after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.
@@ -417,7 +418,7 @@ straddle):
 - Fixed MARIA $F000-$FFFF: empty, 256 columns x 16 pages.
 - Fixed MARIA $D000-$DFFF: the 320A font in pages $D2-$D7 and the title's page $D8; pages
   $D0, $D1, $D9-$DF empty.
-- Window $9000 and $B000: empty in banks 0-6, 512 columns a bank. Play zones never read
+- Window $9000 and $B000: empty in banks 0-6, 512 columns a bank (since: $B0 the room between levels, $90's columns 0-43 the HUD's icons). Play zones never read
   them (holey), so each bank's may differ: a screen drawn while only one bank is in can keep
   its own art there.
 - Uses: the HUD's icons (the HUD zone is holey 16 today: `bd_hud` writes $CF; it can go
@@ -557,7 +558,12 @@ After section 2 and saving, this cart keeps about 14K in seven pieces. **No othe
 
 1. **The dice house's bet while holding something.** The original allows it; the port's up+B2 is "throw up". Keep the "nothing held" gate and record it as a deviation, or find another mapping? **Decided 2026-12-20: bet with empty hands** (up + button 2 bets only with nothing held; held, it throws up as everywhere). A deviation, recorded in FINDINGS when built.
 2. **The ghost's precision.** The original moves by exact cos/sin of the direction to the player. The design used 8.16 isqrt and divides; your rule is 8.8 plus cheap tables. The skeptic proposes an octant atan table plus 8.8 cos/sin, with a slow drift over long chases. **Decided 2026-12-21: an angle table plus 8.8 cos/sin** (the 8.8 rule; a pixel's drift over a long chase accepted).
-3. **The HUD's equipment icons.** No second row fits the 192-line area. Options: (a) icons right of the money; (b) passive items on the between-levels screen plus one held icon; (c) a second 16-line zone taken from the playfield.
+3. **The HUD's equipment icons.** No second row fits the 192-line area. Options: (a) icons right of the money; (b) passive items on the between-levels screen plus one held icon; (c) a second 16-line zone taken from the playfield. **2026-12-23: four layouts drawn** on a real screen in the cart's colours (build/harness/hudmock.py: build/hud_layouts.png, hud_close.png), for the user to choose. **B chosen and built:**
+   - A, the original's: full icons over the top of the picture. The terrain hides brown ones, and while the view scrolls each icon is in two zones' lists (112 bytes each; ten icons take 40, 13 terrain runs 65), so in a full zone something would be dropped;
+   - B, one row: the counts closer together, ten hand-drawn icons of 6 x 7 in two lines at the right end (there is room beside a six-digit money). Only the HUD's own list grows (20 of 112 bytes now);
+   - C, the row changes to full icons for a moment, as it does for messages;
+   - D, a row of its own: the picture 160 lines instead of 176, so the camera and every comparison that shows it change.
+   All four have the sticky bomb's icon. The full icons need a touch-up by hand: converted, the shoes and the compass are hard to read.
 4. **The compass's bottom row.** The port's view is 176 lines, the original's 240. **Built 2026-12-23 by our view** (G5-6).
 5. **Bomb arrows.** They can't be reached while B2 is held to draw the bow.
 6. **Things inside bricks.** Hiding them (the original's depth rule) follows the quirks rule, but it changes what the cart shows today. Confirm with one snapshot first.

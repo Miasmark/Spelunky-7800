@@ -3428,3 +3428,21 @@ what differs is listed below.
   against the original's. Seven kinds of cart and three with a set seed build; the loop test on those, no warnings.
 - **The full regression** (fullreg_g510.txt): of the 317 earlier results all are the same but g5_matt and g5_matt2, the mattock's own from before
   it was built, which match now; late steps 23,372 of 42,501 against 23,381 in the same runs with G5-9.
+
+## G5-11: the HUD's equipment (2026-12-23)
+
+- **The hole pages work for the HUD:** page $90 is read only by a zone that isn't holey, and the HUD's is the one zone no sprite can be put
+  in (se_place leaves zone 0 out), so its art costs no column of the scarce blocks. Seen in MAME; the Pocket still to confirm (the room
+  between levels already uses $B0 and $F0 the same way).
+- **Converted, the original's icons are hard to read** at 8 wide pixels (the shoes, the compass), and full ones over the picture get lost
+  in the bricks: hence the small ones by hand.
+- **Headers off the screen aren't free.** The first build kept ten icons' headers always, those not had at x 200: MARIA reads them all the
+  same, on 16 lines of every frame, and the late steps went from 24,773 to 25,255 of 46,144. The list ends after the last icon now.
+- **playerlog.lua read the messages at their old address** in that run: with equipment the icons' bytes broke its lines, and many scenes
+  compared only the steps before a message. It follows the lists now; the run was made again.
+- **The messages' lists were right behind the HUD's,** at $1918: the longer list would have run into them. They moved to $1948.
+- **Not faults:** the new game's frame in the loop test changes from build to build (its level is seeded by when the button is pressed);
+  looptest4.lua times out on a --measure cart, before this change too.
+- **Checked:** pictures of the row in six situations and through a message, a purchase, the exit and a new game; seven kinds of cart
+  and three with a set seed build; the loop test on those and on one with everything, no warnings.
+- **The full regression** (fullreg_g511.txt): all 351 results the same as G5-10's, line for line; late steps 24,801 of 46,144 against 24,773.
