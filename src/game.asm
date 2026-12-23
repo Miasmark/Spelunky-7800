@@ -274,6 +274,7 @@ SH_IMCARRY = $2D               ;   a level's start: the carried item made, held
 SH_SNDFILL = $30               ;   sound: the rings filled to seven frames (src/sound.asm)
 SH_SNDSTART = $33              ;   sound: a level's start, the song from the top
 SH_IMGONE  = $36               ;   an item's slot gone (slot X; the damsel's bank)
+SH_SPARK   = $48               ;   a level's start: the goods' sparkle (bank 3's kz_art)
 SH_IMFREE  = $39               ;   the shop's bags free (a shopkeeper angered; bank 3)
 SH_SNDFRAME = $42              ;   sound: a frame played, no DLI (the title, the transition)
 SH_MUSTOP  = $45               ;   sound: the music off
@@ -361,6 +362,18 @@ SKSTY      = $7EA6            ; the level's shop type (its sign: 5 a dice house,
                               ;   parlour; levelbuild.SIGN_SPR), set at a level's start (kz_art)
 WALLH      = $7EA8            ; wallHurt (G4): the shopkeeper's throw, till a wall or floor (the
                               ;   generator's GALTAR byte, free in play); 0 at a level's start
+SPKN       = $7EC4            ; the sparkle (G4-6): the goods still on the shelf (0-4), bit 7 a
+                              ;   parlour's damsel; 0: none, nothing drawn; set at a level's
+                              ;   start (spk_init). The generator's ELOCK .. SYH, free in play
+SPKC       = $7EC5            ; its step, 0-9 (the original's cimg)
+SPKX       = $7EC6            ; the goods' first cell
+SPKPL      = $7EC8            ; (4, 4) their things' places in GOFF
+SPKPH      = $7ECC
+SPKM       = $7ED0            ; the goods still on the shelf, a bit a cell (made again when
+SPKQ       = $7ED1            ;   SPKQ is set: im_conv), and
+SPKS       = $7ED2            ;   slots to look at (0: none for sale); a parlour: her slot
+SPKYL      = $7ED3            ; the goods' sparkle's y
+SPKYH      = $7ED4
 DCI        = $7EA7            ; (the bet's loop over the things: an entry's number)
 TIKIT      = $7FE8            ; the tiki head's alarm 0 (the idol picked up: 100; 0 none;
                               ;   a level's start 0); (past WRP, $7FD3 + 17 row pairs, and rp_flags' reads past it)

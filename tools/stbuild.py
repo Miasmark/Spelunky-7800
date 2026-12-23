@@ -858,6 +858,10 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             if c != 255:
                 igok[c] = k + 1
         stab("IGOK", igok)
+        # the goods' sparkle (G4-6: spk_init): its three pictures, page by page from the
+        # lowest (row 9)
+        SH.append(f"SPC0 = {A.sprites.spk_c0}")
+        stab("SPART", [A.sprites.spk_rows[k][r] for r in range(9, -1, -1) for k in range(3)])
         # held items' looks by facing (im_hold; each object's step while held): the
         #   kinds (GNK), then each one's left header and right header (GNHB, 6 bytes)
         gnl = [("oKey", "sKeyLeft", "sKeyRight"), ("oShotgun", "sShotgunLeft", "sShotgunRight"),
@@ -1063,6 +1067,11 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         DT.append(f"DCC0 = {S_.dc_c0}")
         DT.append(f"DCN = {_ar.KZ_END - S_.dc_c0}")
         dtab("DCART", [b for row in S_.dc_rows for b in row])
+        # the goods' sparkle (G4-6; its pictures: bank 2's SPART): a run's palette and
+        # width by its count, the page
+        DT.append(f"SPC0 = {S_.spk_c0}")
+        dtab("SPPW", [0] + [S_.header(("sparkle", n))[1] for n in range(1, 5)])
+        DT.append(f"SPPG = {S_.header(('sparkle', 1))[2]}")
         ah = S_.header(("sRedArrowDown", 0))      # (the bet's arrow: dc_draw)
         DT += [f"DCAGLO = {ah[0]}", f"DCAPW = {ah[1]}", f"DCAPG = {ah[2]}"]
         da = asm.Assembler()

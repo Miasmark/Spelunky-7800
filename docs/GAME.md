@@ -2663,8 +2663,21 @@ The step plan: build/team/g4/plan.md. Patches: build/harness/patch_g4_*.py.
   within 96) and a broken shop wall. An angered or dead one adds no crime. The shop's room comes
   from a shopkeeper that has one (`sk_shoproom` skips the exit's). thiefLevel stops at 127: bit
   7 of SKCRIME is the murderer's.
+- **G4-6, the sparkle** over what is for sale (oItem's and oDamsel's draw: sSmallCollect at y - 12,
+  a frame a step of 10): the original's three pictures halved (the user's choice: A), palette 7.
+  - `spk_init` (src/items.asm, bank 2, SH_SPARK, from kz_art at a level's start) lists the goods on
+    the shelf (GOFF kinds 14-33, var 1 or 2) and writes the pictures into MARIA's block $40,
+    columns 166-186: three strips of 7 columns, wide enough for four goods.
+  - `spk_draw` (src/shopkeeper.asm, bank 3, dm_call 123, from en_draw while SPKN isn't 0): an
+    unbroken run of goods is one sprite. SPKM, the mask of goods still on the shelf, is made again
+    only after a pick-up (`im_conv` sets SPKQ). What was picked up, and isn't paid for, is found
+    by its slot's EFACE bits 6-7; in a parlour, the damsel by KZF_SALE.
+  - It stops when the shop no longer deals (SKANG or SKCRIME).
+  - kz_art copies the parlour's frames in a parlour only (their first column is the strip's last).
 - **Tests** (fullreg.sh): g4d_* (a bomb in the shop, two shopkeepers on the level); g4a_wall, g4a_wall2, g4b_rock, g4b_gun, g4b_idol, g4b_dam, and with a
   caveman's body in hand (sactwin.py, saccart.lua: SAC_OBJ, SAC_ET, SAC_HOLD) g4c_b4, b5, b6.
+  The sparkle is a look, not in the logs: snapshots (SNAPEVERY=1), seeds 17, 8, 2 and 12, L2.
+- **Room after G4** (free): fixed 550, bank 1 785, bank 2 2,425, bank 3 433, bank 4 405.
 
 ## G3: the Mines, priority 1 (started 2026-12-20)
 

@@ -727,6 +727,21 @@ class Sprites:
             self.placed[key] = (pal, wb, [(KZ_BLOCK, c)])
             c += wb
 
+        # the goods' sparkle (G4-6: src/shopkeeper.asm's spk_*): sSmallCollect's three
+        # pictures (0, 6, 8), one column each, in P7. The cart repeats each every second
+        # column (7 columns: goods stand 16 pixels apart), so one wide sprite does a run of
+        # up to four; from the room's first column (the parlour's frames may take the last)
+        self.spk_c0 = KZ_END - KZ_COLS
+        assert self.dc_c0 >= self.spk_c0 + 21 and self.kz_c0 >= self.spk_c0 + 20
+        self.spk_rows = []                      # [picture][row 0-9]: a byte
+        for k in (0, 6, 8):
+            px = halve(Image.open(DUMP / "sprites" / f"sSmallCollect_{k}.png").convert("RGBA"))
+            idx, _ = quantize(px, NTSC[self.pals[5]], bg_rgb)
+            assert idx.shape[1] == 4, idx.shape
+            self.spk_rows.append([pack160a(idx[r])[0] for r in range(10)])
+        for n in range(1, 5):
+            self.placed[("sparkle", n)] = (7, 2 * n - 1, [(KZ_BLOCK, self.spk_c0)])
+
         # the boulder's frames and the hole: window block $80, two parts each
         for key in BOULDER_KEYS:
             img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")

@@ -196,7 +196,7 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 
 #### G4: the shop, priority 2
 
-**Planned 2026-12-22** (build/team/g4/plan.md: steps G4-1..G4-6, measured on 730bbf1). Two rows were already built; one gap was added. It fits without room work; G5, G6 and saving don't (2.3, "Measured after W2").
+**Planned and built 2026-12-22: G4 is complete** (build/team/g4/plan.md: steps G4-1..G4-6, measured on 730bbf1). Two rows were already built; one gap was added. It fits without room work; G5, G6 and saving don't (2.3, "Measured after W2").
 
 | Gap | Status | Bank: bytes (est.) | Art/sound | Test |
 |---|---|---|---|---|
@@ -204,7 +204,7 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 | shop-throw-drop: his throw drops the player's held item at the player's new speed | **Done 2026-12-22** (G4-3) | 3: about 35 | - | a shopsteal variant holding a bag |
 | shop-wallhurt: a life lost on the first wall or floor after his throw; fallTimer > 16 clears it (oPlayer1:530) | **Done 2026-12-22** (G4-2) | fixed: about 15; 1: about 35 | SN_HURT exists | SPL_CRIME=2 seed 17 --start 640,416 '80:-' (life 4 -> 2 in the twin) |
 | shop-bullets-jars: bullets break jars and skulls, contents included | **Done 2026-12-20** (G2-3; dmsteal2's jar matches since 786c2f8) | 1: about 180 | SN_BREAK exists | dmsteal2: the jar at 504,122 breaks at step 59 in both |
-| shop-sparkle over goods, the caged prize and the damsel for sale | open | 4: about 160 | 3 cols | snapshots: seed 17 L2, seed 12 L2, seed 2 L2 |
+| shop-sparkle over goods, the caged prize and the damsel for sale | **Done 2026-12-22** (G4-6) | 3: 375; 2: 257; fixed: 10 | 21 cols of RAM $40's shop reserve | snapshots: seed 17 L2, seed 12 L2, seed 2 L2 |
 | shop-throw-length: his throw ends 3 steps early in one run (seed 17 L2, SPL_CRIME=2, --start 624,432 '80:-': step 10, the original's 13) | **Fixed 2026-12-22** (G4-4: GM8 takes a sprite's length off once a step) | 3: about 20 | - | that run |
 | shop-dice-art: faces, roll frames, the BET arrow, poofs | **Done 2026-12-20** (G2-5, G2-7: the faces and marker hand-drawn; smoke puffs for the poofs) | 3: about 600 (512 art); 4: about 40 (DZ_POOF) | 32 cols in RAM $40's shop reserve, dice levels only (fits: one shop type a level) | snapshots, seed 2 L2 |
 
@@ -270,6 +270,7 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 | G6 Mines P2 | 1,240 | 2,910 | 1,703 | 3,341 | 2,697 | 1,160 | 1,293 |
 | **Measured after W2** (730bbf1, 2026-12-22, test carts; bank 5: 1,151) | 568 | 1,631 | 832 | 2,685 | 1,056 | 405 | about 20 |
 | after G4 (est. from there) | 543 | 1,631 | 782 | 2,360 | 671 | 395 | 20 |
+| **Measured after G4** (2026-12-22, the game cart; 0 and 6 unchanged) | 550 | 1,631 | 785 | 2,425 | 433 | 405 | about 20 |
 | after saving, G5 and G6 (est.) | 218 | **-2,679** | 522 | 2,325 | 381 | **-605** | **-144** |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. Room work comes before G5 (build/team/g4/plan.md, "After G4").

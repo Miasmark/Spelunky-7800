@@ -42,6 +42,7 @@ PKREF      = MT0
     JMP im_prize              ; SH_PRIZE $3F (the dice house's prize won: a seven)
     JMP snd_frame             ; SH_SNDFRAME $42 (the transition room's sound)
     JMP MU_STOP               ; SH_MUSTOP $45
+    JMP spk_init              ; SH_SPARK $48 (a level's start: the goods' sparkle)
 
 ; ---- the boot: the two buttons, RAM and MARIA's RAM cleared, the preloaded level and
 ; the tables, POKEY; a test's seed. A = 1: on to the title; 0: a new game ----

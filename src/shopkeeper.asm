@@ -3408,14 +3408,211 @@ KZ_DSKISS  = 12               ; (her kiss's sprite: bank 3's DS_KISS)
 KZF_SALE   = 32
 KZD        = $4F10            ; (her slot; the giant spider's GSCB, never at once)
 
+; ---- each step, drawn last: a run of goods still on the shelf as one sprite, all at one
+; height (the original's differ by 4 lines at most); once one has left it, each slot for
+; sale (EFACE bit 7, bit 6 the prize); in a parlour her (KZF_SALE) ----
+spk_draw:
+    LDA SKANG                   ; (the shop doesn't deal: no more)
+    ORA SKCRIME
+    BEQ spd_go
+    LDA #0
+    STA SPKN
+    RTS
+spd_go:
+    LDX SPKC
+    INX
+    CPX #10
+    BCC spd_f
+    LDX #0
+spd_f:
+    STX SPKC
+    LDA #SPC0                   ; the picture: 0-5, 6-7, 8-9
+    CPX #6
+    BCC spd_g
+    LDA #SPC0+7
+    CPX #8
+    BCC spd_g
+    LDA #SPC0+14
+spd_g:
+    STA SGLO
+    LDA #SPPG
+    STA SPG
+    LDA SPKN
+    BPL spd_go2
+    JMP spd_her
+spd_go2:
+    LDA SPKQ
+    BEQ spd_q
+    JSR spk_list
+spd_q:
+    LDA SPKM
+    BEQ spd_s
+    STA SKT1
+    LDX SPKX                    ; SKT2: the cell
+spd_r:
+    LSR SKT1
+    BCS spd_b
+    BEQ spd_s                   ; (Z the shift's: none left)
+    INX
+    BNE spd_r
+spd_b:
+    STX SKT2
+    LDY #0                      ; a run: Y its count
+spd_c:
+    INX
+    INY
+    LSR SKT1
+    BCS spd_c
+    INX
+    STX SKT3
+    LDA SPPW,Y
+    STA SPW
+    LDA SPKYL
+    STA SYL
+    LDA SPKYH
+    STA SYH
+    LDY #0                      ; x / 2: 8 cell + 2
+    LDA SKT2
+    CMP #32
+    BCC spd_x
+    INY
+spd_x:
+    STY SXH
+    ASL A
+    ASL A
+    ASL A
+    ORA #2
+    STA SXL
+    JSR spr_emit
+    LDX SKT3
+    LDA SKT1
+    BNE spd_r
+spd_s:
+    LDA SPKS
+    BNE spd_sl
+    RTS
+spd_sl:
+    STA SKT1                    ; (so many at most: the newest slots are the last ones,
+    LDX NEN                     ;   and the look ends with the last one found)
+    LDA #0                      ; (none found: no more, till one is picked up)
+    STA SPKS
+spd_t:
+    DEX
+    BMI spd_r0
+    LDA EFACE,X
+    CMP #$40
+    BCC spd_t
+    LDA ETYP,X
+    SBC #ET_BBAG                ; (carry set)
+    BCC spd_t
+    CMP #25
+    BCS spd_t
+    TAY
+    INC SPKS
+    LDA SKGOY,Y                 ; (its origin's y)
+    STX SKT2
+    JSR spk_one
+    LDX SKT2
+    DEC SKT1
+    BNE spd_t
+spd_r0:
+    RTS
+
+spd_her:                        ; a parlour: her slot (SPKS), found again if it isn't
+    LDX SPKS
+    LDA ETYP,X
+    CMP #ET_DAMSEL
+    BNE spd_hf
+    LDA ECFL,X
+    AND #KZF_SALE
+    BNE spd_h1
+spd_hf:
+    JSR kz_dfind
+    BCC spd_r0                  ; (none: not marked yet at the first step, bought, gone)
+    STX SPKS
+spd_h1:
+    LDA #8
+
+; slot X's (active): A its origin's y ----
+spk_one:
+    LDY EACT,X
+    BEQ spd_r0
+    CLC
+    ADC EYL,X
+    STA SYL
+    LDA EYH,X
+    ADC #0
+    STA SYH
+    LDA SYL
+    SEC
+    SBC #16
+    STA SYL
+    BCS spo_1
+    DEC SYH
+spo_1:
+    LDA EXL,X                   ; x + 8 - 4
+    CLC
+    ADC #4
+    STA SXL
+    LDA EXH,X
+    ADC #0
+    LSR A
+    STA SXH
+    ROR SXL
+    LDA SPPW+1
+    STA SPW
+    JMP spr_emit
+
+; ---- the goods still on the shelf (SPKM), and slots to look at once one has left it ----
+spk_list:
+    LDA #0
+    STA SPKQ
+    STA SPKM
+    LDX SPKN
+spl_l:
+    DEX
+    LDA SPKPL,X
+    STA PTR2
+    LDA SPKPH,X
+    STA PTR2+1
+    LDY #0
+    LDA (PTR2),Y                ; (gone, or moved: a slot)
+    BEQ spl_m
+    BMI spl_m
+    LDY #2
+    LDA (PTR2),Y
+    SEC
+    SBC SPKX
+    AND #7
+    TAY
+    LDA SPBIT,Y
+    ORA SPKM
+    STA SPKM
+    BNE spl_n
+spl_m:
+    INC SPKS
+spl_n:
+    TXA
+    BNE spl_l
+    RTS
+SPBIT:
+    .byte 1,2,4,8,0,0,0,0
+
 ; ---- a level's start: the parlour's frames (KZART) to MARIA's RAM block $40, columns
 ; KZC0 on in each page (the CPU writes her RAM through $C000-$FFFF) ----
 kz_art:
     JSR msh_sign                ; a dice house (its sign: Craps, 5): the dice's frames
-    STY SKSTY                   ;   (dc_art), else the parlour's; the type kept (SKSTY)
+    STY SKSTY                   ;   (dc_art); a parlour (6): hers; the type kept (SKSTY)
+    LDA #SH_SPARK               ; (the goods' sparkle, below them: bank 2)
+    JSR th_call
+    LDY SKSTY
+    CPY #6
+    BEQ kza_go
     CPY #5
-    BNE kza_go
-    JMP dc_art
+    BNE kza_r                   ; (no other level needs them: the sparkle's last column
+    JMP dc_art                  ;   is the parlour's first)
+kza_r:
+    RTS
 kza_go:
     LDA #<KZART
     STA PTR2

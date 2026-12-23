@@ -2148,6 +2148,11 @@ end_k:
     LDA #54
     JSR b0_call
 end_g:
+    LDA SPKN                    ; (the goods' sparkle: bank 3)
+    BEQ end_gh
+    LDA #123
+    JSR dm_call
+end_gh:
     LDA GHS                     ; (the ghost: bank 0)
     BEQ end_rt
     LDA #78

@@ -1463,6 +1463,8 @@ im_conv:
     BCC imcv_go
     RTS                       ; (no slot free: carry set)
 imcv_go:
+    LDA #1                    ; (the sparkle: its goods looked at again)
+    STA SPKQ
     LDY IMQK
     LDA IKT,Y
     STA ETYP,X
@@ -1545,6 +1547,135 @@ imcv_mv:
 imcv_c:
     CLC
 imcv_r:
+    RTS
+
+; ---- the sparkle over what is for sale (oItem's and oDamsel's draw: cost > 0:
+; sSmallCollect, frame cimg 0-9, one a step, at (x, y - 12)). A level's start: the goods
+; still on the shelf (GOFF: kinds 14-33, var 1 the goods, 2 the dice house's prize), and
+; the pictures to MARIA's block $40 from column SPC0: three of 7 columns, each its one
+; column every second one (goods stand 16 pixels apart) ----
+spk_init:
+    LDA #0
+    STA SPKN
+    STA SPKC
+    LDA SKCRIME                 ; (a crime: nothing costs anything)
+    BEQ spi_g
+    RTS
+spi_g:
+    LDA #<GOFF
+    STA PTR2
+    LDA #>GOFF
+    STA PTR2+1
+    LDX GNOFF
+    BEQ spi_p
+spi_l:
+    LDY #0
+    LDA (PTR2),Y
+    CMP #14
+    BCC spi_n
+    CMP #34
+    BCS spi_n
+    INY
+    LDA (PTR2),Y
+    BEQ spi_n
+    CMP #3
+    BCS spi_n
+    LDY SPKN
+    CPY #4
+    BCS spi_n
+    LDA PTR2
+    STA SPKPL,Y
+    LDA PTR2+1
+    STA SPKPH,Y
+    INC SPKN
+    CPY #1                      ; (the first: carry clear)
+    LDY #2
+    LDA (PTR2),Y
+    BCC spi_x
+    CMP SPKX
+    BCS spi_y
+spi_x:
+    STA SPKX
+spi_y:
+    INY                         ; y - 16 of 16 row + 10 (theirs: + 8 to + 12)
+    LDA (PTR2),Y
+    STA MT0
+    LDA #0
+    STA SPKYH
+    LDA MT0
+    LDY #4
+spi_16:
+    ASL A
+    ROL SPKYH
+    DEY
+    BNE spi_16
+    SEC
+    SBC #6
+    STA SPKYL
+    BCS spi_n
+    DEC SPKYH
+spi_n:
+    LDA PTR2
+    CLC
+    ADC #6
+    STA PTR2
+    BCC spi_c
+    INC PTR2+1
+spi_c:
+    DEX
+    BNE spi_l
+spi_p:
+    LDA #1
+    STA SPKQ
+    LDA #0
+    STA SPKS
+    LDA SKSTY                   ; (a kissing parlour: her)
+    CMP #6
+    BNE spi_a
+    LDA SPKN
+    ORA #$80
+    STA SPKN
+spi_a:
+    LDA SPKN
+    BEQ spi_r
+    LDA #SPC0                   ; the pictures: 16 pages, row 9 in the block's 7th
+    STA PTR
+    LDA #$C0
+    STA PTR+1
+    LDX #0
+spi_pg:
+    LDY #20
+    LDA #0
+spi_z:
+    STA (PTR),Y
+    DEY
+    BPL spi_z
+    LDA PTR+1
+    CMP #$C6
+    BCC spi_nx
+    LDY #0
+spi_k:
+    LDA SPART,X
+    INX
+    STA (PTR),Y
+    INY
+    INY
+    STA (PTR),Y
+    INY
+    INY
+    STA (PTR),Y
+    INY
+    INY
+    STA (PTR),Y
+    INY
+    CPY #21
+    BCC spi_k
+spi_nx:
+    INC PTR+1
+    LDA PTR+1
+    CMP #$D0
+    BNE spi_pg
+spi_r:
     RTS
 
 ; ---- (SH_IMFREE) a shopkeeper angered (oShopkeeper line 400: every item's cost 0): the

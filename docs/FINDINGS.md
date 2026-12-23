@@ -3045,3 +3045,28 @@ what differs is listed below.
   step ("1:da"): the shopkeeper shoots the player before a later one.
 - **A simplification:** two shopkeepers both over 160 pixels away from the caller on either axis: the
   first is angered, not the nearest.
+
+## G4-6: the sparkle (2026-12-22)
+
+- **Goods stand 16 pixels apart, so a run of them is one sprite**: n goods, 2n - 1 columns, every
+  second one empty. Four sprites would cost four headers and four spr_emit calls.
+- **The first version took 1,300 to 4,000 cycles a step** (it read the goods' list every step) and
+  600 bytes of bank 3. Kept as a mask that is only made again after a pick-up, with its setup in
+  bank 2, the same pictures take (median cycles a step; build/harness/spktime.py): a still shop
+  1,074, the dice house 1,094, a parlour 792, after a purchase 1,895, a bag in the hand 3,294.
+- **After a pick-up it is dear, and most of that is MARIA's.** Runs that lift a good take 2,900 to
+  3,650 more a step (g1b_goodsthrow, g1b_l3names, shoppoor), but the routine itself only 1,400
+  (build/harness/spkprof.lua times it and its parts). The rest is DMA: a strip lies across two zones, 32
+  lines, in each of the step's two or three frames, and a gap in the run makes two strips.
+- **What it does to play:** g1b_goodsthrow stood right at two frames a step (median 59,916 of 59,736), so
+  its late steps went from 49 to 73 of 85; shoppoor and g1b_l3names were at three frames already.
+- **A small saving kept:** the search for loose goods ends once as many are found as have left the
+  shelf (150 to 450 cycles); the pictures are the same.
+- **A garbled last sparkle, seen only in a close-up:** the strip's 21st column (186) is the
+  parlour's first, and kz_art copied the parlour's frames in every level that wasn't a dice house.
+  Only a parlour uses them, and it has one sparkle (column 1), so it copies them there alone now.
+  The logs can't see this: a look needs every picture of every place checked by eye.
+- **In a parlour the damsel isn't marked for sale at the first step**, so a check that finds nobody
+  must wait, not switch the sparkle off.
+- **What differs from the original:** a run is at one height and one phase; there, each good's
+  height depends on its sprite's origin (up to 4 lines) and each counts its own frames.
