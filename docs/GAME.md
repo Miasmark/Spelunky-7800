@@ -2493,6 +2493,28 @@ build/harness/patch_a1.py.
   to 2 and a new game, one of them from a level made again; the full
   regression identical on its 1,566 lines (build/harness/fullreg_a1.txt).
 
+### A2: the ghost streamed (2026-12-22)
+
+The ghost's 114 columns left window $80. Patch: build/harness/patch_gs1.py.
+
+- **Its art** is in bank 0 (GHD0-GHD18, tools/area.py `gh_data`): 19 different frames, 72 bytes each
+  (3 columns of 24 lines), 1,368 bytes, not packed.
+- **Two slots of 6 columns** in MARIA's block $60 (GHC0; the ghost's 16 lines and 8 lines). `gh_draw`
+  (src/ghost.asm) copies a new frame into the slot the last one didn't use, since MARIA still shows
+  the last list while the new one is built. GHCUR ($7ED8): the frame, bit 7 the slot; $7F when the
+  ghost is made.
+- **Room for the slots:** ten columns were free; the hanging bat's still frame (2) went to window $80.
+  The snake's can't: a jar's snake and spider share one page constant (the build refuses it).
+- **Cost:** about 900 cycles for a new frame, every second step: 200 a step on average. Late
+  steps over the regression: 16,342 of 26,907 (16,344 before); g3_ghost was late on every
+  step already, w2_ghost on 12 (FINDINGS.md).
+- **Free after it:** window $80 **192 columns** (was 80), block $60 none, fixed $E0 17, window $A0 8.
+  Bank 0 4,343 bytes (was 5,804); the rest as after A1.
+- **Checked:** the 29 frames' bytes the same as the old art's; three ghost scenes (killed at once,
+  running, a dark level), every step's picture and log; 12 scenes of the things whose columns
+  moved; every kind of cart builds; level 1 to 2 and a new game; the full
+  regression identical on its 1,566 lines (build/harness/fullreg_gs1.txt).
+
 ## Saving: the High Score Cart and the SaveKey (planned, 2026-12-03)
 
 The user raised it for later. Nothing is built yet.

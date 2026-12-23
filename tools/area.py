@@ -205,7 +205,7 @@ SPR_BLOCKS = [0xC0, 0xE0]        # MARIA's fixed half: 16-line sprite blocks (ho
 RAM_BLOCK = 0x60                 # MARIA's RAM: the area's block (copied from bank 4 at a load)
 RAM_COLS = 214                   #   columns 0-213 (214-255: the character map's rows)
 # the area's own: in the RAM block (the Mines' enemies, the arrows)
-RAM_OBJS = ("oSnake", "oBat", "oSpiderHang", "oGiantSpiderHang", "oScarab", "oCaveman")
+RAM_OBJS = ("oSnake", "oSpiderHang", "oGiantSpiderHang", "oScarab", "oCaveman")
 RAM_NAMES = {"sArrowRot"}
 # the caveman's sprites (src/mines.asm's sprite ids 0-7) and their frames
 CAVE_SPRITES = [("sCavemanLeft", 1), ("sCavemanRunLeft", 4), ("sCavemanStunL", 5),
@@ -247,6 +247,7 @@ WIN_BLOCK = 0xA0
 # $80's straddle test cart"; the Pocket's test passed 2026-12-19).
 W80_BLOCK = 0x80
 W80_COLS = 214
+W80_OBJS = ("oBat",)              # its still frame (2 columns: room in $60 for the ghost)
 # held items' left looks (each object's step while held: G1-10), in the right frame's
 # palette; the bow's frame 0 only until its draw (G7)
 W80_KEYS = [(("sKeyLeft", 0), "sKeyRight"), (("sMattockLeft", 0), "sMattockRight"),
@@ -373,7 +374,8 @@ def roll_mark():
 # closest palette
 BOULDER_KEYS = [("sBoulderRotateR", k) for k in range(4)] + [("sGTHHole", 0)]
 # the ghost (G3-8; the disappear every other frame: the user's choice), 24 x 24 in two
-# 16-line parts, src/ghost.asm's GHBASE order (0 right, 4 left, 8 turning left, 15
+# 16-line parts, streamed: its frames in bank 0 (gh_data), drawn from two slots of 6 columns
+# in the RAM block (gh_c0), a new frame into the one not shown; src/ghost.asm's GHBASE order (0 right, 4 left, 8 turning left, 15
 # turning right, 22 disappearing)
 GHOST_KEYS = ([("sGhostRight", k) for k in range(4)] + [("sGhostLeft", k) for k in range(4)]
               + [("sGhostTurnLeft", k) for k in range(7)]
@@ -602,6 +604,7 @@ class Sprites:
         self.col[W80_BLOCK] = 0
         win_seen = {}                           # a window frame's bytes -> its placing
         ram_names = set(RAM_NAMES) | {self.thing_key[n][0] for n in RAM_OBJS if n in self.thing_key}
+        w80_objs = {self.thing_key[n] for n in W80_OBJS if n in self.thing_key}
         ram_names |= {n for n, _ in CAVE_SPRITES} | {k[0] for k in GSP_KEYS}
         self.placed = {}
         for key in self.late_keys:
@@ -641,7 +644,7 @@ class Sprites:
                 assert h <= 16, key
                 self.placed[key] = (pal, wb, [self.lv_put("skel", wide)])
                 continue
-            if key in self.w80_keys:            # window block $80: one 16-line part
+            if key in self.w80_keys or key in w80_objs:   # window block $80: one part
                 assert h <= 16, key
                 c0 = self.col[W80_BLOCK]
                 assert c0 + wb <= W80_COLS, "window block $80's safe columns are full"
@@ -781,35 +784,27 @@ class Sprites:
                 parts.append((W80_BLOCK, c0))
             self.placed[key] = (pal, wb, parts)
 
-        # the ghost's frames: window block $80, two parts each, in the sprite palette
-        # nearest its colours (one for all its frames: the first frame's), equal ones once
+        # the ghost's frames, in the sprite palette nearest its colours (one for all its
+        # frames: the first four's), equal ones once: gh_data's, 72 bytes each (3 columns
+        # of 24 lines, from the top), gh_index by GHOST_KEYS; two slots of 6 columns (16
+        # lines, then 8: the rest of the second part stays 0) in the RAM block
         gimg = [halve(Image.open(DUMP / "sprites" / f"{k[0]}_{k[1]}.png").convert("RGBA"))
                 for k in GHOST_KEYS]
         errs = [sum(quantize(px, NTSC[self.pals[p]], bg_rgb)[1] for px in gimg[:4])
                 for p in range(6)]
-        gpal = 2 + int(np.argmin(errs))
-        gseen = {}
+        self.gh_pal = 2 + int(np.argmin(errs))
+        self.gh_data, self.gh_index = [], []
         for key, px in zip(GHOST_KEYS, gimg):
-            idx, _ = quantize(px, NTSC[self.pals[gpal - 2]], bg_rgb)
-            h, w = idx.shape
-            assert h <= 32, key
-            wb = (w + 3) // 4
-            wide = np.zeros((32, wb * 4), dtype=int)
-            wide[:h, :w] = idx
-            sig = wide.tobytes()
-            if sig in gseen:
-                self.placed[key] = gseen[sig]
-                continue
-            parts = []
-            for p0 in (0, 16):
-                c0 = self.col[W80_BLOCK]
-                assert c0 + wb <= W80_COLS, "window block $80's safe columns are full"
-                self.col[W80_BLOCK] += wb
-                for r in range(16):
-                    off = ((W80_BLOCK + 15 - r) << 8) + c0 - 0x8000
-                    self.win[off:off + wb] = bytes(pack160a(wide[p0 + r]))
-                parts.append((W80_BLOCK, c0))
-            self.placed[key] = gseen[sig] = (gpal, wb, parts)
+            idx, _ = quantize(px, NTSC[self.pals[self.gh_pal - 2]], bg_rgb)
+            assert idx.shape == (24, 12), (key, idx.shape)
+            rows = [bytes(pack160a(idx[r])) for r in range(24)]
+            fr = bytes(rows[r][c] for c in range(3) for r in range(24))
+            if fr not in self.gh_data:
+                self.gh_data.append(fr)
+            self.gh_index.append(self.gh_data.index(fr))
+        self.gh_c0 = self.col[RAM_BLOCK]
+        self.col[RAM_BLOCK] += 12
+        assert self.col[RAM_BLOCK] <= RAM_COLS, "the RAM block is full"
 
     def lv_put(self, kind, wide):
         """a 16-line part of the level's own art (A1): its columns kept, 16 bytes each from

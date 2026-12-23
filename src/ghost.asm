@@ -26,6 +26,7 @@ GHYH       = $7EB4
 GHSP       = $7EB5            ; its sprite (above)
 GHAL       = $7EB6            ; its image_index (8.8)
 GHAH       = $7EB7
+GHCUR      = $7ED8            ; its frame in MARIA's RAM, bit 7 the slot (gh_draw)
 GQ0        = $4F0C            ; (temporaries: the scarab's ..; never at once)
 GQ1        = $4F0D
 GQ2        = $4F0E
@@ -128,6 +129,8 @@ ghm_y:
     STA GHSP                    ; (sGhostRight)
     STA GHAL
     STA GHAH
+    LDA #$7F                    ; (no frame of it in MARIA's RAM yet)
+    STA GHCUR
     LDA #1
     STA GHS
     LDA GHE                     ; (new: no step of its own in this step, the step phase's
@@ -549,10 +552,15 @@ GHSPD:                          ; image_speed (1/256ths): 0.5, 0.5, 0.5, 0.5; 0.
 GHNF:                           ; the sprites' frames
     .byte 4,4,7,7,14
 
-; ---- drawn (en_draw's end): its frame's two parts at (x / 2, y), (x / 2, y + 16) ----
+; ---- drawn (en_draw's end): its frame's two parts at (x / 2, y), (x / 2, y + 16). Its art
+; is streamed: a new frame's 72 bytes go into the slot the last didn't use (two of 6
+; columns in MARIA's block $60, from GHC0), since MARIA still shows the last list while this
+; one is built. GHCUR: the frame in the last used slot, bit 7 the slot ----
 gh_draw:
     LDA GHS
-    BEQ ghd_r
+    BNE ghd_go
+    RTS
+ghd_go:
     LDX GHSP
     LDA GHAH
     CPX #4
@@ -562,32 +570,112 @@ ghd_f:
     CLC
     ADC GHBASE,X
     TAY
-    LDA GHXH
-    CMP #$80
-    ROR A
-    STA SXH
-    LDA GHXL
-    ROR A
-    STA SXL
+    EOR GHCUR
+    AND #$7F
+    BNE ghd_new
+    JMP ghd_have
+ghd_new:
+    LDA GHFL,Y
+    STA PTR2
+    LDA GHFH,Y
+    STA PTR2+1
+    STY GQ0
+    LDX #0
+    LDA GHCUR
+    EOR #$80
+    AND #$80
+    BPL ghd_s0
+    LDX #6
+ghd_s0:
+    ORA GQ0
+    STA GHCUR
+    LDY #0
+ghd_c:                          ; a column: 24 lines, page $EF (MARIA's $6F) down
+    LDA (PTR2),Y
+    INY
+    STA $EF00+GHC0,X
+    LDA (PTR2),Y
+    INY
+    STA $EE00+GHC0,X
+    LDA (PTR2),Y
+    INY
+    STA $ED00+GHC0,X
+    LDA (PTR2),Y
+    INY
+    STA $EC00+GHC0,X
+    LDA (PTR2),Y
+    INY
+    STA $EB00+GHC0,X
+    LDA (PTR2),Y
+    INY
+    STA $EA00+GHC0,X
+    LDA (PTR2),Y
+    INY
+    STA $E900+GHC0,X
+    LDA (PTR2),Y
+    INY
+    STA $E800+GHC0,X
+    LDA (PTR2),Y
+    INY
+    STA $E700+GHC0,X
+    LDA (PTR2),Y
+    INY
+    STA $E600+GHC0,X
+    LDA (PTR2),Y
+    INY
+    STA $E500+GHC0,X
+    LDA (PTR2),Y
+    INY
+    STA $E400+GHC0,X
+    LDA (PTR2),Y
+    INY
+    STA $E300+GHC0,X
+    LDA (PTR2),Y
+    INY
+    STA $E200+GHC0,X
+    LDA (PTR2),Y
+    INY
+    STA $E100+GHC0,X
+    LDA (PTR2),Y
+    INY
+    STA $E000+GHC0,X
+    LDA (PTR2),Y
+    INY
+    STA $EF00+GHC0+3,X
+    LDA (PTR2),Y
+    INY
+    STA $EE00+GHC0+3,X
+    LDA (PTR2),Y
+    INY
+    STA $ED00+GHC0+3,X
+    LDA (PTR2),Y
+    INY
+    STA $EC00+GHC0+3,X
+    LDA (PTR2),Y
+    INY
+    STA $EB00+GHC0+3,X
+    LDA (PTR2),Y
+    INY
+    STA $EA00+GHC0+3,X
+    LDA (PTR2),Y
+    INY
+    STA $E900+GHC0+3,X
+    LDA (PTR2),Y
+    INY
+    STA $E800+GHC0+3,X
+    INX
+    CPY #72
+    BEQ ghd_have
+    JMP ghd_c
+ghd_have:
+    JSR ghd_x
     LDA GHYL
     STA SYL
     LDA GHYH
     STA SYH
-    LDA GHG0,Y
-    STA SGLO
-    LDA GHPW,Y
-    STA SPW
-    LDA GHP0,Y
-    STA SPG
-    STY GQ0
-    JSR spr_emit
-    LDA GHXH
-    CMP #$80
-    ROR A
-    STA SXH
-    LDA GHXL
-    ROR A
-    STA SXL
+    LDA #GHC0
+    JSR ghd_p
+    JSR ghd_x
     LDA GHYL
     CLC
     ADC #16
@@ -595,15 +683,27 @@ ghd_f:
     LDA GHYH
     ADC #0
     STA SYH
-    LDY GQ0
-    LDA GHG1,Y
+    LDA #GHC0+3
+ghd_p:                          ; (a part: its column in slot 0)
+    LDX GHCUR
+    BPL ghd_p0
+    CLC
+    ADC #6
+ghd_p0:
     STA SGLO
-    LDA GHPW,Y
+    LDA #GHPW
     STA SPW
-    LDA GHP1,Y
+    LDA #GHPG
     STA SPG
     JMP spr_emit
-ghd_r:
+ghd_x:
+    LDA GHXH
+    CMP #$80
+    ROR A
+    STA SXH
+    LDA GHXL
+    ROR A
+    STA SXL
     RTS
 GHBASE:                         ; the sprites' first frames in the art (area.GHOST_KEYS)
     .byte 0,4,8,15,22

@@ -1163,12 +1163,14 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         b0t += [f"KSGLO = ${ksh[0] & 0xFF:02X}", f"KSPW = ${ksh[1] & 0xFF:02X}",
                 f"KSPG = ${ksh[2] & 0xFF:02X}"]
         b0t += [ln for ln in message_tables() if ln.startswith(("M_K", "M_CHILL"))]
-        gp = [(A.sprites.header(k, 0), A.sprites.header(k, 1)) for k in _ar0.GHOST_KEYS]
-        b0tab("GHG0", [a[0] for a, b in gp])           # (the ghost's frames: G3-8)
-        b0tab("GHG1", [b[0] for a, b in gp])
-        b0tab("GHPW", [a[1] for a, b in gp])
-        b0tab("GHP0", [a[2] for a, b in gp])
-        b0tab("GHP1", [b[2] for a, b in gp])
+        gs = A.sprites                                  # (the ghost, streamed: G3-8)
+        for n, d in enumerate(gs.gh_data):
+            b0tab(f"GHD{n}", d)
+        for nm, op in (("GHFL", "<"), ("GHFH", ">")):   # (its frames, by GHOST_KEYS)
+            b0t.append(f"{nm}:")
+            b0t.append("    .byte " + ",".join(f"{op}GHD{i}" for i in gs.gh_index))
+        b0t += [f"GHC0 = ${gs.gh_c0:02X}", f"GHPW = ${(gs.gh_pal << 5) | 29:02X}",
+                f"GHPG = ${_ar0.RAM_BLOCK:02X}"]
         ikw, ikh, ikx, iky, iko, ikb = IKT
         import icons320 as _ic
         assert a.sym["KC_BATS"] == 13 and a.sym["KC_DAMSELSKILLED"] == 20 and len(ikw) == 21

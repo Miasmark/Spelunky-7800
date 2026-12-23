@@ -274,7 +274,8 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 | after saving, G5 and G6 (est., before the room work) | 218 | **-2,679** | 522 | 2,325 | 381 | **-605** | **-144** |
 | **Measured after R1-R4** (2026-12-22, every kind of cart; GAME.md "Room work before G5") | 550 | 5,826 | 806 | 1,457 | 1,404 | 807 | 987 |
 | **Measured after A1** (2026-12-22, art by level; GAME.md "A1") | 550 | 5,804 | 802 | 354 | 1,404 | 807 | 987 |
-| after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
+| **Measured after A2** (2026-12-22, the ghost streamed; GAME.md "A2") | 550 | 4,343 | 802 | 354 | 1,404 | 807 | 987 |
+| after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.
 
@@ -330,7 +331,12 @@ A straddling object in block $80 also needs one Pocket test before anything reli
 
 **Measured after A1 (2026-12-22): the boulder and the skeleton load by level.** Columns free: window $80
 80, block $60 10, fixed $E0 17, window $A0 8: about 115 in four pieces. G5 and G6 want about 161
-without the HUD icons (those can go to hole pages, 2.4b). The next sources:
+without the HUD icons (those can go to hole pages, 2.4b).
+
+**Measured after A2 (2026-12-22): the art fits.** The ghost streams from bank 0: window $80 has 192
+columns free, fixed $E0 17, window $A0 8: 217, against 161, or 185 with the HUD icons. Bank 0 paid
+1,461 bytes for it, so at the estimates saving, G5 and G6 leave it about 650 short, with about
+3,000 free in banks 1, 3, 4 and 6: some of their code goes there. The sources as listed after A1:
 - the ghost's 114 columns of window $80, streamed through two slots of 24 (2.4b): 90 more;
 - equipment loaded into block $40 above the characters when it is owned: about 46.
 
@@ -375,7 +381,7 @@ block $40's shop reserve.
   same test; the twin makes the level again in the same way. **Built 2026-12-22 (A1)** without
   the ghost's slots: the cap became a rule about kinds (GAME.md "A1").
 
-**The ghost streamed:** sGhost is 36 frames of 24x24 (6 columns x 2 parts a frame, 216
+**The ghost streamed (built 2026-12-22, A2, for less: GAME.md):** sGhost is 36 frames of 24x24 (6 columns x 2 parts a frame, 216
 in all). Two frame slots, written alternately so MARIA never reads a half-written frame,
 take 24 columns at full quality. The cost moves to CPU ROM (5,184 bytes raw for all 36
 frames; less if cut) and a copy each frame change (est. 2-3K cycles).

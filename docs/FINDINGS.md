@@ -3114,3 +3114,16 @@ what differs is listed below.
     was lost and the test timed out. looptest4.lua waits for the level.
 - **stbuild.py's --verify, --measure, --prof and --fixed do nothing without --game**: the scroll test
   comes out, with no message. Compare the checksums.
+
+## A2: the ghost streamed (2026-12-22)
+
+- **The plan's figures were too high:** a slot is 6 columns, so two take 12, not 24; the art is 1,368
+  bytes (19 different frames of 72), not 5,184; a copy is about 900 cycles, not 2,000-3,000.
+- **Packing isn't worth it here:** 1,003 bytes at best (by columns; 1,107 by rows, frames as
+  differences worse), which saves about 300 after the code, and needs 1,368 of RAM.
+- **Every left frame is a right one mirrored** (6 pairs), but the mirror table costs 256 bytes: 176 saved.
+- **The cost in three scenes** (this build against the one before, step by step): median -20, -64 and
+  -17 cycles, mean +201, +92 and -26, 95% under 1,500, the most 2,524.
+- **Pictures that differ are snapshots one step apart** (a web's flight, an arrow's, the scroll):
+  the art in them is the same.
+- **scar1 is a dark level** (fullreg.sh's run2 passes --dark): without it there is no scarab in the scene.
