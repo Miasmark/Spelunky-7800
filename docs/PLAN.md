@@ -236,7 +236,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | weapons-melee (machete and mattock: built 2026-12-23, G5-9, G5-10) | 0: about 300; 4: about 90 (dig, next to ex_solids); fixed: about 30 | 70 cols (the slash's 52 must come from $80 or be cut); sndMattockBreak and sndCrunch new | |
 | kali-defile (spiders from the head) | 0: about 300; 4: about 50 | hole 8 cols (shared with the tiki hole) | destroy event not re-read by the skeptic |
 | spectacles-reveal | 6: about 100; 4: about 50; 0: about 30 | - | built 2026-12-23 (G5-8) |
-| hud-equipment | fixed: about 60; 0: about 80 | 24 cols | the layout is your decision |
+| hud-equipment | 0: 202; 2: 5 | none of the sprite blocks (page $90) | built 2026-12-23 (G5-11, layout B) |
 
 #### G6: the Mines, priority 2
 
