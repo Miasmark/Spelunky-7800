@@ -259,7 +259,9 @@ W80_KEYS = [(("sKeyLeft", 0), "sKeyRight"), (("sMattockLeft", 0), "sMattockRight
 SKEL_KEYS = ([(("sSkeletonCreateL", f), "sFakeBonesLeft") for f in range(6)]
              + [(((n, f, "R") if r else (n, f)), "sFakeBonesLeft") for r in (False, True)
                 for n, f in [("sSkeletonLeft", 0)] + [("sSkeletonWalkLeft", k) for k in range(5)]])
-W80_KEYS = W80_KEYS + SKEL_KEYS
+# the jetpack worn (G5: src/equip.asm): facing left, and from the back (right: the item's)
+W80_KEYS = W80_KEYS + SKEL_KEYS + [(("sJetpackLeft", 0), "sJetpackRight"),
+                                   (("sJetpackBack", 0), "sJetpackRight")]
 # the level's own art (A1): the boulder's and the skeleton's columns, copied into the RAM
 # block $60 at a level's start only when the level holds a tiki head or fake bones, over the
 # giant spider's columns, or the caveman's in a level with a giant spider. A level with both
@@ -296,7 +298,8 @@ WIN_KEYS = (DAMSEL_KEYS + [(("sYellHelp", 0), "sDamselLeft")]
 PART_KEYS = ([("sBlood", k) for k in range(3)] + [("sFlame", 0)]
              + [("sSmokePuff", k) for k in range(8)] + [("sBurn", k) for k in range(9)]
              + [("sShotgunBlastLeft", k) for k in range(10)]       # the shotgun's flash,
-             + [("sShotgunBlastRight", k) for k in range(10)])     #   21-30 and 31-40
+             + [("sShotgunBlastRight", k) for k in range(10)]      #   21-30 and 31-40
+             + [("sFlareSpark", k) for k in range(5)])             # the jetpack's spark 41-45
 # the shopkeeper's bullet (src/shopkeeper.asm): in the window block, its closest palette
 SHOT_KEYS = [("sBullet", 0)]
 # the kissing parlour (src/mines2.asm's kz_*): her kiss (sDamselKissL), each facing, in

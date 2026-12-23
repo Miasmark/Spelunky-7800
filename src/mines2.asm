@@ -2969,6 +2969,8 @@ dz_kill:                        ; gone (X: DZI)
 ; a burning flame in a solid: gone ----
 dz_rise:
     LDA DZK,X                   ; (the shotgun's flash: still, 0.8 a step)
+    CMP #DZ_SPARK
+    BEQ dz_spark
     CMP #DZ_HEART
     BEQ dz_heart
     CMP #DZ_BLASTL
@@ -3007,6 +3009,24 @@ dzi_an:
     BNE dz_kill
 dzi_r:
     RTS
+
+; ---- the jetpack's spark (oFlareSpark): y + yVel (1-3); gone in a solid or past its last
+; frame ----
+dz_spark:
+    LDA DZYL,X
+    CLC
+    ADC DZVYH,X
+    STA DZYL,X
+    BCC dzk_1
+    INC DZYH,X
+dzk_1:
+    LDA #0
+    TAY
+    JSR dz_pt
+    BNE dzh_k
+    LDX DZI
+    LDA #6
+    BNE dzi_an
 
 ; ---- the heart (oHeart): y - 1 a step, its two frames in turn (image_speed 1), gone
 ; when its alarm (30) ends ----
@@ -3404,11 +3424,11 @@ dzw_n:
     RTS
 
 DZBASE:                         ; by kind: the first frame (DZGLO's), the frames, the
-    .byte 0,0,3,4,12,21,31,41   ;   origin (the shotgun's flash, left and right: 5, 6;
-DZNF:                           ;   the heart 7)
-    .byte 0,3,1,8,9,10,10,2
+    .byte 0,0,3,4,12,21,31,46,41 ;  origin (the shotgun's flash, left and right: 5, 6;
+DZNF:                           ;   the heart 7; the jetpack's spark 8)
+    .byte 0,3,1,8,9,10,10,2,5
 DZORG:
-    .byte 4,4,4,4,4,8,8,8
+    .byte 4,4,4,4,4,8,8,8,2
 
 ; ==========================================================================
 ; oLevel's step, its shake (en_step: before the activation, so it moves the view the

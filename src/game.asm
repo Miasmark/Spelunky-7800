@@ -353,6 +353,8 @@ JPFUEL     = $7EF0            ; the jetpack's fuel (oPlayer1.jetpackFuel), kJump
 KJUMPED    = $7EF1            ;   open, a parachute open (G5; the generator's EN .. ENSH bytes,
 CAPEO      = $7EF2            ;   free in play); 0 at a level's start
 PARAO      = $7EF3
+RISEV      = $7EF5            ; the player's rise: bit 7, begun faster than -4 (move_y)
+JPALM      = $7EF4            ; the jetpack's sparks: oPlayer1's alarm 10 (0: none)
 LVPP       = $7EE7            ; its foot waits for the loose re-check (a blast's cells first)
 FLT1       = $7E4F
 BHQ        = $7E70            ; the player's bullets' hits this step: slot, xVel low, high
@@ -1809,6 +1811,13 @@ bs_norope:
     STA SPW
     LDA PFPG,X
     STA SPG
+    LDA EQF                   ; with the jetpack: both (bank 0's eq_draw)
+    AND #$40
+    BEQ bs_plem
+    LDA #93
+    JSR b0_call
+    JMP bs_nopl
+bs_plem:
     JSR spr_emit
 bs_nopl:
     LDA WFRONT                ; the whips, over the player

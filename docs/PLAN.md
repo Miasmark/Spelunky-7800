@@ -215,7 +215,8 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 defile row is done (G3-6). The compass and the HUD go to bank 3, not 0. The HUD's layout is still the
 user's decision. The table below holds the older estimates.
 
-**Built 2026-12-22:** G5-1 (tools) and G5-2 (spring shoes, gloves, spike shoes; GAME.md "G5"). For G5-7:
+**Built 2026-12-22:** G5-1 (tools), G5-2 (spring shoes, gloves, spike shoes) and G5-3 (the jetpack; GAME.md
+"G5"). Next G5-4, the cape. For G5-7:
 the giant spider's paste drop is missing too (FINDINGS "G5-1 and G5-2"). Webs stop treasure and items
 since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 
@@ -285,6 +286,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | **Measured after A1** (2026-12-22, art by level; GAME.md "A1") | 550 | 5,804 | 802 | 354 | 1,404 | 807 | 987 |
 | **Measured after A2** (2026-12-22, the ghost streamed; GAME.md "A2") | 550 | 4,343 | 802 | 354 | 1,404 | 807 | 987 |
 | **Measured after G5-2** (2026-12-22; GAME.md "G5") | 420 | 4,343 | 799 | 342 | 1,401 | 804 | 987 |
+| **Measured after G5-3** (2026-12-22; GAME.md "G5") | 346 | 3,946 | 725 | 308 | 1,401 | 752 | 987 |
 | after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.

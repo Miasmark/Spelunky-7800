@@ -784,6 +784,12 @@ sph_left:
 
 ; ---- the alarm phase (before every step): alarm 0 of each active spider ----
 en_alarms:
+    LDA EQF                     ; the player's: the jetpack's spark, its fuel (bank 0)
+    AND #$40
+    BEQ eal_j
+    LDA #90
+    JSR b0_call
+eal_j:
     LDA TIKIT                   ; the armed tiki head's alarm 0: the boulder (bank 4)
     BEQ eal_t
     DEC TIKIT
@@ -5557,6 +5563,8 @@ pl_webjump:
     CLC
     RTS
 pwj_in:
+    LDA #$80                    ; (a rise from -7, though the web's friction makes it -1.4
+    STA RISEV                   ;   before the move: move_y)
     JSR wb_first                ; its entry: the web at (CCOL, CROW)
     BEQ pwj_go
 pwj_l:
@@ -5659,10 +5667,10 @@ wbc_l:
 wbc_one:
     STX WBR
     LDA EACT,X
-    BEQ wbc_n
+    BEQ wbc_n1
     JSR rp_flags                ; no web in its rows
     AND #1
-    BEQ wbc_n
+    BEQ wbc_n1
     LDY ETYP,X
     BEQ wbc_n
     CPY #ET_SPIDER
@@ -5689,7 +5697,17 @@ wbc_one:
     TAY
     JSR exe_bx
     JMP wbc_t
+wbc_n1:
+    JMP wbc_n
 wbc_th:
+    CPY #ET_TRS                 ; (a thing lying still: nothing to stop)
+    BCC wbc_th1
+    LDA EVXL,X
+    ORA EVXH,X
+    ORA EVYL,X
+    ORA EVYH,X
+    BEQ wbc_n
+wbc_th1:
     INX                         ; (not the one held)
     CPX HOLD
     BEQ wbc_n

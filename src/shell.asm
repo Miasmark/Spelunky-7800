@@ -443,6 +443,7 @@ ss_ent:
     STA KJUMPED
     STA CAPEO
     STA PARAO
+    STA JPALM
     STA TIKIT                 ; (no tiki armed, no boulder, no hole)
     STA BLS
     STA TIKIH

@@ -1155,6 +1155,11 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         b0tab("KGBIT", [1 << _g1k.EQUIP[f][1] for o, f in gifts])
         assert _g1k.EQUIP["hasJetpack"][0] == 0
         b0t.append(f"KG_JETBIT = ${1 << _g1k.EQUIP['hasJetpack'][1]:02X}")
+        jph = [A.sprites.header(k) for k in (("sJetpackLeft", 0),   # (the jetpack worn: G5-3)
+               A.sprites.thing_key["oJetpack"], ("sJetpackBack", 0))]
+        b0tab("JPGLO", [v[0] for v in jph])
+        b0tab("JPPW", [v[1] for v in jph])
+        b0tab("JPPG", [v[2] for v in jph])
         krh = [A.sprites.header(k) for k, _ in _ar0.SKEL_KEYS]   # (the skeleton's: G3-7)
         b0tab("KRGLO", [v[0] for v in krh])
         b0tab("KRPW", [v[1] for v in krh])
@@ -1199,6 +1204,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                      + (ROOT / "src" / "kali.asm").read_text().splitlines()
                      + (ROOT / "src" / "skeleton.asm").read_text().splitlines()
                      + (ROOT / "src" / "ghost.asm").read_text().splitlines()
+                     + (ROOT / "src" / "equip.asm").read_text().splitlines()
                      + (ROOT / "src" / "transition.asm").read_text().splitlines() + b0t)
         b0a = asm.Assembler()
         b0a.sym.update(a.sym)

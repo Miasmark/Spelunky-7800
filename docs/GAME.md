@@ -92,7 +92,7 @@ and compares x, y and the state step by step.
   yVel of -0.4 there is really -0.39999999999999947, so `1/frac` is 2.5000000000003 and
   rounds to 3, where an exact 0.4 gives 2.5, which rounds to 2. Matching that would
   mean copying double-precision rounding. Accepted: the difference is a pixel mid-jump
-  and is gone on landing.
+  and is gone on landing. (Fixed 2026-12-22 by one byte: FINDINGS "G5-3".)
 - **Step 1b's checks** (`--start x,y` puts both the original and a test cart's player
   there), all exact, every step:
   - `--start 56,248`, `6:-;50:u;10:-;30:d;6:-;8:rj;20:-`: up a ladder past its top,
@@ -1586,7 +1586,7 @@ The user's listening: some higher notes sound a little flat, not enough to corre
 | voice | effects, lowest priority first |
 |---|---|
 | POKEY channel 4 (ids 1-15) | climb1, throw, pickup, coin, gem, jump, chestopen, die |
-| TIA 0 (ids 16-31) | steps, whip, break, arrowtrap, hit, hurt |
+| TIA 0 (ids 16-31) | steps, jetpack (G5-3), whip, break, arrowtrap, hit, hurt, crunch |
 | TIA 1 (ids 32-47) | thump, cavemandie, explosion |
 
 - **A TIA frame:**
@@ -2733,6 +2733,28 @@ The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
   g5_spsnake, g5_spgsp (a giant spider: hp 10, 7, 4), g5_spsk (the shopkeeper: 20, 17).
 - **Room after it** (free): fixed 420, bank 0 4,343, bank 1 799, bank 2 342, bank 3 1,401, bank 4
   804, bank 6 987.
+- **G5-3, the jetpack** (`src/equip.asm`, bank 0; three entries, each called only with the item):
+  - `eq_jump` (87, from ps_jump): kJumped (set when the jump is let go in the air, or on walking off an
+    edge; cleared on the ground, climbing and hanging), then the thrust while the jump is held with
+    kJumped and fuel: yVel -1, yAcc -2, jumping, grav 0. A press in a web is the web's jump.
+  - `eq_alarm` (90, from en_alarms, before every other alarm: the player's is the first): alarm 10
+    (`JPALM` $7EF4), a spark every third step and the sound; then the fuel, 50 on the ground (the
+    original's line 488, before the engine). The spark's seven random numbers are drawn from the level's
+    stream in the original's order, so what follows (a blast's rubble) stays the same.
+  - `eq_draw` (93, from build_spr): sJetpackLeft or Right behind the player, 4 pixels to the back and
+    1 up; sJetpackBack over the player on a ladder and at the exit, unless whipping; none in the blink's
+    frames.
+  - The spark (oFlareSpark) is a particle, `DZ_SPARK` 8 (bank 4, `dz_spark`): it falls 1-3 a step, gone
+    in a solid or after its five frames. The flare crate's and flares' sparks still aren't drawn.
+  - Art: the left and back looks in window $80 (4 columns), the spark's five frames in window $A0
+    (5 columns; 3 free there now). Right is the item's own art.
+  - The sound (`sndJetpack`, 15 frames) is on TIA 0 just over the steps, so a whip or a hurt cuts it.
+  - Not drawn: the jetpack on oPDummy in the transition room (with the held item: a leftover).
+- **Jumps to the pixel** (`move_y`, `RISEV` $7EF5): FINDINGS "G5-3: the jetpack, and x.4 going up".
+- **Tests:** g5_jet, jet_fuel, jet_dir, jet_off (walking off), jet_refill, jet_rope, jet_web, jet_tap,
+  jet_hang2, jet_boom, jet_blast; jt_10 to jt_15 (plain jumps at six moments).
+- **Room after it** (free): fixed 346, bank 0 3,946, bank 1 725, bank 2 308, bank 3 1,401, bank 4 752,
+  bank 6 987; columns: window $80 188, window $A0 3, fixed $E0 17.
 - **Checked:** every scene of the regression as before (the light too), every kind of cart builds, the loop
   test on three seeds. Late steps 16,342 -> 16,375 of 26,907 over the same 211 runs; the median
   step about 60 cycles longer.

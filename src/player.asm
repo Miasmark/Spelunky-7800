@@ -425,6 +425,7 @@ ps_climb:
     LDA #10
     STA LADT
     LDA #0                      ; on a ladder: x to its middle
+    STA KJUMPED
     LDY #0
     JSR pt_ladder
     BEQ ps_c0
@@ -575,6 +576,8 @@ ps_off1:
     CLC
     ADC GRAVF
     STA YAH
+    LDA #1
+    STA KJUMPED
     LDA EQF                     ; gloves: hangCount = 5 (line 263)
     AND #$02
     BEQ ps_ceil
@@ -615,6 +618,14 @@ ps_wstop:
 ps_jump:
     LDA #17                    ;@PROF
     STA MARK                  ;@PROF
+    LDA EQF                     ; the cape, the jetpack (bank 0's eq_jump): kJumped, the
+    AND #$60                    ;   thrust
+    BEQ ps_jnoe
+    LDA #87
+    JSR b0_call
+    BCC ps_jnoe
+    JMP ps_jt
+ps_jnoe:
     LDA KPRS                    ; the jump pressed in a web (line 294): its own jump
     AND #K_J
     BEQ ps_jn
@@ -798,6 +809,8 @@ ps_hst:
     STA GRAVF
     JMP ps_duck
 ps_hanging:
+    LDA #0
+    STA KJUMPED
     LDA KPRS
     AND #K_J
     BEQ ps_hlost
@@ -1927,8 +1940,29 @@ mx_l1:
 mx_done:
     RTS
 
+; (The original's doubles: going up at x.4, a rise begun at -4 or slower is a hair under it,
+; round(1 / frac) 3; one begun faster (spring shoes, a web, a stomp) a hair over, 2. Here
+; x.4 is 102, RINV 2; 101 gives 3. RISEV: the speed's high byte when last down, still
+; (bit 7 clear) or under -4 (set))
 move_y:                         ; moveTo's y: down stops at a solid, or on a ledge unless
-    LDA YVL                     ;   down is held (and not already inside one); up at a solid
+    LDA YVH                     ;   down is held (and not already inside one); up at a solid
+    BPL my_rs
+    CMP #$FC
+    BCS my_rk
+my_rs:
+    STA RISEV
+    JMP move_ys
+my_rk:
+    LDA RISEV
+    BMI move_ys
+    LDA YVL
+    CMP #$9A                    ; (-102)
+    BNE move_ys
+    LDA #$9B
+    BNE my_r1
+move_ys:                        ; (stunned or dead: bank 0's own run)
+    LDA YVL
+my_r1:
     STA MT0
     LDA YVH
     STA MT1

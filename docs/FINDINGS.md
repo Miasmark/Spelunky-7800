@@ -216,7 +216,7 @@ Results are in `SCROLLTEST.md`; how it got there is here.
   3 where the original's 0.4 gives 2. `RINV` now reads each 8.8 fraction as the
   simplest decimal in its range. That took the first difference from step 93 to 98.
 - **The original's own float noise** decides the rest: its -0.4 is
-  -0.39999999999999947, so `round(1/frac)` is 3, not 2. Accepted (GAME.md).
+  -0.39999999999999947, so `round(1/frac)` is 3, not 2. Accepted (GAME.md). Fixed 2026-12-22 ("G5-3").
 - **The frame count stalled the game:** the bottom DLI counted frames, but with FINE 0
   it took the top DLI's path and never counted, so the game stopped after one step at the
   start (the camera starts on a 16-line boundary). The HUD's DLI counts now, and FINE 0
@@ -3153,7 +3153,8 @@ what differs is listed below.
 - **The shopkeeper's flight is a pixel lower for a few steps** after some stomps (g5_spsk, step 31), so he
   may take his gun back a step or more later. The same without shoes, on the build before.
 - **A jump straight up under a ceiling** can differ by a pixel (the start position, `10:-;10:j;30:-`, step 13):
-  68 - 3.9 - 3.7 - 3.4 is 57 exactly here and just under it in doubles. An accepted rounding.
+  put down to 57 being just under itself in doubles. **Wrong, and fixed in G5-3:** it was the -3.4, in
+  any jump, ceiling or not ("G5-3: the jetpack, and x.4 going up").
 - **playercmp.py never ends when the player dies well before the script does:** the cart goes on to a new
   level and its step count starts again. Cut the script a few steps after the death.
 - **looptest4.lua needs a `--genseed` cart** (no title screen); on the plain game it times out in phase 0.
@@ -3172,3 +3173,36 @@ what differs is listed below.
   the same 227 runs.
 - **Checked:** the 1,685 earlier regression lines unchanged; every kind of cart; the loop test on three
   seeds.
+
+## G5-3: the jetpack, and x.4 going up (2026-12-22)
+
+- **Half of all jumps were a pixel off for a few steps,** and had been since the first player tests,
+  accepted as float noise. moveTo moves a speed's fraction as one pixel every round(1 / frac) steps. At
+  x.4 that is 2 or 3 by the last bit of the double: every rise begun at -4 or slower (a jump, a hang's
+  jump, the jetpack's -3) passes -3.4, -2.4, -1.4 or -0.4 a hair under x.4 (3 steps); one begun faster
+  (spring shoes -6, a web's -7) a hair over (2 steps). The cart always took 2.
+- **The rule was found by listing them** (build/harness has the patch, patch_x4b.py): seven starting
+  speeds (-1 to -7) with 0-13 steps of held jump, 28 kinds of x.4. The one exception is a start at -1,
+  which nothing does (the thrust's -1 has yAcc -2 with it). So one byte is enough (`RISEV`: how the rise
+  began), and 29 bytes of the fixed bank.
+- **Why it hid:** the difference shows only when the time at that step is a multiple of one of the two
+  and not of the other, and most scenes jump once, at one moment. jt_10 to jt_15 are the same jump at six
+  moments: 4 of the 6 differed before, none now; six with spring shoes, none.
+- **Left:** after a head bump the speed comes from * 0.3 (0.9, 1.1, 1.4 ..), a hair off the other way
+  (jet_refill, step 180: a pixel for the fall). Rare noise, accepted.
+- **The level's stream proves the spark's draws:** jet_blast flies, then blows up a wall; its rubble and
+  loot are the original's only if the sparks took their seven numbers each, in order.
+- **A web's jump hides its start:** -7 is cut to -1.4 by the web's friction before move_y sees it, so it
+  looked slow and gspjump came out a pixel off (it matched before). `pl_webjump` marks the rise itself.
+  Six web jumps at six moments (jw_10 to jw_15 by hand, `--start 216,328`): every step.
+- **Things at rest skip the web pass** (nothing to stop). Not measured apart; it didn't show in the late
+  steps (below).
+- **Branches at their limit:** the inserts in ps_jump and wb_coll both pushed a branch past 127 bytes; each
+  now goes through a JMP.
+- **playercmp's rope at 200,120 never reaches the player** (its foot is at y 116): "up" there only looks
+  up. For a climb: `--start 613,104 --script "10:-;24:u;..."` (L1's ladder at x 616).
+- **Checked:** the full regression (16 new scenes). Of the 242 earlier ones only these changed: the
+  jetpack's own lines now match (g5_jet, g1b_swap63, g1s_jet, g1s_swap, g1s_swap2; g5_cape as far as
+  kJumped goes, its cape is G5-4's), web_gems lost its last pixel, and w23_pick's log ends a step
+  earlier. Every kind of cart; the loop test on three seeds. Late steps over the same 227 runs: 16,867
+  (G5-2), 17,026 (the web fix), 17,038 of 29,150.
