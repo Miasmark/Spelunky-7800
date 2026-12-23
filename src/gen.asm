@@ -63,6 +63,9 @@ GPKIL      = $7E69            ; gsol_pack: the entry read, the entries kept (16 
 GPKIH      = $7E6A
 GPKWL      = $7E6B
 GPKWH      = $7E6C
+GSP        = $7E59            ; the stack at the level's start, and the random numbers' state
+GSX0       = $7E5A            ;   then: gen_over
+GSX1       = $7E6D            ; (3)
 GSTART     = $7E64            ; startRoomX (startRoomY is 0)
 GENDX      = $7E65            ; endRoomX, endRoomY
 GENDY      = $7E66
@@ -267,7 +270,17 @@ PROB_SNAKE = 8                ; scrClearGlobals' probabilities
 gen_level:
     LDA GEQF2                 ; (madeUdjatEye before it: gen_cap)
     PHA
+    TSX
+    STX GSP
 gen_again:
+    LDA XS0
+    STA GSX0
+    LDX #2
+gag_x:
+    LDA XS1,X
+    STA GSX1,X
+    DEX
+    BPL gag_x
     LDA #0
     STA GCALLS
     STA GCALLS+1
@@ -312,9 +325,10 @@ gen_again:
     JSR gen_clean             ; the treasure in invincible solids
     LDX #42                   ; stage 6: the end
     JSR gstage
-    JSR gen_cap               ; more art than fits: the level made again, from the numbers
-    PLA                       ;   as they are now (the user's decision, 2026-12-04)
+    JSR gen_cap               ; more than fits: the level made again, from the numbers as
+    PLA                       ;   they are now (the user's decision, 2026-12-04 and -23)
     BCC gl_ok
+gl_new:
     PHA
     STA GEQF2
     JMP gen_again
@@ -323,10 +337,53 @@ gl_ok:
     STA GDONE
     RTS
 
-; ---- carry set: a giant spider and a caveman with a tiki head or fake bones: MARIA's block
-; $60 can't hold the boulder's or the skeleton's art beside both (A1; about 1 level in
-; 75; tools/levelgen.py over_cap does the same) ----
+; ---- a list full before the level is done (more than SOLMAX solids stand: about 1 level in
+; 1,300; OFFMAX things: never seen): made again from the start, from the number after the one it
+; began with (tools/levelgen.py Full) ----
+gen_over:
+    LDX GSP
+    TXS
+    LDA GSX0
+    STA XS0
+    LDX #2
+gov_x:
+    LDA GSX1,X
+    STA XS1,X
+    DEX
+    BPL gov_x
+    JSR rng_step
+    PLA
+    JMP gl_new
+
+; ---- carry set: more than the port holds (tools/levelgen.py over_cap does the same):
+; - a giant spider and a caveman with a tiki head or fake bones: MARIA's block $60 can't hold
+;   the boulder's or the skeleton's art beside both (A1; about 1 level in 75);
+; - more than 16 push blocks (PBMAX; about 1 in 500) or 48 treasures (TRMAX; 45 the most seen) ----
+CAPPB      = 16
+CAPTR      = 48
 gen_cap:
+    LDA #<GGRID               ; the push blocks: the grid's six pages (past its end: zeros)
+    STA GPTR
+    LDA #>GGRID
+    STA GPTR+1
+    LDX #0
+    LDY #0
+    STY GJ                    ; (the treasures)
+gcp_p:
+    LDA (GPTR),Y
+    AND #31
+    CMP #GK_PUSH
+    BNE gcp_pn
+    INX
+gcp_pn:
+    INY
+    BNE gcp_p
+    INC GPTR+1
+    LDA GPTR+1
+    CMP #>GGRID+$600
+    BNE gcp_p
+    CPX #CAPPB+1
+    BCS gcp_r
     LDA #<GOFF
     STA GPTR
     LDA #>GOFF
@@ -338,6 +395,17 @@ gen_cap:
 gcp_l:
     LDY #0
     LDA (GPTR),Y
+    CMP #GO_RUBY              ; a treasure: a big gem, gold
+    BCC gcp_nt
+    CMP #GO_EMERALD+1
+    BCC gcp_t
+    CMP #GO_GOLDBAR
+    BCC gcp_nt
+    CMP #GO_GOLDBARS+1
+    BCS gcp_nt
+gcp_t:
+    INC GJ
+gcp_nt:
     INY
     CMP #GO_GIANTSPIDER
     BEQ gcp_f
@@ -365,6 +433,10 @@ gcp_c:
     BNE gcp_l
     LDA GI
     CMP #7                    ; (carry set: all three)
+    BCS gcp_r
+    LDA GJ
+    CMP #CAPTR+1
+gcp_r:
     RTS
 gcp_no:
     CLC
@@ -531,12 +603,12 @@ gcell:                        ; GPTR = the address of cell (GCX, GCY) in GGRID; 
     RTS
 
 gsol_add:                     ; the cell at GPTR (in GGRID) joins the solids' list
-    JSR gsol_full             ; (full: the destroyed ones out; still full: stop)
+    JSR gsol_full             ; (full: the destroyed ones out; still full: the level again)
     BCC gsa_ok
     JSR gsol_pack
     JSR gsol_full
     BCC gsa_ok
-    BRK
+    JMP gen_over
 gsa_ok:
     LDA GNSOL                 ; GSOL + 2 n
     ASL A
@@ -1575,7 +1647,7 @@ off_add:                      ; a thing: OKIND, OVAR at (GCX, GCY) + (ODX, ODY)
     LDA GNOFF
     CMP #OFFMAX
     BCC oa_ok
-    BRK
+    JMP gen_over
 oa_ok:
     LDA GOFFP
     STA GPT2

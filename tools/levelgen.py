@@ -17,20 +17,59 @@ from gmrun import Bag, Inst, Runtime  # noqa: E402
 
 
 AGAIN = []                               # called when a level is made again (gentwin's stages)
+FULL = []                                # ... when it was left half made (Full; gentwin's calls)
+SOLMAX, PBMAX, TRMAX = 800, 16, 48       # the port's limits (src/gen.asm)
+TREASURES = {"oGoldBar", "oGoldBars", "oRubyBig", "oSapphireBig", "oEmeraldBig"}
+
+
+class Full(Exception):
+    """more than SOLMAX solids stand: the cart's list is full (src/gen.asm gen_over)"""
 
 
 def over_cap(R):
-    """more art than MARIA's RAM block holds: a giant spider and a caveman with a tiki head
-    or fake bones (src/gen.asm gen_cap)."""
-    n = {R.objs[i.object_index]["name"] for i in R.inst.values() if i._alive}
-    return "oGiantSpiderHang" in n and "oCaveman" in n and bool(n & {"oGiantTikiHead", "oFakeBones"})
+    """more than the port holds (src/gen.asm gen_cap): more art than MARIA's RAM block does (a
+    giant spider and a caveman with a tiki head or fake bones), push blocks or treasures."""
+    n = Counter(R.objs[i.object_index]["name"] for i in R.inst.values() if i._alive)
+    return ("oGiantSpiderHang" in n and "oCaveman" in n and bool(n.keys() & {"oGiantTikiHead", "oFakeBones"})
+            or n["oPushBlock"] > PBMAX or sum(n[t] for t in TREASURES) > TRMAX)
+
+
+def count_solids(R):
+    """The cart's list of solids (gsol_add), beside the runtime's create: full of standing ones,
+    Full."""
+    create, sol, made = R.create, R.res["oSolid"], [0]
+
+    def standing():
+        return sum(1 for i in R.inst.values() if i._alive and sol in R.anc[i.object_index]
+                   and i.x % 16 == 0 and i.y % 16 == 0 and 0 <= i.x < 16 * 43 and 0 <= i.y < 16 * 34)
+
+    def counted(x, y, obj, creator=None):
+        iid = create(x, y, obj, creator)
+        if sol in R.anc[obj]:
+            made[0] += 1
+            if made[0] > SOLMAX:
+                made[0] = standing()
+                if made[0] > SOLMAX:
+                    raise Full
+        return iid
+    R.create = counted
 
 
 def generate(dump, level, seed, quiet=True, graphics_high=True, cart_seed=None, no_dark=None):
     """The original's level. On the cart's numbers (cart_seed) a level over the cart's cap is
-    made again from the numbers as they stand (the user's decision, 2026-12-04; A1)."""
+    made again from the numbers as they stand (the user's decision, 2026-12-04; A1); one that
+    fills the cart's list of solids from the number after its first."""
     while True:
-        R = _generate(dump, level, seed, quiet, graphics_high, cart_seed, no_dark)
+        try:
+            R = _generate(dump, level, seed, quiet, graphics_high, cart_seed, no_dark)
+        except Full:
+            from gmrun import CartRng
+            r = CartRng(cart_seed)
+            r.step()
+            cart_seed = r.x
+            for f in AGAIN + FULL:
+                f()
+            continue
         if cart_seed is None or not over_cap(R):
             return R
         cart_seed = R.rng.x
@@ -43,6 +82,7 @@ def _generate(dump, level, seed, quiet, graphics_high, cart_seed, no_dark):
     if cart_seed is not None:            # the cart's generator's random numbers
         from gmrun import CartRng
         R.rng = CartRng(cart_seed)
+        count_solids(R)
     R.setup_room("rLevel")
     boot = Bag()
     R.script("scrClearGlobals", boot, boot, [])
@@ -98,6 +138,7 @@ def _generate(dump, level, seed, quiet, graphics_high, cart_seed, no_dark):
                 break
         else:
             raise SystemExit("SPL_LAMPAT: no lamp in this level")
+    R.__dict__.pop("create", None)       # (in play solids aren't counted)
     return R
 
 

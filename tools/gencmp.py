@@ -221,6 +221,9 @@ def compare(level, seed, rd, quiet=False, no_dark=True):
     trf = Path(str(rd / "ram.bin") + ".trace")
     ctr = [int(x) for x in trf.read_text().split()] if trf.exists() else []
     tcalls = snaps["calls"][:len(ctr)] if last != "end" else snaps["calls"]
+    if snaps["from"]:                    # (a level left half made before it: the last one's)
+        tcalls = snaps["calls"][snaps["from"]:]
+        ctr = ctr[-len(tcalls):]
     k = next((i for i in range(min(len(ctr), len(tcalls))) if ctr[i] != tcalls[i][0]), None)
     if k is None and len(ctr) == len(tcalls):
         out.append(f"calls: all {len(ctr)} ranges the same")

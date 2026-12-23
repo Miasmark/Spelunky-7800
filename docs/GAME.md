@@ -2495,6 +2495,11 @@ build/harness/patch_a1.py.
   level is made again from the random numbers as they then are (the user's decision,
   2026-12-04): `gen_cap` in src/gen.asm, `over_cap` in tools/levelgen.py. 6 of 399 generated levels
   (1.5%). Such a level loads about a second and a half later.
+- **Two more caps, made again the same way** (the user's decision, 2026-12-23): more than 16 push
+  blocks (6 of about 2,900 levels) or 48 treasures (none seen; 45 the most). `gen_cap` counts the
+  push blocks in the grid's six pages. A level whose list of solids fills with 800 standing ones
+  (2 of 2,536) can't be finished: `gen_over` leaves it at once and starts again from the number
+  after the one the attempt began with (levelgen.py: `Full`, `count_solids`).
 - **Free after it:** window $80 80 columns (was 12), block $60 10. Code: fixed 550, bank 0 5,804,
   bank 1 802, **bank 2 354** (was 1,457), bank 3 1,404, bank 4 807, bank 6 987.
 - **Checked:** the generator on 72 ordinary seeds (24 of them with dark levels allowed) and the six

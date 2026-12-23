@@ -80,14 +80,18 @@ def run(dump, level, seed, no_dark=None):
         return out
     gmrun.Runtime.script = script
     levelgen.AGAIN[:] = [snaps.clear]     # (a level over the cap: made again; its calls kept, as the cart logs them)
+    from_ = [0]                           # (one left half made: its calls end elsewhere on the
+    levelgen.FULL[:] = [lambda: from_.__setitem__(0, len(calls))]   #   cart; compared from here)
     try:
         R = levelgen.generate(dump, level, 0, cart_seed=seed, no_dark=no_dark)
     finally:
         levelgen.AGAIN.clear()
+        levelgen.FULL.clear()
         gmrun.Runtime.script = _script
         gmrun.Runtime.b_random = _random
     snaps["end"] = snapshot(R)
     snaps["calls"] = calls
+    snaps["from"] = from_[0]
     snaps["_R"] = R                       # the level itself (not written to the json)
     return snaps
 
@@ -104,7 +108,7 @@ def main():
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
     Path(a.out).write_text(json.dumps(snaps))
     for k, v in snaps.items():
-        if k in ("calls", "_R"):
+        if k in ("calls", "from", "_R"):
             continue
         print(f"{k:9s} calls {v['calls']:5d} state {v['state']:08X} grid {len(v['grid']):4d} "
               f"off {len(v['off']):3d}")

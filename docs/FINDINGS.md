@@ -486,7 +486,8 @@ Results are in `SCROLLTEST.md`; how it got there is here.
   reads with `emu.item(dev.items["0/m_ram"]):read(addr)`.
 - **The 16 push blocks are the game's cap, and one level in 100 reached it.** A level
   with more would stop the builder (a BRK). Open: what to do with the rest (still
-  solids, or more slots). (Corrected 2026-12-23: it doesn't stop. "G5-8" below.)
+  solids, or more slots). (Corrected 2026-12-23: it doesn't stop, and such a level is now
+  made again. "Levels over the port's limits" below.)
 
 ## The level loop (2026-12-01)
 
@@ -3360,8 +3361,31 @@ what differs is listed below.
 - **playertwin.py's --png never worked** since `a` got a second use in its loop: fixed.
 - **More than 16 push blocks, open:** 2 levels in 360 (level 4 seed $E624067E has 18, level 3 seed $87B9AAC9 20). The BRK in
   lb_pushes doesn't stop anything: `irq` is an RTI, which comes back a byte into the next instruction. The level plays, with
-  no push blocks at all (NBK 0 in both). lbcmp's model stops there with an assert (level 2, seed $3C6F1594: 17). The generator could make
-  such a level again, as gen_cap does for the art.
+  no push blocks at all (NBK 0 in both). lbcmp's model stops there with an assert (level 2, seed $3C6F1594: 17). Fixed the same
+  day: the next section.
 - **Regression** (fullreg_g58.txt against g57): every earlier scene the same (two ran one step longer), sp_buy and sp_gem equal at every step. **Late steps fell**
   over the same 294 runs, 23,456 -> 22,223 of 40,645: what is hidden is not drawn. Eleven kinds of cart build; the loop test on three seeds: no
   warnings; the builder and its model the same on 24 levels.
+
+## Levels over the port's limits, made again (2026-12-23)
+
+- **The survey:** the original's generator over 2,536 levels (1 to 4, one in five allowed to be dark) against each of the port's
+  limits. Most seen, and the limit: things 85 of 160, enemies 21 of 32, parts of still things 63 of 96, characters 56 of 83, deep
+  stacks 18 of 32, layers 2 of 4, treasures 45 of 48. Over: **push blocks** (16) in 4 levels, the most 18, and **solids** (800
+  standing) in 2 (level 3 seed $0162BA52: 814, level 2 seed $004319D8: 848). With the two known before, push blocks go over in 6 of
+  about 2,900 levels.
+- **What a full list of solids did:** gsol_add's BRK doesn't stop anything either (`irq` is an RTI): it came back into the middle of
+  the next instruction, wrote a stray byte and went on with a corrupt list.
+- **The fix** (the user's decision): the level is made again. Too many push blocks or treasures: at the end, in gen_cap, from
+  the random numbers as they stand, like the art's cap. A full list (gsol_add, off_add): at once, in gen_over, from the number after
+  the one the attempt began with, so that the twin needn't stop at the same roll. The builder's own BRKs stay: nothing reaches them.
+- **A trap in the assembler:** `#>GGRID+6` is the high byte of GGRID+6, not the high byte plus 6: `<` and `>` take the whole
+  expression after them. The scan ran round all of memory and no level finished. It is `#>GGRID+$600`.
+- **Checked:** the eight levels known to be over, one ordinary and 38 more seeds (six with dark levels allowed): calls, grid,
+  things and solids the same as the original's code. The level builder on the eight: the same. The survey again on 2,113
+  levels: nothing over (push blocks 16 at most, solids 792). Four of the eight on real carts: they play on, with 13, 11, 5 and 10
+  push blocks. Seven kinds of cart build, and seven more with a set seed; the loop test on three seeds, no warnings.
+- **Cost:** 118 bytes of bank 5 (15,439 of 16,384), 5 of the generator's RAM ($7E59, $7E5A, $7E6D-$7E6F), one or two frames a level.
+  A level made again takes about 0.7 seconds more when its list filled, 1.7 when it was made whole first.
+- **Regression** (fullreg_caps.txt against g58): the same on all 2,220 lines, the late steps too.
+
