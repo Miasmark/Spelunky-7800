@@ -1605,6 +1605,8 @@ The user's listening: some higher notes sound a little flat, not enough to corre
   - The effect state, the TIA's shadow and the rings sit in $27B0-$27FB, past list set
     B's last zone; a load clears them.
   - `snd_quiet` also silences the TIA.
+  - POKEY channel 4 at an effect's end: the music's next frame writes it, or, with the music off (the room
+    between levels), `sfx_play` silences it (`sp_mu`, 2026-12-22: FINDINGS "The damsel's kiss hung").
 - **Room:** fixed bank to $FEC6 (185 free), bank 2 13,938 bytes.
 - **Checked:**
   - `pokeylog.lua` now logs the TIA too, and `sndcmp.py` renders both chips and mixes

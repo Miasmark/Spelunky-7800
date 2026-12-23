@@ -3206,3 +3206,17 @@ what differs is listed below.
   kJumped goes, its cape is G5-4's), web_gems lost its last pixel, and w23_pick's log ends a step
   earlier. Every kind of cart; the loop test on three seeds. Late steps over the same 227 runs: 16,867
   (G5-2), 17,026 (the web fix), 17,038 of 29,150.
+
+## The damsel's kiss hung (2026-12-22)
+
+- **Reported by the user:** a note hangs in the room at a level's end when the damsel is there.
+- **Cause:** effects on POKEY's channel 4 left its silence to the music, whose player writes the channel
+  every frame. The room stops the music (`MU_STOP`), and sndKiss is its only POKEY effect. Its ninth and
+  last frame is a tone at volume 1 (`AUDC4` $A1), and nothing wrote the channel again until the next level's load.
+  The steps' sound (TIA 0) never hung: the TIA's voices are silenced at their end.
+- **Fix:** `sp_mu` in src/sound.asm: with `MU_ON` 0, the end of an effect on channel 4 writes 0 (9 bytes of
+  bank 2). With the music on, as before.
+- **Seen in MAME** (build/harness/hungnote.sh and .lua: both chips' volumes a frame, in the room with and
+  without her): $A1 from step 83 to the end before; $00 one frame later now. The room still matches the original
+  on all 233 steps.
+- **Any new sound for a screen without music** would have hung the same way; now it can't.

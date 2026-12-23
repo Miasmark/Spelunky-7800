@@ -309,9 +309,14 @@ sp_end:
     STA SFXID,X
 sp_off:
     CPX #0                      ; POKEY channel 4: the music's (the title's fourth voice;
-    BEQ sp_r                    ;   in play the song leaves it silent)
+    BEQ sp_mu                   ;   in play the song leaves it silent)
     LDA #0
     STA TSH+3,X                 ; (AUDV 0)
+    RTS
+sp_mu:
+    LDA MU_ON                   ; (the music off, as in the room between levels: nothing
+    BNE sp_r                    ;   else writes it, and the damsel's kiss ends on a tone)
+    STA MU_AUDC+6
 sp_r:
     RTS
 
