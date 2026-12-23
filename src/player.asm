@@ -1955,6 +1955,8 @@ mx_r:
     BEQ mx_done
     LDA #1
     JSR blk_push
+    JSR mx_stuck
+    BNE mx_done
 mx_rgo:
     INC PXL
     BNE mx_r1
@@ -1973,6 +1975,8 @@ mx_left:
     BEQ mx_done
     LDA #$FF
     JSR blk_push
+    JSR mx_stuck
+    BNE mx_done
 mx_lgo:
     LDA PXL
     BNE mx_l1
@@ -1982,6 +1986,22 @@ mx_l1:
     DEC MVN
     BNE mx_left
 mx_done:
+    RTS
+
+mx_stuck:                       ; Z clear: at a block that can't move, on the ground with no
+    LDA PCRCK                   ;   ceiling right over him, the player stops (bank 0)
+    BPL mst_go                  ; (with one, and in the air, he goes on into it)
+    LDA PST
+    CMP #ST_CLIMB
+    BCS mst_go
+    JSR col_top
+    BNE mst_go
+    LDA #126
+    JSR b0_call
+    LDA #1
+    RTS
+mst_go:
+    LDA #0
     RTS
 
 ; (The original's doubles: going up at x.4, a rise begun at -4 or slower is a hair under it,
@@ -3741,13 +3761,15 @@ pg_shown:
     LDA #0
     RTS
 
-; ---- line 1765: crushed: the middle in a solid (only the boulder moves into the player:
-; tested while there is one): life - 99 (at least -128), yVel -3, sndDie, hidden, blood 3.
+; ---- line 1765: crushed: the middle in a solid (the boulder, a block that fell or that he walked
+; into: tested only then): life - 99 (at least -128), yVel -3, sndDie, hidden, blood 3.
 ; Z clear when crushed (the hazards after it skipped: hidden) ----
 pl_crush:
     LDA BLS
+    ORA PCRCK
     BEQ plc_n
     LDA #0
+    STA PCRCK
     LDY #0
     JSR pt_solid
     BEQ plc_r

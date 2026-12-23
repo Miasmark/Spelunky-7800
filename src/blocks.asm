@@ -45,7 +45,8 @@ CLSN       = $1F8E            ; the climbing sound: the steps to it (oPlayer1's 
 BPSH       = $1F8F            ; the block just pushed ($FF: none): what was on it may fall
 TRENV      = $1F76            ; ENVG when the blocks were last looked at for that (th's tr_loose)
 SBN        = $1F77            ; the spikes bloodied, drawn over (bank 0's sb_*): how many
-SBNX       = $7E3E            ;   ... the next one's place in the list
+PCRCK      = $7E3E            ; look if a block crushes the player (pl_crush): bit 0 one moved,
+                              ;   bit 7 he walked on at one that can't move
 
 ; ---- the blocks at a level's start ----
 
@@ -128,6 +129,8 @@ kbg_next:
 ENVG       = $7FEF            ; what things rest on changed (a block moved, a blast)
 rest_clear:                     ; every block's resting flag cleared
     INC ENVG
+    LDA #1
+    STA PCRCK                   ; (it may be on the player: pl_crush)
     LDA #0
     LDX #15
 krc_l:
@@ -503,7 +506,7 @@ kbp_y:
     ADC #0
     STA QY2H
     JSR box_solid
-    BNE kbp_done                 ; a solid there: it stays
+    BNE kbp_stay                 ; a solid there: it stays
     JSR rest_clear              ; it moves: every block checks again
     LDX BKHIT
     STX BPSH                    ; (what was on it: tr_blocks)
@@ -519,6 +522,10 @@ kbp_ml:
     DEC BKXH,X
 kbp_ml1:
     DEC BKXL,X
+    JMP kbp_done
+kbp_stay:
+    LDA #$80
+    STA PCRCK
 kbp_done:
     LDA #$FF
     STA BSKIP

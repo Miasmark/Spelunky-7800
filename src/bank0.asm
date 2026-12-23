@@ -48,6 +48,7 @@
     JMP mt_end                ; 117: the mattock's hit over: it digs (the main loop)
     JMP mt_nojump             ; 120: cantJump (ps_engine)
     JMP sb_add                ; 123: the spikes at SPHR, SPHC bloodied (banks 1 and 3)
+    JMP mx_back               ; 126: the player at a block that can't move (mx_stuck)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:
@@ -739,22 +740,80 @@ sb_add:
     TXA
     AND #32
     BNE sba_r                 ; (already)
-    LDX SBNX
-    LDA SPHR
-    STA SBROW,X
-    TYA
-    STA SBCOL,X
-    INX
+    LDX SBN
     CPX #3
     BCC sba_1
-    LDX #0
+    LDX SBROW+1               ; full: the first out
+    STX SBROW
+    LDX SBROW+2
+    STX SBROW+1
+    LDX SBCOL+1
+    STX SBCOL
+    LDX SBCOL+2
+    STX SBCOL+1
+    LDX #2
+    STX SBN
 sba_1:
-    STX SBNX
-    LDA SBN
-    CMP #3
-    BCS sba_r
+    TYA
+    STA SBCOL,X
+    LDA SPHR
+    STA SBROW,X
     INC SBN
 sba_r:
+    RTS
+
+; ---- the player stopped at a block that can't move. The original lifts him 5 pixels before
+; moveTo (maxSlope 4; with a ceiling right over him not at all), so that he can walk up a slope.
+; Over the block he can't come down again: he has gone further than k, his step, and moveTo is
+; done once more with round(k * 0.9 k / sqrt(k k + 25)): 0, 1, 1, then k - 2. d of the k
+; pixels are done when he meets it: back to that many ----
+mx_back:
+    LDA #0
+    STA PCRCK
+    LDA MVN                   ; (k - d)
+    PHA
+    LDA XVL
+    STA MT0
+    LDA XVH
+    STA MT1
+    JSR steps_of
+    PLA
+    STA MT2
+    LDA MVN
+    SEC
+    SBC MT2
+    BEQ mxb_r                 ; (d 0)
+    STA MT3
+    LDX MVN
+    DEX
+    DEX
+    BNE mxb_1
+    INX
+mxb_1:
+    STX MT2
+    LDA MT3
+    SEC
+    SBC MT2
+    BCC mxb_r
+    BEQ mxb_r
+    TAX
+mxb_l:
+    LDA XVH
+    BMI mxb_right             ; (going left)
+    LDA PXL
+    BNE mxb_l1
+    DEC PXH
+mxb_l1:
+    DEC PXL
+    JMP mxb_n
+mxb_right:
+    INC PXL
+    BNE mxb_n
+    INC PXH
+mxb_n:
+    DEX
+    BNE mxb_l
+mxb_r:
     RTS
 sb_draw:
     LDX SBN
@@ -804,7 +863,9 @@ sbd_n:
 sbd_pa:
     LDA PARAO
     ORA PARAU
-    BEQ sba_r
+    BNE sbd_pd
+    RTS
+sbd_pd:
     JMP eq_pdraw
 
 ; ---- the player leaving by the exit (sPExit, mirrored facing right), over the damsel

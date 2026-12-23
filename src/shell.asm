@@ -470,7 +470,7 @@ ss_ent:
     STA KRAW
     STA CLSN
     STA SBN
-    STA SBNX
+    STA PCRCK
     LDA #$FF                  ; (vgrav: no run yet)
     STA PSTRT
     STA BPSH

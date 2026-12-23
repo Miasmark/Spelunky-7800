@@ -272,6 +272,8 @@ Results are in `SCROLLTEST.md`; how it got there is here.
     `move_x` (stop when `blk_push` leaves the block where it was), and the same one-line
     change to `moveTo.gml` in the reference run, so the comparisons still hold.
     **The user's decision: kept as the original does it.**
+  - **Wrong, corrected 2026-12-23 (G6-2):** something does stop him, the slope code around moveTo (`characterStepEvent` lines 943-1002). He walks
+    into the block only in the air or with a ceiling right over him. The port has his stop now, as the original does it.
 - **The original's oldest-instance rule:** `getIdCollisionRight` returns the lowest id on
   the line. The map's cells are older than push blocks (`scrSetupWalls` makes the blocks
   late), so a wall beside a block stops the player rather than pushing.
@@ -3469,3 +3471,19 @@ what differs is listed below.
   of cart build; the loop test on three seeds, no warnings.
 - **The full regression** (fullreg_g61.txt): all 351 results the same as G5-11's, line for line; 12 new runs. Late steps 25,212 of 46,144
   against 24,801 in the same 341 runs (0.9 points more).
+
+## G6-2: the player and a push block that can't move (2026-12-23)
+
+- **Found through one odd scene** (seed 99, a block pushed to a wall): the original's player stood still where the cart's walked on. A trace of
+  his x showed him moved a pixel in and back in the same step. That led to the slope code, which the port had left out because the Mines have no slopes.
+- **How often:** 18 stuck blocks with a clear run-up in the first 80 levels. The cart's player went all 16 pixels into every one of
+  them; the original's stopped at 16, and in 2 (under a ceiling) went in 5 pixels and died. Now all 18 are the same at every step.
+- **pl_crush was tested only while there was a boulder,** on the grounds that nothing else moves into the player. A falling block does, and he
+  into a block in a tunnel.
+- **Left:** a player beside whose head a block lands, overlapping him by some pixels, climbs it in the original as he walks (the lift with
+  nothing to let him down); here he walks through. Made by moving a block by hand (dr_edge); not met in play. The last pixel of a block
+  falling off an edge, stepped up by the original's player, isn't done either (seeds 85, 186, 300). After a crushing the hidden player's state number
+  is 10 here, 11 there; nothing shows it.
+- **Checked:** the 18 blocks, three falls on the player; ten kinds of cart build; the loop test on three seeds, no warnings.
+- **The full regression** (fullreg_g62.txt): the earlier results are as before but seed 99's push, which matches now (and w23_pick's log, a step
+  shorter at its end); 9 new runs. Late steps 25,962 of 47,880 against 25,898 in the same 353 runs.

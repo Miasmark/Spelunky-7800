@@ -2908,9 +2908,8 @@ The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
     each falling block and the one just pushed (BPSH, $1F8F) into the loose check's rectangle (a column left to two right, a row up and down). The
     treasure's check now asks the push blocks near it too (en_near).
   - **Bloodied spikes** are a sprite over the level's own characters (a row's background has palettes 0 and 1 only, no red): palette 5,
-    its dark tips red too, for the level's grey ones showed above them. A list of three (SBN $1F77, SBROW $7E38, SBCOL $7E3B, SBNX
-    $7E3E): `sb_add`, b0 entry 123, from banks 1 and 3 with the cell in SPHR, SPHC; `sb_draw` first of all sprites, on entry 105 with the
-    parachute. A fourth takes the first's place and that one looks clean again. One blasted away has lost its bit in the logic map
+    its dark tips red too, for the level's grey ones showed above them. A list of three (SBN $1F77, SBROW $7E38, SBCOL $7E3B): `sb_add`, b0 entry 123, from banks 1 and 3 with the cell in SPHR, SPHC; `sb_draw` first of all sprites, on entry 105 with the
+    parachute. A fourth puts the first out and that one looks clean again. One blasted away has lost its bit in the logic map
     and isn't drawn. On a dark level it goes by the light as every sprite.
 - **Not as the original:** treasure in a block that moves off it is collected a step late (the pick-up comes before the loose check).
   The block's own sounds (sndPush, sndThud) aren't built.
@@ -2918,6 +2917,17 @@ The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
   value of PEXIT), climbtwin.py and climbcart.lua (the sounds by step), spikefind.py, variants.sh (ten kinds of cart and the loop test).
 - **Room after it** (free): fixed 233, bank 0 2,153, bank 1 205, bank 2 376, bank 3 1,100, bank 4 373, bank 6 947; window $80
   18 columns, page $90 212; the RAM tables 29 bytes.
+- **G6-2, push blocks that can't move, and being crushed** (patch build/harness/patch_g6_2.py):
+  - **He stops at one.** On the ground the original lifts the player 5 pixels before each move (maxSlope 4, for slopes) and lets him down again
+    in moveTo. If the move took him into the block he can't come down, so he has gone further than his step k, and moveTo is done once more
+    from where he was, with round(0.9 k k / sqrt(k k + 25)): 0, 1, 1, then k - 2 pixels. The cart doesn't lift him: `mx_stuck` (after each blk_push)
+    and bank 0's `mx_back` (b0 entry 126) come to the same place.
+  - **With a ceiling right over his head** he isn't lifted, and in the air there is no lift: then he does go on into the block.
+  - **Crushed** (oPlayer1 line 1765): `pl_crush` looks not only while there is a boulder but when a block moved or he walked into one (PCRCK, $7E3E):
+    in a tunnel his middle reaching the block kills him, and so does a block falling on his head.
+  - **Tests:** st_* (six stuck blocks) and dr_* (a block put over his head: blktwin.py, blkcart.lua) in fullreg.sh; stuckfind.py and stuckscan.sh
+    (all such blocks of the first 80 levels).
+- **Room after it** (free): fixed 177, bank 0 2,058, bank 1 205, bank 2 376, bank 3 1,100, bank 4 373, bank 6 947; the rest as before.
 - **Checked:** every scene of the regression as before (the light too), every kind of cart builds, the loop
   test on three seeds. Late steps 16,342 -> 16,375 of 26,907 over the same 211 runs; the median
   step about 60 cycles longer.
