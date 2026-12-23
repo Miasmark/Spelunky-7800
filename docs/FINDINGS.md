@@ -3328,3 +3328,22 @@ what differs is listed below.
 - **Checked:** the full regression: every earlier scene as before, six new ones; the arrow right at every build in them all, and in ten
   scenes beside them (every arrow, big and small); the exit's place the original's. Every kind of cart; the loop test on three
   seeds, no read of the open bus. Late steps with nothing worn, over the same 277 runs: 21,055, now 21,084 of 37,126.
+
+## G5-7: paste (2026-12-23)
+
+- **An old fault in "the nearest enemy", fixed:** `exl_abs` (|A:MT0|, banks 1 and 4) took the high byte of a negative number from
+  MT1, where its callers had left something else. Past x or y 256 an enemy just right of or below the thrown thing counted as
+  159 pixels off, so a hit could go to another one. Found by a bomb thrown at a bat (seed 39) that went onto a snake
+  215 pixels away. It wasn't paste's: any thrown thing's hit chose this way, and so did the explosion nearest the player
+  (bank 4's copy) and the arrow nearest him (bank 1). In g4b_gun a snake was counted killed at step 73; the original counts none,
+  and now neither do we.
+  **A wrong guess on the way:** a sum of squares over 65,535. It can't be: each side stops at 159 (50,562 at most).
+- **An explosion frees a stuck bomb,** missed at first: with two bombs on a snake the second one stayed for a step too long.
+- **Tests that tested nothing:** in the first two rounds nearly every bomb met a wall or a ceiling before the enemy, and all matched.
+  Only stuck.py, which compares how the bomb and each enemy move, showed that just one had stuck to anything.
+- **A caveman's body can die early** (pt_carry; the same without paste): bouncing, its speed is exactly 0 for a step at the top
+  here, and in doubles not quite, so it counts as lying still and the kill is counted some steps sooner. Left.
+- **Pressing a button after a death** starts a new game, so a test script that does it never ends (playercmp waits 10 minutes).
+- **Regression** (fullreg_g57.txt against g56): eleven new scenes (pa_pick, added after it, was run on its own); of the old ones g5_paste now matches, the bombed and stomped
+  giant spiders' items too but for a pixel of the flying paste in 8.8, and g4b_gun is nearer; every other one as before. Late steps over
+  the same 283 runs 21,740 -> 21,799 of 38,682. Eleven kinds of cart build; the loop test on three seeds: no warnings.

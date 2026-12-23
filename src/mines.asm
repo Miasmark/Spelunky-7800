@@ -1454,6 +1454,19 @@ bms_slow:
     BEQ bm_side0
     JMP bm_top
 bm_side0:
+    JSR bh_sty                  ; a sticky bomb (line 168): still at whatever it meets, a
+    BPL bm_side1                ;   pixel into the ground; no ceiling's bounce
+    LDA BFL
+    ORA BFR
+    ORA BFB
+    ORA BFT
+    BEQ bms_sr
+    JSR bm_i3
+    LDA BFB
+    BNE bm_t1
+bms_sr:
+    RTS
+bm_side1:
     LDA BFL                     ; pushed off a wall: right a pixel (not walled both
     BEQ bm_sr                   ;   sides), or left
     LDA BFR
@@ -1628,11 +1641,23 @@ bh_go:
     LDA EYCH
     ADC #0
     STA CPBH
+    JSR bh_sty                  ; a sticky bomb on something already: nothing
+    BPL bhd_s
+    LDA EFACE,Y
+    BNE bhd_r
+bhd_s:
     JSR bh_scan                 ; the enemies (line 313), then the damsel (line 420; not
     PHP                         ;   itself): carry set if either was hit
     LDA EK
     JSR dm_meet
     BCC bhd_n
+    JSR bh_sty                  ; (sticky: on her, unless on an enemy just now)
+    BPL bhd_h
+    LDA EFACE,Y
+    BNE bhd_n
+    PLP
+    JMP bh_att
+bhd_h:
     LDA #30
     JSR dm_call
     BCC bhd_n
@@ -1641,7 +1666,76 @@ bh_go:
     RTS
 bhd_n:
     PLP
+bhd_r:
     RTS
+
+; ---- paste (G5-7; oItem lines 272-309, oBomb's end step): a bomb made with it, EHP bit 7;
+; on an enemy or the damsel: bits 0-4 her slot, EFACE its type (0: on nothing), ERNL, ERNH
+; the bomb's x, y less its ----
+bh_sty:                         ; slot EK (in Y) a sticky bomb: N set
+    LDY EK
+    LDA ETYP,Y
+    CMP #ET_BOMB
+    BNE bst_n
+    LDA EHP,Y
+    RTS
+bst_n:
+    LDA #0
+    RTS
+bh_att:                         ; bomb slot EK (its place in EXC, EYC) onto slot X
+    LDY EK
+    TXA
+    ORA #$80
+    STA EHP,Y
+    LDA ETYP,X
+    STA EFACE,Y
+    LDA EXCL
+    SEC
+    SBC EXL,X
+    STA ERNL,Y
+    LDA EYCL
+    SEC
+    SBC EYL,X
+    STA ERNH,Y
+    SEC
+    RTS
+bm_stick:                       ; the end step, bomb slot X (kept): with what it's on,
+    LDA EHP,X                   ;   unless that's gone (its slot another's) or not active
+    AND #$1F
+    TAY
+    LDA EFACE,X
+    CMP ETYP,Y
+    BNE bsk_off
+    LDA EACT,Y
+    BEQ bsk_off
+    LDA EXL,Y
+    CLC
+    ADC ERNL,X
+    STA EXL,X
+    LDA EXH,Y
+    ADC #0
+    STA EXH,X
+    LDA ERNL,X
+    BPL bsk_y
+    DEC EXH,X
+bsk_y:
+    LDA EYL,Y
+    CLC
+    ADC ERNH,X
+    STA EYL,X
+    LDA EYH,Y
+    ADC #0
+    STA EYH,X
+    LDA ERNH,X
+    BPL bsk_r
+    DEC EYH,X
+bsk_r:
+    RTS
+bsk_off:
+    LDA #0
+    STA EFACE,X
+    RTS
+
 bh_scan:                        ; (the box set: CPL .. CPB)
     LDA #0
     STA EXQ
@@ -1743,6 +1837,10 @@ bh_end:
     LDA EXQ
     BEQ bh_no
     LDX EXI
+    JSR bh_sty                  ; (a sticky bomb: on it)
+    BPL bh_en
+    JMP bh_att
+bh_en:
     LDA ETYP,X
     CMP #ET_BOMB                ; not ported ($FF): nothing yet
     BCS bh_hit
@@ -6307,6 +6405,10 @@ ba_r:
     RTS
 
 bomb_anim:                      ; slot X (kept): sBombArmed at 0.2, then 1 (its 2 frames)
+    LDA EFACE,X                 ; (stuck to something: with it)
+    BEQ bn_0
+    JSR bm_stick
+bn_0:
     LDA ESPR,X
     BNE bn_1
     LDA EANL,X
@@ -7320,6 +7422,8 @@ mfb_003:
     CLC
     ADC #4
     STA EAL1,X
+    LDA #0                      ; (a stuck one: off what it's on)
+    STA EFACE,X
     LDA #1
     STA ESPR,X
     LDA EYA0L                   ; above it (its y < the explosion's: slot y + 4 <
@@ -7593,8 +7697,9 @@ expl_n:
 expl_r:
     RTS
 
-exl_abs:                        ; |A:MT0| to 159
+exl_abs:                        ; |A:MT0| to 159 (N: A's; MT1 lost)
     BPL exla_p
+    STA MT1
     LDA #0
     SEC
     SBC MT0

@@ -982,7 +982,7 @@ every step.
 - **Gravity 0.3 in doubles:** a second table (`NOISE3`) for en_grav's x.4 points.
 - **Drawn:** two 16-line parts (`gs_draw`), 14 frames in the RAM block (its flip's
   every other frame; its squirt drawn with its walk).
-- **Not yet:** its web ball (the squirt makes none; W9), the paste it leaves (G5-7).
+- **Not yet:** its web ball (the squirt makes none; W9). Its paste: G5-7.
 
 **Checked** (seed 38, its spider at 256, 112):
 
@@ -1092,7 +1092,7 @@ freed about 500 bytes of the fixed bank; the treasure kinds' tables (`TK*`) are 
 | seed 38: the same, the player picks a gem up | `--start 214,120`, `10:-;1:da;135:-;40:r;40:-` | every step: 800 collected and counted in |
 
 - **Not yet:** a push block carrying treasure away (the list isn't looked at again when
-  a block moves); treasure thrown by the player (with the items); the spider's paste.
+  a block moves); treasure thrown by the player (with the items). (The spider's paste: G5-7.)
 
 ## Packed data, round one; test carts from a seed (2026-12-02)
 
@@ -2807,6 +2807,23 @@ The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
   field: E x, y, the exit, against the original's.
 - **Room after it** (free): fixed 250, bank 0 3,334, bank 1 460, bank 2 723, bank 3 1,204, bank 4 752,
   bank 6 1,011; columns: window $80 78, window $A0 3, fixed $E0 17. RAM: none left of $7EF0-$7EFE.
+- **G5-7, paste** (oItem 168 and 272-309, oBomb's end step; src/mines.asm, bank 1):
+  - A bomb the player makes with it (EQF2 bit 1) is sticky: EHP bit 7 of its slot, set in bank 0's `pbm_go`. A chest's isn't.
+  - Meeting any wall, ceiling or floor it stops dead (`bm_side0`), a pixel into the floor. A bomb thrown in a corridor one
+    cell high sticks to its ceiling in the second step, as the original's.
+  - Meeting an enemy or the damsel over speed 2 it hurts nobody: it goes onto the nearest enemy, else her (`bh_att`): EHP bits
+    0-4 that slot, EFACE its type (0: on nothing), ERNL and ERNH the bomb's x, y less its. No other use of these four in a bomb.
+  - The end step (`bm_stick`, from `bomb_anim`): with it, unless that slot has another type now or isn't active: then it falls on.
+    Its own step still runs, so its speed grows to 8 and is what it leaves with. Held by the player it stays on, as the original's.
+  - An explosion that meets the bomb takes it off (oExplosion's `enemyID = 0`).
+- **G5-7, a giant spider's paste** (`gs_drops`, src/mines2.asm, bank 4): dead, either kind, an oPaste at x + 16, y + 24, cost 0,
+  after its gems. Picked up: YOU GOT STICKY BOMBS!
+- **Tests:** g5_paste and pa_snake, pa_whip, pa_two, pa_cave, pa_cvst, pa_bat, pa_shop, pa_gsp, pa_dam, pa_held, pa_ceil, and pa_pick
+  (a spider bombed, its paste picked up, a bomb thrown). build/harness/stuck.py says what each bomb moved with, in both logs.
+- **Left:** a sticky bomb is drawn by its slot, not in front of everything (depth 1): one that takes a slot below its
+  enemy's is behind it. Its HUD icon is G5-11's.
+- **Room after it** (free): fixed 250, bank 0 3,322, bank 1 253, bank 2 723, bank 3 1,204, bank 4 713,
+  bank 6 1,011; columns as before.
 - **Checked:** every scene of the regression as before (the light too), every kind of cart builds, the loop
   test on three seeds. Late steps 16,342 -> 16,375 of 26,907 over the same 211 runs; the median
   step about 60 cycles longer.

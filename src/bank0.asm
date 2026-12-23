@@ -252,6 +252,12 @@ pbm_set:
     STA ECNT,X
     LDA #$81                    ; new this step (its first step is the next), safe
     STA ESTAT,X
+    LDA EQF2                    ; with paste: sticky (EHP bit 7; G5-7)
+    AND #2
+    BEQ pbm_ns
+    LDA #$80
+    STA EHP,X
+pbm_ns:
     LDA BMGLO
     STA EN0GLO,X
     LDA BMPW

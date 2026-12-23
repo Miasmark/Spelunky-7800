@@ -88,7 +88,7 @@ gh_hp:
     BEQ gh_die
     BPL gh_live
 gh_die:
-    JSR gs_gems
+    JSR gs_drops
     LDX EK
     LDA #KC_GIANTSPIDERS        ; (counted: countsAsKill)
     JSR kc_kill
@@ -218,7 +218,7 @@ gl_hp:
     BEQ gl_die
     BPL gl_live
 gl_die:
-    JSR gs_gems                 ; its gems (its paste: not yet)
+    JSR gs_drops                ; its gems, its paste
     LDX EK
     LDA #KC_GIANTSPIDERS        ; (counted: countsAsKill)
     JSR kc_kill
@@ -6277,6 +6277,22 @@ elp_y:
 elp_r2:
     RTS
 
+gs_drops:                       ; the gems, then its paste (cost 0) at the same place
+    JSR gs_gems
+    LDA TRMXL                   ; (as the last gem's; none made: its slot full anyway)
+    STA LMQXL
+    LDA TRMXH
+    STA LMQXH
+    LDA TRMYL
+    STA LMQYL
+    LDA TRMYH
+    STA LMQYH
+    LDA #IKPASTE
+    STA LMQK
+    LDA #SH_IMMAKE
+    JMP th_call
+IKPASTE    = 23
+
 ex_inh:                         ; A a solid's cell: Z set if its destroy event calls oSolid's
     AND #31                     ;   (oBrick, oBrickSmooth, a shop's oSolid in ice)
     CMP #GK_BRICK
@@ -7041,8 +7057,9 @@ exl_r:
     LDA #0
     STA EXQ
     RTS
-exl_abs:                        ; |A:MT0| to 159
+exl_abs:                        ; |A:MT0| to 159 (N: A's; MT1 lost)
     BPL exla_p
+    STA MT1
     LDA #0
     SEC
     SBC MT0
