@@ -943,14 +943,18 @@ All of it in the Mines' bank, called through the header (`AREA_SPIKE`, `AREA_SPK
   is the web's own jump (`pl_webjump`, through `AREA_WEBJ`): yAcc + initialJumpAcc *
   2, yVel - 3, xAcc + xVel / 2, jumping, and the web loses a life (gone at 1: its
   eleventh jump).
-- **Enemies** (not spiders, not giant spiders) **and things** (not ropes) whose box
-  meets a web are stopped every step (`wb_coll`, the webs' collision events).
+- **Enemies** (not spiders, not giant spiders) **and things** (treasure and every item too since
+  2026-12-22; not ropes, nor the one held) whose box meets a web are stopped every step (`wb_coll`,
+  the webs' collision events). Left out: the explosion, "HELP!", a bullet, the boulder. From
+  ET_TRS up only the speeds are cleared: ECFL is the damsel's and the guns' own there.
 - **Friction 0.2 exactly:** the player's friction multiply takes 0.2 as 1/5, not
   51/256 (`fric_mul`): -7 * 0.2 is 1.4000000000000001 in doubles (moveTo: 2 steps), and
   51/256 gave 1.3945 (3 steps).
 
 **Checked:** jumping out of a web (`--start 216,328`, `10:-;1:j;12:-;...`), wearing one
-out (twelve jumps), walking out, a bomb stopped in one: every step.
+out (twelve jumps), walking out, a bomb stopped in one: every step. Things thrown inside L1's web
+(web_key, web_idol, web_rock; the damsel, web_dam) and a giant spider's gems in its own (web_gems):
+every step.
 
 ## The giant spider and the Mines' second code bank (2026-12-02)
 
@@ -977,8 +981,7 @@ out (twelve jumps), walking out, a bomb stopped in one: every step.
 - **Gravity 0.3 in doubles:** a second table (`NOISE3`) for en_grav's x.4 points.
 - **Drawn:** two 16-line parts (`gs_draw`), 14 frames in the RAM block (its flip's
   every other frame; its squirt drawn with its walk).
-- **Not yet:** its web ball (the squirt makes none), the gems and paste it leaves (a
-  test saw the original's gems set off an arrow trap), its blood.
+- **Not yet:** its web ball (the squirt makes none; W9), the paste it leaves (G5-7).
 
 **Checked** (seed 38, its spider at 256, 112):
 

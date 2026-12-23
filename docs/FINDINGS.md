@@ -3143,7 +3143,7 @@ what differs is listed below.
 ## G5-1 and G5-2: shoes and gloves (2026-12-22)
 
 - **Two old gaps found on the way, neither from G5** (both the same in the build before):
-  - **Webs stop only enemies, bombs and arrows.** `wb_coll` (src/mines.asm) skips every type from ET_TRS (20)
+  - **Webs stop only enemies, bombs and arrows** (fixed the same day: below). `wb_coll` (src/mines.asm) skips every type from ET_TRS (20)
     up: right when only treasure was there, wrong since the items came (24 up). In the original
     oWeb stops treasure and every item not held but a rope. A rock thrown at L1's web (seed 79191,
     `SPL_CARRY=oRock --start 200,328`, `5:-;2:r;1:a;40:-`) stops at x 213 there and flies on here; the gems
@@ -3157,3 +3157,18 @@ what differs is listed below.
 - **playercmp.py never ends when the player dies well before the script does:** the cart goes on to a new
   level and its step count starts again. Cut the script a few steps after the death.
 - **looptest4.lua needs a `--genseed` cart** (no title screen); on the plain game it times out in phase 0.
+
+## The webs and the things (2026-12-22)
+
+- **The fix:** `wb_coll` names the types it leaves out instead of stopping at ET_TRS, skips the held slot,
+  and for a thing clears only the 8.8 speeds (`cv_ysetx` writes ECFL, which the damsel and the guns
+  use for their own flags). 36 bytes of bank 1.
+- **Where a web test must start:** L1's web is at 216,328. A start at 188,328 is in the wall and at
+  232,328 a throw falls under the web; `--start 216,324`, inside it, tests every thing.
+- **The damsel's hp field** differs in web_dam from step 0: `SPL_CARRY` gives the twin's no hp. Her path is
+  the original's; the build before let her fall out.
+- **A rock's later bounces** differ by a pixel after it leaves a web (as on the build before).
+- **Cost:** things in a row with a web are now tested too: 16,867 -> 17,026 late steps of 29,150 over
+  the same 227 runs.
+- **Checked:** the 1,685 earlier regression lines unchanged; every kind of cart; the loop test on three
+  seeds.

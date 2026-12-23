@@ -5643,8 +5643,9 @@ wbg_fix:
     JSR wb_clear
     JMP cell_fix
 
-; ---- the webs' collision events: an enemy (not a spider) or a thing (not a rope; not
-; the explosion) whose box meets a web: stopped ----
+; ---- the webs' collision events: an enemy (not a spider), treasure or an item (not a rope;
+; not one held) whose box meets a web: stopped. (Not the explosion, "HELP!", a bullet, the
+; boulder) ----
 wb_coll:
     LDA NWEB
     BNE wbc_go
@@ -5674,8 +5675,12 @@ wbc_one:
     BEQ wbc_n
     CPY #ET_OTHER
     BEQ wbc_n
-    CPY #ET_TRS                 ; (treasure: not an item)
-    BCS wbc_n
+    CPY #ET_HELP
+    BEQ wbc_n
+    CPY #ET_BULLET
+    BEQ wbc_n
+    CPY #ET_BOULDER
+    BEQ wbc_n
     CPY #ET_BOMB
     BCS wbc_th
     LDA EBOXB,Y                 ; an enemy's box
@@ -5685,6 +5690,10 @@ wbc_one:
     JSR exe_bx
     JMP wbc_t
 wbc_th:
+    INX                         ; (not the one held)
+    CPX HOLD
+    BEQ wbc_n
+    DEX
     JSR it_box                  ; a thing's
 wbc_t:
     JSR wb_box
@@ -5693,8 +5702,17 @@ wbc_t:
     LDA #0
     STA EVXL,X
     STA EVXH,X
+    LDY ETYP,X
+    CPY #ET_TRS
+    BCS wbc_it
     STA ECXS,X
     JSR cv_ysetx
+    JMP wbc_n
+wbc_it:                         ; (treasure, items: 8.8 only; ECFL is the damsel's own)
+    STA EVYL,X
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
 wbc_n:
     LDX WBR
     INX
