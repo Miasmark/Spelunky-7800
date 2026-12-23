@@ -206,10 +206,15 @@ pa_nolook:
     JSR AREA_BLAST              ; line 1887: in an explosion
     JSR AREA_SPIKE              ; line 1955: spikes
 pa_nohaz:
-    LDA HOLD                    ; line 1987: hurt this step with a thing held: it flies off
-    BEQ pa_nohd
     LDA STUNNED
     ORA DEAD
+    BEQ pa_nohd
+    LDA PARAO                   ; line 2013: stunned or dead, the parachute off (bank 0)
+    BEQ pa_nopa
+    LDA #99
+    JSR b0_call
+pa_nopa:
+    LDA HOLD                    ; line 1987: hurt this step with a thing held: it flies off
     BEQ pa_nohd
     LDA #SH_IMHURT
     JSR th_call
@@ -2472,6 +2477,7 @@ ps_yset:
 
 pt_solid:                       ; Z clear: a solid there (a map cell or a push block)
     JSR pt_set
+pts_abs:                        ; (PTX, PTY, CCOL, CROW set: bank 0's eq_pts)
     LDA #1
     STA CMASK
     JSR cell_at
@@ -3523,6 +3529,15 @@ pa_fall:
     BNE pa_r
     DEC FALLT
 pa_r:
+    LDA FALLT                   ; past 14 steps with a parachute (G5-5: bank 0's eq_para)
+    CMP #15
+    BCC pa_r1
+    LDA EQF2
+    LSR A
+    BCC pa_r1
+    LDA #96
+    JMP b0_call
+pa_r1:
     RTS
 pa_ground:
     LDA PST
@@ -3570,7 +3585,10 @@ pa_st:
 pa_zero:
     LDA #0
     STA FALLT
-    RTS
+    LDA PARAO                   ; no more falling: the parachute off (line 566)
+    BEQ pa_r1
+    LDA #99
+    JMP b0_call
 
 ; ---- lines 602-658: stunned or dead, the player bounces ----
 

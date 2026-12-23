@@ -353,7 +353,14 @@ SGK        = $7EE9            ; (sk_sgs: the shopkeeper's slot)
 JPFUEL     = $7EF0            ; the jetpack's fuel (oPlayer1.jetpackFuel), kJumped, the cape's
 KJUMPED    = $7EF1            ;   open, a parachute open (G5; the generator's EN .. ENSH bytes,
 CAPEO      = $7EF2            ;   free in play); 0 at a level's start
-PARAO      = $7EF3
+PARAO      = $7EF3            ;   (its frame, 1-5; 6 as it opens, $FF hit by an item)
+PARAU      = $7EF7            ; the used parachute (oParaUsed; one, the last): 0 none, 2 made
+PUXL       = $7EF8            ;   this step, 1; its x, y (whole; y's fifths in PUFR), its
+PUXH       = $7EF9            ;   yVel in fifths. In the step it opens, the open one's x, y
+PUYL       = $7EFA
+PUYH       = $7EFB
+PUFR       = $7EFC
+PUV        = $7EFD
 RISEV      = $7EF5            ; the player's rise: bit 7, begun faster than -4 (move_y)
 CAPEF      = $7EF6            ; the cape's frame, 0-9 (its looks' of 5 and of 2)
 JPALM      = $7EF4            ; the jetpack's sparks: oPlayer1's alarm 10 (0: none)
@@ -1782,6 +1789,12 @@ bg_end:
 
 ; ---- the sprites: the player, then the level's objects ----
 build_spr:
+    LDA PARAO                 ; the parachute, open or used: behind all (depth 900; bank 0)
+    ORA PARAU
+    BEQ bs_nopa
+    LDA #105
+    JSR b0_call
+bs_nopa:
     LDA RCNT                  ; the ropes first: behind everything (depth 200)
     BEQ bs_norope
     JSR AREA_RDRAW

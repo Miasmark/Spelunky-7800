@@ -279,6 +279,16 @@ def main():
                            f"{int(o.facing == o.RIGHT)},{int(bool(o.hasGun))},{int(bool(o.angered))}")
         return ";".join(out)
 
+    def para_log():                   # the parachute (G5-5): P x, y, sprite.frame while open;
+        out = ""                      #   U x, y (floored) the used one
+        for o in every():
+            if o._alive and R.objs[o.object_index]["name"] == "oParachute":
+                fr = 5 if R.spr[o.sprite_index]["name"] == "sParachute" else int(math.floor(o.image_index)) % 5
+                out += f",P{math.floor(o.x)},{math.floor(o.y)},{fr}"
+            elif o._alive and R.objs[o.object_index]["name"] == "oParaUsed":
+                out += f",U{math.floor(o.x)},{math.floor(o.y)}"
+        return out
+
     def damsel_log():                 # the damsel: status, x, y, facing, sprite.frame,
         out = []                      #   counter, hp; "HELP!": h x, y (drawn: floored)
         for o in every():
@@ -486,10 +496,11 @@ def main():
                      + " h" + ";".join(                       # the ghost (G3-8): x, y, status
                          f"{math.floor(o.x)},{math.floor(o.y)},{getattr(o, 'status', 0):g}"
                          for o in every() if o._alive and R.objs[o.object_index]["name"] == "oGhost")
-                     + ((f" y{getattr(i, 'jetpackFuel', 0):g},{int(bool(getattr(i, 'kJumped', 0)))},"
+                     + ((f" y{getattr(i, 'jetpackFuel', 0):g},{int(bool(getattr(i, 'kJumped', 0)) and bool(getattr(G, 'hasJetpack', 0) or getattr(G, 'hasCape', 0)))},"
                          + f"{int(any(bool(getattr(o, 'open', 0)) for o in every() if o._alive and R.objs[o.object_index]['name'] == 'oCape'))},"
-                         + f"{int(any(o._alive and R.objs[o.object_index]['name'] == 'oParachute' for o in every()))}")
-                        if any(getattr(G, n, 0) for n in ("hasJetpack", "hasCape", "hasParachute"))
+                         + f"{int(any(o._alive and R.objs[o.object_index]['name'] == 'oParachute' for o in every()))}"
+                         + para_log())
+                        if any(getattr(G, n, 0) for n in ("hasJetpack", "hasCape", "hasParachute")) or para_log()
                         else " y")                            # (G5: fuel, kJumped, cape, parachute)
                      + " n" + ";".join(sorted(                # every live ported enemy (G3-6)
                          f"{R.objs[o.object_index]['name'][1:]},{o.x:g},{o.y:g},{getattr(o, 'status', 0):g}"

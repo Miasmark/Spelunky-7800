@@ -783,8 +783,9 @@ run's mid-jump pixel at step 98, as before).
   down + button 2 is the bomb. A thrown rope (oRopeThrow) starts at the player, armed,
   yVel -12.
 - **The thrown rope is a slot** (`ET_ROPE` = 7, `rope_step` in the Mines' bank). It's
-  an oItem: in the view it flies as the bomb does (`bm_body`) and hits enemies on the
-  way (`bomb_hits`). Then its own code: armed and yVel >= 0, `move_snap(16, 1)` puts x
+  an oItem: it flies as the bomb does (`bm_body`) and hits enemies on the way
+  (`bomb_hits`), out of the view too (corrected 2026-12-23: FINDINGS "G5-5: the parachute").
+  Then its own code: armed and yVel > 0 (0 is a step early), `move_snap(16, 1)` puts x
   on the 16s (halves to even) and leaves y (the grid's height is 1), x moves 8 away
   from the player's side (back the other way if a solid is there), and the rope's top
   is made there. Then it falls 8 a step, one segment a step, until the ground (gone)
@@ -2775,6 +2776,20 @@ The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
 - **Tests:** g5_cape, cape_off, cape_tog, cape_lad, cape_hang, cape_web, cape_boom, cape_whip.
 - **Room after it** (free): fixed 327, bank 0 3,675, bank 1 725, bank 2 299, bank 3 1,401, bank 4 752,
   bank 6 1,011 (987 till now was out of date); columns: window $80 154, window $A0 3, fixed $E0 17.
+- **G5-5, the parachute** (oPlayer1's lines 525-571 and 2013, oParachute, oParaUsed; src/equip.asm, b0_call 96-105):
+  - Opening: `eq_para`, from `pl_active` (src/player.asm), the fall's count over 14, not stunned, nothing solid 32
+    pixels below. Used once: EQF2's bit 0 goes then. `PARAO` ($7EF3) is its frame, 1-5 (6 in the step it opens).
+  - Open: yFric 0.5 (ps_limits, as the cape's); `eq_alarm` keeps the fall's count at 0.
+  - Off (`eq_pdrop`): in the first step without a fall (landed, climbing, hanging, bounced up), or stunned or
+    dead (`pa_nohaz`); or a thing moving right or down touches it (`pr_items`, bank 1, in the animation phase).
+  - The used one (`PARAU`, `PUXL`-`PUV`, $7EF7-$7EFD) falls from there, yVel + 0.2 a step in fifths, and lies on the floor.
+    One at a time: a second parachute in the same level takes the first used one away (the original keeps both).
+  - Drawn first (`eq_pdraw`, from build_spr): behind everything but the bricks. The original's is behind the bricks too.
+  - Art: 5 pictures, 10 columns of window $80 (sParaOpen's frame 0 is never shown, 4 is sParachute's picture); palette 5.
+- **Tests:** pr_fall, pr_land, pr_jump, pr_late (too near the floor), pr_rockup (a rock on it), pr_arrow, pr_bomb, pr_dam (shot
+  off by his own shotgun's kick), pr_lad, pr_web, pr_rope, pr_cape. The `y` field: P x, y, frame open; U x, y used.
+- **Room after it** (free): fixed 259, bank 0 3,334, bank 1 460, bank 2 723, bank 3 1,398, bank 4 752,
+  bank 6 1,011; columns: window $80 93, window $A0 3, fixed $E0 17. RAM: $7EFE.
 - **Checked:** every scene of the regression as before (the light too), every kind of cart builds, the loop
   test on three seeds. Late steps 16,342 -> 16,375 of 26,907 over the same 211 runs; the median
   step about 60 cycles longer.

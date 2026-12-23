@@ -38,6 +38,10 @@
     JMP eq_jump               ; 87: the cape, the jetpack in the step (ps_jump; src/equip.asm)
     JMP eq_alarm              ; 90: the jetpack's spark, its fuel; the open cape's fall (en_alarms)
     JMP eq_draw               ; 93: the player drawn with either (build_spr)
+    JMP eq_para               ; 96: a long fall with a parachute: it opens (pl_active)
+    JMP eq_pdrop              ; 99: off: the used one falls (pl_active, pa_nohaz)
+    JMP eq_panim              ; 102: its frame on, the used one's step (bank 1's an_dz)
+    JMP eq_pdraw              ; 105: drawn (build_spr, first)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:

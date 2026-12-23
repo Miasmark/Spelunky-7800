@@ -785,7 +785,8 @@ sph_left:
 ; ---- the alarm phase (before every step): alarm 0 of each active spider ----
 en_alarms:
     LDA EQF                     ; the player's: the jetpack's spark, its fuel, the cape's
-    AND #$60                    ;   fall (bank 0)
+    AND #$60                    ;   fall, the parachute's (bank 0)
+    ORA PARAO
     BEQ eal_j
     LDA #90
     JSR b0_call
@@ -961,6 +962,16 @@ pl_burnf:
 
 ; ---- the animation phase, then the particles' step (bank 4) ----
 an_dz:
+    LDA PARAO                   ; the parachute: hit by an item, its frame on, the used
+    BEQ and_np                  ;   one's fall (bank 0)
+    JSR pr_items
+and_np:
+    LDA PARAO
+    ORA PARAU
+    BEQ and_pa
+    LDA #102
+    JSR b0_call
+and_pa:
     LDA GHS                     ; the ghost's frame on (bank 0)
     BEQ and_gh
     LDA #81
@@ -5257,6 +5268,90 @@ dm_whipc:
     JMP dm_call
 dmw_r:
     RTS
+
+; ---- oParachute's collision with oItem: one moving right or down that meets it: gone
+; (PARAO $FF: bank 0's eq_panim leaves the used one there). Its box: x - 7 .. x + 6,
+; y - 16 .. y - 1 of the player's ----
+pr_items:
+    LDA PXL
+    SEC
+    SBC #7
+    STA CPLL
+    LDA PXH
+    SBC #0
+    STA CPLH
+    LDA PXL
+    CLC
+    ADC #6
+    STA CPRL
+    LDA PXH
+    ADC #0
+    STA CPRH
+    LDA PYL
+    SEC
+    SBC #16
+    STA CPTL
+    LDA PYH
+    SBC #0
+    STA CPTH
+    LDA PYL
+    SEC
+    SBC #1
+    STA CPBL
+    LDA PYH
+    SBC #0
+    STA CPBH
+    LDX #0
+pri_l:
+    CPX NEN
+    BCS pri_r
+    LDY ETYP,X
+    CPY #ET_BOMB
+    BCC pri_n
+    CPY #ET_LAMPR+1
+    BCS pri_n
+    CPY #ET_EXPL                ; (no oItem: these, a rope moving down, treasure)
+    BEQ pri_n
+    CPY #ET_ROPE
+    BEQ pri_n
+    CPY #ET_HELP
+    BEQ pri_n
+    CPY #ET_BULLET
+    BEQ pri_n
+    CPY #ET_BOULDER
+    BEQ pri_n
+    CPY #ET_TRS
+    BCC pri_i
+    CPY #ET_TRBAR+1
+    BCC pri_n
+pri_i:
+    INX                         ; (the held one: still)
+    CPX HOLD
+    BEQ pri_n1
+    DEX
+    LDA EVXH,X                  ; xVel > 0 or yVel > 0
+    BMI pri_y
+    ORA EVXL,X
+    BNE pri_v
+pri_y:
+    LDA EVYH,X
+    BMI pri_n
+    ORA EVYL,X
+    BEQ pri_n
+pri_v:
+    STX ARI
+    JSR it_box
+    JSR jw_meet
+    LDX ARI
+    BCC pri_n
+    LDA #$FF
+    STA PARAO
+pri_r:
+    RTS
+pri_n:
+    INX
+pri_n1:
+    JMP pri_l
 
 jw_meet:                        ; OB0 .. OB1, OC0 .. OC1 against CPL .. CPR, CPT .. CPB
     LDA CPRL                    ;   (inclusive): carry set if they meet

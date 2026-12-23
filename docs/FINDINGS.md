@@ -3293,3 +3293,22 @@ what differs is listed below.
   runs: 17,038 (G5-3), 17,175 of 29,150.
 - **The twin's pick-up gesture** (tools/playertwin.py) counted her as in reach after she had gone in, so down +
   button 1 there did nothing, where the cart jumps. The gesture is ours, not the original's: now the twin asks canPickUp too.
+
+## G5-5: the parachute (2026-12-23)
+
+- **The first step:** made in the player's step at his place before the move, and its own step comes the next time, so
+  for one step it stays behind (5 pixels in pr_fall). The used one, made the same way, falls from the step after.
+- **Two old faults of the thrown rope,** seen because the parachute's scenes throw one in mid-air (the same without it):
+  - Out of the view it stopped for good: thrown while falling fast, it hung in the air and no rope came. oItem's step
+    has `or type == "Rope"`: a rope's runs out of the view too.
+  - At the top it turned a step early: -12 + 20 x 0.6 is -4E-15 in the original, so yVel >= 0 fails there once.
+    Scenes till now had a ceiling. Now rp_fall, rp_fall2 and pr_rope match every step.
+- **Left:** friction in 8.8 drops a slow drift a step early (0.125 x 0.8 is under 0.1, 0.131 x 0.8 isn't): a pixel in x now
+  and then under it, as with the cape. In 7 of 11 falls in one shaft (seed 28, level 2) a jar at the active region's foot falls in the
+  original only; with the cape alone too (nb_c2): the known edge timing.
+- **Also seen, not from it:** at a death the original's clock runs one step more than the cart's; a dead body's
+  fallTimer differs by 1 in some bounces (yVel 0.0013 against 0).
+- **Checked:** the full regression (14 new scenes; of the earlier ones only g5_para changed: it matches now). In all the
+  parachute's scenes the player matches at every step but one landing a pixel off (pr_dam), and the parachute, open and
+  used, at every step (`y`). No read of the open bus in pr_pic. Every kind of cart; the loop test on three seeds. Late steps
+  over the same 263 runs: 18,698, now 18,727 of 34,553; the spare time's median about 170 cycles a step less.

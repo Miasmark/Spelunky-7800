@@ -268,6 +268,10 @@ CAPE_KEYS = ([("sCapeDL", 0), ("sCapeDR", 0)] + [(n, f) for n in ("sCapeUL", "sC
              for f in range(2)] + [(n, f) for n in ("sCapeLeft", "sCapeRight") for f in range(5)]
              + [("sCapeBack", 0)])
 W80_KEYS = W80_KEYS + [(k, "sCape") for k in CAPE_KEYS]
+# the parachute (oParachute, oParaUsed; src/equip.asm's PRGLO): opening from its frame 1
+# (0 is never drawn; 4 is sParachute's picture too), then used
+PARA_KEYS = [("sParaOpen", f) for f in range(1, 5)] + [("sParaUsed", 0)]
+W80_KEYS = W80_KEYS + [(k, "sParaPickup") for k in PARA_KEYS]
 # the level's own art (A1): the boulder's and the skeleton's columns, copied into the RAM
 # block $60 at a level's start only when the level holds a tiki head or fake bones, over the
 # giant spider's columns, or the caveman's in a level with a giant spider. A level with both
@@ -633,6 +637,8 @@ class Sprites:
             else:
                 pal = kind_pal["sStandLeft" if key in self.player_keys or key in self.whip_keys
                                else key[0]]
+            if self.kin_keys.get(key) == "sParaPickup":  # (white and grey: the palette's
+                pal = 5                         #   with both)
             if self.kin_keys.get(key) == "sCape":  # (the cape worn: the terrain's palette, its
                 pal = 0                         #   yellow; the player's oranges hid it)
             idx, _ = quantize(px, NTSC[self.pals[pal - 2] if pal else pal0], bg_rgb)

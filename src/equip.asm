@@ -1,6 +1,7 @@
 ; The equipment at work (G5), in bank 0's half after the ghost's: called through the fixed
 ; bank's b0_call only while the player has the item (EQF's bits). The cape:
-; characterStepEvent's lines 187, 290, 320, 496 and 872, oPlayer1's 290, oCape. The jetpack:
+; characterStepEvent's lines 187, 290, 320, 496 and 872, oPlayer1's 290, oCape. The
+; parachute's by its own bytes (PARAO, PARAU). The jetpack:
 ; characterStepEvent's lines 284-292 and 325-341, oPlayer1's line 488 and alarm 10,
 ; characterDrawEvent.
 
@@ -59,7 +60,8 @@ eqa_y:
     LDA #SN_JETPACK
     JSR sfx_req
 eqa_fuel:
-    LDA CAPEO                   ; (oPlayer1's line 290: the cape open, no fall counted)
+    LDA CAPEO                   ; (oPlayer1's line 290: the cape open, no fall counted;
+    ORA PARAO                   ;   line 525: the parachute)
     BEQ eqa_jet
     LDA #0
     STA FALLT
@@ -322,6 +324,162 @@ eqc_set:
     LDA CPPW,X
     STA SPW
     LDA CPPG,X
+    STA SPG
+    JMP spr_emit
+
+; ---- the parachute (oPlayer1's lines 525-571 and 2013, oParachute, oParaUsed) ----
+eq_para:                        ; falling past 14 steps, not stunned, no solid at y + 32
+    LDA STUNNED
+    BNE eqp_r
+    LDY #32
+    JSR pt_solid
+    BNE eqp_r
+    LDA #6
+    STA PARAO
+    LDA #0
+    STA PARAU
+    STA FALLT
+    LDA EQF2
+    AND #$FE
+    STA EQF2
+    LDA #16
+eqp_at:                         ; PUX, PUY = the player's x - 8, y - A
+    STA T0
+    LDA PXL
+    SEC
+    SBC #8
+    STA PUXL
+    LDA PXH
+    SBC #0
+    STA PUXH
+    LDA PYL
+    SEC
+    SBC T0
+    STA PUYL
+    LDA PYH
+    SBC #0
+    STA PUYH
+eqp_r:
+    RTS
+eq_pdrop:                       ; the used one at x - 8, y - 24
+    LDA #24
+eqp_drop:
+    JSR eqp_at
+    LDA #0
+    STA PARAO
+    STA PUFR
+    STA PUV
+    LDA #2
+    STA PARAU
+    RTS
+eq_panim:
+    LDX PARAO                   ; open: opening (5 frames), then open
+    BEQ eqn_u
+    BMI eqn_hit
+    CPX #5
+    BEQ eqn_u
+    INX
+    CPX #7
+    BNE eqn_f
+    LDX #1
+eqn_f:
+    STX PARAO
+eqn_u:
+    LDX PARAU
+    BEQ eqp_r
+    DEX
+    BEQ eqn_fall
+    STX PARAU
+    RTS
+eqn_hit:                        ; an item hit it: the used one at its x, y
+    LDA #16
+    JSR eqp_drop
+    DEC PARAU
+    RTS
+eqn_fall:                       ; oParaUsed's step: nothing solid at x + 8, y + 16: y +=
+    LDA #16                     ;   yVel, yVel += 0.2 (fifths)
+    JSR eq_pts
+    BNE eqn_in
+    LDA PUFR
+    CLC
+    ADC PUV
+eqn_d:
+    CMP #5
+    BCC eqn_d1
+    SBC #5
+    INC PUYL
+    BNE eqn_d
+    INC PUYH
+    BNE eqn_d
+eqn_d1:
+    STA PUFR
+    INC PUV
+    BPL eqn_in
+    DEC PUV
+eqn_in:                         ; solid at y + 15: a pixel up
+    LDA #15
+    JSR eq_pts
+    BEQ eqp_r
+    LDA PUYL
+    BNE eqn_up
+    DEC PUYH
+eqn_up:
+    DEC PUYL
+    RTS
+eq_pts:                         ; Z clear: a solid at PUX + 8, PUY + A
+    CLC
+    ADC PUYL
+    STA MT0
+    STA PTYL
+    LDA PUYH
+    ADC #0
+    STA MT1
+    STA PTYH
+    JSR cell_of
+    STA CROW
+    LDA PUXL
+    CLC
+    ADC #8
+    STA MT0
+    STA PTXL
+    LDA PUXH
+    ADC #0
+    STA MT1
+    STA PTXH
+    JSR cell_of
+    STA CCOL
+    JMP pts_abs
+eq_pdraw:
+    LDA PARAU
+    BEQ eqw_o
+    LDX #4                      ; used
+    BNE eqw_pu
+eqw_o:
+    LDX PARAO
+    DEX
+    BEQ eqw_pu                  ; (its first step: where it was made)
+    CPX #4
+    BCC eqw_f
+    LDX #3
+eqw_f:
+    LDA #16
+    JSR eqp_at
+eqw_pu:
+    LDA PUXH
+    LSR A
+    STA SXH
+    LDA PUXL
+    ROR A
+    STA SXL
+    LDA PUYL
+    STA SYL
+    LDA PUYH
+    STA SYH
+    LDA PRGLO,X
+    STA SGLO
+    LDA PRPW,X
+    STA SPW
+    LDA PRPG,X
     STA SPG
     JMP spr_emit
 EQCMV:
