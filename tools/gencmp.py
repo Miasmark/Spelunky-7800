@@ -321,11 +321,12 @@ def main():
     ap.add_argument("--seed", type=lambda v: int(v, 0), default=0x12345678)
     ap.add_argument("--seeds", type=int, default=1, help="this many seeds from --seed on")
     ap.add_argument("--dark", action="store_true", help="noDarkLevel false: dark levels can happen")
+    ap.add_argument("--tag", default="", help="the run folder's prefix: one each for runs side by side")
     a = ap.parse_args()
     bad = 0
     for k in range(a.seeds):
         seed = (a.seed + k * 0x9E3779B9) & 0xFFFFFFFF or 1
-        out = compare(a.level, seed, ROOT / "build" / "gen" / f"s{k}", quiet=a.seeds > 1,
+        out = compare(a.level, seed, ROOT / "build" / "gen" / f"{a.tag}s{k}", quiet=a.seeds > 1,
                       no_dark=not a.dark)
         if any("DIFFER" in ln or "BRK" in ln or "not finish" in ln or "first difference" in ln
                or "rules warnings" in ln

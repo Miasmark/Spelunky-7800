@@ -79,9 +79,11 @@ def run(dump, level, seed, no_dark=None):
             snaps.setdefault(STAGES[(name, "out")], snapshot(self))
         return out
     gmrun.Runtime.script = script
+    levelgen.AGAIN[:] = [snaps.clear]     # (a level over the cap: made again; its calls kept, as the cart logs them)
     try:
         R = levelgen.generate(dump, level, 0, cart_seed=seed, no_dark=no_dark)
     finally:
+        levelgen.AGAIN.clear()
         gmrun.Runtime.script = _script
         gmrun.Runtime.b_random = _random
     snaps["end"] = snapshot(R)

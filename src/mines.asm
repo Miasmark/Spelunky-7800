@@ -279,7 +279,9 @@ skl_lf:
     ADC #6
     TAY
 skl_lg:
-    LDA SKGLO,Y
+    LDA SKGLO,Y                 ; (from the level's art's column)
+    CLC
+    ADC LVART
     STA EN0GLO,X
     LDA SKPW,Y
     STA EN0PW,X

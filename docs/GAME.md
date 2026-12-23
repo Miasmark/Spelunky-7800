@@ -2463,6 +2463,36 @@ Patches: build/harness/patch_r1.py, patch_r2.py, patch_r3.py, patch_r3b.py.
 - **Checked:** MARIA's RAM after a load byte for byte as before; the level-complete room's 101
   pictures and the dice house's the same; the full regression (build/harness/fullreg_r4.txt).
 
+### A1: the enemy block's art by level (2026-12-22)
+
+The boulder (32 columns) and the skeleton (36) left window $80 for MARIA's RAM block $60. Patch:
+build/harness/patch_a1.py.
+
+- **Where:** no art moved. The two go in as one run of 68 columns, over art the level doesn't use:
+
+  | The level has | Base column (LVART $7ED5) | Over |
+  |---|---|---|
+  | no giant spider | 80 (LVA_GS) | the giant spider's 112 |
+  | a giant spider | 12 (LVA_CV) | the caveman's 68 |
+
+  The boulder is at base + 0, the skeleton at base + 32 (tools/area.py `LV_AT`). The boulder's hole
+  (8 columns) stays in window $80: the Kali head uses it too.
+- **At a level's start** `lv_art` (src/items.asm, bank 2, first in `shop_art`) scans the level's
+  things, sets LVART, and unpacks what is needed (489 and 430 bytes packed) to $6FC0, then copies
+  it to MARIA's RAM through $E000. A level with neither a tiki head nor fake bones copies nothing.
+- **When drawn:** `bl_two` (src/boulder.asm), src/mines.asm and src/skeleton.asm add LVART to the column.
+- **The cap:** a giant spider, a caveman and a tiki head or fake bones in one level don't fit. That
+  level is made again from the random numbers as they then are (the user's decision,
+  2026-12-04): `gen_cap` in src/gen.asm, `over_cap` in tools/levelgen.py. 6 of 399 generated levels
+  (1.5%). Such a level loads about a second and a half later.
+- **Free after it:** window $80 80 columns (was 12), block $60 10. Code: fixed 550, bank 0 5,804,
+  bank 1 802, **bank 2 354** (was 1,457), bank 3 1,404, bank 4 807, bank 6 987.
+- **Checked:** the generator on 72 ordinary seeds (24 of them with dark levels allowed) and the six
+  made again, all the same as the original's code; the level builder on one made again; 372
+  pictures of the boulder, the skeleton and Kali against the build before (FINDINGS.md); level 1
+  to 2 and a new game, one of them from a level made again; the full
+  regression identical on its 1,566 lines (build/harness/fullreg_a1.txt).
+
 ## Saving: the High Score Cart and the SaveKey (planned, 2026-12-03)
 
 The user raised it for later. Nothing is built yet.

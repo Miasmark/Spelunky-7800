@@ -273,7 +273,8 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 | **Measured after G4** (2026-12-22, the game cart; 0 and 6 unchanged) | 550 | 1,631 | 785 | 2,425 | 433 | 405 | about 20 |
 | after saving, G5 and G6 (est., before the room work) | 218 | **-2,679** | 522 | 2,325 | 381 | **-605** | **-144** |
 | **Measured after R1-R4** (2026-12-22, every kind of cart; GAME.md "Room work before G5") | 550 | 5,826 | 806 | 1,457 | 1,404 | 807 | 987 |
-| after saving, G5 and G6 (est.; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
+| **Measured after A1** (2026-12-22, art by level; GAME.md "A1") | 550 | 5,804 | 802 | 354 | 1,404 | 807 | 987 |
+| after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.
 
@@ -327,6 +328,12 @@ A straddling object in block $80 also needs one Pocket test before anything reli
 (above, without the sparkle): about 150-185, or about 70-80 with the cut set. Loading art by level
 (2.4b) is the way that cuts nothing: a level uses a median of 60 of the RAM block's 214.
 
+**Measured after A1 (2026-12-22): the boulder and the skeleton load by level.** Columns free: window $80
+80, block $60 10, fixed $E0 17, window $A0 8: about 115 in four pieces. G5 and G6 want about 161
+without the HUD icons (those can go to hole pages, 2.4b). The next sources:
+- the ghost's 114 columns of window $80, streamed through two slots of 24 (2.4b): 90 more;
+- equipment loaded into block $40 above the characters when it is owned: about 46.
+
 ### 2.4b More room for art: MARIA's RAM by level, and the hole pages (2026-12-04, measured)
 
 The team counted only window $80. Two more pools exist.
@@ -365,7 +372,8 @@ block $40's shop reserve.
 - **Decided (the user, 2026-12-04): make the level again.** Dropping a thing would skew
   what the levels hold, and cut frames would be reported as a bug. The cap is 214 in the
   RAM sprite block; the ghost's slots go in block $40 above the characters, checked by the
-  same test; the twin makes the level again in the same way.
+  same test; the twin makes the level again in the same way. **Built 2026-12-22 (A1)** without
+  the ghost's slots: the cap became a rule about kinds (GAME.md "A1").
 
 **The ghost streamed:** sGhost is 36 frames of 24x24 (6 columns x 2 parts a frame, 216
 in all). Two frame slots, written alternately so MARIA never reads a half-written frame,

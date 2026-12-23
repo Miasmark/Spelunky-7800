@@ -240,7 +240,9 @@ skl_l:
     BNE skl_n
     PLA
     TAY
-    LDA KRGLO,Y
+    LDA KRGLO,Y                 ; (from the level's art's column)
+    CLC
+    ADC LVART
     STA OGLO,X
     LDA KRPW,Y
     STA OPW,X
@@ -357,7 +359,9 @@ ska_f:
     TAY                         ; its look: the stand (6 left, 12 right)
     LDA KSTAND,Y
     TAY
-    LDA KRGLO,Y
+    LDA KRGLO,Y                 ; (from the level's art's column)
+    CLC
+    ADC LVART
     STA EN0GLO,X
     LDA KRPW,Y
     STA EN0PW,X

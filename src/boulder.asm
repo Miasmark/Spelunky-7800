@@ -1145,6 +1145,10 @@ bl_two:                         ; frame Y's two parts at MT0/MT1, MT2/MT3 (x, y)
     LDA MT3
     STA SYH
     LDA BLG0,Y
+    CPY #4                      ; (a boulder's frame: from the level's art's column)
+    BCS blt_0
+    ADC LVART
+blt_0:
     STA SGLO
     LDA BLPW,Y
     STA SPW
@@ -1166,6 +1170,10 @@ bl_two:                         ; frame Y's two parts at MT0/MT1, MT2/MT3 (x, y)
     STA SYH
     LDY BLT
     LDA BLG1,Y
+    CPY #4
+    BCS blt_1
+    ADC LVART
+blt_1:
     STA SGLO
     LDA BLPW,Y
     STA SPW

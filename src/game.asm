@@ -375,6 +375,9 @@ SPKQ       = $7ED1            ;   SPKQ is set: im_conv), and
 SPKS       = $7ED2            ;   slots to look at (0: none for sale); a parlour: her slot
 SPKYL      = $7ED3            ; the goods' sparkle's y
 SPKYH      = $7ED4
+LVART      = $7ED5            ; the level's own art's first column in block $60 (A1: bank 2's
+LVT0       = $7ED6            ;   lv_art, at a level's start); its two temporaries
+LVT1       = $7ED7
 DCI        = $7EA7            ; (the bet's loop over the things: an entry's number)
 TIKIT      = $7FE8            ; the tiki head's alarm 0 (the idol picked up: 100; 0 none;
                               ;   a level's start 0); (past WRP, $7FD3 + 17 row pairs, and rp_flags' reads past it)

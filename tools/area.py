@@ -259,6 +259,13 @@ SKEL_KEYS = ([(("sSkeletonCreateL", f), "sFakeBonesLeft") for f in range(6)]
              + [(((n, f, "R") if r else (n, f)), "sFakeBonesLeft") for r in (False, True)
                 for n, f in [("sSkeletonLeft", 0)] + [("sSkeletonWalkLeft", k) for k in range(5)]])
 W80_KEYS = W80_KEYS + SKEL_KEYS
+# the level's own art (A1): the boulder's and the skeleton's columns, copied into the RAM
+# block $60 at a level's start only when the level holds a tiki head or fake bones, over the
+# giant spider's columns, or the caveman's in a level with a giant spider. A level with both
+# and one of these is made again (src/gen.asm gen_cap, levelgen.over_cap)
+LV_SKEL = {k for k, _ in SKEL_KEYS}
+LV_COLS = {"boulder": 32, "skel": 36}
+LV_AT = {"boulder": 0, "skel": 32}
 # the damsel (oDamsel): her sprites' frames, each facing (the original mirrors facing
 # right), in sDamselLeft's palette; equal images placed once (src/damsel.asm's DMLOOK)
 DAMSEL_SPRITES = [("sDamselLeft", 1), ("sDamselYellL", 10), ("sDamselRunL", 4),
@@ -588,6 +595,7 @@ class Sprites:
         self.maria = bytearray(BANK)
         self.ram = bytearray(0x1000)
         self.win = bytearray(BANK)              # the window, $8000-$BFFF (block $A0's pages)
+        self.lv_cols = {k: [] for k in LV_COLS}
         self.col = {b: 0 for b in SPR_BLOCKS}
         self.col[RAM_BLOCK] = 0
         self.col[WIN_BLOCK] = 0
@@ -629,6 +637,10 @@ class Sprites:
                     self.placed[key] = win_seen[sig]
                     continue
             parts = []
+            if key in LV_SKEL:                  # the level's own art (lv_put)
+                assert h <= 16, key
+                self.placed[key] = (pal, wb, [self.lv_put("skel", wide)])
+                continue
             if key in self.w80_keys:            # window block $80: one 16-line part
                 assert h <= 16, key
                 c0 = self.col[W80_BLOCK]
@@ -754,6 +766,10 @@ class Sprites:
             wb = (w + 3) // 4
             wide = np.zeros((h, wb * 4), dtype=int)
             wide[:, :w] = idx
+            if key[0] != "sGTHHole":            # (the level's own art: lv_put; the hole
+                self.placed[key] = (pal, wb, [self.lv_put("boulder", wide[p0:p0 + 16])
+                                              for p0 in (0, 16)])   # is the Kali head's too)
+                continue
             parts = []
             for p0 in (0, 16):
                 c0 = self.col[W80_BLOCK]
@@ -794,6 +810,34 @@ class Sprites:
                     self.win[off:off + wb] = bytes(pack160a(wide[p0 + r]))
                 parts.append((W80_BLOCK, c0))
             self.placed[key] = gseen[sig] = (gpal, wb, parts)
+
+    def lv_put(self, kind, wide):
+        """a 16-line part of the level's own art (A1): its columns kept, 16 bytes each from
+        page 0 up, for the CPU to copy into the RAM block; its place, a column from the
+        level's base (LVART: over the giant spider's or the caveman's, whichever the level
+        hasn't)."""
+        from stbuild import pack160a
+        v = self.lv_cols[kind]
+        rel = LV_AT[kind] + len(v)
+        rows = [bytes(pack160a(wide[r])) for r in range(wide.shape[0])]
+        rows += [bytes(len(rows[0]))] * (16 - len(rows))
+        v += [bytes(rows[15 - p][c] for p in range(16)) for c in range(len(rows[0]))]
+        assert len(v) <= LV_COLS[kind], f"{kind}: {len(v)} columns"
+        return RAM_BLOCK, rel
+
+    def lv_bases(self):
+        """the two bases: the caveman's columns, the giant spider's (both whole)."""
+        def span(names):
+            c = sorted({q for k, (p, wb, parts) in self.placed.items() if k[0] in names
+                        for b, c0 in parts if b == RAM_BLOCK for q in range(c0, c0 + wb)})
+            run = [q for q in c if q >= c[-1] - (len(c) - 1)]
+            while run[-1] - run[0] + 1 != len(run):      # (its last unbroken run)
+                run = run[1:]
+            return run[0], len(run)
+        cv, cn = span({n for n, _ in CAVE_SPRITES})
+        gs, gn = span({n for n, _ in GSP_KEYS})
+        assert min(cn, gn) >= sum(LV_COLS.values()), (cn, gn)
+        return cv, gs
 
     def header(self, key, part=0):
         """(graphics low byte, palette | width, page) of a frame's part."""

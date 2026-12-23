@@ -3090,3 +3090,27 @@ what differs is listed below.
   write under the message row lands a pixel later or earlier with the DLI's timing.
 - **The regression in a copy:** build/harness/regtree.sh OUT copies src, tools and the harness to
   build/regtree and runs everything there, so the project can be edited meanwhile.
+
+## A1: the enemy block's art by level (2026-12-22)
+
+- **The block has two runs big enough for the boulder and the skeleton together (68 columns):** the
+  caveman's, exactly 68, and the giant spider's, 112. So one base column a level does it, and
+  no art moves. Three kinds at once are what doesn't fit, not a count of columns.
+- **The caveman and the giant spider come only from the generator**, and a held caveman is dropped at
+  the exit, so what a level's list holds at its start is all it will need.
+- **The hole under the boulder can't move with it:** the Kali head draws the same 8 columns.
+- **CPU RAM nothing touches after a load:** $65B6-$69FF and $6FB6-$733F (gapuse.lua, taps on every
+  write and read in play). The unpacker needs its output readable, so it unpacks there.
+- **How often a level is over:** 6 of 399 (1.5%), against the 4.6% estimated on 2026-12-04, which
+  also counted the dice and the caveman and spider as movable pieces of any size.
+- **Pictures against the build before:** 372. The boulder's and the skeleton's runs the same;
+  Kali's run 7 with 1-3 pixels at (166, 32), the interrupt's timing again; the seed 3 trap run 2
+  whole pictures, the same scene with the view about 3 lines further: a snapshot at another point of
+  the scroll, no boulder in them. The runs' logs are the same.
+- **Two traps in the checks, not in the game:**
+  - gencmp.py runs side by side shared build/gen/s0 and compared one seed's cart with another's
+    twin ("DIFFER" on everything). `--tag` gives each its own folder.
+  - looptest3.lua moved the player at frame 201; a level made twice is ready at frame 259, so the move
+    was lost and the test timed out. looptest4.lua waits for the level.
+- **stbuild.py's --verify, --measure, --prof and --fixed do nothing without --game**: the scroll test
+  comes out, with no message. Compare the checksums.

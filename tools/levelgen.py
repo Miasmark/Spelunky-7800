@@ -16,7 +16,29 @@ sys.path.insert(0, str(Path(__file__).parent))
 from gmrun import Bag, Inst, Runtime  # noqa: E402
 
 
+AGAIN = []                               # called when a level is made again (gentwin's stages)
+
+
+def over_cap(R):
+    """more art than MARIA's RAM block holds: a giant spider and a caveman with a tiki head
+    or fake bones (src/gen.asm gen_cap)."""
+    n = {R.objs[i.object_index]["name"] for i in R.inst.values() if i._alive}
+    return "oGiantSpiderHang" in n and "oCaveman" in n and bool(n & {"oGiantTikiHead", "oFakeBones"})
+
+
 def generate(dump, level, seed, quiet=True, graphics_high=True, cart_seed=None, no_dark=None):
+    """The original's level. On the cart's numbers (cart_seed) a level over the cart's cap is
+    made again from the numbers as they stand (the user's decision, 2026-12-04; A1)."""
+    while True:
+        R = _generate(dump, level, seed, quiet, graphics_high, cart_seed, no_dark)
+        if cart_seed is None or not over_cap(R):
+            return R
+        cart_seed = R.rng.x
+        for f in AGAIN:
+            f()
+
+
+def _generate(dump, level, seed, quiet, graphics_high, cart_seed, no_dark):
     R = Runtime(dump, seed)
     if cart_seed is not None:            # the cart's generator's random numbers
         from gmrun import CartRng

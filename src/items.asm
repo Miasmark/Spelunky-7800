@@ -1549,11 +1549,122 @@ imcv_c:
 imcv_r:
     RTS
 
+; ---- a level's start: the level's own art (A1): the boulder's columns if it has a tiki
+; head, the skeleton's if it has fake bones, into MARIA's block $60 from column LVART: over
+; the giant spider's, or over the caveman's in a level with a giant spider (never both:
+; src/gen.asm gen_cap). Unpacked to $6FC0 (free from GFLG's end to $7340) one at a time ----
+LVABUF     = $6FC0
+lv_art:
+    LDA #<GOFF
+    STA PTR2
+    LDA #>GOFF
+    STA PTR2+1
+    LDA #0
+    STA LVT0                    ; bit 0 a giant spider, 1 a tiki head, 2 fake bones
+    LDX GNOFF
+    BEQ lva_b
+lva_l:
+    LDY #0
+    LDA (PTR2),Y
+    LDY #1
+    CMP #GO_GIANTSPIDER
+    BEQ lva_f
+    INY
+    CMP #GO_TIKI
+    BEQ lva_f
+    LDY #4
+    CMP #GO_FAKEBONES
+    BNE lva_n
+lva_f:
+    TYA
+    ORA LVT0
+    STA LVT0
+lva_n:
+    LDA PTR2
+    CLC
+    ADC #6
+    STA PTR2
+    BCC lva_c
+    INC PTR2+1
+lva_c:
+    DEX
+    BNE lva_l
+lva_b:
+    LDA #LVA_GS
+    LSR LVT0
+    BCC lva_s
+    LDA #LVA_CV
+lva_s:
+    STA LVART
+    LSR LVT0
+    BCC lva_k
+    LDX #0
+    JSR lva_put
+lva_k:
+    LSR LVT0
+    BCC lva_r
+    LDX #1
+lva_put:                        ; the boulder's (X 0), the skeleton's (1)
+    LDA LVA_NT,X
+    STA LVT1
+    LDA LVA_CT,X
+    CLC
+    ADC LVART
+    PHA
+    LDA LVA_LT,X
+    STA PKSRC
+    LDA LVA_HT,X
+    STA PKSRC+1
+    LDA #<LVABUF
+    STA PKDST
+    LDA #>LVABUF
+    STA PKDST+1
+    JSR pk_lz
+    PLA
+    STA PTR
+    LDA #<LVABUF
+    STA PTR2
+    LDA #>LVABUF
+    STA PTR2+1
+lva_o:                          ; a column: 16 bytes, page 0 ($E0: MARIA's $60) up
+    LDA #$E0
+    STA PTR+1
+    LDY #0
+    LDX #0
+lva_w:
+    LDA (PTR2),Y
+    STA (PTR,X)
+    INC PTR+1
+    INY
+    CPY #16
+    BNE lva_w
+    LDA PTR2
+    CLC
+    ADC #16
+    STA PTR2
+    BCC lva_i
+    INC PTR2+1
+lva_i:
+    INC PTR
+    DEC LVT1
+    BNE lva_o
+lva_r:
+    RTS
+LVA_LT:
+    .byte <LVA_B, <LVA_S
+LVA_HT:
+    .byte >LVA_B, >LVA_S
+LVA_NT:
+    .byte LVA_BN, LVA_SN
+LVA_CT:
+    .byte LVA_BC, LVA_SC
+
 ; ---- a level's start (bank 3's kz_art; SKSTY the shop's type): the sparkle's pictures,
 ; then a dice house's frames (5: DCART) or a kissing parlour's (6: KZART) to MARIA's RAM
 ; block $40, page by page from their column (the CPU writes her RAM through $C000-$FFFF).
 ; Another shop gets none: the sparkle's last column is the parlour's first ----
 shop_art:
+    JSR lv_art
     JSR spk_init
     LDX SKSTY
     CPX #5

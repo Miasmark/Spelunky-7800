@@ -265,6 +265,9 @@ PROB_SNAKE = 8                ; scrClearGlobals' probabilities
 ; A level: scrInitLevel's order
 ; ==========================================================================
 gen_level:
+    LDA GEQF2                 ; (madeUdjatEye before it: gen_cap)
+    PHA
+gen_again:
     LDA #0
     STA GCALLS
     STA GCALLS+1
@@ -309,8 +312,62 @@ gen_level:
     JSR gen_clean             ; the treasure in invincible solids
     LDX #42                   ; stage 6: the end
     JSR gstage
+    JSR gen_cap               ; more art than fits: the level made again, from the numbers
+    PLA                       ;   as they are now (the user's decision, 2026-12-04)
+    BCC gl_ok
+    PHA
+    STA GEQF2
+    JMP gen_again
+gl_ok:
     LDA #$A5                  ; (done: $A5; a BRK: $EE)
     STA GDONE
+    RTS
+
+; ---- carry set: a giant spider and a caveman with a tiki head or fake bones: MARIA's block
+; $60 can't hold the boulder's or the skeleton's art beside both (A1; about 1 level in
+; 75; tools/levelgen.py over_cap does the same) ----
+gen_cap:
+    LDA #<GOFF
+    STA GPTR
+    LDA #>GOFF
+    STA GPTR+1
+    LDA #0
+    STA GI                    ; bit 0 a giant spider, 1 a caveman, 2 either of the others
+    LDX GNOFF
+    BEQ gcp_no
+gcp_l:
+    LDY #0
+    LDA (GPTR),Y
+    INY
+    CMP #GO_GIANTSPIDER
+    BEQ gcp_f
+    INY
+    CMP #GO_CAVEMAN
+    BEQ gcp_f
+    LDY #4
+    CMP #GO_TIKI
+    BEQ gcp_f
+    CMP #GO_FAKEBONES
+    BNE gcp_n
+gcp_f:
+    TYA
+    ORA GI
+    STA GI
+gcp_n:
+    LDA GPTR
+    CLC
+    ADC #6
+    STA GPTR
+    BCC gcp_c
+    INC GPTR+1
+gcp_c:
+    DEX
+    BNE gcp_l
+    LDA GI
+    CMP #7                    ; (carry set: all three)
+    RTS
+gcp_no:
+    CLC
     RTS
 
 gstage:                       ; the random numbers so far, at GSTG + X

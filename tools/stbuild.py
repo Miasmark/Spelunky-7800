@@ -893,6 +893,14 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         SH.append(f"DCC0 = {S6.dc_c0}")
         SH.append(f"DCN = {_arm.KZ_END - S6.dc_c0}")
         stab("DCART", [b for row in S6.dc_rows for b in row])
+        # the level's own art (A1: lv_art), column by column, packed
+        lcv, lgs = S6.lv_bases()
+        SH.append(f"LVA_CV = {lcv}")
+        SH.append(f"LVA_GS = {lgs}")
+        for nm, kd in (("LVA_B", "boulder"), ("LVA_S", "skel")):
+            SH.append(f"{nm}N = {len(S6.lv_cols[kd])}")
+            SH.append(f"{nm}C = {_arm.LV_AT[kd]}")
+            stab(nm, pack.pack_lz(b"".join(S6.lv_cols[kd])))
         stab("SPART", [A.sprites.spk_rows[k][r] for r in range(9, -1, -1) for k in range(3)])
         # held items' looks by facing (im_hold; each object's step while held): the
         #   kinds (GNK), then each one's left header and right header (GNHB, 6 bytes)
@@ -1404,7 +1412,7 @@ def mines_equates(A):
             "GO_SKULL", "GO_CRATE", "GO_CHEST", "GO_LOCKEDCHEST", "GO_KEY", "GO_FLARECRATE",
             "GO_SHOPKEEPER", "GO_BOMBBAG", "GO_ROPEPILE", "GO_BOMBBOX", "GO_SHOTGUN", "GO_DICE",
             "GO_TIKI", "GK_SMOOTH", "GK_SACL", "GK_SACR", "GO_KALI", "GO_FAKEBONES",
-            "GO_LAMP", "GO_LAMPRED", "GK_ICE")
+            "GO_LAMP", "GO_LAMPRED", "GK_ICE", "GO_GIANTSPIDER")
     eq = [ln for ln in gencmp.equates(ROOT / "src" / "gen.asm") if ln.split("=")[0].strip() in want]
     assert len(eq) == len(want)
     vis = [k for k in A.terrain.keys if k not in A.terrain.empty]
