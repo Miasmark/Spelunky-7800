@@ -6612,6 +6612,8 @@ ex_one:
     STA MARK                  ;@PROF
     LDA EXCHG                   ; the terrain changed: the caches
     BEQ exo_r
+    LDA #108                    ; what was in a brick now gone (bank 0's br_look)
+    JSR b0_call
     INC ENVG                    ; (things at rest step again)
     LDA #$FF                    ; the enemies' cell cache
     STA NBCX

@@ -1,5 +1,5 @@
 ; ==========================================================================
-; The dark levels (W2-1; bank 6 at $9C90, after the builder; docs/FINDINGS.md "W2").
+; The dark levels (W2-1; bank 6 at $9CF0, after the builder; docs/FINDINGS.md "W2").
 ; The original multiplies the view by a surface black outside its lights' circles. Here
 ; the light is whole tiles (the user's choice): each zone keeps up to three spans of lit
 ; columns (a tile is lit if its middle is inside a circle), its background's runs are made
@@ -7,10 +7,10 @@
 ; bank's dp_go).
 ; The dimming (1 - d on red and green there) is five steps of the palettes (tools/
 ; stbuild.py's dark_tables): each colour's hue kept, up to four brightness steps down.
-; Entries (dk_call, the fixed bank): $9C90 dk_build (frame_build, for the background), $9C93
-; dk_start (a level's start), $9C96 dk_pals (the flip).
+; Entries (dk_call, the fixed bank): $9CF0 dk_build (frame_build, for the background), $9CF3
+; dk_start (a level's start), $9CF6 dk_pals (the flip).
 ; ==========================================================================
-    .org $9C90
+    .org $9CF0
     JMP dk_build
     JMP dk_start
     JMP dk_pals

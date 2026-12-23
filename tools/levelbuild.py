@@ -375,7 +375,7 @@ def block(LV, start=None):
     put("TRROW", [sum(1 for v in tr if v[1] < 16 * r) for r in range(H + 1)])
     t = LV.table
     for name, vals in zip(OBJ_TABLES, (
-            [v[0] for v in t], [v[0] >> 8 for v in t], [v[1] for v in t], [v[1] >> 8 for v in t],
+            [v[0] for v in t], [v[0] >> 8 | v[5] for v in t], [v[1] for v in t], [v[1] >> 8 for v in t],
             [v[2] for v in t], [v[3] for v in t], [v[4] for v in t])):
         put(name, vals)
     return bytes(b)
@@ -411,7 +411,8 @@ class Level:
     runs: list                 # each row's palette runs: [(x, palette)]
     lmap: list                 # H rows of W logic bits: 1 solid, 2 ladder, 4 a ladder's top,
                                #   8 the exit
-    table: list                # the still sprites' parts: (x, y, glo, pw, page), by y
+    table: list                # the still sprites' parts: (x, y, glo, pw, page, hidden in a
+                               #   brick: OXH's bits), by y
     pblocks: list              # the push blocks: (x, y)
     enemies: list              # dicts: t, x, y, vx (8.8), f, r, frame (glo, pw, page)
     treasures: list            # (x, y, kind, rank): TREASURES' index, rank in the order
@@ -513,11 +514,16 @@ def level(G, A, info=None, anc=None):
             if n in ENEMY_TYPES:
                 continue
         ox, oy = sprinfo[key[0]]["origin"]
+        # in a brick (depth 100, before the things' 101): hidden, OXH bit 5, a treasure's bit
+        # 4 (G5-8); the Kali head's and the tiki's parts are off their own cell
+        inb = (n not in ("oKaliHead", "oGiantTikiHead") and 0 <= y // 16 < H
+               and G.kind(x // 16, y // 16) & 31 == OBJ_KIND["oBrick"])
+        hid = (0x10 if n in TREASURES else 0x20) if inb else 0
         for pi in range(len(S.placed[key][2])):
             glo, pw, pg = S.header(key, pi)
             if n == "oDice":                        # a die: its face (sDice1-6 side by
                 glo += 2 * (var - 1)                #   side, 2 columns each: area.DICE_KEYS)
-            table.append(((x - ox) // 2, y - oy + 16 * pi, glo, pw, pg))
+            table.append(((x - ox) // 2, y - oy + 16 * pi, glo, pw, pg, hid))
     table.sort(key=lambda t: t[1])                  # by y (stable: the order made)
     assert len(table) <= 255 and len(enemies) <= 32 and len(G.pushes) <= 16
     pblocks = [(16 * cx, 16 * cy) for cx, cy in G.pushes]
@@ -672,7 +678,7 @@ def runtime_image(G, LV, A):
 # ---- the cart's builder (src/levelbuild.asm, bank 6) ----
 
 GEN_NAMES = ("GW", "GGRID", "GFLG", "GOFF", "GNOFF", "GSOL", "GNSOL", "GNSOLH", "GEXT",
-             "GK_PUSH", "GK_ENTR", "GO_DICE")
+             "GK_PUSH", "GK_ENTR", "GO_DICE", "GK_BRICK")
 
 
 def templates():

@@ -567,7 +567,7 @@ lvn_nd:
     JSR th_call
     LDA #15
     JSR b0_call
-    LDA #$93                  ; a dark level: its lamps (src/dark.asm's dk_start)
+    LDA #$F3                  ; a dark level: its lamps (src/dark.asm's dk_start)
     JSR dk_call
     LDA #$FF ;@MEASURE
     STA MNLO ;@MEASURE
@@ -766,7 +766,7 @@ flip:
     STA NDK
     CMP DKCUR
     BEQ fl_nodk
-    LDA #$96
+    LDA #$F6
     JSR dk_call
 fl_nodk:
     LDA #$40
@@ -886,7 +886,7 @@ fb_zp:
     STA IBASE
     LDA DKLV                  ; a dark level, the player alive: the lit tiles only (bank
     BEQ fb_lit                ;   6's dk_build)
-    LDA #$90
+    LDA #$F0
     JSR dk_call
     LDX BUILD
     LDA DKSET,X
@@ -2865,7 +2865,7 @@ dm_call:
     LDA #DAMSEL_BANK
     JMP a2_in
 
-; ---- the dark levels' (src/dark.asm, bank 6 from $9C90): A = an entry's low
+; ---- the dark levels' (src/dark.asm, bank 6 from $9CF0): A = an entry's low
 ; byte; the caller's bank back after ----
 dk_call:
     STA A2V

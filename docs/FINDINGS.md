@@ -486,7 +486,7 @@ Results are in `SCROLLTEST.md`; how it got there is here.
   reads with `emu.item(dev.items["0/m_ram"]):read(addr)`.
 - **The 16 push blocks are the game's cap, and one level in 100 reached it.** A level
   with more would stop the builder (a BRK). Open: what to do with the rest (still
-  solids, or more slots).
+  solids, or more slots). (Corrected 2026-12-23: it doesn't stop. "G5-8" below.)
 
 ## The level loop (2026-12-01)
 
@@ -3347,3 +3347,21 @@ what differs is listed below.
 - **Regression** (fullreg_g57.txt against g56): eleven new scenes (pa_pick, added after it, was run on its own); of the old ones g5_paste now matches, the bombed and stomped
   giant spiders' items too but for a pixel of the flying paste in 8.8, and g4b_gun is nearer; every other one as before. Late steps over
   the same 283 runs 21,740 -> 21,799 of 38,682. Eleven kinds of cart build; the loop test on three seeds: no warnings.
+
+## G5-8: the spectacles (2026-12-23)
+
+- **What is in the bricks:** 144 generated levels, levels 1 to 4: 1,171 big gems and about 50 items (mattocks, bows, capes, mitts ..), always in an
+  oBrick; 8 a level, 0 to 17.
+- **The plan's hook for a cleared cell wasn't needed in cell_fix:** one look over the table after a blast (or the boulder) covers its cells.
+- **Against the original:** fifteen scenes, every step the same but the one where it takes effect: with spectacles the original shows
+  the things from a level's second step, and a step after they are bought. The cart shows them at once.
+- **The test's first version read the cart's RAM through the bus** and met the CPU mid-fetch ($FF and a rules warning): "The level
+  loop" above had it already. brickvis.lua reads the save item.
+- **playertwin.py's --png never worked** since `a` got a second use in its loop: fixed.
+- **More than 16 push blocks, open:** 2 levels in 360 (level 4 seed $E624067E has 18, level 3 seed $87B9AAC9 20). The BRK in
+  lb_pushes doesn't stop anything: `irq` is an RTI, which comes back a byte into the next instruction. The level plays, with
+  no push blocks at all (NBK 0 in both). lbcmp's model stops there with an assert (level 2, seed $3C6F1594: 17). The generator could make
+  such a level again, as gen_cap does for the art.
+- **Regression** (fullreg_g58.txt against g57): every earlier scene the same (two ran one step longer), sp_buy and sp_gem equal at every step. **Late steps fell**
+  over the same 294 runs, 23,456 -> 22,223 of 40,645: what is hidden is not drawn. Eleven kinds of cart build; the loop test on three seeds: no
+  warnings; the builder and its model the same on 24 levels.

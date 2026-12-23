@@ -42,6 +42,7 @@
     JMP eq_pdrop              ; 99: off: the used one falls (pl_active, pa_nohaz)
     JMP eq_panim              ; 102: its frame on, the used one's step (bank 1's an_dz)
     JMP eq_pdraw              ; 105: drawn (build_spr, first)
+    JMP br_look               ; 108: what is in the bricks: shown? (br_look)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:
@@ -523,7 +524,8 @@ tc_l:
     CMP MT0
     BNE tc_n
     LDA OXH,X
-    CMP MT1
+    EOR MT1                   ; (but its brick's bits: br_look)
+    AND #$CF
     BNE tc_n
     LDA OYL,X
     CMP MT2
@@ -539,6 +541,75 @@ tc_n:
     JMP tc_l
 tc_r:
     RTS
+
+; ---- what is in the bricks (G5-8): the builder leaves each still thing in a brick hidden
+; (OXH bit 5, a treasure's bit 4: x far to the right, never drawn), as the original's depth
+; 101 behind the bricks' 100. Shown: with spectacles all of it (oItem 60, oTreasure 86), with
+; the Udjat eye the treasure, and what has lost its brick. A level's start, a blast or the
+; boulder that took a solid, an item had (bank 3's sk_got). ----
+br_look:
+    LDA EQF                   ; the spectacles
+    LSR A
+    LDA #$30
+    BCS brl_m
+    LDA EQF2                  ; the Udjat eye (bit 2)
+    AND #4
+    ASL A
+    ASL A
+brl_m:
+    STA MT2                   ; the bits shown wherever they are
+    LDX LVNOBJ
+    BNE brl_l
+brl_r:
+    RTS
+brl_n:
+    CPX #0
+    BEQ brl_r
+brl_l:
+    DEX
+    LDA OXH,X
+    BMI brl_n                 ; (left of the level)
+    AND #$30
+    BEQ brl_n
+    AND MT2
+    BNE brl_sh
+    LDA OXH,X                 ; its cell: column (x / 2 + 2) / 8, row (y + 4) / 16
+    LSR A
+    LDA OXL,X
+    ROR A                     ; (x / 4: + 1, / 4)
+    CLC
+    ADC #1
+    LSR A
+    LSR A
+    TAY
+    LDA OYL,X
+    CLC
+    ADC #4
+    STA MT0
+    LDA OYH,X
+    ADC #0
+    LSR A
+    ROR MT0
+    LSR A
+    LDA MT0
+    ROR A
+    LSR A
+    LSR A
+    STX MT1
+    TAX
+    LDA LMROWLO,X
+    STA PTR
+    LDA LMROWHI,X
+    STA PTR+1
+    LDX MT1
+    LDA (PTR),Y
+    LSR A
+    BCS brl_n                 ; (still solid)
+brl_sh:
+    LDA OXH,X
+    AND #$CF
+    STA OXH,X
+    JMP brl_n
 
 ; ---- the collected into the money (from the fixed bank) ----
 tr_bank:                      ; the collected into the money (the exit; the counting)

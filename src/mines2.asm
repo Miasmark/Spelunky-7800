@@ -6643,6 +6643,8 @@ en_einit:                       ; a level's start: the cavemen's hp, flags, xVel
     STA TRNL
     LDA #1                      ; the level's treasures: any loose (src/things.asm)
     STA TRCHK
+    LDA #108                    ; what is in the bricks, with spectacles or the eye
+    JSR b0_call
     LDA #48                     ; made in play: ranked after the level's (48 at most)
     STA TRNR
     LDX #0
@@ -7179,6 +7181,8 @@ blc_y0:
     JSR en_store
     LDA EXCHG                   ; the terrain changed: the caches (as after a blast)
     BEQ blc_r
+    LDA #108                    ; (what was in a brick now gone: bank 0's br_look)
+    JSR b0_call
     INC ENVG
     LDA #$FF
     STA NBCX

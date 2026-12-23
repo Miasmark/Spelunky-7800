@@ -2650,7 +2650,7 @@ scripts: build/harness/patch_g1_*.py.
 
 FINDINGS "W2" has the original's rules, the looks chosen, the times and the checks.
 
-### W2-1: the light (`src/dark.asm`, bank 6 from $9C90; $9CA0 before W2-3)
+### W2-1: the light (`src/dark.asm`, bank 6 from $9CF0 ($9C90 before G5-8); $9CA0 before W2-3)
 
 Three entries, called through the fixed bank's `dk_call`:
 
@@ -2824,6 +2824,19 @@ The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
   enemy's is behind it. Its HUD icon is G5-11's.
 - **Room after it** (free): fixed 250, bank 0 3,322, bank 1 253, bank 2 723, bank 3 1,204, bank 4 713,
   bank 6 1,011; columns as before.
+- **G5-8, the spectacles** (oItem 43 and 60, oTreasure 86): what is inside a brick is hidden behind it (depth 101 behind its 100) until
+  the player has them; the Udjat eye shows the treasure only.
+  - The builder (`lbt_spr`, bank 6) marks each still thing whose own cell is an oBrick: its x's high byte (OXH) bit 5, a treasure's
+    bit 4. That puts it far to the right, so the drawing skips it with no test of its own.
+  - `br_look` (src/bank0.asm, b0_call 108) takes the marks off: all with spectacles, the treasure's with the eye, and any whose
+    cell isn't solid any more. Called at a level's start (`en_einit`), after a blast or the boulder that changed the terrain, and by
+    `sk_got` as an item is had. `obj_hide` compares x without the two bits.
+  - Only an oBrick hides: smooth bricks, blocks and altars are at 110, behind the things. Nothing was ever inside one in 144 levels.
+  - The dark levels' code moved from $9C90 to $9CF0 for the builder's 55 bytes.
+- **Tests:** build/harness/brickvis.sh: fifteen scenes, the cells that hide something and those that show it, original against cart, each
+  step (the marks aren't in the usual log). In fullreg.sh sp_buy and sp_gem.
+- **Room after it** (free): fixed 250, bank 0 3,209, bank 1 248, bank 2 723, bank 3 1,199, bank 4 703,
+  bank 6 915; columns as before.
 - **Checked:** every scene of the regression as before (the light too), every kind of cart builds, the loop
   test on three seeds. Late steps 16,342 -> 16,375 of 26,907 over the same 211 runs; the median
   step about 60 cycles longer.

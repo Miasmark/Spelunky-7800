@@ -1101,6 +1101,33 @@ lbt_spr:
     ROR A
     STA EXH
     ROR EXL
+    LDY #4                    ; in a brick (a thing on its own cell): hidden behind it, as the
+    LDA (Z0),Y                ;   original's depth 101 (G5-8; bank 0's br_look shows it):
+    INY                       ;   its x's high byte bit 5, a treasure's bit 4
+    ORA (Z0),Y
+    AND #$F0
+    BNE lbt_nb
+    LDY TCY
+    CPY #LH
+    BCS lbt_nb
+    LDA GRL,Y
+    STA ZA
+    LDA GRH,Y
+    STA ZA+1
+    LDY TCX
+    LDA (ZA),Y
+    AND #31
+    CMP #GK_BRICK
+    BNE lbt_nb
+    LDY #$20
+    LDA TTRK,X
+    BEQ lbt_ib
+    LDY #$10
+lbt_ib:
+    TYA
+    ORA EXH
+    STA EXH
+lbt_nb:
     LDA PYL0
     SEC
     SBC TOY,X

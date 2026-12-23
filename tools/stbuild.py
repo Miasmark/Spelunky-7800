@@ -488,7 +488,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     tab("ROWHI", [(MAP_MARIA + 256 * y) >> 8 for y in range(H)])
     L.append("RUNPTRS:")  # filled in after the code is placed (needs RUNS' address)
     tab("OXL", [t[0] & 0xFF for t in table])
-    tab("OXH", [(t[0] >> 8) & 0xFF for t in table])
+    tab("OXH", [(t[0] >> 8) & 0xFF | (t[5] if game else 0) for t in table])   # (hidden in a brick)
     tab("OYL", [t[1] & 0xFF for t in table])
     tab("OYH", [(t[1] >> 8) & 0xFF for t in table])
     tab("OGLO", [t[2] for t in table])
@@ -1240,10 +1240,10 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         import gencmp
         lbc, _ = levelbuild.assemble_builder(A, gencmp.equates(ROOT / "src" / "gen.asm"))
         cpu[6 * BANK:6 * BANK + len(lbc)] = lbc
-        # the dark levels' code (W2: src/dark.asm) from $9C90, with the fixed bank's names
+        # the dark levels' code (W2: src/dark.asm) from $9CF0, with the fixed bank's names
         # and a few of the area's banks'
         assert set(A.hud.pal) <= {5, 6} or measure, A.hud.pal   # (the digits: dim in the dark)
-        assert len(lbc) <= 0x1C90, f"the builder reaches the dark levels' code: {len(lbc)}"
+        assert len(lbc) <= 0x1CF0, f"the builder reaches the dark levels' code: {len(lbc)}"
         dkq = [f"{n} = ${am2.sym[n]:04X}" for n in
                ("GNOFF", "GOFF", "GO_FLARECRATE", "GK_ARROWL",
                 "TTC", "TTR", "GDARK")]
@@ -1256,15 +1256,15 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                                  + dark_tables(pal0, pal1, spr_pals, bg_c)))
         shadow = [n for n, v in a.sym.items() if dka.sym.get(n) != v]
         assert not shadow, f"dark.asm redefines fixed-bank names: {shadow[:8]}"
-        assert 0x9C90 + len(dkc) <= OB_TAB6, f"dark.asm is {len(dkc)} bytes"
-        cpu[6 * BANK + 0x1C90:6 * BANK + 0x1C90 + len(dkc)] = dkc
-        print(f"bank 6: the dark levels' $9C90-${0x9C90 + len(dkc) - 1:04X}")
+        assert 0x9CF0 + len(dkc) <= OB_TAB6, f"dark.asm is {len(dkc)} bytes"
+        cpu[6 * BANK + 0x1CF0:6 * BANK + 0x1CF0 + len(dkc)] = dkc
+        print(f"bank 6: the dark levels' $9CF0-${0x9CF0 + len(dkc) - 1:04X}")
         assert 0x8000 + len(lbc) <= OB_TAB6, "the builder reaches bank 6's data"
         assert pack.unpack_lz(OB_SPK) == bytes(A.sprites.ram), "the sprite block changed"
         for a6, dt in OB_D6:                  # O13, R1: its data, against its top
             cpu[6 * BANK + a6 - 0x8000:6 * BANK + a6 - 0x8000 + len(dt)] = dt
         print(f"bank 6: the builder to ${0x8000 + len(lbc) - 1:04X}, data ${OB_TAB6:04X}-$BFFF; "
-              f"{OB_TAB6 - 0x9C90 - len(dkc)} free after the dark levels' code")
+              f"{OB_TAB6 - 0x9CF0 - len(dkc)} free after the dark levels' code")
     if game:
         cpu[3 * BANK:3 * BANK + len(dmc)] = dmc   # bank 3 from $8000 (O8)
     cpu[7 * BANK:8 * BANK] = code

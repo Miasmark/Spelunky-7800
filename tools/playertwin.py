@@ -191,7 +191,7 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     lines = ["step x y xVel yVel state sprite"]
     prev = set()
-    snaps = {int(v) for v in a.png.split(",") if v}
+    snaps, dump = {int(v) for v in a.png.split(",") if v}, a.dump   # (a: used again below)
     # the enemies: a slot each and their own random stream, in creation order (the
     # cart's table); deactivated instances count too
     import gmrun
@@ -561,7 +561,7 @@ def main():
                                          if o._alive and R.objs[o.object_index]["name"] in (
                                              ("oCaveman", "oShopkeeper") if DBGV_S else ("oCaveman",)))
         if k in snaps:
-            levelgen.render(R, str(out.with_name(f"player_{k}.png")), a.dump)
+            levelgen.render(R, str(out.with_name(f"player_{k}.png")), dump)
     out.write_text("\n".join(lines) + "\n")
     print(f"{len(lines) - 1} steps -> {out}")
     print("unknown builtins:", dict(R.unknown.most_common(25)))

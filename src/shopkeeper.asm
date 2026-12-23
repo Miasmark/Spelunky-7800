@@ -3058,14 +3058,16 @@ skgt_3:
     LDA EQF                     ; EQF's flag
     ORA SKFM,Y
     STA EQF
-    SEC
-    RTS
+    BNE skgt_br
 skgt_4:
     CMP #6
     BNE skgt_5
     LDA EQF2                    ; EQF2's flag
     ORA SKFM,Y
     STA EQF2
+skgt_br:
+    LDA #108                    ; (the spectacles, the eye: what is in the bricks shown)
+    JSR b0_call
     SEC
     RTS
 skgt_5:
