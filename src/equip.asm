@@ -486,8 +486,9 @@ eqw_pu:
 ; ---- lines 688-811: the attack's sprite showing, its image (before this step's
 ; advance: ANIM - 1, ANIM having had 1 added) past 4 makes the whip in front (none yet),
 ; under 2 the back swing (none yet: 3 steps). Holding a machete: its slash (3 steps:
-; WFRONT's high nibble; then the next one) and its own back swing; anything else held:
-; neither. Not whipping: neither ----
+; WFRONT's high nibble; then the next one) and its own back swing; a mattock: its hit (6
+; steps, the last digs: mt_end) and a new back swing each step under 2 (line 772 looks for
+; the machete's); anything else held: neither. Not whipping: neither ----
 wh_step:
     LDA WFRONT                  ; the slash's steps left
     CMP #$10
@@ -514,8 +515,13 @@ whs_front:
     JSR whs_held
     BCS whs_kill
     TYA                         ; facing left: sWhipLeft (kind 1), right: sWhipRight (0);
-    BEQ whs_fw                  ;   sSlashLeft (5), sSlashRight (4), 3 steps
-    LDA #$34
+    BEQ whs_fw                  ;   sSlashLeft (5), sSlashRight (4), 3 steps; sMattockHitL
+    LDA #$34                    ;   (9), R (8), 6 steps
+    CPY #8
+    BNE whs_fw
+    LDA #SN_WHIP
+    JSR sfx_req
+    LDA #$68
 whs_fw:
     LDX PFACE
     BNE whs_fr
@@ -529,14 +535,17 @@ whs_pre:
     LDA ANIMH                   ; image < 2: ANIM < 3.0
     CMP #3
     BCS whs_kill
-    LDA WPRE
-    BNE whs_kill
     JSR whs_held
     BCS whs_kill
-    LDA #3
+    LDA WPRE
+    BEQ whs_new
+    CPY #8
+    BCC whs_kill
+whs_new:
+    ORA #4
     STA WPRE
     TYA                         ; facing left: sWhipPreL (3, x + 16), right: sWhipPreR (2,
-    LDX PFACE                   ;   x - 16); the machete's 7 and 6
+    LDX PFACE                   ;   x - 16); the machete's 7 and 6, the mattock's 11, 10
     BNE whs_pr
     CLC
     ADC #1
@@ -551,14 +560,17 @@ whs_kill:
     STA WPRE
 whs_r:
     RTS
-whs_held:                       ; Y: 0 nothing held, 4 a machete (carry clear); carry set:
+whs_held:                       ; Y: 0 nothing held, 4 a machete, 8 a mattock (carry clear); set:
     LDY #0                      ;   something else
     LDX HOLD
     BEQ whh_y
     LDA ETYP-1,X
-    CMP #ET_MACHETE
-    BNE whh_n
     LDY #4
+    CMP #ET_MACHETE
+    BEQ whh_y
+    LDY #8
+    CMP #ET_MATTOCK
+    BNE whh_n
 whh_y:
     CLC
     RTS
@@ -580,6 +592,29 @@ wh_draw:
 whd_sl:
     CMP #$20
     BCC whd_pre
+    AND #8
+    BEQ whd_sl2
+    LDA WFRONT                  ; the mattock's hit (6 steps left, then 5 ..): frame 0, 1, 1,
+    LSR A                       ;   2, 2, then gone: pictures 12-14 right, 15-17 left
+    LSR A
+    LSR A
+    LSR A
+    EOR #7
+    LSR A
+    CLC
+    ADC #12
+    TAX
+    LDA WFRONT
+    LSR A
+    BCS whd_mr                  ; ($x9: right, $xA: left)
+    INX
+    INX
+    INX
+whd_mr:
+    JSR whd_emit
+    JMP whd_pre
+whd_sl2:
+    LDA WFRONT
     LDX #6                      ; right: pictures 6-8; left: 9-11
     LSR A
     BCS whd_f                   ; ($x5: right, $x6: left)
@@ -595,11 +630,16 @@ whd_1:
 whd_pre:
     LDA WPRE
     BEQ whs_r
-    LDX WPK                     ; (2, 3; the machete's 6, 7: pictures 4, 5)
-    CPX #6
+    LDX WPK                     ; (2, 3; the machete's 6, 7: pictures 4, 5; the mattock's 10,
+    CPX #6                      ;   11: 18, 19)
     BCC whd_emit
     DEX
     DEX
+    CPX #8
+    BCC whd_emit
+    TXA
+    ADC #9                      ; (10, carry set)
+    TAX
 whd_emit:                       ; picture X (kept) at the player's x + WDX (halved), y + WDY
     LDY #0
     LDA WDX,X
@@ -638,6 +678,85 @@ whe_y:
     PLA
     TAX
     RTS
+
+; ---- cantJump (characterStepEvent 42-48): this step's jump key up ----
+mt_nojump:
+    DEC CANTJ
+    LDA KRAW
+    AND #$FF-K_J
+    STA KRAW
+    LDA KPRS
+    AND #$FF-K_J
+    STA KPRS
+    LDA KREL
+    AND #$FF-K_J
+    STA KREL
+    RTS
+
+; ---- the mattock's hit over (oMattockHit's Animation End): the solid it meets goes (bank
+; 4's mt_dig: carry set if one did); then 1 in 20 the mattock breaks (its slot gone, its
+; head there, yVel -2), else sndCrunch ----
+mt_end:
+    LDA #90
+    JSR area2
+    BCS mte_hit
+    RTS
+mte_hit:
+    LDA #1                      ; (with oTreasure: state 1)
+    STA TRCHK
+    JSR br_look                 ; the terrain changed: the caches (as after a blast)
+    INC ENVG
+    LDA #$FF
+    STA NBCX
+    LDX #15
+    LDA #0
+mte_b:
+    STA BREST,X
+    DEX
+    BPL mte_b
+    LDA #20
+    JSR lr_rand
+    TAX
+    BEQ mte_brk
+    LDA #SN_CRUNCH
+    JMP sfx_req
+mte_brk:
+    LDX HOLD
+    BEQ mte_nh
+    DEX
+    LDA #SH_IMGONE
+    JSR th_call
+mte_nh:
+    LDX #0                      ; its head at the hit: the player's x + 16 or - 16, y
+    LDA WFRONT
+    LSR A
+    LDA #16
+    BCS mte_r
+    DEX
+    LDA #$F0
+mte_r:
+    CLC
+    ADC PXL
+    STA KQXL
+    TXA
+    ADC PXH
+    STA KQXH
+    LDA PYL
+    STA KQYL
+    LDA PYH
+    STA KQYH
+    LDA #IK_MTHEAD
+    STA KQK
+    LDA #SH_IMMAKE
+    JSR th_call
+    BCS mte_s
+    LDA #$FE
+    STA EVYH,X
+    LDA #0                      ; (its own step from the next)
+    STA ESTAT,X
+mte_s:
+    LDA #SN_MATTOCKBREAK
+    JMP sfx_req
 EQCMV:
     .byte 6,11
 EQDXL:

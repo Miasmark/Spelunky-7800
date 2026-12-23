@@ -45,6 +45,8 @@
     JMP br_look               ; 108: what is in the bricks: shown? (br_look)
     JMP wh_step               ; 111: the whips, the machete's slash (pl_after; src/equip.asm)
     JMP wh_draw               ; 114: drawn (build_spr)
+    JMP mt_end                ; 117: the mattock's hit over: it digs (the main loop)
+    JMP mt_nojump             ; 120: cantJump (ps_engine)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:

@@ -288,6 +288,12 @@ SLASH_CUT = {"sMachR": ("sMachetePreR", 0, 8, 0, 8), "sMachL": ("sMachetePreL", 
              "sSlashL1": ("sSlashLeft", 1, 4, 0, 24), "sSlashL2": ("sSlashLeft", 2, 0, 8, 10),
              "sSlashL3": ("sSlashLeft", 2, 0, 24, 10)}
 W80_KEYS = W80_KEYS + [((k, 0), "sMacheteRight") for k in SLASH_CUT]
+# the mattock swung (oMattockHit's three frames, oMattockPre), each facing, and its head
+MATTOCK_CUT = {**{f"sMatH{f}{k}": (f"sMattockHit{f}", k, 0, 0, 16) for f in "RL" for k in range(3)},
+               "sMatPR": ("sMattockPreR", 0, 0, 0, 16), "sMatPL": ("sMattockPreL", 0, 0, 0, 16)}
+W80_KEYS = W80_KEYS + [((k, 0), "sMattockRight") for k in MATTOCK_CUT] \
+    + [(("sMattockHead", 0), "sMattockRight")]
+SLASH_CUT.update(MATTOCK_CUT)
 # the level's own art (A1): the boulder's and the skeleton's columns, copied into the RAM
 # block $60 at a level's start only when the level holds a tiki head or fake bones, over the
 # giant spider's columns, or the caveman's in a level with a giant spider. A level with both
@@ -665,6 +671,8 @@ class Sprites:
                 pal = int(os.environ.get("SPL_CPPAL", "50")[0])
             if self.kin_keys.get(key) == "sCape":  # (the cape worn: the terrain's palette, its
                 pal = 0                         #   yellow; the player's oranges hid it)
+            if "sMattockRight" in (key[0], self.kin_keys.get(key)):  # (its blade grey and white)
+                pal = int(os.environ.get("SPL_MTPAL", 5))
             idx, _ = quantize(px, NTSC[self.pals[pal - 2] if pal else pal0], bg_rgb)
             if key[0] == "sFlare" and pal == 5:
                 # (its ring red, all inside it white: the palette's grey left out)

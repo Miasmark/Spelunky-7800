@@ -213,8 +213,8 @@ def main():
                     if o["name"] in ("oPlayer1", "oBomb", "oExplosion")
                     or R.res["oSolid"] in R.anc.get(k, ())
                     or R.res["oItem"] in R.anc.get(k, ())    # (jars, skulls: the cart's too)
-                    or o["name"] in ("oKaliHead", "oGhost")}   # (the head's spiders' speeds
-                                               #   (G3-6), the ghost's skull (G3-8): the cart's too)
+                    or o["name"] in ("oKaliHead", "oGhost", "oMattockHit")}   # (the head's spiders' speeds
+                                               #   (G3-6), the ghost's skull (G3-8), the mattock's break (G5-10): the cart's too)
     first = {R.res["oGame"]}                  # persistent from the title: older than all
     nostep = {R.res["oGamepad"]}              # driven by the harness
     has_ev = {}
@@ -521,14 +521,15 @@ def main():
                 f"{R.objs[o.object_index]['name'][1:]},{o.x:g},{getattr(o, 'hp', 0):g}" for o in every()
                 if o._alive and R.objs[o.object_index]["name"] in N_ENEMIES))
         if os.environ.get("SPL_WLOG"):         # (G5-9: the whips, the slash and its frame)
-            WL = {"oWhip": "w", "oSlash": "s", "oWhipPre": "p", "oMachetePre": "m"}
+            WL = {"oWhip": "w", "oSlash": "s", "oWhipPre": "p", "oMachetePre": "m",
+                  "oMattockHit": "h", "oMattockPre": "n"}
             ws = []
             for o in every():
                 n = R.objs[o.object_index]["name"]
                 if o._alive and n in WL:
                     sn = R.spr[o.sprite_index]["name"]
                     ws.append(WL[n] + ("L" if sn.endswith("L") or "Left" in sn else "R")
-                              + (f"{int(o.image_index)}" if n == "oSlash" else ""))
+                              + (f"{int(o.image_index)}" if n in ("oSlash", "oMattockHit") else ""))
             lines[-1] += (" W" + ";".join(sorted(ws)) + "/"      # ; the webs left
                           + str(sum(1 for o in every() if o._alive and R.objs[o.object_index]["name"] == "oWeb")))
         if os.environ.get("SPL_DARKLOG"):      # (W2, tools/darkcmp.py: oLevel.darkness, dead,

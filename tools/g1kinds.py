@@ -6,7 +6,7 @@ A kind is the cart's item kind (src/items.asm's IK* tables, by index); its slot 
 the ET_ number its slot gets (src/enemies.asm). Kinds 0-13 are the cart's before G1;
 14-31 are G1's (slot types 38-55, the original's THINGS order); 32 the dice (G2, slot type
 56); 33 the idol (G3); 34, 35 the flare crate and the flare, 36, 37 the
-lamps fallen (W2).
+lamps fallen (W2); 38 the mattock's head (G5).
 
 Each row: object, slot type, log letter (the o field), the original's type string (what
 scrHoldItem and scrStealItem test), its sprite's origin y (the slot keeps y less it),
@@ -58,6 +58,8 @@ KINDS = [
     # ... and a lamp whose block went (the red one, a kissing parlour's, gives no light)
     ("oLampItem", 61, "l", "Lamp", 12, 0, None),
     ("oLampRedItem", 62, "r", "Lamp", 12, 0, None),
+    # G5's: the mattock's head, when it breaks
+    ("oMattockHead", 63, "h", "Mattock Head", 4, 0, None),
 ]
 NEW_FIRST = 14                       # G1's first kind
 # kinds the logs know before the cart builds them (the idol until G3-2; the dice joined

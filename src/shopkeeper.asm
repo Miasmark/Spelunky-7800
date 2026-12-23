@@ -1074,8 +1074,8 @@ skw2_p:
     ADC PXH
     STA MT1
     LDA EWK                     ; the machete: hp - 2 (at least -100), a drop of blood
-    CMP #4
-    BCC skw2_w
+    AND #4
+    BEQ skw2_w
     LDA EHP,X
     BPL skw2_m
     CMP #$9C

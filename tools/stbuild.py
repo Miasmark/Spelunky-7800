@@ -462,14 +462,17 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         # x + 16, 1 sWhipLeft at x - 16, 2 sWhipPreR at x - 16, 3 sWhipPreL at x + 16
         wb = []
         #   (the machete's: 4 sSlashRight, 5 sSlashLeft, 6 sMachetePreR, 7 sMachetePreL)
+        #   (the mattock's: 8 sMattockHitR, 9 sMattockHitL, 10 sMattockPreR, 11 sMattockPreL)
         for (spr, fr), off in zip(A.sprites.whip_keys + [("sSlashRight", 0), ("sSlashLeft", 0),
-                                  ("sMachetePreR", 0), ("sMachetePreL", 0)],
-                                  (16, -16, -16, 16) * 2):
+                                  ("sMachetePreR", 0), ("sMachetePreL", 0), ("sMattockHitR", 0),
+                                  ("sMattockHitL", 0), ("sMattockPreR", 0), ("sMattockPreL", 0)],
+                                  (16, -16, -16, 16) * 3):
             (ox, oy), (l, r, b, t) = sinfo[spr]["origin"], sinfo[spr]["bbox_lrbt"]
             wb.append((off + l - ox, off + r - ox, t - oy, b - oy, off))
-        #   (their x's from the player's: enemies.asm's WOFF)
-        for k, nm in enumerate(("WBX0", "WBX1", "WBY0", "WBY1")):
-            tab(nm, [v[k] for v in wb])
+        #   (in the fixed bank with their x's from the player's, WOFF)
+        whrom = []
+        for k, nm in enumerate(("WBX0", "WBX1", "WBY0", "WBY1", "WOFF")):
+            whrom += [f"{nm}:", "    .byte " + ",".join(f"${v[k] & 0xFF:02X}" for v in wb)]
         # the bomb's two frames (sBombArmed): their headers (src/mines.asm)
         bh = [A.sprites.header(("sBombArmed", k)) for k in range(2)]
         tab("BMGLO", [v[0] for v in bh])
@@ -715,8 +718,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         else:
             bank0 += img
         assert len(bank0) <= BANK
-        assert TABRAM + len(img) <= 0x5FE8, (    # (the dark levels' variables: game.asm's DKLN)
-            f"the RAM tables run to ${TABRAM + len(img):04X}, over DKLN at $5FE8")
+        assert TABRAM + len(img) <= 0x5FE7, (    # (player.asm's CANTJ, then the dark levels')
+            f"the RAM tables run to ${TABRAM + len(img):04X}, over CANTJ at $5FE7")
         ram_eq = [f"{n:10s} = ${TABRAM + o:04X}" for n, o in offs.items()] + [
             f"TABSRC     = ${tab_src:04X}", f"TABPG      = ${(len(img) + 255) // 256:02X}",
             f"TABRAM     = ${TABRAM:04X}", f"LVLEN      = ${lvl_len:04X}"]
@@ -745,7 +748,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             if ln.strip() == ";@EQUATES":
                 lines += eq
             elif ln.strip() == ";@TABLES" and game:
-                lines += ram_eq
+                lines += ram_eq + whrom
             elif ln.strip() == ";@TABLES":
                 for t in L:
                     if t == "RUNPTRS:":
@@ -850,10 +853,10 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             if o in ("oGoldIdol", "oLampItem", "oLampRedItem"):   # (oItem's heavy "Gold Idol",
                 #                               "Lamp": y, ducking y + 2)
                 hv_, hy_, hd_ = 1, 0, 2
-            ik.append((spr, t, hy_, hd_, hv_, 8 if w else 0 if o == "oFlare" else 16,
+            ik.append((spr, t, hy_, hd_, hv_, 8 if w else 0 if o in ("oFlare", "oMattockHead") else 16,
                        o if o in A.sprites.thing_key else
                        {"oLampItem": "oLamp", "oLampRedItem": "oLampRed"}.get(o)))   # (the same art)
-        assert len(ik) == 38 and ik[35][0] == "sFlare"
+        assert len(ik) == 39 and ik[35][0] == "sFlare"
         f0_, f1_ = (A.sprites.header(("sFlare", k)) for k in (0, 1))
         assert f1_ == (f0_[0] + 1, f0_[1], f0_[2]), (f0_, f1_)     # (en_draw's end_glo)
         rows = []
@@ -875,8 +878,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                + [_lb.THING_CODE[n] for n in ("oBombBag", "oRopePile", "oBombBox")]
                + [_lb.THING_CODE["oDamsel"], _lb.THING_CODE["oShotgun"]]
                + [_lb.THING_CODE.get(k[0], 255) for k in g1kinds.KINDS[g1kinds.NEW_FIRST:]])
-        # a slot type's kind (16-62; $FF none): im_kind, im_sload
-        tyk = [255] * 47
+        # a slot type's kind (16-63; $FF none): im_kind, im_sload
+        tyk = [255] * 48
         for k, row_ in enumerate(ik):
             tyk[row_[1] - 16] = k
         stab("TYK", tyk)
@@ -1174,8 +1177,11 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         # player's, the header
         wdh = [(off - 8, -8, A.sprites.header(k)) for k, off in
                zip(A.sprites.whip_keys, (16, -16, -16, 16))]
+        #   then the mattock's hit's three right, left, and its back swing right, left
         for k, off in (("sMachR", -16), ("sMachL", 16), ("sSlashR1", 16), ("sSlashR2", 16),
-                       ("sSlashR3", 16), ("sSlashL1", -16), ("sSlashL2", -16), ("sSlashL3", -16)):
+                       ("sSlashR3", 16), ("sSlashL1", -16), ("sSlashL2", -16), ("sSlashL3", -16),
+                       ("sMatHR0", 16), ("sMatHR1", 16), ("sMatHR2", 16), ("sMatHL0", -16),
+                       ("sMatHL1", -16), ("sMatHL2", -16), ("sMatPR", -16), ("sMatPL", 16)):
             spr, _f, x0, y0, _w = _ar0.SLASH_CUT[k]
             ox, oy = R.idx["sprite_info"][spr]["origin"]
             wdh.append((off + x0 - ox, y0 - oy, A.sprites.header((k, 0))))
@@ -1451,6 +1457,7 @@ def mines_equates(A):
     return eq + [f"LW         = {levelbuild.W}", f"LH         = {levelbuild.H}",
                  f"WEBLY      = {web}",
                  "IK_LAMP    = 36",        # (oLampItem's kind, tools/g1kinds.py; the red one's 37)
+                 "IK_MTHEAD  = 38",        # (oMattockHead's)
                  # the explosion's tables and lists (banks 1, 2, 4: src/mines.asm,
                  # mines2.asm, things.asm, items.asm): GSOL's chunks by row pair and
                  # column; the blast's cells for the loose checks; the things near it

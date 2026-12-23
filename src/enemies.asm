@@ -71,6 +71,7 @@ ET_FLCR    = 59               ; oFlareCrate, moved (kind 34: W2)
 ET_FLARE   = 60               ; oFlare (kind 35: W2; EAL0 its alarm 0)
 ET_LAMP    = 61               ; oLampItem (kind 36: W2)
 ET_LAMPR   = 62               ; oLampRedItem (kind 37): no light
+ET_MTHEAD  = 63               ; oMattockHead (kind 38: G5)
 ET_OTHER   = $FF              ; an enemy not ported yet: in the static table, skipped here
 
 ; the area's bank (src/mines.asm for the Mines): in during play, selected at reset (a
@@ -366,13 +367,13 @@ en_store:
 ; the types' bounds (setCollisionBounds): snake (2,0,14,16), bat (2,2,14,14),
 ; hanging spider (4,0,12,12), spider (1,5,15,16)
 ETBL:
-    .byte 0,2,2,4,1,2,0,2,4,2,2,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,4,2,2,2,4,2,2,2,4,0,2,4,4,3,2,4,2,2,4,4,2,2,2,2,4,4,2,2,2,2,2,4,2,2,0,4,4
+    .byte 0,2,2,4,1,2,0,2,4,2,2,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,4,2,2,2,4,2,2,2,4,0,2,4,4,3,2,4,2,2,4,4,2,2,2,2,4,4,2,2,2,2,2,4,2,2,0,4,4,2
 ETBT:
-    .byte 0,0,2,0,5,0,0,16,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,8,8,6,4,4,0,6,4,0,2,0,0,3,2,8,2,0,0,0,2,4,0,0,2,4,0,0,0,2,8,8,0,8,0,8,8
+    .byte 0,0,2,0,5,0,0,16,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,8,8,6,4,4,0,6,4,0,2,0,0,3,2,8,2,0,0,0,2,4,0,0,2,4,0,0,0,2,8,8,0,8,0,8,8,0
 ETBR:
-    .byte 0,14,14,12,15,14,32,30,12,14,14,0,0,0,0,0,8,0,8,8,4,8,15,8,8,8,12,14,14,14,12,14,14,14,12,0,6,12,12,13,14,12,14,14,12,12,14,14,14,14,12,12,14,14,14,14,14,12,30,14,8,12,12
+    .byte 0,14,14,12,15,14,32,30,12,14,14,0,0,0,0,0,8,0,8,8,4,8,15,8,8,8,12,14,14,14,12,14,14,14,12,0,6,12,12,13,14,12,14,14,12,12,14,14,14,14,12,12,14,14,14,14,14,12,30,14,8,12,12,14
 ETBB:
-    .byte 0,16,14,12,16,16,16,32,12,16,16,0,0,0,0,0,8,0,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,0,6,8,12,16,14,16,16,12,8,8,16,12,12,12,10,12,12,12,12,16,16,16,32,16,8,16,16
+    .byte 0,16,14,12,16,16,16,32,12,16,16,0,0,0,0,0,8,0,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,0,6,8,12,16,14,16,16,12,8,8,16,12,12,12,10,12,12,12,12,16,16,16,32,16,8,16,16,8
 ; (the types' activation boxes and oLevel's activation: src/mines2.asm, lv_step)
 
 ; ---- the push blocks an in-view enemy could have near (blk_near's 40 about its middle):
@@ -1768,16 +1769,22 @@ en_whip:
     JSR AREA_JWHIP
     JSR AREA_DMWHIP
 ew_pre:
-    LDA WPRE
+    LDA WPRE                    ; (each back swing there is: the mattock's up to 3)
     BEQ ew_r
+ewp_l:
+    LSR A
+    PHA
+    BCC ewp_n
     LDA WPK
     JSR ew_box
     JSR ew_all
-    JMP AREA_DMWHIP
+    JSR AREA_DMWHIP
+ewp_n:
+    PLA
+    BNE ewp_l
 ew_r:
     RTS
-WOFF:                           ; each whip kind's x from the player's
-    .byte 16,$F0,$F0,16,16,$F0,$F0,16
+                                ; (WOFF, WBX0 .. WBY1: ;@TABLES, tools/stbuild.py)
 ew_box:                         ; whip kind A: CPL, CPR from x, CPT, CPB from y
     STA EWK
     TAY
@@ -1859,7 +1866,7 @@ ewa_cv:
     JMP ewa_n
 ewa_dec:
     DEC EHP,X
-    LDA EWK                     ; (the machete: 2)
+    LDA EWK                     ; (the machete, the mattock: 2)
     CMP #4
     BCC ewa_snd
     DEC EHP,X

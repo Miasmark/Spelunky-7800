@@ -2432,17 +2432,17 @@ DMBY0:
 DMBY1:
     .byte 15,15,15,15,14,15,15,14,15,14,15,15,15
 ITBX0:                          ; from the slot (x - 4, y - 4): sBombArmed, -, sRopeEnd,
-    .byte 1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1,2,0,2,2,1,2,1,2,0,0,3,3,1,2,1,1,0,1,2,2,0,2,3,2,0,1,0,1,1 ; sArrowRight; treasure from x, y less its
+    .byte 1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1,2,0,2,2,1,2,1,2,0,0,3,3,1,2,1,1,0,1,2,2,0,2,3,2,0,1,0,1,1,2 ; sArrowRight; treasure from x, y less its
 ITBX1:                          ;   origin: small, big, the gold bars, a gold bar (its
-    .byte 7,0,7,7,3,7,15,7,7,7,12,14,13,14,13,13,13,14,13,15,5,14,14,13,14,12,15,15,15,11,14,13,14,14,15,12,13,14,15,14,14,13,31,14,7,14,14 ; sprite's box); a rock, a skull,
+    .byte 7,0,7,7,3,7,15,7,7,7,12,14,13,14,13,13,13,14,13,15,5,14,14,13,14,12,15,15,15,11,14,13,14,14,15,12,13,14,15,14,14,13,31,14,7,14,14,13 ; sprite's box); a rock, a skull,
 ITBY0:                          ;   a jar; a crate, a chest, a locked chest, a key, a
-    .byte 1,0,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5,0,0,2,1,0,3,1,1,1,4,0,1,2,0,0,0,4,2,0,0,1,2,6,1,0,2,0,0,0 ;   bomb bag, a rope pile, a bomb box;
+    .byte 1,0,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5,0,0,2,1,0,3,1,1,1,4,0,1,2,0,0,0,4,2,0,0,1,2,6,1,0,2,0,0,0,2 ;   bomb bag, a rope pile, a bomb box;
 ITBY1:                          ;   a damsel, "HELP!", a bullet, a shotgun
-    .byte 7,0,7,7,3,7,15,7,7,7,13,15,15,15,11,11,9,15,15,15,5,7,11,15,15,15,15,11,6,6,15,11,11,11,8,12,11,11,11,15,15,15,31,15,7,15,15
+    .byte 7,0,7,7,3,7,15,7,7,7,13,15,15,15,11,11,9,15,15,15,5,7,11,15,15,15,15,11,6,6,15,11,11,11,8,12,11,11,11,15,15,15,31,15,7,15,15,7
 ITOX:                           ; the things' origins (types 16 on: the slot keeps x, y less
-    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,8,8,8,8,8,4,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,16,8,4,8,8 ;   them; a damsel, "HELP!", a bullet, a gun)
+    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,8,8,8,8,8,4,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,8,16,8,4,8,8,8 ;   them; a damsel, "HELP!", a bullet, a gun)
 ITOY:
-    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,6,5,8,8,8,0,4,6,8,8,12,8,6,4,4,8,6,6,6,6,8,6,6,6,8,8,12,16,8,4,12,12
+    .byte 4,0,4,4,2,4,8,4,4,4,8,8,8,8,8,6,5,8,8,8,0,4,6,8,8,12,8,6,4,4,8,6,6,6,6,8,6,6,6,8,8,12,16,8,4,12,12,4
 
 ar_box:                         ; slot X's arrow: its box in EXA .. EYA? no: OB, OC
     LDY #ET_ARROW
@@ -4346,13 +4346,18 @@ cv_whip:
     LDA #51
     JMP dm_call
 cwh_cv:
-    LDA EWK
-    CMP #4
-    BCS cwh_mach
+    LDA EWK                     ; (kinds 4-7: the machete's)
+    AND #4
+    BNE cwh_mach
     LDA ESTAT,X
     CMP #CV_STUN
-    BCC cwh_go
+    BCC cwh_nst
     RTS
+cwh_nst:
+    LDA EWK                     ; (8 up: the mattock's, 2)
+    CMP #8
+    BCC cwh_go
+    BCS cwh_m1
 cwh_mach:
     LDA EHP,X
     BPL cwh_m1
@@ -5282,8 +5287,8 @@ jw_l:
     CMP #GO_WEB                 ; a web: the machete's slash cuts it (oWeb's oSlash event)
     BNE jw_n1
     LDA EWK
-    CMP #4
-    BCC jw_n1
+    AND #4
+    BEQ jw_n1
     JSR wb_is
     BNE jw_n1
     JSR ex_thing_box
@@ -5430,7 +5435,7 @@ pri_l:
     LDY ETYP,X
     CPY #ET_BOMB
     BCC pri_n
-    CPY #ET_LAMPR+1
+    CPY #ET_MTHEAD+1
     BCS pri_n
     CPY #ET_EXPL                ; (no oItem: these, a rope moving down, treasure)
     BEQ pri_n

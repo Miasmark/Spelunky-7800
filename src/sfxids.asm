@@ -18,6 +18,7 @@ SN_ARROWTRAP  = 20
 SN_HIT        = 21
 SN_HURT       = 22
 SN_CRUNCH     = 23
+SN_MATTOCKBREAK = 24
 SN_HAT        = 32
 SN_OHAT       = 33
 SN_SNARE      = 34

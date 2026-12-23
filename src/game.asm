@@ -664,6 +664,13 @@ mn_nogc:
     LDA #37                    ;@PROF
     STA MARK                  ;@PROF
     JSR AREA_ANIM             ; the animations (a spider's flip)
+    LDA WFRONT                ; the mattock's hit at its Animation End: it digs (bank 0)
+    AND #$F8
+    CMP #$18
+    BNE mn_nomt
+    LDA #117
+    JSR b0_call
+mn_nomt:
     JSR lv_after              ; the exit, the level's time, a new game after death
     LDA MSGT                  ; a message: drawn this step (MSGS), then one less
     STA MSGS

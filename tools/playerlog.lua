@@ -213,7 +213,7 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   local hold = mem:read_u8(0x4DFD)
   for s = 0, mem:read_u8(0x1FC0) - 1 do
     local ty = mem:read_u8(0x4B00 + s)
-    local k = ({[24] = "R", [25] = "S", [26] = "J", [27] = "C", [28] = "T", [29] = "L", [30] = "K", [31] = "B", [32] = "P", [33] = "X", [37] = "G", [38] = "N", [39] = "j", [40] = "c", [41] = "Y", [42] = "g", [43] = "s", [44] = "W", [45] = "F", [46] = "m", [47] = "p", [48] = "b", [49] = "k", [50] = "M", [51] = "A", [52] = "o", [53] = "a", [54] = "U", [55] = "Z", [56] = "D", [57] = "I", [59] = "q", [60] = "f", [61] = "l", [62] = "r"})[ty]   -- (tools/g1kinds.py)
+    local k = ({[24] = "R", [25] = "S", [26] = "J", [27] = "C", [28] = "T", [29] = "L", [30] = "K", [31] = "B", [32] = "P", [33] = "X", [37] = "G", [38] = "N", [39] = "j", [40] = "c", [41] = "Y", [42] = "g", [43] = "s", [44] = "W", [45] = "F", [46] = "m", [47] = "p", [48] = "b", [49] = "k", [50] = "M", [51] = "A", [52] = "o", [53] = "a", [54] = "U", [55] = "Z", [56] = "D", [57] = "I", [59] = "q", [60] = "f", [61] = "l", [62] = "r", [63] = "h"})[ty]   -- (tools/g1kinds.py)
     if k == "T" and mem:read_u8(0x4C60 + s) == 1 then k = "t" end
     if k == "D" then                       -- (a die, G2: EFACE bits 0-2 value, 3 rolled, 4 rolling)
       local f = mem:read_u8(0x4C60 + s)
@@ -221,7 +221,7 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
     end
     if k then
       local o = (ty >= 26 and ty ~= 60) and 8 or 4
-      local oy = ({[31] = 6, [32] = 5, [37] = 4, [38] = 6, [41] = 12, [43] = 6, [44] = 4, [45] = 4, [47] = 6, [48] = 6, [49] = 6, [50] = 6, [52] = 6, [53] = 6, [54] = 6, [57] = 12, [61] = 12, [62] = 12})[ty] or o   -- (origin y: g1kinds.py)
+      local oy = ({[31] = 6, [32] = 5, [37] = 4, [38] = 6, [41] = 12, [43] = 6, [44] = 4, [45] = 4, [47] = 6, [48] = 6, [49] = 6, [50] = 6, [52] = 6, [53] = 6, [54] = 6, [57] = 12, [61] = 12, [62] = 12, [63] = 4})[ty] or o   -- (origin y: g1kinds.py)
       ol[#ol + 1] = string.format("%s%s%d,%d", (hold == s + 1) and "H" or "", k,
         mem:read_u8(0x4B20 + s) + 256 * mem:read_u8(0x4B40 + s) + o,
         mem:read_u8(0x4B60 + s) + 256 * mem:read_u8(0x4B80 + s) + oy)
@@ -435,13 +435,20 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   if os.getenv("SPL_WLOG") then            -- (the whips, the slash: WFRONT, WPRE, WPK $4E1D)
     local w, p, k = mem:read_u8(0x4E1D), mem:read_u8(0x4E1E), mem:read_u8(0x4E1F)
     local wl = {}
-    if p > 0 then wl[1] = (k >= 6 and "m" or "p") .. (k % 2 == 0 and "R" or "L") end
-    if w >= 0x20 then wl[#wl + 1] = "s" .. (w % 16 == 5 and "R" or "L") .. (4 - w // 16)
+    for b = 0, 2 do
+      if (p >> b) & 1 == 1 then
+        wl[#wl + 1] = (k >= 10 and "n" or (k >= 6 and "m" or "p")) .. (k % 2 == 0 and "R" or "L")
+      end
+    end
+    if w >= 0x20 and w % 16 >= 9 then
+      wl[#wl + 1] = "h" .. (w % 16 == 9 and "R" or "L") .. (7 - w // 16) // 2
+    elseif w >= 0x20 then wl[#wl + 1] = "s" .. (w % 16 == 5 and "R" or "L") .. (4 - w // 16)
     elseif w > 0 and w < 0x10 then wl[#wl + 1] = "w" .. (w == 1 and "R" or "L") end
     local nw = 0                           -- (/ the webs left: GOFF's entries of GO_WEB)
     for i = 0, mem:read_u8(0x7E55) - 1 do
       if mem:read_u8(0x7A40 + 6 * i) == 36 then nw = nw + 1 end
     end
+    table.sort(wl)
     pf = pf .. " W" .. table.concat(wl, ";") .. "/" .. nw
   end
   -- f: global.favor (FAVORL/H $5FFA-$5FFB, signed) and kaliGift ($5FFC; src/kali.asm, G3-5)

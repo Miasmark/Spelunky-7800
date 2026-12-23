@@ -2858,6 +2858,28 @@ The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
   `SPL_WLOG=1` logs the whips, the slash's frame and the webs left on both sides (build/harness/stepshot.lua: a picture a step).
 - **Room after it** (free): fixed 348, bank 0 2,893, bank 1 202, bank 2 669, bank 3 1,111, bank 4 703, bank 6 915; window $80
   62 columns.
+- **G5-10, the mattock** (scrUseItem 168, oPlayer1 688-780, oMattockHit, oMattockPre, oMattockHead): used only on the ground, not ducking
+  or whipping. The attack's frames start at 0.2 a step (from the next step the state's own rate: 1 standing, about 0.28 running) and
+  there is no jump for 20 steps (CANTJ, $5FE7; bank 0's `mt_nojump`, entry 120).
+  - **Its back swing** is made anew at every step while the image is under 2 (the original looks for the machete's, never there), each
+    living 3 steps: up to three at once, each striking. WPRE holds them as bits (4, 2, 1, gone). **Its hit** comes over image 4: three
+    frames at 0.5, 6 steps, a new one after it while the swing lasts.
+  - **The dig** at the hit's Animation End (`mt_end`, bank 0's 117; `mt_dig`, bank 4's 90): a solid at the player's x + 16 or - 16, or 9
+    lower; the first made of those its box meets there goes as in a blast (gold, items, a trap's arrow, a lamp under it, an altar's
+    defiling, a shop's anger), unless invincible. A push block too, if no other solid is met.
+  - **It breaks** one dig in 20 (the level's random stream): gone from the hand, its head (kind 38, type 63, `ET_MTHEAD`) thrown up at 2;
+    the head is an item to carry and throw, without a use. A swing it breaks in goes on as the plain whip.
+  - **What it does:** 2 damage; a caveman only if not stunned; the giant spider 1; the damsel and the shopkeeper as the whip; jars
+    broken; webs not cut. Kinds: hit 8 right, 9 left, back swing 10, 11 (`AND #4` is the machete's test now).
+  - **Art:** 18 columns of window $80 (MATTOCK_CUT, the head with them). **Its colours are palette 5's** now (red-brown handle, grey and
+    white blade; SPL_MTPAL), the shop's and the held one's too: in palette 6, as fitted, the blade was salmon.
+  - **Sounds:** sndMattockBreak (49 bytes) and sndCrunch.
+- **Wide things thrown beside a push block** (all items, not only this): `im_solid` tests push blocks now.
+- **Tests:** mt_* (SPL_LRSEED=1803: the first dig breaks it; SPL_WLOG logs h, n: its hit, its back swing).
+- **Small differences left:** turning in mid-swing turns the back swings already made; a dig that meets a push block and another solid
+  takes the other one first; spikes on a push block dug away are not looked for.
+- **Room after it** (free): fixed 266, bank 0 2,638, bank 1 187, bank 2 526, bank 3 1,111, bank 4 373, bank 6 947; window $80
+  44 columns; the RAM tables 31 bytes.
 - **Checked:** every scene of the regression as before (the light too), every kind of cart builds, the loop
   test on three seeds. Late steps 16,342 -> 16,375 of 26,907 over the same 211 runs; the median
   step about 60 cycles longer.

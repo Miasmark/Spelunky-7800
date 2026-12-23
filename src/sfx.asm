@@ -1,8 +1,8 @@
 ; the effects' POKEY frames (tools/sfxconv.py; bank 2)
 SFXL:
-    .byte <SFX_climb1,<SFX_throw,<SFX_pickup,<SFX_coin,<SFX_gem,<SFX_jump,<SFX_chestopen,<SFX_die,<SFX_damsel,<SFX_kiss,0,0,0,0,0,<SFX_steps,<SFX_jetpack,<SFX_whip,<SFX_break,<SFX_arrowtrap,<SFX_hit,<SFX_hurt,<SFX_crunch,0,0,0,0,0,0,0,0,<SFX_hat,<SFX_ohat,<SFX_snare,<SFX_kick,<SFX_kicksnare,<SFX_thump,<SFX_cavemandie,<SFX_explosion,<SFX_shotgun,<SFX_smallexplode,<SFX_ghost,0,0,0,0,0
+    .byte <SFX_climb1,<SFX_throw,<SFX_pickup,<SFX_coin,<SFX_gem,<SFX_jump,<SFX_chestopen,<SFX_die,<SFX_damsel,<SFX_kiss,0,0,0,0,0,<SFX_steps,<SFX_jetpack,<SFX_whip,<SFX_break,<SFX_arrowtrap,<SFX_hit,<SFX_hurt,<SFX_crunch,<SFX_mattockbreak,0,0,0,0,0,0,0,<SFX_hat,<SFX_ohat,<SFX_snare,<SFX_kick,<SFX_kicksnare,<SFX_thump,<SFX_cavemandie,<SFX_explosion,<SFX_shotgun,<SFX_smallexplode,<SFX_ghost,0,0,0,0,0
 SFXH:
-    .byte >SFX_climb1,>SFX_throw,>SFX_pickup,>SFX_coin,>SFX_gem,>SFX_jump,>SFX_chestopen,>SFX_die,>SFX_damsel,>SFX_kiss,0,0,0,0,0,>SFX_steps,>SFX_jetpack,>SFX_whip,>SFX_break,>SFX_arrowtrap,>SFX_hit,>SFX_hurt,>SFX_crunch,0,0,0,0,0,0,0,0,>SFX_hat,>SFX_ohat,>SFX_snare,>SFX_kick,>SFX_kicksnare,>SFX_thump,>SFX_cavemandie,>SFX_explosion,>SFX_shotgun,>SFX_smallexplode,>SFX_ghost,0,0,0,0,0
+    .byte >SFX_climb1,>SFX_throw,>SFX_pickup,>SFX_coin,>SFX_gem,>SFX_jump,>SFX_chestopen,>SFX_die,>SFX_damsel,>SFX_kiss,0,0,0,0,0,>SFX_steps,>SFX_jetpack,>SFX_whip,>SFX_break,>SFX_arrowtrap,>SFX_hit,>SFX_hurt,>SFX_crunch,>SFX_mattockbreak,0,0,0,0,0,0,0,>SFX_hat,>SFX_ohat,>SFX_snare,>SFX_kick,>SFX_kicksnare,>SFX_thump,>SFX_cavemandie,>SFX_explosion,>SFX_shotgun,>SFX_smallexplode,>SFX_ghost,0,0,0,0,0
 SFX_climb1:                ; 2 frames: AUDF, AUDC (POKEY)
     .byte $02,$14,$A5,$1A,$A2
 SFX_throw:                ; 13 frames: AUDF, AUDC (POKEY)
@@ -67,6 +67,11 @@ SFX_hurt:                ; 7 frames: AUDF, AUDC << 4 | AUDV (TIA)
 SFX_crunch:                ; 15 frames: AUDF, AUDC << 4 | AUDV (TIA)
     .byte $0F,$10,$6F,$0F,$6E,$0D,$6C,$0F,$67,$0E,$68,$0F,$66,$0F,$65,$17
     .byte $86,$1D,$85,$1F,$84,$0C,$64,$0E,$63,$0C,$62,$0D,$61,$0E,$61
+SFX_mattockbreak:                ; 24 frames: AUDF, AUDC << 4 | AUDV (TIA)
+    .byte $18,$0A,$4E,$0A,$4C,$0A,$4A,$0A,$49,$0A,$49,$0A,$48,$0A,$48,$0A
+    .byte $47,$0A,$47,$0A,$46,$0A,$46,$0A,$46,$0A,$45,$0A,$45,$0A,$44,$0B
+    .byte $44,$0B,$44,$0B,$43,$0B,$43,$0B,$42,$0B,$42,$0B,$42,$0B,$41,$0B
+    .byte $41
 SFX_hat:                ; 3 frames: AUDF, AUDC << 4 | AUDV (TIA)
     .byte $03,$00,$86,$00,$83,$00,$81
 SFX_ohat:                ; 6 frames: AUDF, AUDC << 4 | AUDV (TIA)

@@ -717,9 +717,9 @@ dbu_r:
 ; status under EXIT or SLAVE, hit 0: yVel -2, hit 10, sndHit and her scream (a shop's:
 ; the shopkeeper's anger, not in the cart) ----
 dm_whipped:
-    LDA EWK
-    CMP #4
-    BCC dwh_w
+    LDA EWK                     ; (kinds 4-7)
+    AND #4
+    BEQ dwh_w
     LDA ERNH,X
     BNE dwh_r
     LDA #10

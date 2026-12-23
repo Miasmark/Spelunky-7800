@@ -423,6 +423,7 @@ ss_ent:
     LDA #0                    ; no hurt yet; not whipping or running; no whip
     STA WFRONT
     STA WPRE
+    STA CANTJ
     STA WHIP
     STA RUNH
     STA RUNK

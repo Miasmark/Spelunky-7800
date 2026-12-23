@@ -25,7 +25,7 @@ IMBI       = $4F13
 IMN        = $4E29            ; (a loop's count)
 IMI        = $4E2A            ; (an entry's number)
 IK_FLARE   = 35               ; oFlare's kind
-IKN        = 38               ; the item kinds (IK* tables; 12 the damsel, 13 the shotgun,
+IKN        = 39               ; the item kinds (IK* tables; 12 the damsel, 13 the shotgun,
                               ;   14-31 G1's, 32 the dice: tools/g1kinds.py; TYK: a slot
                               ;   type's kind)
 ECFL       = $4F20            ; (the caveman's flags, xVel's tenths, yVel's units: as in
@@ -215,7 +215,10 @@ imu_t:
 imu_use:                      ; a gun (G2): bank 3's pl_fire (X the held slot); the other
     LDA ETYP,X                ;   weapons: G5, G7
     CMP #ET_MACHETE
+    BEQ imu_mj
+    CMP #ET_MATTOCK
     BNE imu_gun
+imu_mj:
     JMP imu_mach
 imu_gun:
     LDA #108
@@ -310,18 +313,35 @@ imu_mach:                     ; the machete (scrUseItem line 121): not ducking o
     BEQ imu_r
     CMP #ST_DTH
     BEQ imu_r
+    LDY #0
+    LDA ETYP,X
+    CMP #ET_MATTOCK
+    BNE imm_ma
+    LDA PST                   ; the mattock (line 195): on the ground only, at 0.2, no jump
+    CMP #ST_LOOK+1            ;   for 20 steps
+    BCS imu_r
+    LDA #20
+    STA CANTJ
+    LDA #51
+    BNE imm_sp
+imm_ma:
+    INY
     LDA #0
+imm_sp:
     STA ANIML
     STA IMSL
-    LDA #1
-    STA ANIMH
-    STA IMSH
+    STY ANIMH
+    STY IMSH
     LDA #SP_ATTACK
     STA PSPR
     LDA #2
     STA WHIP
+    CPY #0                    ; (the mattock's sound at its hits: bank 0's wh_step)
+    BEQ imm_r
     LDA #SN_WHIP              ; (sound; the original's at the slash)
     JMP sfx_req
+imm_r:
+    RTS
 
 ; ---- (imu_hold: slot X the idol, just picked up; oPlayer1 lines 1495-1503, the Mines)
 ; its trigger on: off; the tiki head (the first: one a level, as the nearest to x, y - 64)
@@ -1062,7 +1082,7 @@ im_kind:                      ; slot X's item kind: IMQK (0 rock, 1 skull, 2 jar
     LDY #5                    ;   bag, 10 rope pile, 11 bomb box); an enemy: 5 (heavy)
     CMP #ET_BOMB
     BCC imkd_f
-    CMP #ET_BOMB+47           ; (TYK: the type's kind, 16-62; $FF or past it: 0)
+    CMP #ET_BOMB+48           ; (TYK: the type's kind, 16-63; $FF or past it: 0)
     BCS imkd_0
     TAY
     LDA TYK-ET_BOMB,Y
@@ -1356,7 +1376,32 @@ imp_y:
     TXA
     ADC PYH
     STA MT3
-im_solid:                    ; (MT0/MT1, MT2/MT3) in a solid (the logic map's bit 0)
+im_solid:                    ; (MT0/MT1, MT2/MT3) in a solid: a push block (x .. x + 15, y
+    LDX NBK                   ;   alike), or the logic map's bit 0
+imo_l:
+    DEX
+    BMI imo_map
+    LDA MT0
+    SEC
+    SBC BKXL,X
+    TAY
+    LDA MT1
+    SBC BKXH,X
+    BNE imo_l
+    CPY #16
+    BCS imo_l
+    LDA MT2
+    SEC
+    SBC BKYL,X
+    TAY
+    LDA MT3
+    SBC BKYH,X
+    BNE imo_l
+    CPY #16
+    BCS imo_l
+    SEC
+    RTS
+imo_map:
     LDA MT1                   ; x / 16
     BMI ims_no
     LSR A
@@ -1510,7 +1555,7 @@ im_sload:                     ; slot X an item (rock, skull, jar, bomb, arrow): 
     LDA ETYP,X                ;   carry set
     CMP #ET_BOMB
     BCC isl_no
-    CMP #ET_BOMB+47
+    CMP #ET_BOMB+48
     BCS isl_no
     TAY                       ; (TYK: the type's kind)
     LDA TYK-ET_BOMB,Y

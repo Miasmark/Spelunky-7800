@@ -43,14 +43,15 @@ CLOCK = 63921.0                    # POKEY's 64 kHz clock (NTSC)
 # impacts, TIA 1 the big ones. Ids: 1-15 POKEY, 16-31 TIA 0, 32-47 TIA 1.
 VOICES = {"p": ["climb1", "throw", "pickup", "coin", "gem", "jump", "chestopen", "die",
                "damsel", "kiss"],
-          "t0": ["steps", "jetpack", "whip", "break", "arrowtrap", "hit", "hurt", "crunch"],
+          "t0": ["steps", "jetpack", "whip", "break", "arrowtrap", "hit", "hurt", "crunch",
+                 "mattockbreak"],
           "t1": ["hat", "ohat", "snare", "kick", "kicksnare", "thump", "cavemandie",
                  "explosion", "shotgun", "smallexplode", "ghost"]}
 # effects added after the first set (the shopkeeper's, 2026-12-03): left out of the
 # loudness reference
 LATE = {"shotgun", "kiss", "crunch", "smallexplode", "ghost",   # (G3: the boulder's, the
-        "jetpack"}                                              #   sacrifice's, the ghost's;
-                                                                #   G5: the jetpack's)
+        "jetpack", "mattockbreak"}                              #   sacrifice's, the ghost's;
+                                                                #   G5: the jetpack's, the mattock's)
 # the drums: made for the TIA, not measured (AUDC, AUDF, AUDV a frame); the music's drum
 # tracks play them on TIA 1 (src/sound.asm), under that voice's effects
 DRUMS = {

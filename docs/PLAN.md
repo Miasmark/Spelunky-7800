@@ -218,7 +218,7 @@ user's decision. The table below holds the older estimates.
 **Built 2026-12-22:** G5-1 (tools), G5-2 (spring shoes, gloves, spike shoes), G5-3 (the jetpack) and G5-4
 (the cape; GAME.md "G5"). G5-5, the parachute, built 2026-12-23. G5-6, the compass, built 2026-12-23. G5-7, paste
 and the giant spider's drop, built 2026-12-23. G5-8, the spectacles, built
-2026-12-23. G5-9, the machete, built 2026-12-23. Next G5-10, the mattock. Webs stop treasure and items
+2026-12-23. G5-9, the machete, built 2026-12-23. G5-10, the mattock, built 2026-12-23. Next G5-11, the HUD's equipment. Webs stop treasure and items
 since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 
 **G1's hooks for these rows** (build/team/g1/plan.md, "Hooks G1 leaves"): imu_use (items.asm, an RTS: the weapons' use, X the held slot, IMQK its kind); the EQF/EQF2 bits set by sk_got (the passive kinds: test them as `LDA EQF / AND #bit / BEQ` in the player code); im_throw for the mitt; the bomb spawn for paste; the still-thing list and im_check for spectacles; sk_got's cape/jetpack action for the worn cape; im_conv/im_make for the bow's first-pick-up arrows; the HUD row for icons; sk_got for pop-ups.
@@ -233,7 +233,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | jetpack | 0: about 190; 4: about 60 (spark particle); fixed: about 10 | 11 cols; sndJetpack new | |
 | compass | 0: about 135; fixed: about 25 | 10-20 cols | the 176-line view is your decision |
 | paste (+W17, the giant spider's drop) | 1: about 200; 4: about 30 | - | built 2026-12-23 (G5-7) |
-| weapons-melee (machete: built 2026-12-23, G5-9; mattock, dig) | 0: about 300; 4: about 90 (dig, next to ex_solids); fixed: about 30 | 70 cols (the slash's 52 must come from $80 or be cut); sndMattockBreak and sndCrunch new | |
+| weapons-melee (machete and mattock: built 2026-12-23, G5-9, G5-10) | 0: about 300; 4: about 90 (dig, next to ex_solids); fixed: about 30 | 70 cols (the slash's 52 must come from $80 or be cut); sndMattockBreak and sndCrunch new | |
 | kali-defile (spiders from the head) | 0: about 300; 4: about 50 | hole 8 cols (shared with the tiki hole) | destroy event not re-read by the skeptic |
 | spectacles-reveal | 6: about 100; 4: about 50; 0: about 30 | - | built 2026-12-23 (G5-8) |
 | hud-equipment | fixed: about 60; 0: about 80 | 24 cols | the layout is your decision |
@@ -295,6 +295,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | **Measured after G5-7** (2026-12-23) | 250 | 3,322 | 253 | 723 | 1,204 | 713 | 1,011 |
 | **Measured after G5-8** (2026-12-23) | 250 | 3,209 | 248 | 723 | 1,199 | 703 | 915 |
 | **Measured after G5-9** (2026-12-23) | 348 | 2,893 | 202 | 669 | 1,111 | 703 | 915 |
+| **Measured after G5-10** (2026-12-23) | 266 | 2,638 | 187 | 526 | 1,111 | 373 | 947 |
 | after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.

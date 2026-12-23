@@ -98,10 +98,11 @@ WHIP       = $4E1A            ; whipping (oPlayer1): 1; 2 with the machete (its 
 RUNH       = $4E1B            ; runHeld (to 255)
 RUNK       = $4E1C            ; runKey
 WFRONT     = $4E1D            ; oWhip: 0 none, else its kind + 1 (0 right, 1 left); oSlash:
-                              ;   5 right, 6 left, + 16 x its steps left
-WPRE       = $4E1E            ; oWhipPre: the steps left of its alarm (0 none)
+                              ;   5 right, 6 left, + 16 x its steps left; oMattockHit 9, 10
+WPRE       = $4E1E            ; oWhipPre: a bit each, 4, 2, 1, gone (the mattock's: up to 3)
 WPK        = $4E1F            ; ... its kind (2 behind facing right, 3 facing left; 6, 7
-                              ;   the machete's)
+                              ;   the machete's; 10, 11 the mattock's)
+CANTJ      = $5FE7            ; cantJump: the steps left with no jump (the mattock's 20)
 DOWNT      = $4E22            ; steps down has been held (to 255)
 BDT        = $4E23            ; (pl_bomb's)
 BURN       = $4E4A            ; burning (steps left)
@@ -151,10 +152,7 @@ pl_step:
     BNE ps_t
     INC TIMEH
 ps_t:
-    LDA WPRE                    ; oWhipPre's alarm[0] (the alarm phase): gone at 0
-    BEQ ps_t1
-    DEC WPRE
-ps_t1:
+    LSR WPRE                    ; oWhipPre's alarm[0] (the alarm phase): gone at 0
     JSR pl_pad                  ; the gamepad (oGamepad, every step): pressed, released
     JSR pl_hidden               ; line 337: dead and hidden: still (it sinks a pixel a step)
     JSR pl_burn                 ; line 462: burning (its flames' numbers)
@@ -275,6 +273,11 @@ ps_engine:
 ; ---- keys (lines 9-60) ----
     LDA #11                    ;@PROF
     STA MARK                  ;@PROF
+    LDA CANTJ                   ; cantJump (characterStepEvent 42): no jump (bank 0)
+    BEQ ps_jok
+    LDA #120
+    JSR b0_call
+ps_jok:
     LDA KRAW                    ; the stick and button this step (pl_pad)
     STA KEYS
     LDA KEYS                    ; kLeftPushedSteps, kRightPushedSteps

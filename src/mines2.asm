@@ -35,6 +35,7 @@
     JMP ex_player               ; 84: the player in an explosion (AREA_BLAST)
     JMP bl_col                  ; 87: the boulder's collision with solids (the main loop;
                                 ;   its other parts: bank 0, src/boulder.asm)
+    JMP mt_dig                  ; 90: the mattock digs (bank 0's mt_end)
 
 ; ==========================================================================
 ; The giant spider: hanging (oGiantSpiderHang, type 6: hp 10), loose (oGiantSpider,
@@ -4676,13 +4677,13 @@ nbe_cn:
 ; the types' activation boxes (the sprite each moves with most: tools' build/harness/
 ; actbox.py): left, top, right and bottom (exclusive) from the slot's x, y
 ETAX:
-    .byte 0,0,3,0,0,0,1,1,1,2,1,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1,2,0,2,2,1,2,1,2,0,0,3,3,1,2,1,1,0,1,2,2,0,2,3,2,0,1,0,1,1
+    .byte 0,0,3,0,0,0,1,1,1,2,1,0,0,0,0,0,1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1,2,0,2,2,1,2,1,2,0,0,3,3,1,2,1,1,0,1,2,2,0,2,3,2,0,1,0,1,1,2
 ETAY:
-    .byte 0,3,0,0,5,0,0,0,2,1,0,0,0,0,0,0,1,2,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5,0,0,2,1,0,3,1,1,1,4,0,1,2,0,0,0,4,2,0,0,1,2,6,1,0,2,0,0,0
+    .byte 0,3,0,0,5,0,0,0,2,1,0,0,0,0,0,0,1,2,0,3,0,0,6,3,1,1,5,6,8,6,4,0,1,5,0,0,2,1,0,3,1,1,1,4,0,1,2,0,0,0,4,2,0,0,1,2,6,1,0,2,0,0,0,2
 ETAR:
-    .byte 0,16,14,16,16,16,31,31,14,14,13,0,0,0,0,0,8,48,8,8,4,8,16,8,8,8,13,15,14,15,14,14,14,15,14,16,6,15,15,14,15,13,16,16,16,12,15,14,15,15,16,13,14,15,16,15,15,14,32,15,8,15,15
+    .byte 0,16,14,16,16,16,31,31,14,14,13,0,0,0,0,0,8,48,8,8,4,8,16,8,8,8,13,15,14,15,14,14,14,15,14,16,6,15,15,14,15,13,16,16,16,12,15,14,15,15,16,13,14,15,16,15,15,14,32,15,8,15,15,14
 ETAB:
-    .byte 0,16,12,10,16,16,16,32,13,16,16,0,0,0,0,0,8,46,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,16,6,8,12,16,16,16,16,12,7,7,16,12,12,12,9,13,12,12,12,16,16,16,32,16,8,16,16
+    .byte 0,16,12,10,16,16,16,32,13,16,16,0,0,0,0,0,8,46,8,8,4,8,16,8,8,8,14,16,16,16,12,12,10,16,16,16,6,8,12,16,16,16,16,12,7,7,16,12,12,12,9,13,12,12,12,16,16,16,32,16,8,16,16,8
 
 ; ---- the arrow traps' boxes and traps (src/mines.asm's tables) against the region: TTF
 ; bit 3 the trap's cell outside it, bit 4 the box (x0 .. x1 inclusive, rows y+1 .. y+14)
@@ -6272,7 +6273,9 @@ elp_y:
     JSR th_call
     BCS elp_r2
     LDA BLCOL                   ; (a blast's, after the slots' steps: its own from the next
-    BNE elp_r2                  ;   step; the boulder's, among them: not in this one)
+    CMP #1                      ;   step, and a mattock's; the boulder's, among them: not in
+    BEQ elp_r2                  ;   this one)
+    LDA #0
     STA ESTAT,X
 elp_r2:
     RTS
@@ -6459,6 +6462,8 @@ ex_pblocks:
 epb_l:
     CPX NBK
     BCC epb_one
+    CLC
+epb_r:
     RTS
 epb_one:
     STX EXI
@@ -6482,6 +6487,9 @@ epb_one:
     STA OC1H
     JSR ex_meet
     BCC epb_n
+    LDA BLCOL                   ; (the mattock's point: only whether one is there: carry set)
+    CMP #5
+    BEQ epb_r
     LDA #12
     JSR ex_burn
     LDX EXI                     ; gone: the ones after it down a place
@@ -6504,8 +6512,14 @@ epb_cut:
     DEC NBK
     LDA #1
     STA EXCHG
+    LDA BLCOL                   ; (the mattock: the first only)
+    BNE epb_mt
     LDX EXI
     JMP epb_l
+epb_mt:
+    LDA #4
+    STA BLCOL
+    RTS
 epb_n:
     LDX EXI
     INX
@@ -6586,7 +6600,14 @@ ttg_r:
 ar_new:                        ; slot X: a new arrow (its speeds set): new this step,
     LDA #$FF                    ;   active (makeActive), drawn pointing right till its
     STA ESTRT,X                 ;   first step
+    LDA BLCOL                   ; (the mattock's dig, 4: after the steps, so no wait)
+    CMP #4
+    BEQ arn_m
     LDA #$80
+    BNE arn_s
+arn_m:
+    LDA #0
+arn_s:
     STA ESTAT,X
     LDA #1
     STA EACT,X
@@ -7350,6 +7371,144 @@ blph_cut:
     JSR sfx_req
     JMP blo_slow
 
+; ---- the mattock's hit at its Animation End: a solid at its (x, y), or at (x, y + 9): the
+; first solid made that its box meets there (instance_place), not invincible, destroyed as
+; a blast's: carry set. BLCOL for ex_gsol and ex_pblocks: 2 none met yet, 3 one that
+; stays, 4 one gone; 5 only looking for a block ----
+mt_dig:
+    LDX #0                      ; its x: the player's + 16 (WFRONT odd), or - 16; its y
+    LDA WFRONT
+    LSR A
+    LDA #16
+    BCS mtd_r
+    DEX
+    LDA #$F0
+mtd_r:
+    CLC
+    ADC PXL
+    STA EXA0L
+    STA EXA1L
+    TXA
+    ADC PXH
+    STA EXA0H
+    STA EXA1H
+    LDA PYL
+    STA EYA0L
+    STA EYA1L
+    LDA PYH
+    STA EYA0H
+    STA EYA1H
+    JSR mt_pt
+    BCS mtd_box
+    LDA EYA0L
+    CLC
+    ADC #9
+    STA EYA0L
+    STA EYA1L
+    LDA EYA0H
+    ADC #0
+    STA EYA0H
+    STA EYA1H
+    JSR mt_pt
+    BCS mtd_box
+    RTS
+mtd_box:                        ; the box there: x - 8 .. x + 2 (left: x - 3 .. x + 7), y - 6 ..
+    LDA WFRONT                  ;   y + 7
+    LSR A
+    LDA #8
+    BCS mtd_b
+    LDA #3
+mtd_b:
+    STA MT0
+    LDA EXA0L
+    SEC
+    SBC MT0
+    STA EXA0L
+    LDA EXA0H
+    SBC #0
+    STA EXA0H
+    LDA EXA0L
+    CLC
+    ADC #10
+    STA EXA1L
+    LDA EXA0H
+    ADC #0
+    STA EXA1H
+    LDA EYA0L
+    SEC
+    SBC #6
+    STA EYA0L
+    LDA EYA0H
+    SBC #0
+    STA EYA0H
+    LDA EYA0L
+    CLC
+    ADC #13
+    STA EYA1L
+    LDA EYA0H
+    ADC #0
+    STA EYA1H
+    LDA #2
+    STA BLCOL
+    JSR ex_cells
+    JSR ex_gsol                 ; (bl_one2's mt_one for each)
+    LDA BLCOL
+    CMP #2
+    BNE mtd_e
+    JSR ex_pblocks              ; (none: a push block)
+mtd_e:
+    LDA BLCOL
+    CMP #4                      ; (one gone: carry set)
+    LDA #0
+    STA BLCOL
+    RTS
+mt_one:                         ; the solid at (EXQ, EXR): the first only
+    CMP #2
+    BNE mto_r
+    LDX EXR
+    LDA MGRL,X
+    STA PTR
+    LDA MGRH,X
+    CLC
+    ADC #$0A
+    STA PTR+1
+    LDA #4
+    STA BLCOL
+    LDY EXQ
+    LDA (PTR),Y                 ; invincible: stays
+    AND #1
+    BEQ mto_go
+    DEC BLCOL
+mto_r:
+    RTS
+mto_go:
+    JMP ex_solid
+mt_pt:                          ; a solid at the point (EXA0, EYA0)? carry set
+    JSR ex_cells
+    LDX EXCY0
+    CPX #LH
+    BCS mtp_n
+    LDY EXCX0
+    CPY #LW
+    BCS mtp_n
+    LDA LMROWLO,X
+    STA PTR
+    LDA LMROWHI,X
+    STA PTR+1
+    LDA (PTR),Y
+    LSR A
+    BCS mtp_r
+    LDA #5
+    STA BLCOL
+    JSR ex_pblocks
+    LDA #0
+    STA BLCOL
+mtp_r:
+    RTS
+mtp_n:
+    CLC
+    RTS
+
 ; ---- one solid it meets (ex_gsol's: its cell EXQ, EXR; its GSOL entry EXSL/EXSH) ----
 bl_one:                         ; (MT2/MT3: ex_gsol's loop count, kept)
     LDA MT2
@@ -7363,6 +7522,9 @@ bl_one:                         ; (MT2/MT3: ex_gsol's loop count, kept)
     STA MT2
     RTS
 bl_one2:
+    LDA BLCOL
+    CMP #1
+    BNE mt_one
     LDX EXR                     ; invincible, or |xVel| < 1: xVel * -0.5
     LDA MGRL,X
     STA PTR

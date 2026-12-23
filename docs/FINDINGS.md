@@ -3408,3 +3408,23 @@ what differs is listed below.
 - **The regression's report could come out before its last runs ended:** fullreg.sh's `wait` lets eight go on, and the last one before
   the report was that one too, so seven of the ten new scenes had a heading and nothing under it. They had run and matched; it waits for
   all of them now (`builtin wait`). A heading with no lines is not a pass.
+
+## G5-10: the mattock (2026-12-23)
+
+- **The break's roll is on the level's random stream.** The twin drew it from its own numbers at first (oMattockHit was not among
+  playertwin.py's level objects), and the walking scene differed from the first dig on; with it there, it matches.
+- **A trap's arrow freed by the dig fell a step late.** An unfired arrow trap drops its arrow when destroyed. A thing made among the
+  steps waits for the next (ESTAT bit 7), but the dig comes after all the steps, so the arrow waited twice. `ar_new` leaves the bit
+  clear when the mattock is what digs (BLCOL 4). A bomb on the same trap matched before and after.
+- **A wide thing thrown right beside a push block ended 2 pixels too deep** (a crate, the compass, shoes, this head): im_solid looked
+  only at the static solids. Closed for all of them; eight things thrown to the side, one up and one left tried.
+- **The RAM tables have 31 bytes again:** the whips' boxes (WBX0-WBY1) moved to the fixed bank (tables 4,040 bytes, to $5FC8).
+- **Not faults, looked into:** a snake on a dug push block hurts the player at x 451 and not at 452 in both games, so a start with the
+  8.8 pixel in it can go either way; the clock is a step apart after the player's death (known); the angry shopkeeper by the start
+  lands a pixel off without any mattock too, and what follows from it differs; the player thrown by him drops the mattock, and the whip
+  used in the air is the plain one, in both.
+- **Checked:** 34 scenes: the whips, the enemies' hp, the solids, the items and the treasure at every step (those that walk before the
+  swing with the known pixel); the head and the mattock carried out through the exit; pictures of the swing both ways and the break
+  against the original's. Seven kinds of cart and three with a set seed build; the loop test on those, no warnings.
+- **The full regression** (fullreg_g510.txt): of the 317 earlier results all are the same but g5_matt and g5_matt2, the mattock's own from before
+  it was built, which match now; late steps 23,372 of 42,501 against 23,381 in the same runs with G5-9.
