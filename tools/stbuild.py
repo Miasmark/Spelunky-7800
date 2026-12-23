@@ -1098,6 +1098,10 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         DT.append(f"SPC0 = {S_.spk_c0}")
         dtab("SPPW", [0] + [S_.header(("sparkle", n))[1] for n in range(1, 5)])
         DT.append(f"SPPG = {S_.header(('sparkle', 1))[2]}")
+        cmh = [S_.header(k) for k in _ar.COMPASS_KEYS]     # (the compass's arrows: cp_draw)
+        dtab("CMGLO", [v[0] for v in cmh])
+        dtab("CMPW", [v[1] for v in cmh])
+        DT.append(f"CMPG = {cmh[0][2]}")
         ah = S_.header(("sRedArrowDown", 0))      # (the bet's arrow: dc_draw)
         DT += [f"DCAGLO = {ah[0]}", f"DCAPW = {ah[1]}", f"DCAPG = {ah[2]}"]
         da = asm.Assembler()

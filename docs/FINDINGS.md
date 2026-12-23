@@ -3313,3 +3313,18 @@ what differs is listed below.
   off a wall, his xVel is -0.0781 there and -0.075 in the original, so he is a pixel nearer a snake at step 79 and it
   hits the body (up to 21 pixels apart after). Rounding, left. No read of the open bus in pr_pic. Every kind of cart; the loop test on three seeds. Late steps
   over the same 263 runs: 18,698, now 18,727 of 34,553; the spare time's median about 170 cycles a step less.
+
+## G5-6: the compass (2026-12-23)
+
+- **An arrow nobody could see:** the original draws the lower arrows only when exitY > the view's top + 240, and the side ones at
+  the exit's height. An exit exactly at the foot gets a side arrow just out of view. With our 176 lines the camera comes to rest
+  there: standing at y 376 the view starts at 288, and most exits are at y 464. In cp_right and cp_left2 no arrow showed for the
+  whole run. Now >= : the lower arrow.
+- **The small arrows** make way for the message at the original's foot (y 216). Our messages are in the HUD's row, so they
+  aren't needed here; kept as the original's.
+- **Never above:** in the 30 levels looked at (levels 1 and 2, seeds 1-15) the exit is at y 464 or 496, and the view starts at
+  368 at the lowest, so the original's missing upper arrow never matters here.
+- **The cost,** the same 393 steps with and without it: the median step about 1,000 cycles longer, late steps 32 -> 33.
+- **Checked:** the full regression: every earlier scene as before, six new ones; the arrow right at every build in them all, and in ten
+  scenes beside them (every arrow, big and small); the exit's place the original's. Every kind of cart; the loop test on three
+  seeds, no read of the open bus. Late steps with nothing worn, over the same 277 runs: 21,055, now 21,084 of 37,126.

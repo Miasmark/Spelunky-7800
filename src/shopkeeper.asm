@@ -3602,6 +3602,7 @@ SPBIT:
 ; ---- a level's start: the shop's type (its sign) kept, then its art and the goods'
 ; sparkle to MARIA's RAM (bank 2's shop_art, src/items.asm) ----
 kz_art:
+    JSR cp_find                 ; (the exit's cell: every level's)
     JSR msh_sign
     STY SKSTY
     LDA #SH_SPARK
@@ -4629,34 +4630,142 @@ SQR2       = $4F1A
 SQT2       = $4F1B
 
 ; ==========================================================================
-; scrInitLevel: a murderer or a thief: a shopkeeper at the exit (x, y of its cell),
-; status PATROL, made after the level's enemies (his stream lfsr_seed(his slot): (slot +
-; 1) * $9E37); sk_init (bank 3, en_einit's pass) makes the rest of him; his room is no
-; shop ($FF, after it). The exit: the logic map's bit 8.
+; The compass (G5-6; scrDrawHUD's hasCompass): an arrow at the edge of the view that the
+; exit is past, drawn over the level's things. Below the view: at its foot, in the exit's
+; column, or in the left or right corner; else at the left or right edge, at the exit's
+; height (so not seen when the exit is above the view: the original's). While a message
+; shows, the small ones. By this view (176 lines, the original's 240). None once the player
+; is dead (global.drawHUD).
 ; ==========================================================================
-sk_exitman:
-    LDY #0                      ; the exit's cell
-skx_r_b4:
+; ---- a level's start: the exit's cell, XITC, XITR ($FF: none) ----
+cp_find:
+    LDY #0
+cpf_l:
     LDA LMROWLO,Y
     STA PTR3
     LDA LMROWHI,Y
     STA PTR3+1
-    STY MT3
+    STY XITR
     LDY #0
-skx_c:
+cpf_c:
     LDA (PTR3),Y
     AND #8
-    BNE skx_f
+    BNE cpf_f
     INY
     CPY #LW
-    BCC skx_c
-    LDY MT3
+    BCC cpf_c
+    LDY XITR
     INY
     CPY #LH
-    BCC skx_r_b4
+    BCC cpf_l
+    LDY #$FF
+    STY XITR
+cpf_f:
+    STY XITC
+cpf_r:
     RTS
-skx_f:
-    STY MT2                     ; column MT2, row MT3
+
+; ---- drawn last (EQF bit 7): Y the arrow, 0 down, 1 and 2 the lower corners, 3 and 4
+; left and right; 5 on, the small ones ----
+cp_draw:
+    LDA DEAD
+    BNE cpf_r
+    LDA XITR
+    BMI cpf_r
+    SEC                         ; T0: its row in the view (12 on: below it, as FINE < 16)
+    SBC R
+    BCC cpf_r                   ; (above)
+    CMP #11                     ; just below it: below too (the original's test is a pixel
+    BNE cpd_t                   ;   later and its arrow out of view then; this view rests
+    LDY FINE                    ;   there)
+    BNE cpd_t
+    LDA #12
+cpd_t:
+    STA T0
+    LDY #0
+    STY TMP
+    LDA XITC                    ; its x / 2 in the view
+    ASL A
+    ASL A
+    ASL A
+    ROL TMP
+    SEC
+    SBC CX
+    STA HPOS
+    LDA TMP
+    SBC #0
+    BMI cpd_lf
+    BNE cpd_rt
+    LDA HPOS
+    CMP #153                    ; (320 - 16, halved)
+    BCS cpd_rt
+    LDA T0
+    CMP #12
+    BCC cpf_r                   ; (in view)
+    BCS cpd_dn
+cpd_rt:
+    LDY #2
+    LDA #152
+    BNE cpd_sd
+cpd_lf:
+    LDY #1
+    LDA #0
+cpd_sd:
+    STA HPOS
+    LDA T0
+    CMP #12
+    BCS cpd_dn
+    INY                         ; beside the view: at its height (se_place's D)
+    INY
+    ADC #1
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    BCC cpd_y
+cpd_dn:
+    LDA FINE                    ; the view's last 16 lines
+    CLC
+    ADC #176
+cpd_y:
+    STA T0
+    LDA MSGS
+    BEQ cpd_g
+    TYA
+    CLC
+    ADC #5
+    TAY
+    LDA HPOS                    ; (cut to their one byte)
+    CLC
+    ADC CMDX-5,Y
+    STA HPOS
+cpd_g:
+    LDA CMGLO,Y
+    STA SGLO
+    LDA CMPW,Y
+    STA SPW
+    LDA #CMPG
+    STA SPG
+    LDA DKSD                    ; (a dark level: over the dark too; dk_build sets ZLIM again)
+    BEQ cpd_e
+    STA ZLIM
+cpd_e:
+    JMP se_place
+CMDX:
+    .byte 2,0,4,0,4             ; down, the corners, left, right
+
+; ==========================================================================
+; scrInitLevel: a murderer or a thief: a shopkeeper at the exit (x, y of its cell),
+; status PATROL, made after the level's enemies (his stream lfsr_seed(his slot): (slot +
+; 1) * $9E37); sk_init (bank 3, en_einit's pass) makes the rest of him; his room is no
+; shop ($FF, after it). The exit: cp_find's.
+; ==========================================================================
+sk_exitman:
+    LDA XITR                    ; column MT2, row MT3 (none: nobody)
+    BMI skx_n
+    STA MT3
+    LDA XITC
+    STA MT2
     JSR en_new
     BCS skx_n
     LDA #ET_SHOP

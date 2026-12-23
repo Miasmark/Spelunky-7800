@@ -364,6 +364,8 @@ PUV        = $7EFD
 RISEV      = $7EF5            ; the player's rise: bit 7, begun faster than -4 (move_y)
 CAPEF      = $7EF6            ; the cape's frame, 0-9 (its looks' of 5 and of 2)
 JPALM      = $7EF4            ; the jetpack's sparks: oPlayer1's alarm 10 (0: none)
+XITC       = $7EFE            ; the exit's cell (the compass, G5-6; the thief's shopkeeper): its
+XITR       = $7EC7            ;   column, its row ($FF: none); cp_find, a level's start
 LVPP       = $7EE7            ; its foot waits for the loose re-check (a blast's cells first)
 FLT1       = $7E4F
 BHQ        = $7E70            ; the player's bullets' hits this step: slot, xVel low, high
@@ -1916,7 +1918,10 @@ bs_next:
     INC JX
     JMP bs_loop
 bs_done:
-    RTS
+    BIT EQF                   ; the compass's arrow, over them all (bank 3's cp_draw)
+    BPL se_out
+    LDA #126
+    JMP dm_call
 
 se_out:
     RTS

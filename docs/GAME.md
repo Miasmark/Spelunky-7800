@@ -2790,6 +2790,23 @@ The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
   off by his own shotgun's kick), pr_lad, pr_web, pr_rope, pr_cape. The `y` field: P x, y, frame open; U x, y used.
 - **Room after it** (free): fixed 259, bank 0 3,334, bank 1 460, bank 2 723, bank 3 1,398, bank 4 752,
   bank 6 1,011; columns: window $80 93, window $A0 3, fixed $E0 17. RAM: $7EFE.
+- **G5-6, the compass** (scrDrawHUD's hasCompass; src/shopkeeper.asm, bank 3: `cp_find`, `cp_draw`):
+  - The exit's cell: `XITC` ($7EFE), `XITR` ($7EC7, $FF none), found once at a level's start (kz_art). The thief's
+    shopkeeper (`sk_exitman`) is put there too, without his own search.
+  - The arrow (dm_call 126, build_spr's last, so over everything; EQF bit 7): the exit below the view: at the view's foot in the
+    exit's column, or in the lower left or right corner; else at the left or right edge at the exit's height. None when
+    the exit is in view or above it, or the player is dead. While a message shows (`MSGS`), the small ones.
+  - By our view, 176 lines (the original's 240). One change: an exit exactly at the view's foot counts as below it. The
+    original asks for a pixel more, so its arrow is out of sight there; its view passes that place, ours stops on it.
+  - A dark level: over the dark, as the original, but in the dimmed palette (all eight are dimmed below the HUD).
+  - A zone whose list is full drops it, as any sprite; it is the last in.
+  - Art: 15 columns of window $80, palette 5: red, the ridge white. The small ones are cut to a byte each, their
+    black outline red too (clear, it left three or four pixels).
+- **Tests:** cp_l1, cp_ll2, cp_left2, cp_right, cp_dark, cp_dead: build/harness/compass.lua works the arrow out from the
+  original's rules at every build and compares the lists' header with it (CMSG=1: as if a message showed). The `y`
+  field: E x, y, the exit, against the original's.
+- **Room after it** (free): fixed 250, bank 0 3,334, bank 1 460, bank 2 723, bank 3 1,204, bank 4 752,
+  bank 6 1,011; columns: window $80 78, window $A0 3, fixed $E0 17. RAM: none left of $7EF0-$7EFE.
 - **Checked:** every scene of the regression as before (the light too), every kind of cart builds, the loop
   test on three seeds. Late steps 16,342 -> 16,375 of 26,907 over the same 211 runs; the median
   step about 60 cycles longer.

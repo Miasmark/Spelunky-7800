@@ -216,7 +216,7 @@ defile row is done (G3-6). The compass and the HUD go to bank 3, not 0. The HUD'
 user's decision. The table below holds the older estimates.
 
 **Built 2026-12-22:** G5-1 (tools), G5-2 (spring shoes, gloves, spike shoes), G5-3 (the jetpack) and G5-4
-(the cape; GAME.md "G5"). G5-5, the parachute, built 2026-12-23. Next G5-6, the compass. For G5-7:
+(the cape; GAME.md "G5"). G5-5, the parachute, built 2026-12-23. G5-6, the compass, built 2026-12-23. Next G5-7, paste. For it:
 the giant spider's paste drop is missing too (FINDINGS "G5-1 and G5-2"). Webs stop treasure and items
 since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 
@@ -290,6 +290,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | **Measured after G5-4** (2026-12-22; GAME.md "G5") | 327 | 3,675 | 725 | 299 | 1,401 | 752 | 1,011 |
 | **After the shop art's move and the damsel's fixes** (2026-12-23) | 309 | 3,675 | 641 | 726 | 1,398 | 752 | 1,011 |
 | **Measured after G5-5** (2026-12-23; GAME.md "G5") | 259 | 3,334 | 460 | 723 | 1,398 | 752 | 1,011 |
+| **Measured after G5-6** (2026-12-23) | 250 | 3,334 | 460 | 723 | 1,204 | 752 | 1,011 |
 | after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.
@@ -552,7 +553,7 @@ After section 2 and saving, this cart keeps about 14K in seven pieces. **No othe
 1. **The dice house's bet while holding something.** The original allows it; the port's up+B2 is "throw up". Keep the "nothing held" gate and record it as a deviation, or find another mapping? **Decided 2026-12-20: bet with empty hands** (up + button 2 bets only with nothing held; held, it throws up as everywhere). A deviation, recorded in FINDINGS when built.
 2. **The ghost's precision.** The original moves by exact cos/sin of the direction to the player. The design used 8.16 isqrt and divides; your rule is 8.8 plus cheap tables. The skeptic proposes an octant atan table plus 8.8 cos/sin, with a slow drift over long chases. **Decided 2026-12-21: an angle table plus 8.8 cos/sin** (the 8.8 rule; a pixel's drift over a long chase accepted).
 3. **The HUD's equipment icons.** No second row fits the 192-line area. Options: (a) icons right of the money; (b) passive items on the between-levels screen plus one held icon; (c) a second 16-line zone taken from the playfield.
-4. **The compass's bottom row.** The port's view is 176 lines, the original's 240.
+4. **The compass's bottom row.** The port's view is 176 lines, the original's 240. **Built 2026-12-23 by our view** (G5-6).
 5. **Bomb arrows.** They can't be reached while B2 is held to draw the bow.
 6. **Things inside bricks.** Hiding them (the original's depth rule) follows the quirks rule, but it changes what the cart shows today. Confirm with one snapshot first.
 7. **Which art to cut** to fit window $80 (2.4). **2026-12-21:** the skeleton whole (36 columns); the ghost's disappear every other frame (19 distinct frames, 114 columns).

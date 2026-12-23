@@ -362,9 +362,10 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   end
   -- y: with a jetpack, a cape or a parachute had (EQF $5FF8 bits 5, 6, EQF2 $5FF9 bit 0):
   -- the fuel, kJumped, the cape open, a parachute open ($7EF0-$7EF3; G5)
-  -- P x, y, frame: it, open; U x, y: the used one ($7EF7-$7EFB)
+  -- P x, y, frame: it, open; U x, y: the used one ($7EF7-$7EFB); E x, y: with the compass
+  -- (EQF bit 7), the exit (its cell $7EFE, $7EC7)
   local pao, pau = mem:read_u8(0x7EF3), mem:read_u8(0x7EF7)
-  if (mem:read_u8(0x5FF8) & 0x60) ~= 0 or (mem:read_u8(0x5FF9) & 1) ~= 0 or pao ~= 0 or pau ~= 0 then
+  if (mem:read_u8(0x5FF8) & 0xE0) ~= 0 or (mem:read_u8(0x5FF9) & 1) ~= 0 or pao ~= 0 or pau ~= 0 then
     pf = pf .. string.format(" y%d,%d,%d,%d", mem:read_u8(0x7EF0),
       (mem:read_u8(0x5FF8) & 0x60) ~= 0 and mem:read_u8(0x7EF1) or 0,
       mem:read_u8(0x7EF2), pao ~= 0 and 1 or 0)
@@ -372,6 +373,9 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
     if pao == 1 then pf = pf .. string.format(",P%d,%d,1", pux, puy)
     elseif pao ~= 0 then pf = pf .. string.format(",P%d,%d,%d", s16(mem:read_u8(0xD8), mem:read_u8(0xD9)) - 8, s16(mem:read_u8(0xDA), mem:read_u8(0xDB)) - 16, pao) end
     if pau ~= 0 then pf = pf .. string.format(",U%d,%d", pux, puy) end
+    if (mem:read_u8(0x5FF8) & 0x80) ~= 0 then
+      pf = pf .. string.format(",E%d,%d", 16 * mem:read_u8(0x7EFE), 16 * mem:read_u8(0x7EC7))
+    end
   else
     pf = pf .. " y"
   end

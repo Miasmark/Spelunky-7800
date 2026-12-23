@@ -499,8 +499,10 @@ def main():
                      + ((f" y{getattr(i, 'jetpackFuel', 0):g},{int(bool(getattr(i, 'kJumped', 0)) and bool(getattr(G, 'hasJetpack', 0) or getattr(G, 'hasCape', 0)))},"
                          + f"{int(any(bool(getattr(o, 'open', 0)) for o in every() if o._alive and R.objs[o.object_index]['name'] == 'oCape'))},"
                          + f"{int(any(o._alive and R.objs[o.object_index]['name'] == 'oParachute' for o in every()))}"
-                         + para_log())
-                        if any(getattr(G, n, 0) for n in ("hasJetpack", "hasCape", "hasParachute")) or para_log()
+                         + para_log()
+                         + (f",E{G.exitX:g},{G.exitY:g}" if getattr(G, "hasCompass", 0) else ""))
+                        if any(getattr(G, n, 0) for n in ("hasJetpack", "hasCape", "hasParachute",
+                                                          "hasCompass")) or para_log()
                         else " y")                            # (G5: fuel, kJumped, cape, parachute)
                      + " n" + ";".join(sorted(                # every live ported enemy (G3-6)
                          f"{R.objs[o.object_index]['name'][1:]},{o.x:g},{o.y:g},{getattr(o, 'status', 0):g}"

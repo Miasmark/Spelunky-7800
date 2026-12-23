@@ -272,6 +272,13 @@ W80_KEYS = W80_KEYS + [(k, "sCape") for k in CAPE_KEYS]
 # (0 is never drawn; 4 is sParachute's picture too), then used
 PARA_KEYS = [("sParaOpen", f) for f in range(1, 5)] + [("sParaUsed", 0)]
 W80_KEYS = W80_KEYS + [(k, "sParaPickup") for k in PARA_KEYS]
+# the compass's arrows (scrDrawHUD; src/shopkeeper.asm's CMGLO), then the small ones, cut to
+# the 8 pixels (a byte) that hold them
+COMPASS_KEYS = [(f"sCompass{s}{d}", 0) for s in ("", "Small")
+                for d in ("Down", "LL", "LR", "Left", "Right")]
+COMPASS_CUT = {"sCompassSmallDown": 4, "sCompassSmallLL": 0, "sCompassSmallLR": 8,
+               "sCompassSmallLeft": 0, "sCompassSmallRight": 8}
+W80_KEYS = W80_KEYS + [(k, "sCompass") for k in COMPASS_KEYS]
 # the level's own art (A1): the boulder's and the skeleton's columns, copied into the RAM
 # block $60 at a level's start only when the level holds a tiki head or fake bones, over the
 # giant spider's columns, or the caveman's in a level with a giant spider. A level with both
@@ -490,6 +497,9 @@ class Sprites:
             img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
             if len(key) > 2:
                 img = img.transpose(Image.FLIP_LEFT_RIGHT)
+            if key[0] in COMPASS_CUT:
+                c = COMPASS_CUT[key[0]]
+                img = img.crop((c, 0, c + 8, img.height))
             self.frames[key] = halve(img)
             self.kin_keys[key] = kin
             self.w80_keys.append(key)
@@ -639,12 +649,19 @@ class Sprites:
                                else key[0]]
             if self.kin_keys.get(key) == "sParaPickup":  # (white and grey: the palette's
                 pal = 5                         #   with both)
+            if self.kin_keys.get(key) == "sCompass":  # (the arrows: the palette with the red)
+                pal = int(os.environ.get("SPL_CPPAL", "50")[0])
             if self.kin_keys.get(key) == "sCape":  # (the cape worn: the terrain's palette, its
                 pal = 0                         #   yellow; the player's oranges hid it)
             idx, _ = quantize(px, NTSC[self.pals[pal - 2] if pal else pal0], bg_rgb)
             if key[0] == "sFlare" and pal == 5:
                 # (its ring red, all inside it white: the palette's grey left out)
                 idx = np.where(idx > 0, np.where(px[..., 1] < 140, 1, 3), 0)
+            if self.kin_keys.get(key) == "sCompass" and os.environ.get("SPL_CPPAL", "50") == "50":
+                # (red, their ridge white: any of the ridge's light red in the pixel; the
+                # small ones' black outline red too, else little is left of them)
+                body = px[..., 3] > 0 if "Small" in key[0] else idx > 0
+                idx = np.where(body, np.where(px[..., 1] > 20, 3, 1), 0)
             if key in self.player_keys and not os.environ.get("SPL_SEETHRU"):
                 # (its body solid: see stbuild.solid_inside; SPL_SEETHRU=1: as before)
                 idx = solid_inside(px, idx, NTSC[self.pals[pal - 2]])
