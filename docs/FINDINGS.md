@@ -3309,6 +3309,7 @@ what differs is listed below.
 - **Also seen, not from it:** at a death the original's clock runs one step more than the cart's; a dead body's
   fallTimer differs by 1 in some bounces (yVel 0.0013 against 0).
 - **Checked:** the full regression (14 new scenes; of the earlier ones only g5_para changed: it matches now). In all the
-  parachute's scenes the player matches at every step but one landing a pixel off (pr_dam), and the parachute, open and
-  used, at every step (`y`). No read of the open bus in pr_pic. Every kind of cart; the loop test on three seeds. Late steps
+  parachute's scenes the parachute, open and used, matches at every step (`y`), and the player too but in pr_dam: dead,
+  off a wall, his xVel is -0.0781 there and -0.075 in the original, so he is a pixel nearer a snake at step 79 and it
+  hits the body (up to 21 pixels apart after). Rounding, left. No read of the open bus in pr_pic. Every kind of cart; the loop test on three seeds. Late steps
   over the same 263 runs: 18,698, now 18,727 of 34,553; the spare time's median about 170 cycles a step less.
