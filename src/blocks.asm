@@ -40,6 +40,12 @@ BT1        = $1F8B
 BJ         = $1F8C            ; box_solid's block
 BREST      = $1FA0            ; 16: a block found resting; any block's move clears all
 BDIR       = $1F8D            ; a push's way: 1 right, $FF left
+CLSN       = $1F8E            ; the climbing sound: the steps to it (oPlayer1's alarm 2; 0 none),
+                              ;   bit 7 climbSndToggle (bank 0's gh_game)
+BPSH       = $1F8F            ; the block just pushed ($FF: none): what was on it may fall
+TRENV      = $1F76            ; ENVG when the blocks were last looked at for that (th's tr_loose)
+SBN        = $1F77            ; the spikes bloodied, drawn over (bank 0's sb_*): how many
+SBNX       = $7E3E            ;   ... the next one's place in the list
 
 ; ---- the blocks at a level's start ----
 
@@ -500,6 +506,7 @@ kbp_y:
     BNE kbp_done                 ; a solid there: it stays
     JSR rest_clear              ; it moves: every block checks again
     LDX BKHIT
+    STX BPSH                    ; (what was on it: tr_blocks)
     LDA BDIR
     BMI kbp_ml
     INC BKXL,X

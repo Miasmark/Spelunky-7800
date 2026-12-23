@@ -457,8 +457,8 @@ then `level_new`. **A level's start** (`level_new`, also after an exit or a game
   (standing, running, ducking or looking up), not stunned or dead, the player's point on
   the exit's cell (the logic map's new bit 3). The player goes to the door's middle,
   still, for the exit animation's 32 steps (sPExit: 16 frames at 0.5), with no player
-  step and no contact. Then the level counts up and the next one loads. Not yet: the
-  exit's sprite, the transition room and its stats, held items.
+  step and no contact. Then the level counts up and the next one loads. (The exit's sprite:
+  G6-1; the transition room: G3-9.)
 - **Dead:** the button, 50 or more steps after death (when the original shows "GAME
   OVER"), starts a new game. The original takes two presses of attack or start (the
   first shows the money) and goes through the high scores. The generator's numbers go
@@ -840,7 +840,7 @@ All of it in the Mines' bank, called through the header (`AREA_SPIKE`, `AREA_SPK
   - **Snakes and spiders** (oEnemy line 171, the first thing in their steps,
     `en_spikes`): (x + 8, y + 16) in spikes with yVel > 2: hp 0, xVel 0, yVel 0.2; they
     die at the step's hp test. Bats and hanging spiders don't inherit oEnemy's step.
-  - **Not yet:** the bloodied spikes drawn (sSpikesBlood).
+  - The bloodied spikes are drawn since G6-1.
 - **Arrow traps** (solids, the generator's kinds 16 and 17): each makes a trigger box
   (oArrowTrapTest) in the level's first step (`tt_build`, in the solids' order).
   - **The box**: left traps scan the 6 cells to the left for the first solid (a push
@@ -1091,8 +1091,7 @@ freed about 500 bytes of the fixed bank; the treasure kinds' tables (`TK*`) are 
 | seed 38: the giant spider bombed | `--start 230,120`, `10:-;1:da;150:-` | every step: its gems, and the trap they set off |
 | seed 38: the same, the player picks a gem up | `--start 214,120`, `10:-;1:da;135:-;40:r;40:-` | every step: 800 collected and counted in |
 
-- **Not yet:** a push block carrying treasure away (the list isn't looked at again when
-  a block moves); treasure thrown by the player (with the items). (The spider's paste: G5-7.)
+- **A push block carrying treasure away:** G6-1. **Not yet:** treasure thrown by the player (with the items). (The spider's paste: G5-7.)
 
 ## Packed data, round one; test carts from a seed (2026-12-02)
 
@@ -1564,7 +1563,7 @@ converted from the original's.
   - the exit's steps, gold (coin) and gems (gem);
   - a chest (chestopen), a crate and bags (pickup);
   - a trap firing, an explosion, a jar or skull breaking, the caveman's death.
-  - Not yet: climbing (oPlayer1's alarm 2), the chest's bomb trap sound (it plays
+  - Not yet: the chest's bomb trap sound (it plays
     chestopen), the damsel's.
 - **Cost:** about 2,200 cycles of real time a step (the default run's median 41,703 to
   43,917, DMA on). Fixed bank to $FE77 (265 free); bank 2 13,724 bytes.
@@ -1586,7 +1585,7 @@ The user's listening: some higher notes sound a little flat, not enough to corre
 
 | voice | effects, lowest priority first |
 |---|---|
-| POKEY channel 4 (ids 1-15) | climb1, throw, pickup, coin, gem, jump, chestopen, die |
+| POKEY channel 4 (ids 1-15) | climb1, climb2, throw, pickup, coin, gem, jump, chestopen, die, damsel, kiss |
 | TIA 0 (ids 16-31) | steps, jetpack (G5-3), whip, break, arrowtrap, hit, hurt, crunch |
 | TIA 1 (ids 32-47) | thump, cavemandie, explosion |
 
@@ -2893,6 +2892,32 @@ The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
 - **Tests:** pictures, build/harness/hudrow.sh (everything, three things, the jetpack with six digits, nothing, a dark level, bought in a shop).
 - **Room after it** (free): fixed 266, bank 0 2,436, bank 1 187, bank 2 521, bank 3 1,111, bank 4 373, bank 6 947; window $80
   44 columns, page $90 212; the RAM tables 29 bytes.
+
+## G6: the Mines, priority 2 (started 2026-12-23)
+
+- **G6-1, four small things** (W7, W14, W10, W8; patches build/harness/patch_g6_1*.py):
+  - **The player leaving by the exit** (sPExit, 16 frames at 0.5): bank 0's `xt_draw`, on b0 entry 114 with the whips. The frame is
+    (32 - PEXIT) / 2. 12 pictures are kept: frames 2, 6, 10 and 14 are 0, 4, 8 and 12 again. Facing right the original mirrors it, and
+    mirrored the frames are each other's (1 and 3, 5 and 7 ..), so there is no art for that side. He is drawn after the enemies: over
+    the damsel leaving with him (her depth 1000, his 999). The jetpack or the cape goes over him by eq_draw, as in play.
+    His neck and legs, black in the original, are the darkest brown: black is see-through here, and she showed beside his neck.
+  - **The climbing sound** (characterStepEvent 203, 211; oPlayer1's alarm 2): climbing up or down sets the alarm to 8 unless it runs;
+    at its end climb2, then climb1, by turns; it runs on after the climb stops. CLSN ($1F8E): the count, bit 7 climbSndToggle. Set in
+    `ps_csnd` (fixed bank), counted at gh_game's start (bank 0). climb2 is effect 2; the ids after it went up by one.
+  - **A push block moved** is looked at for what it held or stood beside: `tr_blocks` (bank 2), when ENVG changed, puts the cells about
+    each falling block and the one just pushed (BPSH, $1F8F) into the loose check's rectangle (a column left to two right, a row up and down). The
+    treasure's check now asks the push blocks near it too (en_near).
+  - **Bloodied spikes** are a sprite over the level's own characters (a row's background has palettes 0 and 1 only, no red): palette 5,
+    its dark tips red too, for the level's grey ones showed above them. A list of three (SBN $1F77, SBROW $7E38, SBCOL $7E3B, SBNX
+    $7E3E): `sb_add`, b0 entry 123, from banks 1 and 3 with the cell in SPHR, SPHC; `sb_draw` first of all sprites, on entry 105 with the
+    parachute. A fourth takes the first's place and that one looks clean again. One blasted away has lost its bit in the logic map
+    and isn't drawn. On a dark level it goes by the light as every sprite.
+- **Not as the original:** treasure in a block that moves off it is collected a step late (the pick-up comes before the loose check).
+  The block's own sounds (sndPush, sndThud) aren't built.
+- **Tests:** wp_* (eight pushes), sb_boom, sb_dark, cl_lad and cl_tap in fullreg.sh; build/harness/exitshot.lua (a picture at each
+  value of PEXIT), climbtwin.py and climbcart.lua (the sounds by step), spikefind.py, variants.sh (ten kinds of cart and the loop test).
+- **Room after it** (free): fixed 233, bank 0 2,153, bank 1 205, bank 2 376, bank 3 1,100, bank 4 373, bank 6 947; window $80
+  18 columns, page $90 212; the RAM tables 29 bytes.
 - **Checked:** every scene of the regression as before (the light too), every kind of cart builds, the loop
   test on three seeds. Late steps 16,342 -> 16,375 of 26,907 over the same 211 runs; the median
   step about 60 cycles longer.

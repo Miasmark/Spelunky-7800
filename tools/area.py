@@ -294,6 +294,12 @@ MATTOCK_CUT = {**{f"sMatH{f}{k}": (f"sMattockHit{f}", k, 0, 0, 16) for f in "RL"
 W80_KEYS = W80_KEYS + [((k, 0), "sMattockRight") for k in MATTOCK_CUT] \
     + [(("sMattockHead", 0), "sMattockRight")]
 SLASH_CUT.update(MATTOCK_CUT)
+# the player leaving by the exit (sPExit: src/bank0.asm's xt_draw): its 16 frames are 12
+# pictures (2 is 0, 6 is 4 ..), and mirrored they are each other's (1 and 3, 5 and 7 ..);
+# the bloodied spikes, drawn over the level's own
+PEXIT_AS = [f - 2 if f % 4 == 2 else f for f in range(16)]
+W80_KEYS = W80_KEYS + [(("sPExit", f), "sStandLeft") for f in range(16) if PEXIT_AS[f] == f] \
+    + [(("sSpikesBlood", 0), "sDamselLeft")]
 # the level's own art (A1): the boulder's and the skeleton's columns, copied into the RAM
 # block $60 at a level's start only when the level holds a tiki head or fake bones, over the
 # giant spider's columns, or the caveman's in a level with a giant spider. A level with both
@@ -671,10 +677,14 @@ class Sprites:
                 pal = int(os.environ.get("SPL_CPPAL", "50")[0])
             if self.kin_keys.get(key) == "sCape":  # (the cape worn: the terrain's palette, its
                 pal = 0                         #   yellow; the player's oranges hid it)
+            if key[0] == "sSpikesBlood":            # (the palette with the red)
+                pal = 5
             if "sMattockRight" in (key[0], self.kin_keys.get(key)):  # (its blade grey and white)
                 pal = int(os.environ.get("SPL_MTPAL", 5))
             idx, _ = quantize(px, NTSC[self.pals[pal - 2] if pal else pal0], bg_rgb)
-            if key[0] == "sFlare" and pal == 5:
+            if key[0] == "sSpikesBlood":        # (the dark reds of its tips red too: the
+                idx = np.where((px[..., 3] > 0) & (px[..., 0] > px[..., 1] + 40), 1, idx)
+            if key[0] == "sFlare" and pal == 5: #   level's grey ones showed over them)
                 # (its ring red, all inside it white: the palette's grey left out)
                 idx = np.where(idx > 0, np.where(px[..., 1] < 140, 1, 3), 0)
             if self.kin_keys.get(key) == "sCompass" and os.environ.get("SPL_CPPAL", "50") == "50":
@@ -682,9 +692,13 @@ class Sprites:
                 # small ones' black outline red too, else little is left of them)
                 body = px[..., 3] > 0 if "Small" in key[0] else idx > 0
                 idx = np.where(body, np.where(px[..., 1] > 20, 3, 1), 0)
-            if key in self.player_keys and not os.environ.get("SPL_SEETHRU"):
+            if (key in self.player_keys or key[0] == "sPExit") and not os.environ.get("SPL_SEETHRU"):
                 # (its body solid: see stbuild.solid_inside; SPL_SEETHRU=1: as before)
                 idx = solid_inside(px, idx, NTSC[self.pals[pal - 2]])
+            if key[0] == "sPExit":
+                # (his black neck and legs, on the outside, the darkest brown: the damsel
+                # leaving with him, behind, showed through beside his neck)
+                idx[:, 2:6] = np.where((idx[:, 2:6] == 0) & (px[:, 2:6, 3] > 0), 1, idx[:, 2:6])
             h, w = idx.shape
             wb = (w + 3) // 4
             wide = np.zeros((h, wb * 4), dtype=int)

@@ -452,6 +452,12 @@ tr_hide:                      ; the level's treasure X (kind Y): its sprite hidd
 ; ---- the loose level treasures: looked for again when TRCHK is set (the level's start,
 ; a blast); in the view (+-16) they become slots, keeping their rank ----
 tr_loose:
+    LDA ENVG                  ; a push block moved: what was on it, or beside it
+    CMP TRENV
+    BEQ tlo_b
+    STA TRENV
+    JSR tr_blocks
+tlo_b:
     LDA TRCHK
     BEQ tlo_c
     LDA #0
@@ -494,6 +500,68 @@ tlo_n:
 tlo_r:
     RTS
 
+tr_blocks:                    ; each block falling, or just pushed: the cells about it
+    LDX #0                    ;   (a column to its left, two to its right, a row up and
+tbk_l:                        ;   down) into the loose checks' rectangle
+    CPX NBK
+    BCS tbk_r
+    LDA BKV,X
+    BMI tbk_n                 ; (asleep)
+    BNE tbk_a
+    CPX BPSH
+    BNE tbk_n
+tbk_a:
+    LDA BKXL,X
+    LDY BKXH,X
+    JSR tbk_cell
+    CMP BRX0
+    BCS tbk_1
+    STA BRX0
+tbk_1:
+    CLC
+    ADC #3
+    CMP BRX1
+    BCC tbk_2
+    STA BRX1
+tbk_2:
+    LDA BKYL,X
+    LDY BKYH,X
+    JSR tbk_cell
+    CMP BRY0
+    BCS tbk_3
+    STA BRY0
+tbk_3:
+    CLC
+    ADC #2
+    CMP BRY1
+    BCC tbk_4
+    STA BRY1
+tbk_4:
+    LDA #1
+    STA TRCHK
+tbk_n:
+    INX
+    JMP tbk_l
+tbk_r:
+    LDA #$FF
+    STA BPSH
+    RTS
+tbk_cell:                     ; Y:A >> 4, less 1 (X kept)
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    STA XMT
+    TYA
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ORA XMT
+    SEC
+    SBC #1
+    RTS
+
 tr_check:                     ; each level treasure not taken: loose (bit 6) if nothing
     LDA #0                    ;   is under it, or a wall on one side only (it would
     STA TRNL                  ;   move: oTreasure's step)
@@ -517,6 +585,7 @@ tck_in:
     STX TRI
     JSR trs_ld
     JSR tr_setcol
+    JSR en_near               ; (the push blocks about it: one may hold it up)
     JSR ecol_bot
     BEQ tck_lo
     JSR ecol_left

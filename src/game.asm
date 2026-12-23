@@ -1799,8 +1799,9 @@ bg_end:
 
 ; ---- the sprites: the player, then the level's objects ----
 build_spr:
-    LDA PARAO                 ; the parachute, open or used: behind all (depth 900; bank 0)
-    ORA PARAU
+    LDA PARAO                 ; the parachute, open or used: behind all (depth 900; bank 0),
+    ORA PARAU                 ;   the bloodied spikes
+    ORA SBN
     BEQ bs_nopa
     LDA #105
     JSR b0_call
@@ -1809,7 +1810,8 @@ bs_nopa:
     BEQ bs_norope
     JSR AREA_RDRAW
 bs_norope:
-    LDA PHIDE                 ; the player hidden (life under -99): not drawn
+    LDA PHIDE                 ; the player hidden (life under -99): not drawn; leaving by
+    ORA PEXIT                 ;   the exit: over the enemies (below)
     BNE bs_nopl
     LDA PXL                   ; the player: (x - 8) / 2, y - 8 (origin 8, 8)
     SEC
@@ -1848,7 +1850,8 @@ bs_nopl:
     JSR blk_draw              ; the push blocks
     JSR en_draw               ; the enemies
     LDA WFRONT                ; the whips, the slash, over them all (depth 1; bank 0's
-    ORA WPRE                  ;   wh_draw)
+    ORA WPRE                  ;   wh_draw), and the player leaving
+    ORA PEXIT
     BEQ bw_done
     LDA #114
     JSR b0_call

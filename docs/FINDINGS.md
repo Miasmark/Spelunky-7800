@@ -3446,3 +3446,26 @@ what differs is listed below.
 - **Checked:** pictures of the row in six situations and through a message, a purchase, the exit and a new game; seven kinds of cart
   and three with a set seed build; the loop test on those and on one with everything, no warnings.
 - **The full regression** (fullreg_g511.txt): all 351 results the same as G5-10's, line for line; late steps 24,801 of 46,144 against 24,773.
+
+## G6-1: the exit's sprite, the climbing sound, blocks and what they hold, bloodied spikes (2026-12-23)
+
+- **No red in the background:** a row's runs have palettes 0 and 1 only, so blood on the spikes' own characters was never possible; the
+  plan had it as a change of character. A sprite over them, and its transparent pixels showed the grey tips below: they are red now.
+- **sPExit's 16 frames are 12 pictures,** and its mirror images are its own frames: nothing extra for facing right.
+- **The damsel showed through the player at the door,** on both sides of his neck: outline pixels are left clear in every body (solid_inside),
+  and here someone stands right behind him.
+- **stepshot.lua stops at the exit** (the step counter does); exitshot.lua goes by PEXIT.
+- **Treasure and push blocks, the eight pushes:** before, the treasure stayed hanging in four of them (seeds 99 both ways, 186, 212). Now it is as
+  the original's but for one step at the pick-up in two (seeds 57, 85). Seed 102: a jar a pixel off on 2 steps.
+- **Left, older, seen on the way:** a block falling off an edge while pushed (seeds 85, 186, 300): in the original the player steps up its last pixel
+  (the slope code), so he and the block are a pixel apart from there; the cart has no slope code. Seed 99 to the left:
+  at a block that can't move the original's player stops and the cart's walks on into it: G6-2.
+- **Start positions:** a start a pixel inside a block is moved by the original's slope code, which looks like a fault of the port. The
+  tests' starts are clear of the block.
+- **A dark level's darkness goes when the player dies,** in both: a picture taken after the death shows a lit level.
+- **looptest4.lua** needs a set seed and level 1 (variants.sh does it so); the plain game's time-outs aren't faults.
+- **Checked:** pictures of the exit both ways, with the damsel, the jetpack and the cape, against the original's frames; the climbing
+  sounds by step against the original's (15 of them, all the same); the spikes lit, dark, under the player and under the damsel; ten kinds
+  of cart build; the loop test on three seeds, no warnings.
+- **The full regression** (fullreg_g61.txt): all 351 results the same as G5-11's, line for line; 12 new runs. Late steps 25,212 of 46,144
+  against 24,801 in the same 341 runs (0.9 points more).

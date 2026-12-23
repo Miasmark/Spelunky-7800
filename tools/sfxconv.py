@@ -41,7 +41,7 @@ CLOCK = 63921.0                    # POKEY's 64 kHz clock (NTSC)
 # the Mines' effects by voice, each voice's in priority order (a later one cuts an
 # earlier one on its voice): POKEY channel 4 the pitched sweeps, TIA 0 the short
 # impacts, TIA 1 the big ones. Ids: 1-15 POKEY, 16-31 TIA 0, 32-47 TIA 1.
-VOICES = {"p": ["climb1", "throw", "pickup", "coin", "gem", "jump", "chestopen", "die",
+VOICES = {"p": ["climb1", "climb2", "throw", "pickup", "coin", "gem", "jump", "chestopen", "die",
                "damsel", "kiss"],
           "t0": ["steps", "jetpack", "whip", "break", "arrowtrap", "hit", "hurt", "crunch",
                  "mattockbreak"],
@@ -50,7 +50,7 @@ VOICES = {"p": ["climb1", "throw", "pickup", "coin", "gem", "jump", "chestopen",
 # effects added after the first set (the shopkeeper's, 2026-12-03): left out of the
 # loudness reference
 LATE = {"shotgun", "kiss", "crunch", "smallexplode", "ghost",   # (G3: the boulder's, the
-        "jetpack", "mattockbreak"}                              #   sacrifice's, the ghost's;
+        "jetpack", "mattockbreak", "climb2"}                    #   sacrifice's, the ghost's;
                                                                 #   G5: the jetpack's, the mattock's)
 # the drums: made for the TIA, not measured (AUDC, AUDF, AUDV a frame); the music's drum
 # tracks play them on TIA 1 (src/sound.asm), under that voice's effects

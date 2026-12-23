@@ -483,6 +483,7 @@ ps_c2:
     LDA YAH
     SBC #0
     STA YAH
+    JSR ps_csnd
     JMP ps_cjump
 ps_cdown:
     LDA KEYS
@@ -499,6 +500,7 @@ ps_cdown:
     LDA YAH
     ADC #0
     STA YAH
+    JSR ps_csnd
     JMP ps_cbot
 ps_cfall:
     LDA #ST_FALL
@@ -1430,6 +1432,16 @@ ps_adone:
     STA PST2
     LDA PST
     STA PST1
+    RTS
+
+ps_csnd:                        ; climbing: the sound 8 steps on, unless one is coming
+    LDA CLSN
+    ASL A
+    BNE pcs_r
+    LDA CLSN
+    ORA #8
+    STA CLSN
+pcs_r:
     RTS
 
 ; characterSprite (the player's branch): the sprite the original shows. Falling keeps

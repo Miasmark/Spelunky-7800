@@ -6128,17 +6128,9 @@ skt_3:
     STA MT2
     RTS
 
-spk_blood:                      ; the cell found bloodied (sSpikesBlood: not drawn yet)
-    LDX SPHR
-    LDA LMROWLO,X
-    STA PTR3
-    LDA LMROWHI,X
-    STA PTR3+1
-    LDY SPHC
-    LDA (PTR3),Y
-    ORA #32
-    STA (PTR3),Y
-    RTS
+spk_blood:                      ; the cell found bloodied (sSpikesBlood: bank 0's sb_add)
+    LDA #123
+    JMP b0_call
 
 ; ---- oPlayer1 lines 1955-1985 (in the hazards' block): colSpikes, the box x - 4 ..
 ; x + 4 by y - 4 .. y + 8 meeting a spike's. Dead on them, nothing solid at (x, y + 9):

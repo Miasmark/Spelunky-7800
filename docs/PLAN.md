@@ -242,11 +242,11 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 
 | Gap | Status | Bank: bytes (est.) | Art/sound | Test |
 |---|---|---|---|---|
-| W7 the player's exit sprite (sPExit) | open | fixed: about 20 | 16 cols in fixed $E0 at 8 frames (19 free) | looptest snapshots of the 32 exit steps |
-| W14 climbing sound (climb1/climb2 every 8 steps) | open | fixed: about 28; 2: about 10 | climb2 new | pokeylog.lua on the climb run |
-| W10 a push block carrying treasure or items away | open | fixed: about 18; 2: about 25 | - | seed 102 L1 --start 516,168 '10:-;80:l;60:-'; seeds 99 and 85 |
+| W7 the player's exit sprite (sPExit) | built 2026-12-23 (G6-1) | 0: most of 283 with W8 | 24 cols of window $80 | looptest snapshots of the 32 exit steps |
+| W14 climbing sound (climb1/climb2 every 8 steps) | built 2026-12-23 (G6-1) | fixed, 0 | climb2 | cl_lad, cl_tap |
+| W10 a push block carrying treasure or items away | built 2026-12-23 (G6-1) | 2: 145 with the sounds' data | - | seed 102 L1 --start 516,168 '10:-;80:l;60:-'; seeds 99 and 85 |
 | W13 16 ropes | open | 0 code; 80 bytes of RAM, unlocated | - | SPL_ROPES; today the 9th throw is refused |
-| W8 bloodied spikes drawn | partial (the logic is done) | 1: about 40; 3: about 20; 6: about 64 (layer, through the tools) | - | seed 3 L1 --start 584,440; lbcmp for v=$26 |
+| W8 bloodied spikes drawn | built 2026-12-23 (G6-1), as a sprite | 0; 1: -18; 3: 11 | 2 cols of window $80 | seed 3 L1 --start 584,440; lbcmp for v=$26 |
 | W9 the web ball and the web it leaves (+the web cannon, merged with items' web-ball) | open | 4: about 700; 0: about 100; fixed: about 25 | 10-14 cols | **needs the twin change first**; seed 38 --start 270,136 '1200:-' |
 | W6 game over and the high scores | partial (no text, no screen) | 0: about 550 (screen); 3: about 250 (overlay messages); fixed: about 10 | trophies copied into MARIA RAM | overtest.lua on a --genseed cart |
 
@@ -297,6 +297,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | **Measured after G5-9** (2026-12-23) | 348 | 2,893 | 202 | 669 | 1,111 | 703 | 915 |
 | **Measured after G5-10** (2026-12-23) | 266 | 2,638 | 187 | 526 | 1,111 | 373 | 947 |
 | **Measured after G5-11** (2026-12-23) | 266 | 2,436 | 187 | 521 | 1,111 | 373 | 947 |
+| **Measured after G6-1** (2026-12-23; window $80 18 columns) | 233 | 2,153 | 205 | 376 | 1,100 | 373 | 947 |
 | after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.

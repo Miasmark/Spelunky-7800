@@ -1177,6 +1177,12 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         b0tab("CPGLO", [v[0] for v in cph])
         b0tab("CPPW", [v[1] for v in cph])
         b0tab("CPPG", [v[2] for v in cph])
+        xth = [A.sprites.header(("sPExit", f)) for f in _ar0.PEXIT_AS]  # (leaving: G6-1)
+        assert len({v[1:] for v in xth}) == 1, xth
+        b0tab("XTGLO", [v[0] for v in xth])
+        sbh = A.sprites.header(("sSpikesBlood", 0))
+        b0t += [f"XT_PW = ${xth[0][1]:02X}", f"XT_PG = ${xth[0][2]:02X}", f"SB_GLO = ${sbh[0]:02X}",
+                f"SB_PW = ${sbh[1]:02X}", f"SB_PG = ${sbh[2]:02X}"]
         prh = [A.sprites.header(k) for k in _ar0.PARA_KEYS]     # (the parachute: G5-5)
         b0tab("PRGLO", [v[0] for v in prh])
         b0tab("PRPW", [v[1] for v in prh])

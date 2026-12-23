@@ -1,15 +1,16 @@
 ; the effects' ids (tools/sfxconv.py): LDA #SN_X / JSR sfx_req; a later id
 ; cuts an earlier one's effect, not the other way
 SN_CLIMB1     = 1
-SN_THROW      = 2
-SN_PICKUP     = 3
-SN_COIN       = 4
-SN_GEM        = 5
-SN_JUMP       = 6
-SN_CHESTOPEN  = 7
-SN_DIE        = 8
-SN_DAMSEL     = 9
-SN_KISS       = 10
+SN_CLIMB2     = 2
+SN_THROW      = 3
+SN_PICKUP     = 4
+SN_COIN       = 5
+SN_GEM        = 6
+SN_JUMP       = 7
+SN_CHESTOPEN  = 8
+SN_DIE        = 9
+SN_DAMSEL     = 10
+SN_KISS       = 11
 SN_STEPS      = 16
 SN_JETPACK    = 17
 SN_WHIP       = 18

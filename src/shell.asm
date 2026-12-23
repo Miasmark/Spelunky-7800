@@ -468,8 +468,12 @@ ss_ent:
     STA BOUNCED
     STA BLTOG
     STA KRAW
+    STA CLSN
+    STA SBN
+    STA SBNX
     LDA #$FF                  ; (vgrav: no run yet)
     STA PSTRT
+    STA BPSH
     LDA #$80
     STA PVGH
     LDA #1

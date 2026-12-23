@@ -43,6 +43,23 @@ GE2        = $4F18
 
 ; ---- oGame's step (gameStepEvent: before the player's) ----
 gh_game:
+    LDA CLSN                    ; the climbing sound (oPlayer1's alarm 2: the alarms before
+    ASL A                       ;   the steps): climb2 first, then by turns
+    BEQ ghg_nc
+    DEC CLSN
+    LDA CLSN
+    ASL A
+    BNE ghg_nc
+    LDA CLSN
+    EOR #$80
+    STA CLSN
+    ASL A
+    LDA #SN_CLIMB1
+    BCC ghg_cs
+    LDA #SN_CLIMB2
+ghg_cs:
+    JSR sfx_req
+ghg_nc:
     LDA DEAD                    ; xtime + 30 while the player lives
     BNE ghg_c
     INC GXTL

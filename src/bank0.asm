@@ -41,12 +41,13 @@
     JMP eq_para               ; 96: a long fall with a parachute: it opens (pl_active)
     JMP eq_pdrop              ; 99: off: the used one falls (pl_active, pa_nohaz)
     JMP eq_panim              ; 102: its frame on, the used one's step (bank 1's an_dz)
-    JMP eq_pdraw              ; 105: drawn (build_spr, first)
+    JMP sb_draw               ; 105: drawn (build_spr, first), the bloodied spikes too
     JMP br_look               ; 108: what is in the bricks: shown? (br_look)
     JMP wh_step               ; 111: the whips, the machete's slash (pl_after; src/equip.asm)
-    JMP wh_draw               ; 114: drawn (build_spr)
+    JMP xt_draw               ; 114: drawn (build_spr), the player leaving too
     JMP mt_end                ; 117: the mattock's hit over: it digs (the main loop)
     JMP mt_nojump             ; 120: cantJump (ps_engine)
+    JMP sb_add                ; 123: the spikes at SPHR, SPHC bloodied (banks 1 and 3)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:
@@ -716,6 +717,146 @@ brl_sh:
     AND #$CF
     STA OXH,X
     JMP brl_n
+
+; ---- spikes bloodied (oSpikes' sprite to sSpikesBlood): the logic map's bit 32 (their box
+; a pixel lower), and the picture drawn over their characters: a row of the background has
+; two palettes, neither with a red. Three at most; a fourth takes the first's place ----
+SPHR       = $4E85            ; (src/mines.asm's: the cell's row, column)
+SPHC       = $4E86
+SBROW      = $7E38            ; (3) the rows
+SBCOL      = $7E3B            ; (3) the columns
+sb_add:
+    LDX SPHR
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDY SPHC
+    LDA (PTR3),Y
+    TAX
+    ORA #32
+    STA (PTR3),Y
+    TXA
+    AND #32
+    BNE sba_r                 ; (already)
+    LDX SBNX
+    LDA SPHR
+    STA SBROW,X
+    TYA
+    STA SBCOL,X
+    INX
+    CPX #3
+    BCC sba_1
+    LDX #0
+sba_1:
+    STX SBNX
+    LDA SBN
+    CMP #3
+    BCS sba_r
+    INC SBN
+sba_r:
+    RTS
+sb_draw:
+    LDX SBN
+    BEQ sbd_pa
+sbd_l:
+    DEX
+    LDY SBROW,X
+    LDA LMROWLO,Y
+    STA PTR3
+    LDA LMROWHI,Y
+    STA PTR3+1
+    TYA                       ; y = 16 row, x = 8 column (halved)
+    LDY SBCOL,X
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    STA SYL
+    LDA #0
+    ROL A
+    STA SYH
+    LDA (PTR3),Y              ; (gone since: a blast)
+    AND #32
+    BEQ sbd_n
+    LDA #0
+    STA SXH
+    TYA
+    ASL A
+    ASL A
+    ASL A
+    ROL SXH
+    STA SXL
+    LDA #SB_GLO
+    STA SGLO
+    LDA #SB_PW
+    STA SPW
+    LDA #SB_PG
+    STA SPG
+    TXA
+    PHA
+    JSR spr_emit
+    PLA
+    TAX
+sbd_n:
+    TXA
+    BNE sbd_l
+sbd_pa:
+    LDA PARAO
+    ORA PARAU
+    BEQ sba_r
+    JMP eq_pdraw
+
+; ---- the player leaving by the exit (sPExit, mirrored facing right), over the damsel
+; (depth 1000 to his 999): its frame from the steps left (31 - 2 i at the first), with the
+; jetpack or the cape (eq_draw) ----
+xt_draw:
+    LDA PEXIT
+    BEQ xtd_w
+    LDA PXL
+    SEC
+    SBC #8
+    STA SXL
+    LDA PXH
+    SBC #0
+    LSR A
+    STA SXH
+    ROR SXL
+    LDA PYL
+    SEC
+    SBC #8
+    STA SYL
+    LDA PYH
+    SBC #0
+    STA SYH
+    LDA #32
+    SEC
+    SBC PEXIT
+    LSR A
+    LDX PFACE                 ; mirrored, an odd frame is the odd one beside it (1 and 3,
+    BEQ xtd_f                 ;   5 and 7 ..), an even one itself
+    LSR A
+    BCC xtd_e
+    EOR #1
+xtd_e:
+    ROL A
+xtd_f:
+    TAX
+    LDA XTGLO,X
+    STA SGLO
+    LDA #XT_PW
+    STA SPW
+    LDA #XT_PG
+    STA SPG
+    LDA EQF
+    AND #$60
+    BEQ xtd_p
+    JSR eq_draw
+    JMP xtd_w
+xtd_p:
+    JSR spr_emit
+xtd_w:
+    JMP wh_draw
 
 ; ---- the collected into the money (from the fixed bank) ----
 tr_bank:                      ; the collected into the money (the exit; the counting)

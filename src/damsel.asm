@@ -18,6 +18,8 @@ DF_BOUNCED = 1
 DF_DEAD    = 2
 DF_FAST    = 4                ; image_speed 0.8 (else 0.5)
 DF_INVINC  = 8
+SPHR       = $4E85            ; (src/mines.asm's: spikes to bloody, their row, column)
+SPHC       = $4E86
 DF_GONE    = 16               ; through the exit (active false)
 DF_SALE    = 32               ; for sale (a kissing parlour's: cost > 0, forSale)
 DF_NOGRAV  = 64               ; myGrav 0 for oItem's next step (the Mines' hv_fly)
@@ -458,9 +460,12 @@ dm_spikes:
     LDA DMT1                    ; y within the cell
     CMP DMT0
     BCC dmk_r
-    LDA (PTR3),Y                ; bloodied
-    ORA #32
-    STA (PTR3),Y
+    LDA DMCY                    ; bloodied (bank 0)
+    STA SPHR
+    LDA DMCX
+    STA SPHC
+    LDA #123
+    JSR b0_call
     LDX EK
     LDA EHP,X                   ; hp above 0: blood, 3 at her (x, y)
     BEQ dmk_nb
