@@ -880,19 +880,12 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             if c != 255:
                 igok[c] = k + 1
         stab("IGOK", igok)
-        # the goods' sparkle (G4-6: spk_init): its three pictures, page by page from the
-        # lowest (row 9)
-        SH.append(f"SPC0 = {A.sprites.spk_c0}")
-        # the kissing parlour's frames and the dice house's (G2-5), for the same room
-        # (shop_art): KZN, DCN a page from column KZC0, DCC0
+        # the kissing parlour's frames (shop_art): KZN a page from column KZC0
         import area as _arm
         S6 = A.sprites
         SH.append(f"KZC0 = {S6.kz_c0}")
         SH.append(f"KZN = {_arm.KZ_END - S6.kz_c0}")
         stab("KZART", [b for row in S6.kz_rows for b in row])
-        SH.append(f"DCC0 = {S6.dc_c0}")
-        SH.append(f"DCN = {_arm.KZ_END - S6.dc_c0}")
-        stab("DCART", [b for row in S6.dc_rows for b in row])
         # the level's own art (A1: lv_art), column by column, packed
         lcv, lgs = S6.lv_bases()
         SH.append(f"LVA_CV = {lcv}")
@@ -901,7 +894,6 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             SH.append(f"{nm}N = {len(S6.lv_cols[kd])}")
             SH.append(f"{nm}C = {_arm.LV_AT[kd]}")
             stab(nm, pack.pack_lz(b"".join(S6.lv_cols[kd])))
-        stab("SPART", [A.sprites.spk_rows[k][r] for r in range(9, -1, -1) for k in range(3)])
         # held items' looks by facing (im_hold; each object's step while held): the
         #   kinds (GNK), then each one's left header and right header (GNHB, 6 bytes)
         gnl = [("oKey", "sKeyLeft", "sKeyRight"), ("oShotgun", "sShotgunLeft", "sShotgunRight"),
@@ -1100,8 +1092,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         dtab("KZGLO", [v[0] for v in kh])
         dtab("KZPW", [v[1] for v in kh])
         dtab("KZPG", [v[2] for v in kh])
-        DT.append(f"DCC0 = {S_.dc_c0}")          # (the dice house's frames: bank 2's DCART)
-        # the goods' sparkle (G4-6; its pictures: bank 2's SPART): a run's palette and
+        DT.append(f"DCC0 = {S_.dc_c0}")          # (the dice house's frames: area.DICE_KEYS)
+        # the goods' sparkle (G4-6): a run's palette and
         # width by its count, the page
         DT.append(f"SPC0 = {S_.spk_c0}")
         dtab("SPPW", [0] + [S_.header(("sparkle", n))[1] for n in range(1, 5)])

@@ -350,8 +350,9 @@ def main():
         on_chest = any(R.b_collision_point(pl, pl, pl.x, pl.y, R.res[n], 0, 0) > 0
                        for n in ("oChest", "oCrate", "oFlareCrate"))
         holding = bool(getattr(pl, "holdItem", 0))
-        reach = R.b_collision_rectangle(pl, pl, pl.x - 8, pl.y, pl.x + 8, pl.y + 8,
-                                        R.res["oItem"], 0, 0) > 0
+        got = R.b_collision_rectangle(pl, pl, pl.x - 8, pl.y, pl.x + 8, pl.y + 8,
+                                      R.res["oItem"], 0, 0)
+        reach = got > 0 and bool(getattr(R.inst.get(got), "canPickUp", 1))  # (not her, once she leaves)
         if not reach and R.b_collision_rectangle(pl, pl, pl.x - 8, pl.y, pl.x + 8, pl.y + 8,
                                                  R.res["oEnemy"], 0, 0) > 0:
             near = R.inst.get(R.b_instance_nearest(pl, pl, pl.x, pl.y, R.res["oEnemy"]))

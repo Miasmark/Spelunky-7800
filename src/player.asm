@@ -206,6 +206,14 @@ pa_nolook:
     JSR AREA_BLAST              ; line 1887: in an explosion
     JSR AREA_SPIKE              ; line 1955: spikes
 pa_nohaz:
+    LDA HOLD                    ; line 1987: hurt this step with a thing held: it flies off
+    BEQ pa_nohd
+    LDA STUNNED
+    ORA DEAD
+    BEQ pa_nohd
+    LDA #SH_IMHURT
+    JSR th_call
+pa_nohd:
     JSR pl_hurtspr              ; lines 2010-2079: the stun's and death's sprites
     JSR AREA_SPKD               ; line 2083: dead on spikes
     JSR pl_died                 ; line 2124: no life left

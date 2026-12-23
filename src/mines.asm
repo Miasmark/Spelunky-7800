@@ -2288,6 +2288,19 @@ it_box:                         ; slot X's thing (type Y): its sprite's box in O
     LDA EYH,X
     STA OC0H
     STA OC1H
+    CPY #ET_DAMSEL              ; (hers by her sprite, DS_*)
+    BNE itb_y
+    LDA EAL1,X
+    TAY
+    LDA DMBX0,Y
+    JSR ex_ob0
+    LDA DMBX1,Y
+    JSR ex_ob1
+    LDA DMBY0,Y
+    JSR ex_oc0
+    LDA DMBY1,Y
+    JMP ex_oc1
+itb_y:
     TYA
     SEC
     SBC #ET_BOMB
@@ -2300,6 +2313,14 @@ it_box:                         ; slot X's thing (type Y): its sprite's box in O
     JSR ex_oc0
     LDA ITBY1,Y
     JMP ex_oc1
+DMBX0:                          ; the damsel's by sprite (src/damsel.asm's DS_*), from the slot
+    .byte 2,1,2,0,2,1,1,0,0,2,2,2,0
+DMBX1:
+    .byte 13,15,15,15,14,13,15,15,15,14,13,13,14
+DMBY0:
+    .byte 0,0,0,0,0,0,1,5,6,1,0,0,0
+DMBY1:
+    .byte 15,15,15,15,14,15,15,14,15,14,15,15,15
 ITBX0:                          ; from the slot (x - 4, y - 4): sBombArmed, -, sRopeEnd,
     .byte 1,0,0,0,0,0,0,0,1,0,3,3,2,1,2,2,2,1,2,0,2,2,1,2,1,2,0,0,3,3,1,2,1,1,0,1,2,2,0,2,3,2,0,1,0,1,1 ; sArrowRight; treasure from x, y less its
 ITBX1:                          ;   origin: small, big, the gold bars, a gold bar (its

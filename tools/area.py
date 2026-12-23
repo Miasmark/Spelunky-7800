@@ -309,18 +309,19 @@ PART_KEYS = ([("sBlood", k) for k in range(3)] + [("sFlame", 0)]
 # the shopkeeper's bullet (src/shopkeeper.asm): in the window block, its closest palette
 SHOT_KEYS = [("sBullet", 0)]
 # the kissing parlour (src/mines2.asm's kz_*): her kiss (sDamselKissL), each facing, in
-# her palette, and the heart (oHeart's sSmoochHeart, a particle) in its closest. They
-# go in MARIA's RAM block $40, above the level's characters and below column $D6 (bank 4
-# copies them there at a load: KZART); equal images placed once. (A straddling object
-# reads up to 15 pages past its block: $50-$5E, whose columns $D6 on hold the level's
-# character map, as for the RAM block's RAM_COLS)
+# her palette: in MARIA's RAM block $40, above the level's characters and below column $D6
+# (copied there at a load: KZART); equal images placed once. Only what never straddles two
+# zones may be there (she stands on a tile): a straddling part's lower header reads the 16
+# pages below its block, and $30-$3F is nothing on this cart, an open bus on a console (MAME
+# reads zeros). The heart (oHeart's sSmoochHeart, a particle), in its closest palette, is in
+# window block $80 for that reason, as the dice and the sparkle are (2026-12-22)
 KISS_KEYS = [(("sDamselKissL", f, "R") if flip else ("sDamselKissL", f))
              for flip in (False, True) for f in range(10)]
 HEART_KEYS = [("sSmoochHeart", k) for k in range(2)]
 # the dice house (G2: src/shopkeeper.asm's dc_art): the six faces side by side (a still
 # die's look is sDice1's + 2 * (value - 1): src/levelbuild.asm, src/items.asm im_conv),
-# the roll's six frames and the bet's red arrow, in the same room of block $40 as the
-# parlour's (one shop type a level): the faces and the roll in sDice1's palette (sDice1
+# the roll's six frames and the bet's red arrow, in window
+# block $80 (they fly: see above): the faces and the roll in sDice1's palette (sDice1
 # stays in the grouping), the arrow in its closest
 DICE_KEYS = ([(f"sDice{v}", 0) for v in range(1, 7)] + [("sDiceRoll", k) for k in range(6)]
              + [("sRedArrowDown", 0)])
@@ -694,6 +695,15 @@ class Sprites:
         # the parlour's frames: the top columns of MARIA's RAM block $40 (kz_rows: page p's
         # bytes from column kz_c0, for bank 4's KZART)
         kz, kz_seen = [], {}
+        def w80_put(wide):
+            n = wide.shape[1] // 4
+            c0 = self.col[W80_BLOCK]
+            assert c0 + n <= W80_COLS, "window block $80's safe columns are full"
+            self.col[W80_BLOCK] += n
+            for r in range(wide.shape[0]):
+                off = ((W80_BLOCK + 15 - r) << 8) + c0 - 0x8000
+                self.win[off:off + n] = bytes(pack160a(wide[r]))
+            return W80_BLOCK, c0
         for key in self.kz_keys:
             px = self.frames[key]
             if key[0] == "sDamselKissL":
@@ -707,6 +717,9 @@ class Sprites:
             wb = (w + 3) // 4
             wide = np.zeros((h, wb * 4), dtype=int)
             wide[:, :w] = idx
+            if key in HEART_KEYS:
+                self.placed[key] = (pal, wb, [w80_put(wide)])
+                continue
             sig = (pal, wide.tobytes(), wide.shape)
             if sig in kz_seen:
                 kz_seen[sig].append(key)
@@ -725,7 +738,7 @@ class Sprites:
                 self.placed[key] = (pal, wb, [(KZ_BLOCK, c)])
             c += wb
 
-        # the dice house's frames: the same room, for bank 3's DCART (dc_rows from dc_c0)
+        # the dice house's frames: window block $80, side by side from column dc_c0
         dc = []
         for key in self.dc_keys:
             px = self.frames[key]
@@ -742,31 +755,25 @@ class Sprites:
             wide[:, :w] = idx
             dc.append((key, pal, wb, wide))
         assert all(wb == 2 for key, pal, wb, wide in dc[:6]), "a die's face isn't 2 columns"
-        total = sum(wb for _, _, wb, _ in dc)
-        assert total <= KZ_COLS, f"the dice house's frames take {total} columns"
-        self.dc_c0 = KZ_END - total
-        self.dc_rows = [bytearray(total) for _ in range(16)]
-        c = self.dc_c0
+        self.dc_c0 = self.col[W80_BLOCK]
         for key, pal, wb, wide in dc:
-            for r in range(wide.shape[0]):
-                self.dc_rows[15 - r][c - self.dc_c0:c - self.dc_c0 + wb] = bytes(pack160a(wide[r]))
-            self.placed[key] = (pal, wb, [(KZ_BLOCK, c)])
-            c += wb
+            self.placed[key] = (pal, wb, [w80_put(wide)])
 
         # the goods' sparkle (G4-6: src/shopkeeper.asm's spk_*): sSmallCollect's three
         # pictures (0, 6, 8), one column each, in P7. The cart repeats each every second
         # column (7 columns: goods stand 16 pixels apart), so one wide sprite does a run of
-        # up to four; from the room's first column (the parlour's frames may take the last)
-        self.spk_c0 = KZ_END - KZ_COLS
-        assert self.dc_c0 >= self.spk_c0 + 21 and self.kz_c0 >= self.spk_c0 + 20
-        self.spk_rows = []                      # [picture][row 0-9]: a byte
+        # up to four
+        self.spk_c0 = self.col[W80_BLOCK]
         for k in (0, 6, 8):
             px = halve(Image.open(DUMP / "sprites" / f"sSmallCollect_{k}.png").convert("RGBA"))
             idx, _ = quantize(px, NTSC[self.pals[5]], bg_rgb)
-            assert idx.shape[1] == 4, idx.shape
-            self.spk_rows.append([pack160a(idx[r])[0] for r in range(10)])
+            assert idx.shape == (10, 4), idx.shape
+            wide = np.zeros((10, 28), dtype=int)
+            for n in range(4):
+                wide[:, 8 * n:8 * n + 4] = idx
+            w80_put(wide)
         for n in range(1, 5):
-            self.placed[("sparkle", n)] = (7, 2 * n - 1, [(KZ_BLOCK, self.spk_c0)])
+            self.placed[("sparkle", n)] = (7, 2 * n - 1, [(W80_BLOCK, self.spk_c0)])
 
         # the boulder's frames and the hole: window block $80, two parts each
         for key in BOULDER_KEYS:

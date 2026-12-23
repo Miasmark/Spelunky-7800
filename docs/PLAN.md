@@ -204,9 +204,9 @@ After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). N
 | shop-throw-drop: his throw drops the player's held item at the player's new speed | **Done 2026-12-22** (G4-3) | 3: about 35 | - | a shopsteal variant holding a bag |
 | shop-wallhurt: a life lost on the first wall or floor after his throw; fallTimer > 16 clears it (oPlayer1:530) | **Done 2026-12-22** (G4-2) | fixed: about 15; 1: about 35 | SN_HURT exists | SPL_CRIME=2 seed 17 --start 640,416 '80:-' (life 4 -> 2 in the twin) |
 | shop-bullets-jars: bullets break jars and skulls, contents included | **Done 2026-12-20** (G2-3; dmsteal2's jar matches since 786c2f8) | 1: about 180 | SN_BREAK exists | dmsteal2: the jar at 504,122 breaks at step 59 in both |
-| shop-sparkle over goods, the caged prize and the damsel for sale | **Done 2026-12-22** (G4-6) | 3: 375; 2: 257; fixed: 10 | 21 cols of RAM $40's shop reserve | snapshots: seed 17 L2, seed 12 L2, seed 2 L2 |
+| shop-sparkle over goods, the caged prize and the damsel for sale | **Done 2026-12-22** (G4-6) | 3: 375; 2: 257; fixed: 10 | 21 cols of window $80 (moved 2026-12-23) | snapshots: seed 17 L2, seed 12 L2, seed 2 L2 |
 | shop-throw-length: his throw ends 3 steps early in one run (seed 17 L2, SPL_CRIME=2, --start 624,432 '80:-': step 10, the original's 13) | **Fixed 2026-12-22** (G4-4: GM8 takes a sprite's length off once a step) | 3: about 20 | - | that run |
-| shop-dice-art: faces, roll frames, the BET arrow, poofs | **Done 2026-12-20** (G2-5, G2-7: the faces and marker hand-drawn; smoke puffs for the poofs) | 3: about 600 (512 art); 4: about 40 (DZ_POOF) | 32 cols in RAM $40's shop reserve, dice levels only (fits: one shop type a level) | snapshots, seed 2 L2 |
+| shop-dice-art: faces, roll frames, the BET arrow, poofs | **Done 2026-12-20** (G2-5, G2-7: the faces and marker hand-drawn; smoke puffs for the poofs) | 3: about 600 (512 art); 4: about 40 (DZ_POOF) | 28 cols of window $80 (moved 2026-12-23: FINDINGS "The dice's scraps") | snapshots, seed 2 L2 |
 
 #### G5: items, priority 2
 
@@ -288,6 +288,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | **Measured after G5-2** (2026-12-22; GAME.md "G5") | 420 | 4,343 | 799 | 342 | 1,401 | 804 | 987 |
 | **Measured after G5-3** (2026-12-22; GAME.md "G5") | 346 | 3,946 | 725 | 308 | 1,401 | 752 | 987 |
 | **Measured after G5-4** (2026-12-22; GAME.md "G5") | 327 | 3,675 | 725 | 299 | 1,401 | 752 | 1,011 |
+| **After the shop art's move and the damsel's fixes** (2026-12-23) | 309 | 3,675 | 641 | 726 | 1,398 | 752 | 1,011 |
 | after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.
@@ -319,7 +320,9 @@ Window $80 has 214 safe columns (0-213; 214-255 lie under map rows 32-33). Prior
 | **Total** | **368-382 of 214** |
 
 The other blocks:
-- The dice (32) fit RAM $40's shop reserve.
+- The dice (32) fit RAM $40's shop reserve. **Wrong (2026-12-23):** what can straddle two zones can't be in
+  block $40 (an open bus below it); the dice, the sparkle and the heart (51) are in window $80. Block $40's free
+  columns ($A6-$BB, all 48 but in a parlour) are for art that stays on the zones' lines, as the HUD's icons.
 - sPExit at 8 frames takes 16 of fixed $E0's 19.
 - Particles fit window $A0 (8 free).
 
@@ -354,6 +357,9 @@ columns free, fixed $E0 17, window $A0 8: 217, against 161, or 185 with the HUD 
 - equipment loaded into block $40 above the characters when it is owned: about 46.
 
 ### 2.4b More room for art: MARIA's RAM by level, and the hole pages (2026-12-04, measured)
+
+**Corrected 2026-12-23: nothing that can straddle two zones goes in block $40** (an open bus below it: FINDINGS "The
+dice's scraps"). So not the overflow or the ghost's slots named below, nor a held or thrown thing. The HUD's icons can.
 
 The team counted only window $80. Two more pools exist.
 

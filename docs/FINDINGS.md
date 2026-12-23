@@ -3239,3 +3239,57 @@ what differs is listed below.
   full-size frames had the same counts of each colour.
 - **Checked:** the full regression (7 new scenes; no earlier line changed). Late steps over the same
   227 runs: 17,038 (G5-3), 17,138 of 29,150.
+
+## The dice's scraps: MARIA reads below $4000 (2026-12-23)
+
+- **Reported by the user:** corruption above and below a die in its zone, and over the shop's dollar signs.
+- **Cause:** the shop art was in MARIA's RAM block $40. A sprite across two zones has a header in each, and the
+  lower one's lines past the art read the 16 pages below its block: here $31-$3F. This cart has nothing
+  there. A console reads whatever is on its bus; MAME reads zeros, so it never showed here. Dice at rest
+  are on the zones' lines, and clean; held, flying or rolling ones not. The sparkle always straddles (goods'
+  y - 12), and the parlour's heart rises through the lines.
+- **Shown in MAME** with build/harness/openbus.lua (PC_LUA): MARIA's reads of $2800-$3FFF answered with junk, and
+  counted by page. Before: thousands in the dice house, the parlour and both plain shops tried. Now none, in
+  six shop scenes and in three runs of the loop test.
+- **Tried first and wrong:** pages $70-$7F, columns $D6-$FF, taken for free. They aren't: the character map is 34
+  rows from page $50, so it runs to page $71. The bottom of the terrain went blank. playercmp saw nothing (it
+  compares the game, not the picture); a look at the snapshots did.
+- **The rule:** a block for sprites that move needs zeros in its columns 16 pages above and below. Of MARIA's RAM
+  only $60 has that (columns 0-213). The dice, ROLL and its arrow, the heart and the sparkle's strips (51 columns)
+  went to window block $80 (111 of 214 used). The kiss's frames stay in $40: she stands on a tile.
+- **It gave room back:** no copy of the dice's and the sparkle's pictures. Bank 2 went from 299 bytes free to 726,
+  with the damsel's fixes below in it.
+- **Check:** build/harness/buspics.sh and .py: the old cart, the new one, and the new one with junk, frame by frame.
+  With and without junk every frame is the same; so are the old and the new but for one pixel.
+- **That pixel is not from this:** on raster 32, the playfield's first, one pixel at the HUD's end comes and goes in
+  both builds, on different frames (an interrupt's jitter by a cycle or two). Seen, left.
+
+## The damsel left lying on the door (2026-12-23)
+
+- **Reported by the user:** carried to the exit still dazed, she fell down there and disappeared later; then,
+  thrown down from the ledge twice and picked up at the door, she lay a while before walking in.
+- **Cause:** `dm_pdoor` (carried onto the door) moved her to the door's middle and called `dm_door2`, which marks
+  the slot in EK as saved and leaving. It never set EK: that was whatever slot the last step ended on. When
+  that was hers, all went well (every scene till now). Else she lay there THROWN till she woke and ran in, and
+  another slot got status 4, no speed and the "gone" flag. She was also counted twice as saved. Fix: `STX EK`.
+- **Why the scenes missed it:** they had her in the slot worked on last. build/harness/ledgefuzz.py (random throws from the
+  ledge by a door, pick-ups, then onto the door; ledge.py finds the levels) hit it in 9 of 70 runs (one more
+  differed by a landing a step apart, left as noise). After the fix, 59 new ones: none ends another way. lf103, lf117 and
+  lf225 are in fullreg.sh.
+- **Found on the way, the hurt hands:** an arrow hitting the player with her in hand: the original throws her off (line
+  1987), the cart only let go, and she sank slowly, IDLE. GAME.md said that line never runs. It does when the
+  hurt comes after line 606 in the same step. Now for every held thing (`im_hurt`; fm1, fm1s).
+- **Found on the way, her box:** GM8's box follows the sprite: lying dazed she is 2 pixels wider on each side than
+  standing. The cart had one box, so at the edge of the reach the original picked her up and the cart jumped.
+  Now by sprite for the pick-up, a thrown thing, a whip and a blast (52 bytes each in banks 1 and 2).
+- **What the original does with a dazed damsel:** carried onto the door she goes in at once, dazed or not. Let go
+  there, she lies till her count is out (120 after a throw; what was left of her 200 when the player is hurt), then
+  runs in. If the player leaves first, she isn't saved.
+- **A die thrown twice is a crime:** oDice's step, `if (rolled) scrShopkeeperAnger(0); // NO CHEATING!`: one that
+  has its number, thrown again before the bet's result. The cart does the same (g2_dcheat).
+- **Checked (with the cape, G5-4):** the full regression: no line of an earlier scene changed; the five new
+  scenes (lf103, lf117, lf225, fm1, fm1s) match every step but for the exit's invincible (998 there, 0 here: known). Every kind of cart
+  builds; the loop test (level 1, the room, level 2, a new game) on three seeds, with junk on the open bus. Late steps over the same 227
+  runs: 17,038 (G5-3), 17,175 of 29,150.
+- **The twin's pick-up gesture** (tools/playertwin.py) counted her as in reach after she had gone in, so down +
+  button 1 there did nothing, where the cart jumps. The gesture is ours, not the original's: now the twin asks canPickUp too.

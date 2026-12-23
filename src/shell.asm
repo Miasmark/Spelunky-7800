@@ -44,6 +44,7 @@ PKREF      = MT0
     JMP MU_STOP               ; SH_MUSTOP $45
     JMP shop_art              ; SH_SPARK $48 (a level's start: the shop's art, the sparkle)
     JMP sh_icons              ; SH_ICONS $4B (the level-complete room's icons unpacked)
+    JMP im_hurt               ; SH_IMHURT $4E (hurt with a thing held: it flies off)
 
 ; ---- the boot: the two buttons, RAM and MARIA's RAM cleared, the preloaded level and
 ; the tables, POKEY; a test's seed. A = 1: on to the title; 0: a new game ----

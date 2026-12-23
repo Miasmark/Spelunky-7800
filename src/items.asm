@@ -379,6 +379,36 @@ im_release:                   ; slot X no longer held
     STA HOLD
     RTS
 
+; ---- (SH_IMHURT) oPlayer1 lines 1987-2008: stunned or dead at the step's end with a thing
+; still held (an arrow, a blast, spikes since im_chain's test, line 594): let go at the
+; player's xVel, yVel -6; the damsel THROWN, her counter left as it is ----
+im_hurt:
+    LDX HOLD
+    DEX
+    JSR im_release
+    STA EVYL,X                  ; (A 0)
+    LDA #$FA
+    STA EVYH,X
+    LDA XVL
+    STA EVXL,X
+    LDA XVH
+    STA EVXH,X
+    LDA #$FF
+    STA ESTRT,X
+    LDA ETYP,X
+    CMP #ET_DAMSEL
+    BNE imh_r1
+    LDA #2                      ; (THROWN)
+    STA ESTAT,X
+    RTS
+imh_r1:
+    CMP #ET_BOMB                ; (an enemy: its speeds in the caveman's units)
+    BCS imh_r2
+    STX IMI
+    JMP im_enthr
+imh_r2:
+    RTS
+
 ; ---- a weapon put down (scrUseItem 123-145, each weapon's copy): no longer held, safe
 ; 10 steps, xVel = (+-8, heavy +-4, + the player's xVel) * 0.4, yVel 0.5; no y - 2, no
 ; wall nudge, no sound (the throw's down case has them) ----
@@ -1072,6 +1102,8 @@ im_inrect:                    ; IMQ's box against px - 8 .. px + 8, py .. py + 8
     JSR im_near64y
     BCS imi_no
     LDY IMQK
+    CPY #12                   ; (the damsel, always a slot: her box by her sprite)
+    BEQ imi_dm
     LDA MT0                   ; x + x0 <= px + 8 and x + x1 >= px - 8 (dx + 128 form)
     CLC
     ADC IKX0,Y
@@ -1101,6 +1133,41 @@ im_inrect:                    ; IMQ's box against px - 8 .. px + 8, py .. py + 8
 imi_no:
     CLC
     RTS
+imi_dm:
+    LDX IMI
+    LDY EAL1,X
+    LDA MT0
+    CLC
+    ADC IMDX0,Y
+    EOR #$80
+    CMP #137
+    BCS imi_no
+    LDA MT0
+    CLC
+    ADC IMDX1,Y
+    EOR #$80
+    CMP #120
+    BCC imi_no
+    LDA MT1
+    CLC
+    ADC IMDY0,Y
+    EOR #$80
+    CMP #137
+    BCS imi_no
+    LDA MT1
+    CLC
+    ADC IMDY1,Y
+    EOR #$80
+    CMP #128
+    RTS                       ; (carry set: they meet)
+IMDX0:                        ; her sprites' boxes from (x, y) (src/damsel.asm's DS_*)
+    .byte $FA,$F9,$FA,$F8,$FA,$F9,$F9,$F8,$F8,$FA,$FA,$FA,$F8
+IMDX1:
+    .byte $05,$07,$07,$07,$06,$05,$07,$07,$07,$06,$05,$05,$06
+IMDY0:
+    .byte $F8,$F8,$F8,$F8,$F8,$F8,$F9,$FD,$FE,$F9,$F8,$F8,$F8
+IMDY1:
+    .byte $07,$07,$07,$07,$06,$07,$07,$06,$07,$06,$07,$07,$07
 
 im_near64:                    ; A:MT0 a 16-bit difference: carry clear if -64 .. 63
     LDY MT0
@@ -1659,26 +1726,22 @@ LVA_NT:
 LVA_CT:
     .byte LVA_BC, LVA_SC
 
-; ---- a level's start (bank 3's kz_art; SKSTY the shop's type): the sparkle's pictures,
-; then a dice house's frames (5: DCART) or a kissing parlour's (6: KZART) to MARIA's RAM
-; block $40, page by page from their column (the CPU writes her RAM through $C000-$FFFF).
-; Another shop gets none: the sparkle's last column is the parlour's first ----
+; ---- a level's start (bank 3's kz_art; SKSTY the shop's type): what is for sale found
+; (spk_init), then a kissing parlour's frames (6: KZART) to MARIA's RAM block $40, page by
+; page from their column (the CPU writes her RAM through $C000-$FFFF). Only what never
+; straddles two zones may be there: below the block she reads an open bus ----
 shop_art:
     JSR lv_art
     JSR spk_init
-    LDX SKSTY
-    CPX #5
-    BCC sha_r
-    CPX #7
-    BCS sha_r
-    LDA SHA_L-5,X
+    LDA SKSTY
+    CMP #6
+    BNE sha_r
+    LDA #<KZART
     STA PTR2
-    LDA SHA_H-5,X
+    LDA #>KZART
     STA PTR2+1
-    LDA SHA_C-5,X
+    LDA #KZC0
     STA PTR
-    LDA SHA_N-5,X
-    STA MT0
     LDA #$C0
     STA PTR+1
     LDX #16
@@ -1688,7 +1751,7 @@ sha_c:
     LDA (PTR2),Y
     STA (PTR),Y
     INY
-    CPY MT0
+    CPY #KZN
     BCC sha_c
     TYA
     CLC
@@ -1702,20 +1765,12 @@ sha_n:
     BNE sha_p
 sha_r:
     RTS
-SHA_L:
-    .byte <DCART, <KZART
-SHA_H:
-    .byte >DCART, >KZART
-SHA_C:
-    .byte DCC0, KZC0
-SHA_N:
-    .byte DCN, KZN
 
 ; ---- the sparkle over what is for sale (oItem's and oDamsel's draw: cost > 0:
 ; sSmallCollect, frame cimg 0-9, one a step, at (x, y - 12)). A level's start: the goods
-; still on the shelf (GOFF: kinds 14-33, var 1 the goods, 2 the dice house's prize), and
-; the pictures to MARIA's block $40 from column SPC0: three of 7 columns, each its one
-; column every second one (goods stand 16 pixels apart) ----
+; still on the shelf (GOFF: kinds 14-33, var 1 the goods, 2 the dice house's prize). Its
+; pictures: window block $80 from column SPC0, three of 7 columns, each its one column
+; every second one (goods stand 16 pixels apart) ----
 spk_init:
     LDA #0
     STA SPKN
@@ -1793,50 +1848,10 @@ spi_p:
     STA SPKS
     LDA SKSTY                   ; (a kissing parlour: her)
     CMP #6
-    BNE spi_a
+    BNE spi_r
     LDA SPKN
     ORA #$80
     STA SPKN
-spi_a:
-    LDA SPKN
-    BEQ spi_r
-    LDA #SPC0                   ; the pictures: 16 pages, row 9 in the block's 7th
-    STA PTR
-    LDA #$C0
-    STA PTR+1
-    LDX #0
-spi_pg:
-    LDY #20
-    LDA #0
-spi_z:
-    STA (PTR),Y
-    DEY
-    BPL spi_z
-    LDA PTR+1
-    CMP #$C6
-    BCC spi_nx
-    LDY #0
-spi_k:
-    LDA SPART,X
-    INX
-    STA (PTR),Y
-    INY
-    INY
-    STA (PTR),Y
-    INY
-    INY
-    STA (PTR),Y
-    INY
-    INY
-    STA (PTR),Y
-    INY
-    CPY #21
-    BCC spi_k
-spi_nx:
-    INC PTR+1
-    LDA PTR+1
-    CMP #$D0
-    BNE spi_pg
 spi_r:
     RTS
 

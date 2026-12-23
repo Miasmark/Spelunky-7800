@@ -95,8 +95,8 @@ DMCY       = $4F0F
     JMP dc_draw                 ; 117: a die's red arrow (the fixed bank's en_draw: slot EK)
     JMP id_step                 ; 120: the idol's own step (bank 1's mn_step: slot EK)
     JMP spk_draw                ; 123: the goods' sparkle (the fixed bank's en_draw)
-; (let go by a dead or stunned player: only no longer held, oPlayer1 line 606; line
-; 1987's THROWN and yVel -6 never run, the held item already let go there)
+; (let go by a dead or stunned player: at the step's start only no longer held, oPlayer1 line
+; 606; hurt by the hazards later in the same step, line 1987: THROWN, yVel -6, im_hurt)
 
 ; ---- her slot made (im_check, a level's start): oDamsel's create ----
 dm_init:
@@ -1007,6 +1007,7 @@ dm_pdoor:
     STA EYH,X
     LDA #DS_EXIT2
     STA EAL1,X
+    STX EK                      ; (dm_door2's slot)
     JSR dm_door2
     LDA #0
     STA HOLD
