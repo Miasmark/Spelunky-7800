@@ -439,6 +439,10 @@ ss_ent:
     STA WALLH                 ; (wallHurt 0)
     STA PBET                  ; (no bet: oPlayer1's, made again each level)
     STA PBET+1
+    STA JPFUEL                ; (G5: no fuel, nothing open)
+    STA KJUMPED
+    STA CAPEO
+    STA PARAO
     STA TIKIT                 ; (no tiki armed, no boulder, no hole)
     STA BLS
     STA TIKIH

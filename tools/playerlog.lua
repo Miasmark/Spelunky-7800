@@ -360,6 +360,14 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   else
     pf = pf .. " h"
   end
+  -- y: with a jetpack, a cape or a parachute had (EQF $5FF8 bits 5, 6, EQF2 $5FF9 bit 0):
+  -- the fuel, kJumped, the cape open, a parachute open ($7EF0-$7EF3; G5)
+  if (mem:read_u8(0x5FF8) & 0x60) ~= 0 or (mem:read_u8(0x5FF9) & 1) ~= 0 then
+    pf = pf .. string.format(" y%d,%d,%d,%d", mem:read_u8(0x7EF0), mem:read_u8(0x7EF1),
+      mem:read_u8(0x7EF2), mem:read_u8(0x7EF3))
+  else
+    pf = pf .. " y"
+  end
   -- c: the loot and kill counters (G3-9: CNT $2140-$2154, 21); l: xmoney (XMON
   -- $2159-$215B), the game's steps (GTM * 2000 + GT), the level's (LTM * 2000 + LSTEP)
   local cl = {}
@@ -401,6 +409,18 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   end
   table.sort(nl)
   pf = pf .. " n" .. table.concat(nl, ";")
+  if os.getenv("SPL_HPLOG") then           -- (the enemies' hp, sorted: EHP $4C80, signed)
+    local hl = {}
+    for k = 0, mem:read_u8(0x1FC0) - 1 do
+      local t = mem:read_u8(0x4B00 + k)
+      if t >= 1 and t <= 10 then
+        hl[#hl + 1] = string.format("%s,%d,%d", names[t],
+          mem:read_u8(0x4B20 + k) + 256 * mem:read_u8(0x4B40 + k), sb(mem:read_u8(0x4C80 + k)))
+      end
+    end
+    table.sort(hl)
+    pf = pf .. " H" .. table.concat(hl, ";")
+  end
   -- f: global.favor (FAVORL/H $5FFA-$5FFB, signed) and kaliGift ($5FFC; src/kali.asm, G3-5)
   pf = pf .. string.format(" f%d,%d", s16(mem:read_u8(0x5FFA), mem:read_u8(0x5FFB)),
     mem:read_u8(0x5FFC))

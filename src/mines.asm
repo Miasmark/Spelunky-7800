@@ -4112,6 +4112,7 @@ mfb_024:
     LSR A
     CLC
     ADC #1
+    JSR st_spk
     STA CVT
     LDX EK
     LDA EHP,X

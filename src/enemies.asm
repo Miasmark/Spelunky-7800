@@ -2094,6 +2094,7 @@ ece_s1:
     LSR A
     CLC
     ADC #1
+    JSR st_spk
     STA T1
     LDX EK
     LDA EHP,X

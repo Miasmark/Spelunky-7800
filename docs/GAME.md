@@ -2711,6 +2711,29 @@ Three entries, called through the fixed bank's `dk_call`:
   `SPL_LAMPAT=x,y` moves the level's lamp for the original's run and the cart alike;
   `SPL_CARRY=oLampItem` (or `oLampRedItem`) starts with one in hand.
 
+## G5: the equipment at work (started 2026-12-22)
+
+The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
+
+- **G5-1, tools:** the log's `y` field on both sides (fuel, kJumped, the cape open, a parachute; printed
+  only with a jetpack, a cape or a parachute had); `SPL_HPLOG=1`, every enemy's hp (field `H`); paste's two
+  conditions read from left to right by the twin (tools/playertwin.py, `PASTE_OR`); the g5_* scenes in
+  fullreg.sh. A scene of a step not built yet differs: that is what it's for.
+- **RAM:** `JPFUEL`, `KJUMPED`, `CAPEO`, `PARAO` at $7EF0-$7EF3, 0 at a level's start (src/shell.asm). $7EF4-$7EFE
+  are free in play too: eleven more.
+- **G5-2, spring shoes** (`ps_jadd`, src/player.asm): yAcc x 1.5 at the jump; grav left as it was, as the original.
+- **G5-2, gloves:** falling (yVel > 0), any wall at the player's height is held, not only a ledge's
+  corner (`ledge_at`); hangCount 5 on walking off an edge, 10 on letting go with down and jump.
+- **G5-2, spike shoes** (`st_spk`, fixed bank): three times the stomp's damage and a drop of blood at the
+  player's (x, y + 8); called by the four stomps (enemies', caveman's, giant spider's, shopkeeper's).
+- **Tests:** g5_spring, g5_spring2, g5_gloves, g5_gloves2, g5_all (the three at once), g5_spike (a caveman),
+  g5_spsnake, g5_spgsp (a giant spider: hp 10, 7, 4), g5_spsk (the shopkeeper: 20, 17).
+- **Room after it** (free): fixed 420, bank 0 4,343, bank 1 799, bank 2 342, bank 3 1,401, bank 4
+  804, bank 6 987.
+- **Checked:** every scene of the regression as before (the light too), every kind of cart builds, the loop
+  test on three seeds. Late steps 16,342 -> 16,375 of 26,907 over the same 211 runs; the median
+  step about 60 cycles longer.
+
 ## G4: the shop, priority 2 (started 2026-12-22)
 
 The step plan: build/team/g4/plan.md. Patches: build/harness/patch_g4_*.py.

@@ -878,6 +878,7 @@ skl_st:
     LSR A
     LSR A
     LSR A
+    JSR st_spk
     STA SKT0
     LDX EK
     LDA EHP,X

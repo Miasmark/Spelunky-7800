@@ -767,6 +767,7 @@ gsc_j:
     LSR A
     CLC
     ADC #1
+    JSR st_spk
     STA MT0
     LDX EK
     LDA EHP,X

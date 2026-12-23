@@ -103,6 +103,9 @@ def parse(script):
     return steps
 
 
+PASTE_OR = "abs(xVel) > 2 or abs(yVel) > 2 and"
+
+
 def eq_bits(G):
     """the equipment had, as the cart's EQF2 EQF (tools/g1kinds.py's EQUIP)"""
     v = 0
@@ -309,6 +312,18 @@ def main():
     # the port's controls: button 2 with down is the bomb (thrown; dropped if down was
     # held 4 steps before), with up the rope (oPlayer1's bomb code reads global.bombDrop
     # for kDown)
+    # paste (oItem, "a or b and c"): read from left to right, as the lines are written (G5's
+    # plan: GameMaker 8 is taken to give "or" and "and" the same rank)
+    npaste = 0
+    for o in R.objs.values():
+        if o["name"] == "oItem":
+            for e in o["events"]:
+                for n, act in enumerate(e[2]):
+                    if act[0] == "code" and PASTE_OR in act[1]:
+                        npaste += act[1].count(PASTE_OR)
+                        e[2][n] = type(act)([act[0], act[1].replace(PASTE_OR, "(" + PASTE_OR[:-4] + ") and")]
+                                            + list(act[2:]))
+    assert npaste == 2, npaste
     patched = 0
     for o in R.objs.values():
         if o["name"] != "oPlayer1":
@@ -470,6 +485,11 @@ def main():
                      + " h" + ";".join(                       # the ghost (G3-8): x, y, status
                          f"{math.floor(o.x)},{math.floor(o.y)},{getattr(o, 'status', 0):g}"
                          for o in every() if o._alive and R.objs[o.object_index]["name"] == "oGhost")
+                     + ((f" y{getattr(i, 'jetpackFuel', 0):g},{int(bool(getattr(i, 'kJumped', 0)))},"
+                         + f"{int(any(bool(getattr(o, 'open', 0)) for o in every() if o._alive and R.objs[o.object_index]['name'] == 'oCape'))},"
+                         + f"{int(any(o._alive and R.objs[o.object_index]['name'] == 'oParachute' for o in every()))}")
+                        if any(getattr(G, n, 0) for n in ("hasJetpack", "hasCape", "hasParachute"))
+                        else " y")                            # (G5: fuel, kJumped, cape, parachute)
                      + " n" + ";".join(sorted(                # every live ported enemy (G3-6)
                          f"{R.objs[o.object_index]['name'][1:]},{o.x:g},{o.y:g},{getattr(o, 'status', 0):g}"
                          for o in every() if o._alive
@@ -482,6 +502,10 @@ def main():
                             and R.objs[o.object_index]["name"] == "oGiantTikiHead"
                             and (o.sprite_index == R.res["sGTHHole"]
                                  or o.__dict__.get("alarm", {}).get((0, 0), 0) > 0)]))
+        if os.environ.get("SPL_HPLOG"):        # (G5: the enemies' hp, sorted)
+            lines[-1] += " H" + ";".join(sorted(
+                f"{R.objs[o.object_index]['name'][1:]},{o.x:g},{getattr(o, 'hp', 0):g}" for o in every()
+                if o._alive and R.objs[o.object_index]["name"] in N_ENEMIES))
         if os.environ.get("SPL_DARKLOG"):      # (W2, tools/darkcmp.py: oLevel.darkness, dead,
             LR = {"oFlare": (0, 0, 96), "oFlareCrate": (0, 0, 96), "oLamp": (8, 8, 96),   # then
                   "oLampRed": (8, 8, 96), "oLampItem": (0, -4, 96),   # (not oLampRedItem)

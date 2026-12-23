@@ -3139,3 +3139,21 @@ what differs is listed below.
   one line, but `+` and `*` too.
 - **The cart shows what is inside bricks** (gems, items), which the original hides without spectacles.
 - **Long falls for the parachute:** L2 seed 28, column 7, 24 cells; L1 seed 31, column 35, 20.
+
+## G5-1 and G5-2: shoes and gloves (2026-12-22)
+
+- **Two old gaps found on the way, neither from G5** (both the same in the build before):
+  - **Webs stop only enemies, bombs and arrows.** `wb_coll` (src/mines.asm) skips every type from ET_TRS (20)
+    up: right when only treasure was there, wrong since the items came (24 up). In the original
+    oWeb stops treasure and every item not held but a rope. A rock thrown at L1's web (seed 79191,
+    `SPL_CARRY=oRock --start 200,328`, `5:-;2:r;1:a;40:-`) stops at x 213 there and flies on here; the gems
+    of a giant spider stomped dead in its own web stay in it there and scatter here. The bomb scenes
+    never showed it: the blast takes the web first.
+  - **A giant spider leaves no paste** (gl_die, "not yet" since 2026-12-02; oPaste exists since G1).
+- **The shopkeeper's flight is a pixel lower for a few steps** after some stomps (g5_spsk, step 31), so he
+  may take his gun back a step or more later. The same without shoes, on the build before.
+- **A jump straight up under a ceiling** can differ by a pixel (the start position, `10:-;10:j;30:-`, step 13):
+  68 - 3.9 - 3.7 - 3.4 is 57 exactly here and just under it in doubles. An accepted rounding.
+- **playercmp.py never ends when the player dies well before the script does:** the cart goes on to a new
+  level and its step count starts again. Cut the script a few steps after the death.
+- **looptest4.lua needs a `--genseed` cart** (no title screen); on the plain game it times out in phase 0.

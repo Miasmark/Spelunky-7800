@@ -575,6 +575,11 @@ ps_off1:
     CLC
     ADC GRAVF
     STA YAH
+    LDA EQF                     ; gloves: hangCount = 5 (line 263)
+    AND #$02
+    BEQ ps_ceil
+    LDA #5
+    STA HANGC
 ps_ceil:
     LDA CT
     BEQ ps_walls
@@ -658,8 +663,26 @@ ps_jadd:
     LDA XAH
     ADC MT1
     STA XAH
+    LDA EQF                     ; spring shoes: yAcc *= 1.5, grav as it was (line 357)
+    AND #$08
+    BEQ ps_jnsp
+    LDA YAH
+    CMP #$80
+    ROR A
+    TAX
+    LDA YAL
+    ROR A
+    CLC
+    ADC YAL
+    STA YAL
+    TXA
+    ADC YAH
+    STA YAH
+    BNE ps_jsp                  ; (-6: always)
+ps_jnsp:
     LDA #1                      ; grav = gravNorm
     STA GRAVF
+ps_jsp:
     LDA #ST_FALL
     STA PST
     LDA #0
@@ -786,7 +809,13 @@ ps_hanging:
     LDA #ST_FALL                ; down and jump: let go
     STA PST
     DEC YAH                     ; yAcc -= grav
+    LDA EQF                     ; hangCount = 5, with gloves 10
+    AND #$02
+    BEQ ps_hdn
     LDA #5
+ps_hdn:
+    CLC
+    ADC #5
     STA HANGC
     JMP ps_hlost
 ps_hjump:
@@ -2509,7 +2538,8 @@ pt_mid:                         ; x to the middle of the tested point's cell
     RTS
 
 ledge_at:                       ; A = dx (+-9): a corner to hang from: a solid at (dx, -5)
-    STA T1                      ;   or (dx, -6), none at (dx, -9), none at (0, +9)
+    STA T1                      ;   or (dx, -6), none at (dx, -9), none at (0, +9); with
+                                ;   gloves and yVel > 0 the first two are enough (line 402)
     LDY #$FB
     JSR pt_solid
     BNE la_1
@@ -2518,6 +2548,14 @@ ledge_at:                       ; A = dx (+-9): a corner to hang from: a solid a
     JSR pt_solid
     BEQ la_no
 la_1:
+    LDA EQF
+    AND #$02
+    BEQ la_2
+    LDA YVH
+    BMI la_2
+    ORA YVL
+    BNE la_yes
+la_2:
     LDA T1
     LDY #$F7
     JSR pt_solid
@@ -2526,10 +2564,45 @@ la_1:
     LDY #9
     JSR pt_solid
     BNE la_no
+la_yes:
     LDA #1
     RTS
 la_no:
     LDA #0
+    RTS
+
+; ---- a stomp's damage, A: with spike shoes 3 times it, and a drop of blood at the player's
+; (x, y + 8). The four stomps call it (the enemies', the caveman's, the giant spider's, the
+; shopkeeper's); X, Y, T1 not kept ----
+st_spk:
+    STA T1
+    LDA EQF
+    AND #$10
+    BEQ sps_0
+    LDA T1
+    ASL A
+    ADC T1                      ; (16 * 3 at most: carry clear)
+    PHA
+    LDA PXL
+    STA DZSXL
+    LDA PXH
+    STA DZSXH
+    LDA PYL
+    CLC
+    ADC #8
+    STA DZSYL
+    LDA PYH
+    ADC #0
+    STA DZSYH
+    LDA #1                      ; (one; DZ_BLOOD is 1 too)
+    STA DZSN
+    STA DZSK
+    LDA #DZ_SPAWN
+    JSR area2
+    PLA
+    RTS
+sps_0:
+    LDA T1
     RTS
 
 ; instance_place(x, y+Y, oLadder) with the player's box (x-7..x+6, y-8..y+7 there):

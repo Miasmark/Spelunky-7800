@@ -47,12 +47,14 @@ def load(path):
         lfield = next((w[1:] for w in v[6:] if w.startswith("l")), "")
         afield = next((w[1:] for w in v[6:] if w.startswith("a")), "")
         jfield = next((w[1:] for w in v[6:] if w.startswith("j")), "")
+        yfield = next((w[1:] for w in v[6:] if w.startswith("y")), "")
+        hpfield = next((w[1:] for w in v[6:] if w.startswith("H")), "")
         if int(v[0]) in rows and int(v[0]) >= 0:   # (a later level's rows: the step count starts
             continue                             #   again after the exit)
         rows[int(v[0])] = (float(v[1]), float(v[2]), float(v[3]), float(v[4]), int(float(v[5])),
                            blocks, enemies, pfield, mfield, ifield, kfield, qfield, tfield,
                            ofield, dfield, gfield, ufield, rfield, zfield, ffield, nfield,
-                           hfield, cfield, lfield, afield, jfield)
+                           hfield, cfield, lfield, afield, jfield, yfield, hpfield)
     return rows
 
 
@@ -242,6 +244,20 @@ def main():
         if jdiff:
             print(f"{name} differs on {len(jdiff)} steps; first at step {jdiff[0]}: original "
                   f"{part(t[jdiff[0]][25])} cart {part(c[jdiff[0]][25])}")
+    # the fuel, kJumped, the cape open, a parachute (G5): shown when one of them is had
+    ydiff = [s for s in steps if t[s][26] != c[s][26]]
+    if ydiff:
+        print(f"fuel, kJumped, cape or parachute differ on {len(ydiff)} steps; first at step "
+              f"{ydiff[0]}: original {t[ydiff[0]][26]} cart {c[ydiff[0]][26]}")
+    elif any(t[s][26] for s in steps):
+        print("fuel, kJumped, cape and parachute match every step")
+    # the enemies' hp (SPL_HPLOG=1)
+    hpd = [s for s in steps if t[s][27] != c[s][27]]
+    if hpd:
+        print(f"the enemies' hp differ on {len(hpd)} steps; first at step {hpd[0]}: original "
+              f"{t[hpd[0]][27]} cart {c[hpd[0]][27]}")
+    elif any(t[s][27] for s in steps):
+        print(f"the enemies' hp match every step ({len({t[s][27] for s in steps})} values)")
     # the ghost (G3-8): shown when there is one
     hdiff = [s for s in steps if t[s][21] != c[s][21]]
     hseen = sum(1 for s in steps if t[s][21] or c[s][21])
