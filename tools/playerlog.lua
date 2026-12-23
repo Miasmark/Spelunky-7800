@@ -432,6 +432,18 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
     table.sort(hl)
     pf = pf .. " H" .. table.concat(hl, ";")
   end
+  if os.getenv("SPL_WLOG") then            -- (the whips, the slash: WFRONT, WPRE, WPK $4E1D)
+    local w, p, k = mem:read_u8(0x4E1D), mem:read_u8(0x4E1E), mem:read_u8(0x4E1F)
+    local wl = {}
+    if p > 0 then wl[1] = (k >= 6 and "m" or "p") .. (k % 2 == 0 and "R" or "L") end
+    if w >= 0x20 then wl[#wl + 1] = "s" .. (w % 16 == 5 and "R" or "L") .. (4 - w // 16)
+    elseif w > 0 and w < 0x10 then wl[#wl + 1] = "w" .. (w == 1 and "R" or "L") end
+    local nw = 0                           -- (/ the webs left: GOFF's entries of GO_WEB)
+    for i = 0, mem:read_u8(0x7E55) - 1 do
+      if mem:read_u8(0x7A40 + 6 * i) == 36 then nw = nw + 1 end
+    end
+    pf = pf .. " W" .. table.concat(wl, ";") .. "/" .. nw
+  end
   -- f: global.favor (FAVORL/H $5FFA-$5FFB, signed) and kaliGift ($5FFC; src/kali.asm, G3-5)
   pf = pf .. string.format(" f%d,%d", s16(mem:read_u8(0x5FFA), mem:read_u8(0x5FFB)),
     mem:read_u8(0x5FFC))

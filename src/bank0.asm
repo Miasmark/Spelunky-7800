@@ -43,6 +43,8 @@
     JMP eq_panim              ; 102: its frame on, the used one's step (bank 1's an_dz)
     JMP eq_pdraw              ; 105: drawn (build_spr, first)
     JMP br_look               ; 108: what is in the bricks: shown? (br_look)
+    JMP wh_step               ; 111: the whips, the machete's slash (pl_after; src/equip.asm)
+    JMP wh_draw               ; 114: drawn (build_spr)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:

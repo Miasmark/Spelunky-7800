@@ -213,7 +213,12 @@ imu_t:
     BEQ imu_use
     JMP im_wput
 imu_use:                      ; a gun (G2): bank 3's pl_fire (X the held slot); the other
-    LDA #108                  ;   weapons: G5
+    LDA ETYP,X                ;   weapons: G5, G7
+    CMP #ET_MACHETE
+    BNE imu_gun
+    JMP imu_mach
+imu_gun:
+    LDA #108
     JMP dm_call
 imu_t2:
     JSR im_throw
@@ -296,6 +301,27 @@ imu_wh:
     JMP im_gone
 imu_r:
     RTS
+
+imu_mach:                     ; the machete (scrUseItem line 121): not ducking or whipping:
+    LDA WHIP                  ;   sAttackLeft from frame 0 at 1 (this step's advance), the
+    BNE imu_r                ;   machete not seen while it lasts (WHIP 2)
+    LDA PST
+    CMP #ST_DUCK
+    BEQ imu_r
+    CMP #ST_DTH
+    BEQ imu_r
+    LDA #0
+    STA ANIML
+    STA IMSL
+    LDA #1
+    STA ANIMH
+    STA IMSH
+    LDA #SP_ATTACK
+    STA PSPR
+    LDA #2
+    STA WHIP
+    LDA #SN_WHIP              ; (sound; the original's at the slash)
+    JMP sfx_req
 
 ; ---- (imu_hold: slot X the idol, just picked up; oPlayer1 lines 1495-1503, the Mines)
 ; its trigger on: off; the tiki head (the first: one a level, as the nearest to x, y - 64)

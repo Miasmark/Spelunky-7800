@@ -3389,3 +3389,22 @@ what differs is listed below.
   A level made again takes about 0.7 seconds more when its list filled, 1.7 when it was made whole first.
 - **Regression** (fullreg_caps.txt against g58): the same on all 2,220 lines, the late steps too.
 
+## G5-9: the machete (2026-12-23)
+
+- **The RAM tables had no check at their end.** Eight more bytes of them ran over the dark levels' variables (DKLN, $5FE8 up), which
+  then wrote over the end of PFPG: the attack's frames came out as stripes. No comparison saw it, only the pictures. stbuild.py stops now
+  if the tables pass $5FE8; they are 4,072 bytes, right up to it: **none free**. The whips' x offsets went to the fixed bank (WOFF).
+- **The slash is one box for its three frames** (the sprite's own, 29 by 24), so only its life and picture need the frame.
+- **An old gap, found by the shopkeeper's scene** (the plain whip has it too): he is stunned and touching the player when struck. The
+  original's whip event wakes him (ATTACK) and his collision with the player, later in the same step, throws the player at once; here
+  the player's collisions come first, so the throw waits a step, and the player may have fallen away. Left.
+- **Not a fault:** the scene that starts by a shop differs from the step after the player's death: the attack pressed when dead starts
+  the twin's game again. The same without a machete.
+- **Checked:** eleven scenes; the whips, the slash's frames, every enemy's hp and the webs left the same at every step (three scenes a
+  pixel off from the 8.8 walk before the swing); pictures of each step both ways against the original's. Seven kinds of cart build,
+  and three with a set seed: the loop test on those, no warnings.
+- **Regression** (fullreg_g59.txt against the last, fullreg_caps.txt): the 297 earlier runs the same, but for g5_mach, which matches now.
+  Late steps 22,570 of 41,147 against 22,537 (0.1 of a point), the mean spare lower by 61 cycles.
+- **The regression's report could come out before its last runs ended:** fullreg.sh's `wait` lets eight go on, and the last one before
+  the report was that one too, so seven of the ten new scenes had a heading and nothing under it. They had run and matched; it waits for
+  all of them now (`builtin wait`). A heading with no lines is not a pass.

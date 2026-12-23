@@ -279,6 +279,15 @@ COMPASS_KEYS = [(f"sCompass{s}{d}", 0) for s in ("", "Small")
 COMPASS_CUT = {"sCompassSmallDown": 4, "sCompassSmallLL": 0, "sCompassSmallLR": 8,
                "sCompassSmallLeft": 0, "sCompassSmallRight": 8}
 W80_KEYS = W80_KEYS + [(k, "sCompass") for k in COMPASS_KEYS]
+# the machete swung (oMachetePre, oSlash; src/equip.asm's WGLO): its back swing, the slash's
+# frames 1 and 2 (0 is never drawn; 2 in two parts), each facing, cut to what is drawn:
+# the sprite, its frame, the cut's x and y, its width (16 high)
+SLASH_CUT = {"sMachR": ("sMachetePreR", 0, 8, 0, 8), "sMachL": ("sMachetePreL", 0, 0, 0, 8),
+             "sSlashR1": ("sSlashRight", 1, 4, 0, 24), "sSlashR2": ("sSlashRight", 2, 22, 8, 10),
+             "sSlashR3": ("sSlashRight", 2, 22, 24, 10),
+             "sSlashL1": ("sSlashLeft", 1, 4, 0, 24), "sSlashL2": ("sSlashLeft", 2, 0, 8, 10),
+             "sSlashL3": ("sSlashLeft", 2, 0, 24, 10)}
+W80_KEYS = W80_KEYS + [((k, 0), "sMacheteRight") for k in SLASH_CUT]
 # the level's own art (A1): the boulder's and the skeleton's columns, copied into the RAM
 # block $60 at a level's start only when the level holds a tiki head or fake bones, over the
 # giant spider's columns, or the caveman's in a level with a giant spider. A level with both
@@ -494,7 +503,10 @@ class Sprites:
             self.win_keys.append(key)
         self.w80_keys = []                      # window block $80's (W80_KEYS)
         for key, kin in W80_KEYS:
-            img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
+            n, f, x0, y0, w0 = SLASH_CUT.get(key[0], (key[0], key[1], 0, 0, 0))
+            img = Image.open(DUMP / "sprites" / f"{n}_{f}.png").convert("RGBA")
+            if w0:                              # (past its foot: clear)
+                img = img.crop((x0, y0, x0 + w0, y0 + 16))
             if len(key) > 2:
                 img = img.transpose(Image.FLIP_LEFT_RIGHT)
             if key[0] in COMPASS_CUT:

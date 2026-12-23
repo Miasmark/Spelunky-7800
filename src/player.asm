@@ -94,12 +94,14 @@ SP_DIELL   = 17
 SP_DIELR   = 18
 SP_ATTACK  = 19               ; sAttackLeft: whipping (its 11 frames from ANIM)
 SP_CLIMBR  = 20               ; sClimbUp2: climbing a rope (12 frames; its box 2 higher)
-WHIP       = $4E1A            ; whipping (oPlayer1)
+WHIP       = $4E1A            ; whipping (oPlayer1): 1; 2 with the machete (its slot hidden)
 RUNH       = $4E1B            ; runHeld (to 255)
 RUNK       = $4E1C            ; runKey
-WFRONT     = $4E1D            ; oWhip: 0 none, else its kind + 1 (0 right, 1 left)
+WFRONT     = $4E1D            ; oWhip: 0 none, else its kind + 1 (0 right, 1 left); oSlash:
+                              ;   5 right, 6 left, + 16 x its steps left
 WPRE       = $4E1E            ; oWhipPre: the steps left of its alarm (0 none)
-WPK        = $4E1F            ; ... its kind (2 behind facing right, 3 facing left)
+WPK        = $4E1F            ; ... its kind (2 behind facing right, 3 facing left; 6, 7
+                              ;   the machete's)
 DOWNT      = $4E22            ; steps down has been held (to 255)
 BDT        = $4E23            ; (pl_bomb's)
 BURN       = $4E4A            ; burning (steps left)
@@ -188,7 +190,13 @@ pl_after:
     BNE pa_nolook
     JSR pl_look
 pa_nolook:
-    JSR pl_whips                ; lines 688-811: the whip, its back swing
+    LDA WHIP                    ; lines 688-811: the whip, its back swing, the machete's
+    ORA WFRONT                  ;   (bank 0's wh_step)
+    ORA WPRE
+    BEQ pa_nowh
+    LDA #111
+    JSR b0_call
+pa_nowh:
     JSR pl_rope                 ; line 1318: a rope
     JSR pl_bomb                 ; line 1410: a bomb
     LDA #74                    ;@PROF
@@ -1342,7 +1350,7 @@ ps_y1:
 ; ---- the animation (lines 1011-1031): image_speed by the state (kept otherwise: the
 ; duck's 0.8, teetering's 0.6, the stun's 0.4 are set earlier), then this step's
 ; advance. GM8's comes after the end step; nothing reads image_index in between but
-; the whip's tests (pl_whips, which allow for it). The wrap is at the step's end ----
+; the whip's tests (wh_step, which allow for it). The wrap is at the step's end ----
     LDA #27                    ;@PROF
     STA MARK                  ;@PROF
     LDA PST
@@ -3107,51 +3115,6 @@ pk_e1:
     LDA #0
     STA WHIP
 pk_r:
-    RTS
-
-; ---- lines 688-811: the attack's sprite showing, its image (before this step's
-; advance: ANIM - 1, ANIM having had 1 added) past 4 makes the whip in front (none yet),
-; under 2 the back swing (none yet: 3 steps). Not whipping: neither ----
-pl_whips:
-    LDA PSPR
-    CMP #SP_ATTACK
-    BNE pw_kill
-    LDA ANIMH                   ; image > 4: ANIM > 5.0
-    CMP #5
-    BCC pw_pre
-    BNE pw_front
-    LDA ANIML
-    BEQ pw_pre
-pw_front:
-    LDA WFRONT
-    BNE pw_pre
-    LDA #2                      ; facing left: sWhipLeft (kind 1); right: sWhipRight (0)
-    LDX PFACE
-    BEQ pw_fs
-    LDA #1
-pw_fs:
-    STA WFRONT
-pw_pre:
-    LDA ANIMH                   ; image < 2: ANIM < 3.0
-    CMP #3
-    BCS pw_kill
-    LDA WPRE
-    BNE pw_kill
-    LDA #3
-    STA WPRE
-    LDA #3                      ; facing left: sWhipPreL (3, x + 16); right: sWhipPreR
-    LDX PFACE                   ;   (2, x - 16)
-    BEQ pw_ps
-    LDA #2
-pw_ps:
-    STA WPK
-pw_kill:
-    LDA WHIP
-    BNE pw_r
-    LDA #0
-    STA WFRONT
-    STA WPRE
-pw_r:
     RTS
 
 ; ---- line 1410: down + button 2 pressed (the user's controls), a bomb left, not

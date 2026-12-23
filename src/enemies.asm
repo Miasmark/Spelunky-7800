@@ -1762,6 +1762,7 @@ en_whip:
     BEQ ew_pre
     SEC
     SBC #1
+    AND #15                     ; (the slash's: 4, 5)
     JSR ew_box
     JSR ew_all
     JSR AREA_JWHIP
@@ -1775,6 +1776,8 @@ ew_pre:
     JMP AREA_DMWHIP
 ew_r:
     RTS
+WOFF:                           ; each whip kind's x from the player's
+    .byte 16,$F0,$F0,16,16,$F0,$F0,16
 ew_box:                         ; whip kind A: CPL, CPR from x, CPT, CPB from y
     STA EWK
     TAY
@@ -1856,6 +1859,11 @@ ewa_cv:
     JMP ewa_n
 ewa_dec:
     DEC EHP,X
+    LDA EWK                     ; (the machete: 2)
+    CMP #4
+    BCC ewa_snd
+    DEC EHP,X
+ewa_snd:
     LDA #SN_HIT               ; (sound)
     JSR sfx_req
 ewa_n:
@@ -2208,6 +2216,14 @@ end_one:
     LDA #42
     JSR area2
 end_o2:
+    LDA WHIP                    ; (the machete swung: not seen in the hand)
+    CMP #2
+    BNE end_o3
+    LDX HOLD
+    DEX
+    CPX EK
+    BEQ end_next
+end_o3:
     LDX EK
     LDA EXH,X
     LSR A

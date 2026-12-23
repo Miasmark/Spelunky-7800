@@ -1073,6 +1073,29 @@ skw2_p:
     TYA
     ADC PXH
     STA MT1
+    LDA EWK                     ; the machete: hp - 2 (at least -100), a drop of blood
+    CMP #4
+    BCC skw2_w
+    LDA EHP,X
+    BPL skw2_m
+    CMP #$9C
+    BCC skw2_b
+skw2_m:
+    DEC EHP,X
+    DEC EHP,X
+skw2_b:
+    LDA MT0                     ; (kept over the particle's call)
+    PHA
+    LDA MT1
+    PHA
+    LDA #1
+    LDY #8
+    JSR dm_bloodx
+    PLA
+    STA MT1
+    PLA
+    STA MT0
+skw2_w:
     LDA MT0                     ; whip x < x: xVel 1, else -1
     CMP EXL,X
     LDA MT1

@@ -482,6 +482,162 @@ eqw_pu:
     LDA PRPG,X
     STA SPG
     JMP spr_emit
+
+; ---- lines 688-811: the attack's sprite showing, its image (before this step's
+; advance: ANIM - 1, ANIM having had 1 added) past 4 makes the whip in front (none yet),
+; under 2 the back swing (none yet: 3 steps). Holding a machete: its slash (3 steps:
+; WFRONT's high nibble; then the next one) and its own back swing; anything else held:
+; neither. Not whipping: neither ----
+wh_step:
+    LDA WFRONT                  ; the slash's steps left
+    CMP #$10
+    BCC whs_go
+    SBC #$10
+    CMP #$10
+    BCS whs_s
+    LDA #0
+whs_s:
+    STA WFRONT
+whs_go:
+    LDA PSPR
+    CMP #SP_ATTACK
+    BNE whs_kill
+    LDA ANIMH                   ; image > 4: ANIM > 5.0
+    CMP #5
+    BCC whs_pre
+    BNE whs_front
+    LDA ANIML
+    BEQ whs_pre
+whs_front:
+    LDA WFRONT
+    BNE whs_pre
+    JSR whs_held
+    BCS whs_kill
+    TYA                         ; facing left: sWhipLeft (kind 1), right: sWhipRight (0);
+    BEQ whs_fw                  ;   sSlashLeft (5), sSlashRight (4), 3 steps
+    LDA #$34
+whs_fw:
+    LDX PFACE
+    BNE whs_fr
+    CLC
+    ADC #1
+whs_fr:
+    CLC
+    ADC #1
+    STA WFRONT
+whs_pre:
+    LDA ANIMH                   ; image < 2: ANIM < 3.0
+    CMP #3
+    BCS whs_kill
+    LDA WPRE
+    BNE whs_kill
+    JSR whs_held
+    BCS whs_kill
+    LDA #3
+    STA WPRE
+    TYA                         ; facing left: sWhipPreL (3, x + 16), right: sWhipPreR (2,
+    LDX PFACE                   ;   x - 16); the machete's 7 and 6
+    BNE whs_pr
+    CLC
+    ADC #1
+whs_pr:
+    CLC
+    ADC #2
+    STA WPK
+whs_kill:
+    LDA WHIP
+    BNE whs_r
+    STA WFRONT
+    STA WPRE
+whs_r:
+    RTS
+whs_held:                       ; Y: 0 nothing held, 4 a machete (carry clear); carry set:
+    LDY #0                      ;   something else
+    LDX HOLD
+    BEQ whh_y
+    LDA ETYP-1,X
+    CMP #ET_MACHETE
+    BNE whh_n
+    LDY #4
+whh_y:
+    CLC
+    RTS
+whh_n:
+    SEC
+    RTS
+
+; ---- drawn over the player, the blocks and the enemies: the slash's frame 1, then 2 (two parts), then gone (its
+; Animation End comes before the draw); the whip; the back swing ----
+wh_draw:
+    LDA WFRONT
+    BEQ whd_pre
+    CMP #$10
+    BCS whd_sl
+    TAX
+    DEX
+    JSR whd_emit
+    JMP whd_pre
+whd_sl:
+    CMP #$20
+    BCC whd_pre
+    LDX #6                      ; right: pictures 6-8; left: 9-11
+    LSR A
+    BCS whd_f                   ; ($x5: right, $x6: left)
+    LDX #9
+whd_f:
+    CMP #$18                    ; ($3x: frame 1)
+    BCS whd_1
+    INX
+    JSR whd_emit
+    INX
+whd_1:
+    JSR whd_emit
+whd_pre:
+    LDA WPRE
+    BEQ whs_r
+    LDX WPK                     ; (2, 3; the machete's 6, 7: pictures 4, 5)
+    CPX #6
+    BCC whd_emit
+    DEX
+    DEX
+whd_emit:                       ; picture X (kept) at the player's x + WDX (halved), y + WDY
+    LDY #0
+    LDA WDX,X
+    BPL whe_x
+    DEY
+whe_x:
+    CLC
+    ADC PXL
+    STA SXL
+    TYA
+    ADC PXH
+    CMP #$80
+    ROR A
+    STA SXH
+    ROR SXL
+    LDY #0
+    LDA WDY,X
+    BPL whe_y
+    DEY
+whe_y:
+    CLC
+    ADC PYL
+    STA SYL
+    TYA
+    ADC PYH
+    STA SYH
+    LDA WGLO,X
+    STA SGLO
+    LDA WPW,X
+    STA SPW
+    LDA WPG,X
+    STA SPG
+    TXA
+    PHA
+    JSR spr_emit
+    PLA
+    TAX
+    RTS
 EQCMV:
     .byte 6,11
 EQDXL:

@@ -2842,6 +2842,22 @@ The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
   step (the marks aren't in the usual log). In fullreg.sh sp_buy and sp_gem.
 - **Room after it** (free): fixed 250, bank 0 3,209, bank 1 248, bank 2 723, bank 3 1,199, bank 4 703,
   bank 6 915; columns as before.
+- **G5-9, the machete** (scrUseItem 121, oPlayer1 688-770, oSlash, oMachetePre): used, not ducking or whipping: the attack's 11 frames
+  at 1 a step (the whip starts at 0.6), the machete not seen in the hand (`WHIP` 2, tested in `en_draw`).
+  - **Its back swing** 3 steps from the second step on; **its slash** from image 5: each lives 3 steps and the next follows it at
+    once, two in a swing. Frame 0 is never drawn; 1 and 2 are, then one step of nothing (the Animation End comes before the draw).
+  - **The whips' step and draw moved to bank 0** (`wh_step` 111, `wh_draw` 114, src/equip.asm; they were in the fixed bank), called only
+    while there is something to do. WFRONT holds the slash's kind + 1 (5 right, 6 left) and its steps left in the high nibble; WPK's kinds
+    are 6 and 7. EWK 4 up means the machete to everything that is struck.
+  - **What it does:** 2 damage; a caveman however stunned or dead, every step it meets him; the damsel only loses hp (no hop, no
+    shopkeeper's anger); the shopkeeper 2 with a drop of blood; the giant spider 1, like the whip; jars broken; **webs cut** by the slash
+    (`jr_whip`). A body's hp stops near -100.
+  - **Drawn last,** over the blocks and enemies (depth 1), and the whip with it: before, a block hid them.
+  - **Art:** 16 columns of window $80 (52 as drawn), cut in tools/area.py's SLASH_CUT.
+- **Tests:** g5_mach and ma_* (a web, a snake, a caveman, a bat, the damsel, a giant spider, a jar, the shopkeeper, no machete);
+  `SPL_WLOG=1` logs the whips, the slash's frame and the webs left on both sides (build/harness/stepshot.lua: a picture a step).
+- **Room after it** (free): fixed 348, bank 0 2,893, bank 1 202, bank 2 669, bank 3 1,111, bank 4 703, bank 6 915; window $80
+  62 columns.
 - **Checked:** every scene of the regression as before (the light too), every kind of cart builds, the loop
   test on three seeds. Late steps 16,342 -> 16,375 of 26,907 over the same 211 runs; the median
   step about 60 cycles longer.

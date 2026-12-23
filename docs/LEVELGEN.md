@@ -472,7 +472,8 @@ The level's tables now come from the builder's model, and the game is built from
   - the start and the counts (`LVPX0`, `LVPY0`, `LVNPB`, `LVNEN`, `LVNOBJ`), which were
     build-time equates;
   - each level table at its largest: 128 still sprite parts (60 seen in 100 levels), 768
-    run bytes (388), 32 enemies (17), 16 push blocks (16, the game's cap, reached).
+    run bytes (388), 32 enemies (17), 16 push blocks (16, the game's cap; a level over it is
+    made again since 2026-12-23).
   - 2,311 bytes, and the constants 1,356: 3,667 of the 4,096.
 - The game and the eight comparisons unchanged.
 

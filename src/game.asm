@@ -1837,19 +1837,14 @@ bs_norope:
 bs_plem:
     JSR spr_emit
 bs_nopl:
-    LDA WFRONT                ; the whips, over the player
-    BEQ bw_pre
-    SEC
-    SBC #1
-    JSR bw_emit
-bw_pre:
-    LDA WPRE
-    BEQ bw_done
-    LDA WPK
-    JSR bw_emit
-bw_done:
     JSR blk_draw              ; the push blocks
     JSR en_draw               ; the enemies
+    LDA WFRONT                ; the whips, the slash, over them all (depth 1; bank 0's
+    ORA WPRE                  ;   wh_draw)
+    BEQ bw_done
+    LDA #114
+    JSR b0_call
+bw_done:
     LDA DZN                   ; the particles (bank 4), if any
     BEQ dzn_none
     LDA #DZ_DRAW
@@ -2910,42 +2905,6 @@ ZLO:
     .byte $00,$70,$E0,$50,$C0,$30,$A0,$10,$80,$F0,$60,$D0,$40
 ZHI:
     .byte $19,$19,$19,$1A,$1A,$1B,$1B,$1C,$1C,$1C,$1D,$1D,$1E
-
-bw_emit:                      ; whip kind A at x + WOFF: ((x + WOFF) - 8) / 2, y - 8
-    TAX
-    LDA WOFF,X
-    SEC
-    SBC #8
-    PHA
-    CLC
-    ADC PXL
-    STA SXL
-    PLA
-    BPL bw_p
-    LDA #$FF
-    BNE bw_h
-bw_p:
-    LDA #0
-bw_h:
-    ADC PXH
-    CMP #$80
-    ROR A
-    STA SXH
-    ROR SXL
-    LDA PYL
-    SEC
-    SBC #8
-    STA SYL
-    LDA PYH
-    SBC #0
-    STA SYH
-    LDA WGLO,X
-    STA SGLO
-    LDA WPW,X
-    STA SPW
-    LDA WPG,X
-    STA SPG
-    JMP spr_emit
 
 ;@TABLES
 

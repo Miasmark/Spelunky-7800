@@ -461,11 +461,14 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         # the whips (src/player.asm pl_whips; enemies.asm en_whip): kind 0 sWhipRight at
         # x + 16, 1 sWhipLeft at x - 16, 2 sWhipPreR at x - 16, 3 sWhipPreL at x + 16
         wb = []
-        for (spr, fr), off in zip(A.sprites.whip_keys, (16, -16, -16, 16)):
+        #   (the machete's: 4 sSlashRight, 5 sSlashLeft, 6 sMachetePreR, 7 sMachetePreL)
+        for (spr, fr), off in zip(A.sprites.whip_keys + [("sSlashRight", 0), ("sSlashLeft", 0),
+                                  ("sMachetePreR", 0), ("sMachetePreL", 0)],
+                                  (16, -16, -16, 16) * 2):
             (ox, oy), (l, r, b, t) = sinfo[spr]["origin"], sinfo[spr]["bbox_lrbt"]
-            wb.append((off + l - ox, off + r - ox, t - oy, b - oy, off)
-                      + A.sprites.header((spr, fr)))
-        for k, nm in enumerate(("WBX0", "WBX1", "WBY0", "WBY1", "WOFF", "WGLO", "WPW", "WPG")):
+            wb.append((off + l - ox, off + r - ox, t - oy, b - oy, off))
+        #   (their x's from the player's: enemies.asm's WOFF)
+        for k, nm in enumerate(("WBX0", "WBX1", "WBY0", "WBY1")):
             tab(nm, [v[k] for v in wb])
         # the bomb's two frames (sBombArmed): their headers (src/mines.asm)
         bh = [A.sprites.header(("sBombArmed", k)) for k in range(2)]
@@ -712,6 +715,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         else:
             bank0 += img
         assert len(bank0) <= BANK
+        assert TABRAM + len(img) <= 0x5FE8, (    # (the dark levels' variables: game.asm's DKLN)
+            f"the RAM tables run to ${TABRAM + len(img):04X}, over DKLN at $5FE8")
         ram_eq = [f"{n:10s} = ${TABRAM + o:04X}" for n, o in offs.items()] + [
             f"TABSRC     = ${tab_src:04X}", f"TABPG      = ${(len(img) + 255) // 256:02X}",
             f"TABRAM     = ${TABRAM:04X}", f"LVLEN      = ${lvl_len:04X}"]
@@ -1164,6 +1169,20 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         b0tab("PRGLO", [v[0] for v in prh])
         b0tab("PRPW", [v[1] for v in prh])
         b0tab("PRPG", [v[2] for v in prh])
+        # the whips and the machete drawn (src/equip.asm wh_draw): kinds 0-3, the back
+        # swing right, left, then the slash's three pictures right, left: x and y from the
+        # player's, the header
+        wdh = [(off - 8, -8, A.sprites.header(k)) for k, off in
+               zip(A.sprites.whip_keys, (16, -16, -16, 16))]
+        for k, off in (("sMachR", -16), ("sMachL", 16), ("sSlashR1", 16), ("sSlashR2", 16),
+                       ("sSlashR3", 16), ("sSlashL1", -16), ("sSlashL2", -16), ("sSlashL3", -16)):
+            spr, _f, x0, y0, _w = _ar0.SLASH_CUT[k]
+            ox, oy = R.idx["sprite_info"][spr]["origin"]
+            wdh.append((off + x0 - ox, y0 - oy, A.sprites.header((k, 0))))
+        b0tab("WDX", [v[0] for v in wdh])
+        b0tab("WDY", [v[1] for v in wdh])
+        for n, nm in enumerate(("WGLO", "WPW", "WPG")):
+            b0tab(nm, [v[2][n] for v in wdh])
         krh = [A.sprites.header(k) for k, _ in _ar0.SKEL_KEYS]   # (the skeleton's: G3-7)
         b0tab("KRGLO", [v[0] for v in krh])
         b0tab("KRPW", [v[1] for v in krh])

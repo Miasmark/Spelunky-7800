@@ -49,12 +49,13 @@ def load(path):
         jfield = next((w[1:] for w in v[6:] if w.startswith("j")), "")
         yfield = next((w[1:] for w in v[6:] if w.startswith("y")), "")
         hpfield = next((w[1:] for w in v[6:] if w.startswith("H")), "")
+        wfield = next((w[1:] for w in v[6:] if w.startswith("W")), "")
         if int(v[0]) in rows and int(v[0]) >= 0:   # (a later level's rows: the step count starts
             continue                             #   again after the exit)
         rows[int(v[0])] = (float(v[1]), float(v[2]), float(v[3]), float(v[4]), int(float(v[5])),
                            blocks, enemies, pfield, mfield, ifield, kfield, qfield, tfield,
                            ofield, dfield, gfield, ufield, rfield, zfield, ffield, nfield,
-                           hfield, cfield, lfield, afield, jfield, yfield, hpfield)
+                           hfield, cfield, lfield, afield, jfield, yfield, hpfield, wfield)
     return rows
 
 
@@ -258,6 +259,14 @@ def main():
               f"{t[hpd[0]][27]} cart {c[hpd[0]][27]}")
     elif any(t[s][27] for s in steps):
         print(f"the enemies' hp match every step ({len({t[s][27] for s in steps})} values)")
+    # the whips and the slash (SPL_WLOG=1)
+    wld = [s for s in steps if t[s][28] != c[s][28]]
+    if wld:
+        print(f"the whips differ on {len(wld)} steps; first at step {wld[0]}: original "
+              f"{t[wld[0]][28]} cart {c[wld[0]][28]}")
+    elif any(t[s][28] for s in steps):
+        print(f"the whips match every step ({sum(1 for s in steps if t[s][28][0] != '/')} steps with "
+              f"one; webs {t[steps[0]][28].split('/')[1]} -> {t[steps[-1]][28].split('/')[1]})")
     # the ghost (G3-8): shown when there is one
     hdiff = [s for s in steps if t[s][21] != c[s][21]]
     hseen = sum(1 for s in steps if t[s][21] or c[s][21])

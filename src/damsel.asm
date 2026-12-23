@@ -712,10 +712,33 @@ dbu_d:
 dbu_r:
     RTS
 
-; ---- the whip (oDamsel's collision with oWhip, oWhipPre; no machete): not thrown,
+; ---- the whip (oDamsel's collision with oWhip, oWhipPre). The machete: hit 0: hp - 2 (at
+; least -100), hit 10, a drop of blood, the sounds, nothing else. The whip: not thrown,
 ; status under EXIT or SLAVE, hit 0: yVel -2, hit 10, sndHit and her scream (a shop's:
 ; the shopkeeper's anger, not in the cart) ----
 dm_whipped:
+    LDA EWK
+    CMP #4
+    BCC dwh_w
+    LDA ERNH,X
+    BNE dwh_r
+    LDA #10
+    STA ERNH,X
+    LDA EHP,X
+    BPL dwh_m
+    CMP #$9C
+    BCC dwh_b
+dwh_m:
+    DEC EHP,X
+    DEC EHP,X
+dwh_b:
+    LDA #1
+    LDY #8
+    JSR dm_bloodx
+    LDA #SN_HIT
+    JSR sfx_req
+    JMP dm_scream
+dwh_w:
     LDA ESTAT,X
     CMP #DM_THROWN
     BEQ dwh_r

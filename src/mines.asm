@@ -4335,7 +4335,8 @@ cvc_h2:
     DEC PLIFE
     RTS
 
-; ---- the whip (oWhip, oWhipPre: kind EWK) on a caveman not stunned: hp - 1, stunned
+; ---- the whip (oWhip, oWhipPre: kind EWK) on a caveman not stunned (the machete, kinds 4
+; up: any, hp - 2; hp stops at -100: a body can be struck without end): hp - 1, stunned
 ; for 200, yVel -3, xVel 2 away from the whip's x (the player's + WOFF) ----
 cv_whip:
     LDX EK
@@ -4345,14 +4346,25 @@ cv_whip:
     LDA #51
     JMP dm_call
 cwh_cv:
+    LDA EWK
+    CMP #4
+    BCS cwh_mach
     LDA ESTAT,X
     CMP #CV_STUN
     BCC cwh_go
     RTS
+cwh_mach:
+    LDA EHP,X
+    BPL cwh_m1
+    CMP #$9C
+    BCC cwh_hit
+cwh_m1:
+    DEC EHP,X
 cwh_go:
+    DEC EHP,X
+cwh_hit:
     LDA #SN_HIT               ; (sound)
     JSR sfx_req
-    DEC EHP,X
     JSR cv_bld1                 ; a drop of blood
     LDA #CV_STUN
     STA ESTAT,X
@@ -5267,6 +5279,18 @@ jw_l:
     BEQ jw_st
     CMP #GO_JAR+$80
     BEQ jw_mv
+    CMP #GO_WEB                 ; a web: the machete's slash cuts it (oWeb's oSlash event)
+    BNE jw_n1
+    LDA EWK
+    CMP #4
+    BCC jw_n1
+    JSR wb_is
+    BNE jw_n1
+    JSR ex_thing_box
+    JSR jw_meet
+    BCC jw_n1
+    JSR wb_gone
+jw_n1:
     JMP jw_n
 jw_st:
     JSR ex_thing_box

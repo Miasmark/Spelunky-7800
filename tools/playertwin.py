@@ -520,6 +520,17 @@ def main():
             lines[-1] += " H" + ";".join(sorted(
                 f"{R.objs[o.object_index]['name'][1:]},{o.x:g},{getattr(o, 'hp', 0):g}" for o in every()
                 if o._alive and R.objs[o.object_index]["name"] in N_ENEMIES))
+        if os.environ.get("SPL_WLOG"):         # (G5-9: the whips, the slash and its frame)
+            WL = {"oWhip": "w", "oSlash": "s", "oWhipPre": "p", "oMachetePre": "m"}
+            ws = []
+            for o in every():
+                n = R.objs[o.object_index]["name"]
+                if o._alive and n in WL:
+                    sn = R.spr[o.sprite_index]["name"]
+                    ws.append(WL[n] + ("L" if sn.endswith("L") or "Left" in sn else "R")
+                              + (f"{int(o.image_index)}" if n == "oSlash" else ""))
+            lines[-1] += (" W" + ";".join(sorted(ws)) + "/"      # ; the webs left
+                          + str(sum(1 for o in every() if o._alive and R.objs[o.object_index]["name"] == "oWeb")))
         if os.environ.get("SPL_DARKLOG"):      # (W2, tools/darkcmp.py: oLevel.darkness, dead,
             LR = {"oFlare": (0, 0, 96), "oFlareCrate": (0, 0, 96), "oLamp": (8, 8, 96),   # then
                   "oLampRed": (8, 8, 96), "oLampItem": (0, -4, 96),   # (not oLampRedItem)
