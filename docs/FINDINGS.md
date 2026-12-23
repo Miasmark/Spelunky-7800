@@ -3220,3 +3220,22 @@ what differs is listed below.
   without her): $A1 from step 83 to the end before; $00 one frame later now. The room still matches the original
   on all 233 steps.
 - **Any new sound for a screen without music** would have hung the same way; now it can't.
+
+## G5-4: the cape (2026-12-22)
+
+- **The palette:** by its kind the cape fell in the player's palette (7: two oranges and a cream) and
+  was lost against him. The original's is bright yellow. Palette 0 (the bricks' browns and the veins' gold) is
+  nearer in all five frames measured and sets it apart; the highlights' white goes. The item on the
+  ground keeps palette 7.
+- **Open, 0.7% of the steps round the other way:** yFric 0.5 on the fall's speeds gives doubles a hair
+  over or under, over a dozen speeds with no one rule (build/o1/wt/build/x5.py). Left, as noise: a pixel in
+  cape_tog (step 31), cape_hang (103) and cape_boom (62, after a head bump), a landing a step apart in
+  the last two (so the open flag differs there for that step). The other five scenes match every step.
+- **g5_cape never opened it:** the player lands before the second press, so it passed without a cape too
+  (written before the cape was). Six of the new scenes open it (5 to 40 steps each); cape_web checks that a web's
+  press leaves it shut. Look at the `y` field before trusting a scene.
+- **A start in a wall:** `--seed 31 --start 568,40` kills the original's player at step 0; no scene there.
+- **Contact sheets shrunk by a viewer change colours:** thin yellow veins looked red in one frame of 24. The
+  full-size frames had the same counts of each colour.
+- **Checked:** the full regression (7 new scenes; no earlier line changed). Late steps over the same
+  227 runs: 17,038 (G5-3), 17,138 of 29,150.

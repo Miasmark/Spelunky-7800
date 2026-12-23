@@ -1,5 +1,6 @@
 ; The equipment at work (G5), in bank 0's half after the ghost's: called through the fixed
-; bank's b0_call only while the player has the item (EQF's bits). The jetpack:
+; bank's b0_call only while the player has the item (EQF's bits). The cape:
+; characterStepEvent's lines 187, 290, 320, 496 and 872, oPlayer1's 290, oCape. The jetpack:
 ; characterStepEvent's lines 284-292 and 325-341, oPlayer1's line 488 and alarm 10,
 ; characterDrawEvent.
 
@@ -58,6 +59,14 @@ eqa_y:
     LDA #SN_JETPACK
     JSR sfx_req
 eqa_fuel:
+    LDA CAPEO                   ; (oPlayer1's line 290: the cape open, no fall counted)
+    BEQ eqa_jet
+    LDA #0
+    STA FALLT
+eqa_jet:
+    LDA EQF
+    AND #$40
+    BEQ eqa_r
     JSR on_ground
     BCC eqa_r
     LDA #50
@@ -92,22 +101,18 @@ eqj_g:
     BCC eqj_jet
     LDA #0
     STA KJUMPED
+    STA CAPEO
 eqj_jet:
-    LDA EQF                     ; line 325
-    AND #$40
-    BEQ eqj_n
     LDA KEYS
     AND #K_J
     BEQ eqj_n
     LDA KJUMPED
     BEQ eqj_n
-    LDA JPFUEL
-    BEQ eqj_n
     JSR in_air
     BCC eqj_n
     LDA KPRS                    ; (a press in a web: the web's jump, line 294)
     AND #K_J
-    BEQ eqj_go
+    BEQ eqj_fuel
     LDA #0
     TAY
     JSR pt_set
@@ -115,7 +120,20 @@ eqj_jet:
     STA CMASK
     JSR cell_at
     BNE eqj_n
-eqj_go:
+    LDA EQF                     ; line 320: the cape, open or shut
+    AND #$20
+    BEQ eqj_fuel
+    LDA CAPEO
+    EOR #1
+    STA CAPEO
+    CLC
+    RTS
+eqj_fuel:
+    LDA EQF                     ; line 325: the jetpack
+    AND #$40
+    BEQ eqj_n
+    LDA JPFUEL
+    BEQ eqj_n
     DEC JPFUEL
     LDA YAH                     ; yAcc += initialJumpAcc (-2); yVel = -1
     SEC
@@ -144,8 +162,11 @@ eqj_n:
 
 ; ---- the draw (build_spr): the player, set up in SXL-SYH, SGLO, SPW, SPG, with the
 ; jetpack behind (4 pixels to the back, 1 up), or over on a ladder and at the exit unless
-; whipping; not in the blink's hidden frames ----
+; whipping; not in the blink's hidden frames. The cape the same, in the blink too ----
 eq_draw:
+    LDA EQF
+    AND #$20
+    BNE eqd_cape
     LDA BLTOG
     BNE eqd_pl
     LDA PEXIT
@@ -188,6 +209,7 @@ eqd_d:
     BNE eqd_u
     INC SYH
 eqd_u:
+eqd_look:
     LDX PFR
     LDA PFGLO,X
     STA SGLO
@@ -204,6 +226,106 @@ eqd_set:
     LDA JPPG,X
     STA SPG
     JMP spr_emit
+; the cape (oCape's step): on a ladder and at the exit, not whipping, its back over the
+; player, 4 down; else behind, 4 pixels to the back: open (2 frames), moving (5) or still
+eqd_cape:
+    INC CAPEF                   ; (image_speed 1; any other value: 0)
+    LDA CAPEF
+    CMP #10
+    BCC eqc_f
+    LDA #0
+    STA CAPEF
+eqc_f:
+    LDA PEXIT
+    BNE eqc_wh
+    LDA PST
+    CMP #ST_CLIMB
+    BNE eqc_side
+eqc_wh:
+    LDA WHIP
+    BNE eqc_side
+    JSR spr_emit
+    LDA SYL
+    CLC
+    ADC #4
+    STA SYL
+    BCC eqc_b
+    INC SYH
+eqc_b:
+    LDX #16                     ; sCapeBack
+    JMP eqc_set
+eqc_side:
+    LDA SXL
+    PHA
+    LDA SXH
+    PHA
+    LDA SYL
+    PHA
+    LDA SYH
+    PHA
+    LDX PFACE
+    LDA SXL
+    CLC
+    ADC EQDXL,X
+    STA SXL
+    LDA SXH
+    ADC EQDXH,X
+    STA SXH
+    LDA CAPEO
+    BEQ eqc_nop
+    TXA                         ; open: 2, 3 left, 4, 5 right
+    ASL A
+    STA T0
+    LDA CAPEF
+    AND #1
+    CLC
+    ADC T0
+    ADC #2
+    TAX
+    LDY #10
+    BNE eqc_up
+eqc_nop:
+    LDA XVL
+    ORA XVH
+    BEQ eqc_em                  ; still: 0 left, 1 right, at the player's y
+    LDA CAPEF
+    CMP #5
+    BCC eqc_m5
+    SBC #5
+eqc_m5:
+    CLC
+    ADC EQCMV,X                 ; moving: 6-10 left, 11-15 right
+    TAX
+    LDY #2
+eqc_up:                         ; Y lines up
+    STY T0
+    LDA SYL
+    SEC
+    SBC T0
+    STA SYL
+    BCS eqc_em
+    DEC SYH
+eqc_em:
+    JSR eqc_set
+    PLA
+    STA SYH
+    PLA
+    STA SYL
+    PLA
+    STA SXH
+    PLA
+    STA SXL
+    JMP eqd_look
+eqc_set:
+    LDA CPGLO,X
+    STA SGLO
+    LDA CPPW,X
+    STA SPW
+    LDA CPPG,X
+    STA SPG
+    JMP spr_emit
+EQCMV:
+    .byte 6,11
 EQDXL:
     .byte 2,$FE
 EQDXH:

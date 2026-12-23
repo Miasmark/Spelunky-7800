@@ -262,6 +262,12 @@ SKEL_KEYS = ([(("sSkeletonCreateL", f), "sFakeBonesLeft") for f in range(6)]
 # the jetpack worn (G5: src/equip.asm): facing left, and from the back (right: the item's)
 W80_KEYS = W80_KEYS + SKEL_KEYS + [(("sJetpackLeft", 0), "sJetpackRight"),
                                    (("sJetpackBack", 0), "sJetpackRight")]
+# the cape worn (oCape; in the order of src/equip.asm's CPGLO): still, open, moving, left
+# then right; its back
+CAPE_KEYS = ([("sCapeDL", 0), ("sCapeDR", 0)] + [(n, f) for n in ("sCapeUL", "sCapeUR")
+             for f in range(2)] + [(n, f) for n in ("sCapeLeft", "sCapeRight") for f in range(5)]
+             + [("sCapeBack", 0)])
+W80_KEYS = W80_KEYS + [(k, "sCape") for k in CAPE_KEYS]
 # the level's own art (A1): the boulder's and the skeleton's columns, copied into the RAM
 # block $60 at a level's start only when the level holds a tiki head or fake bones, over the
 # giant spider's columns, or the caveman's in a level with a giant spider. A level with both
@@ -399,7 +405,7 @@ class Sprites:
     keys: (sprite, frame) or (sprite, frame, "R") mirrored; placed[key] = (palette,
     width in bytes, [(block, column)] a part each 16 lines)."""
 
-    def __init__(self, bg, bg_rgb):
+    def __init__(self, bg, bg_rgb, pal0):
         import levelbuild
         from stbuild import NTSC, halve, kmeans, nearest7800, pack160a, quantize, solid_inside
         oi = levelbuild.objinfo()
@@ -626,7 +632,9 @@ class Sprites:
             else:
                 pal = kind_pal["sStandLeft" if key in self.player_keys or key in self.whip_keys
                                else key[0]]
-            idx, _ = quantize(px, NTSC[self.pals[pal - 2]], bg_rgb)
+            if self.kin_keys.get(key) == "sCape":  # (the cape worn: the terrain's palette, its
+                pal = 0                         #   yellow; the player's oranges hid it)
+            idx, _ = quantize(px, NTSC[self.pals[pal - 2] if pal else pal0], bg_rgb)
             if key[0] == "sFlare" and pal == 5:
                 # (its ring red, all inside it white: the palette's grey left out)
                 idx = np.where(idx > 0, np.where(px[..., 1] < 140, 1, 3), 0)
@@ -917,7 +925,7 @@ class Area:
 
     def __init__(self, bias=BIAS, force=FORCE_P0, measure=False):
         self.terrain = Terrain(bias, force)
-        self.sprites = Sprites(self.terrain.bg, self.terrain.bg_rgb)
+        self.sprites = Sprites(self.terrain.bg, self.terrain.bg_rgb, self.terrain.pals[0])
         self.hud = Hud(self.terrain.pals + self.sprites.pals, self.terrain.bg_rgb, measure)
 
 

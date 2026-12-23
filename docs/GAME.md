@@ -2757,6 +2757,20 @@ The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
   jet_hang2, jet_boom, jet_blast; jt_10 to jt_15 (plain jumps at six moments).
 - **Room after it** (free): fixed 346, bank 0 3,946, bank 1 725, bank 2 308, bank 3 1,401, bank 4 752,
   bank 6 987; columns: window $80 188, window $A0 3, fixed $E0 17.
+- **G5-4, the cape** (the jetpack's three entries, by the item had):
+  - Opening: `eq_jump`, a jump press in the air with kJumped and not in a web turns `CAPEO` ($7EF2) over;
+    on the ground, climbing and hanging it is shut.
+  - Open: yFric 0.5 (at ps_limits, src/player.asm; the parachute's too, `PARAO`), and `eq_alarm` keeps the fall's
+    count at 0, so no fall hurts.
+  - `eq_draw`: behind the player, 4 pixels to the back: open (2 frames, 10 lines up), moving (5 frames,
+    2 up) or still; its back over the player on a ladder and at the exit, unless whipping. Drawn in the
+    blink's frames too, as the original does. `CAPEF` ($7EF6) counts its frames.
+  - Art: 17 frames, 34 columns of window $80, in the terrain's palette 0 (its yellow; dark levels dim it
+    with the bricks). FINDINGS "G5-4: the cape".
+  - Not drawn: on oPDummy in the room between levels (as the jetpack).
+- **Tests:** g5_cape, cape_off, cape_tog, cape_lad, cape_hang, cape_web, cape_boom, cape_whip.
+- **Room after it** (free): fixed 327, bank 0 3,675, bank 1 725, bank 2 299, bank 3 1,401, bank 4 752,
+  bank 6 1,011 (987 till now was out of date); columns: window $80 154, window $A0 3, fixed $E0 17.
 - **Checked:** every scene of the regression as before (the light too), every kind of cart builds, the loop
   test on three seeds. Late steps 16,342 -> 16,375 of 26,907 over the same 211 runs; the median
   step about 60 cycles longer.

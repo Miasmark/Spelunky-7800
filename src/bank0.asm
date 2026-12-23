@@ -36,8 +36,8 @@
     JMP gh_anim               ; 81: its frame on (bank 1's an_dz)
     JMP tn_run                ; 84: the transition room (the level's end; src/transition.asm)
     JMP eq_jump               ; 87: the cape, the jetpack in the step (ps_jump; src/equip.asm)
-    JMP eq_alarm              ; 90: the jetpack's spark, its fuel (bank 1's en_alarms)
-    JMP eq_draw               ; 93: the player drawn with it (build_spr)
+    JMP eq_alarm              ; 90: the jetpack's spark, its fuel; the open cape's fall (en_alarms)
+    JMP eq_draw               ; 93: the player drawn with either (build_spr)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:

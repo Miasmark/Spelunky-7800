@@ -784,8 +784,8 @@ sph_left:
 
 ; ---- the alarm phase (before every step): alarm 0 of each active spider ----
 en_alarms:
-    LDA EQF                     ; the player's: the jetpack's spark, its fuel (bank 0)
-    AND #$40
+    LDA EQF                     ; the player's: the jetpack's spark, its fuel, the cape's
+    AND #$60                    ;   fall (bank 0)
     BEQ eal_j
     LDA #90
     JSR b0_call

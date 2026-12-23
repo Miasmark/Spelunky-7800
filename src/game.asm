@@ -354,6 +354,7 @@ KJUMPED    = $7EF1            ;   open, a parachute open (G5; the generator's EN
 CAPEO      = $7EF2            ;   free in play); 0 at a level's start
 PARAO      = $7EF3
 RISEV      = $7EF5            ; the player's rise: bit 7, begun faster than -4 (move_y)
+CAPEF      = $7EF6            ; the cape's frame, 0-9 (its looks' of 5 and of 2)
 JPALM      = $7EF4            ; the jetpack's sparks: oPlayer1's alarm 10 (0: none)
 LVPP       = $7EE7            ; its foot waits for the loose re-check (a blast's cells first)
 FLT1       = $7E4F
@@ -1811,8 +1812,8 @@ bs_norope:
     STA SPW
     LDA PFPG,X
     STA SPG
-    LDA EQF                   ; with the jetpack: both (bank 0's eq_draw)
-    AND #$40
+    LDA EQF                   ; with the jetpack or the cape: both (bank 0's eq_draw)
+    AND #$60
     BEQ bs_plem
     LDA #93
     JSR b0_call

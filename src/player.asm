@@ -426,6 +426,7 @@ ps_climb:
     STA LADT
     LDA #0                      ; on a ladder: x to its middle
     STA KJUMPED
+    STA CAPEO
     LDY #0
     JSR pt_ladder
     BEQ ps_c0
@@ -811,6 +812,7 @@ ps_hst:
 ps_hanging:
     LDA #0
     STA KJUMPED
+    STA CAPEO
     LDA KPRS
     AND #K_J
     BEQ ps_hlost
@@ -1258,6 +1260,12 @@ ps_dth:
 ps_limits:
     LDA #25                    ;@PROF
     STA MARK                  ;@PROF
+    LDA CAPEO                   ; the cape open, a parachute: yFric 0.5 (lines 866-875)
+    ORA PARAO
+    BEQ ps_lm1
+    LDA #128
+    STA YFRIC
+ps_lm1:
     LDX #0                      ; xAcc within +-9, yAcc within +-6
     LDA #9
     JSR clamp_acc
