@@ -1865,21 +1865,22 @@ rope_step:
     STA ESTAT,X
     RTS
 rp_old:
-    JSR it_inview               ; the item's step (in the view): its flight, its hits
-    BCC rp_own
+                                ; the item's step: its flight, its hits (a rope's out of
+                                ;   the view too: `or type == "Rope"`)
     LDA #6                      ; myGrav 0.6
     STA BGRT
     LDA #154
     STA BGRF
     JSR bm_body
     JSR bomb_hits
-rp_own:
     LDX EK
     LDA EFACE,X
     CMP #1
     BNE rp_fall
-    LDA EVYH,X                  ; armed and yVel >= 0
-    BMI rp_r
+    LDA EVYH,X                  ; armed and yVel >= 0 (over 0: the original's -12 + 20 x 0.6
+    BMI rp_r                    ;   is -4E-15, a step more at the top)
+    ORA EVYL,X
+    BEQ rp_r
     JSR rp_arm
 rp_fall:
     LDX EK
