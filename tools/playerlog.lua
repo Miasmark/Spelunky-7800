@@ -129,6 +129,17 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
       for k = 0, 2 do mem:write_u8(0x2159 + k, tonumber(s:sub(5 - 2 * k, 6 - 2 * k), 16)) end
     end
   end
+  -- (the extended stats, STB $46A0: 48 two-byte BCD counts; a line to cart.stats when one changes)
+  local sl = {}
+  for k = 0, 47 do
+    sl[#sl + 1] = tostring(tonumber(string.format("%02X%02X", mem:read_u8(0x46A1 + 2 * k), mem:read_u8(0x46A0 + 2 * k)), 10))
+  end
+  sl = table.concat(sl, ",")
+  if sl ~= stat_last then
+    stat_f = stat_f or io.open("cart.stats", "w")
+    stat_f:write(step .. " " .. sl .. "\n"); stat_f:flush()
+    stat_last = sl
+  end
   local bl = {}
   for k = 0, mem:read_u8(0x1F70) - 1 do
     bl[#bl + 1] = string.format("%d,%d", mem:read_u8(0x1F20 + k) + 256 * mem:read_u8(0x1F30 + k),

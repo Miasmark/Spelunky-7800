@@ -253,7 +253,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 #### G7: priority 3, later
 
 - **shop-comparisons:** test work only. Take it with G4. The stomp's 1 px x lead is twin 626 against cart 625 from step 12.
-- **shop-stats:** was to go with saving; not built: the records are saved, the extended stats are not counted yet.
+- **shop-stats:** built 2026-12-24 with all the extended stats, counted, shown and saved (GAME.md, "The extended stats").
 - **The tunnel man:** built 2026-12-24 (GAME.md, "G7"). Bank 0: 884; bank 5: 260; fixed: 6; 3 of the save's 11 kept bytes. (oTunnelMan; not in this plan before 2026-12-23.) In the original he stands in the room after level 4 (from the second time on), 8 and 12, asks
   for money for a shortcut ($100,000, $200,000, $300,000, paid over many games: up and down set the gift) and keeps what is paid. His shortcuts lead to the other areas, so in this
   cart he could only take the money and save it for a later one: the room's text and keys, his picture, 3-6 of the save's 11 kept bytes.
@@ -310,6 +310,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | **Measured after the tunnel man** (2026-12-24; bank 5 421) | 291 | 163 | 791 | 560 | 1,150 | 497 | 395 |
 | **Measured after the teleporter, bow, mitt** (2026-12-24; bank 5 421; $E0 5 columns) | 274 | 156 | 637 | 225 | 168 | 497 | 395 |
 | **Measured after the Kapala, posters, W12** (2026-12-24; bank 5 437) | 274 | 153 | 624 | 225 | 168 | 334 | 139 |
+| **Measured after the extended stats** (2026-12-24; bank 5 437; MARIA's $D900-$DFFF now taken) | 181 | 111 | 619 | 133 | 106 | 331 | 139 |
 | after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.

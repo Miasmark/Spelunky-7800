@@ -353,6 +353,8 @@ im_idgrab:
     LDA EFACE,X
     ORA #$20
     STA EFACE,X
+    LDY #SX_IDGRAB
+    JSR st_inc
     JSR im_first
     BEQ imig_s
 imig_l:
@@ -383,6 +385,8 @@ imig_r:
 ; collectCounter + 20 (carried onto the exit), or the money + 5000 (up at the exit); the
 ; coin's sound; the idol gone (slot X) ----
 im_idcol:
+    LDY #SX_IDCONV
+    JSR st_inc
     LDA #KC_IDOLS             ; (global.idols + 1: G3-9)
     JSR kc_inc
     SED
@@ -2333,6 +2337,8 @@ im_open:
     LDA #GO_CHEST
     JSR im_findpt
     BCC imo_cr
+    LDY #SX_CHEST             ; (open already: counted too, as the original does)
+    JSR st_inc
     CPX #$FF                  ; closed?
     BEQ imo_cs
     LDA EFACE,X
@@ -2362,6 +2368,8 @@ imo_cr:
     LDA #GO_CRATE
     JSR im_findpt
     BCC imo_fl
+    LDY #SX_CRATE
+    JSR st_inc
     JSR im_crate
     JMP imo_take
 imo_fl:

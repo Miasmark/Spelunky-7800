@@ -2130,12 +2130,39 @@ ece_xr:
     STA XVH
     LDA #SN_HURT               ; (sound)
     JSR sfx_req
-    LDA PLIFE                   ; a life off, if any left
+    LDX EK                      ; a life off, if any left; none left: counted by its type
+    LDY ETYP,X
+    LDA ECST,Y
+    TAY
+    LDA #1
+; ---- A lives off, if any left; none left then: the stat Y (SX_*; $FF none) + 1. X kept ----
+pl_off:
+    STA T1
+    LDA PLIFE
     BEQ ece_no
     BMI ece_no
-    DEC PLIFE
+    SEC
+    SBC T1
+    STA PLIFE
+    BEQ plo_c
+    BPL ece_no
+plo_c:
+    TYA
+    BMI ece_no
+st_inc:                         ; the stat Y + 1 (BCD). X kept
+    SED
+    LDA STB,Y
+    CLC
+    ADC #1
+    STA STB,Y
+    LDA STB+1,Y
+    ADC #0
+    STA STB+1,Y
+    CLD
 ece_no:
     RTS
+ECST:                           ; by slot type (0-10): the original's hanging spiders and bats
+    .byte $FF,SX_ESNAKE,$FF,$FF,SX_ESPID,SX_ECAVE,$FF,SX_EGS,$FF,SX_ESHOP,SX_ESKEL ;   have no type
 
 ; ---- the enemies drawn: each slot active and of a ported type, at x / 2 ----
 en_draw:

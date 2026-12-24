@@ -22,6 +22,7 @@ SPHR       = $4E85            ; (src/mines.asm's: spikes to bloody, their row, c
 SPHC       = $4E86
 DF_GONE    = 16               ; through the exit (active false)
 DF_SALE    = 32               ; for sale (a kissing parlour's: cost > 0, forSale)
+DF_START   = 128              ; startled: thrown once (damselsGrabbed)
 DF_NOGRAV  = 64               ; myGrav 0 for oItem's next step (the Mines' hv_fly)
 DM_IDLE    = 0
 DM_RUN     = 1
@@ -366,6 +367,13 @@ dmr_vr:
     RTS
 
 dm_thr:                         ; THROWN: her sprite by her speeds; on the ground the
+    LDA ECFL,X
+    BMI dmt_st
+    ORA #DF_START
+    STA ECFL,X
+    LDY #SX_DMGRAB
+    JSR st_inc
+dmt_st:
     LDA EVXL,X                  ;   counter down, then she runs; hp gone: dead
     ORA EVXH,X
     BNE dmt_m
@@ -472,6 +480,8 @@ dm_spikes:
     LDA EHP,X                   ; hp above 0: blood, 3 at her (x, y)
     BEQ dmk_nb
     BMI dmk_nb
+    LDY #SX_DMKILL
+    JSR st_inc
     LDA #3
     LDY #8
     JSR dm_blood

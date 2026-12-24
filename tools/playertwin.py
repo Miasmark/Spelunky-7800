@@ -26,6 +26,11 @@ from gmrun import Bag  # noqa: E402
 DBGV = bool(os.environ.get("DBGV"))
 DBGV_S = os.environ.get("DBGV") == "s"          # (DBGV=s: the shopkeepers' speeds too)
 LTIME0 = int(os.environ.get("SPL_LTIME") or 0)   # (the k field: the level's own steps)
+# the extended stats (scrWriteStats' globals) in the cart's STB order, but for its deaths by level
+# and kills; a step's line to <out>.stats whenever one changes
+STATS = ["totalCrates", "totalChests", "idolsGrabbed", "idolsConverted", "damselsGrabbed", "kissesBought",
+         "damselsBought", "damselsSavedTotal", "damselsKilledTotal", "itemsBought", "itemsStolen",
+         "diceGamesPlayed", "diceGamesWon", "diceGamesLost"]
 COUNTERS = ['gold', 'nuggets', 'goldbar', 'goldbars', 'emeralds', 'bigemeralds', 'sapphires', 'bigsapphires', 'rubies', 'bigrubies', 'xdamsels', 'scarabs', 'idols', 'bats', 'snakes', 'spiders', 'skeletons', 'cavemen', 'giantspiders', 'shopkeepers', 'damselsKilled']   # (the c field: the cart's CNT order)
 N_ENEMIES = {"oSnake", "oBat", "oSpiderHang", "oSpider", "oCaveman", "oGiantSpiderHang",
              "oGiantSpider", "oScarab", "oShopkeeper", "oSkeleton"}   # (the n field: the cart's ported types)
@@ -194,6 +199,10 @@ def main():
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     lines = ["step x y xVel yVel state sprite"]
+    stats = []
+
+    def arr(name, n):
+        return R.aget(G, name, n) if isinstance(G.__dict__.get(name), dict) else 0
     prev = set()
     snaps, dump = {int(v) for v in a.png.split(",") if v}, a.dump   # (a: used again below)
     # the enemies: a slot each and their own random stream, in creation order (the
@@ -588,9 +597,14 @@ def main():
             lines[-1] += " w" + ";".join(f"{o.xVel:.4f},{o.yVel:.4f}" for o in every()
                                          if o._alive and R.objs[o.object_index]["name"] in (
                                              ("oCaveman", "oShopkeeper") if DBGV_S else ("oCaveman",)))
+        st = ([getattr(G, n, 0) for n in STATS] + [arr("enemyDeaths", n) for n in (0, 1, 2, 3, 4, 5, 19, 23)]
+              + [arr("miscDeaths", n) for n in range(7)] + [arr("enemyKills", n) for n in (0, 1, 2, 3, 4, 5, 19)])
+        if not stats or st != stats[-1][1]:
+            stats.append((k, st))
         if k in snaps:
             levelgen.render(R, str(out.with_name(f"player_{k}.png")), dump)
     out.write_text("\n".join(lines) + "\n")
+    out.with_suffix(".stats").write_text("".join(f"{k} " + ",".join(f"{v:g}" for v in s) + "\n" for k, s in stats))
     print(f"{len(lines) - 1} steps -> {out}")
     print("unknown builtins:", dict(R.unknown.most_common(25)))
     print("other actions:", dict(R.actions.most_common(10)))

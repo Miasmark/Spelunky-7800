@@ -3613,3 +3613,18 @@ what differs is listed below.
 - **An effect asked for again as it ends cuts itself short:** its frames are queued ahead of the sound's playing, so the voice looks free while the last are still
   waiting. A looping effect needs silent frames after it (tools/sfxconv.py `PAD`).
 - **A loop past 127 bytes, twice:** hud_eq's and blk_gravity's branches ran out of range with a few bytes more; a JMP each.
+
+## The extended stats (2026-12-24)
+
+- **Compare in the tool, not in a few scenes.** The counters went into tools/playertwin.py, playerlog.lua and playercmp.py, so every regression run checks them. The first eight scenes found two mistakes my reading of the source
+  had missed: the damsel bought is an item bought too, and a theft can count twice. The next 140 found two more: a kill after the player's death, and a parlour's damsel freed by the anger counted as stolen.
+  The whole run found the worst one: a bomb box carried out counted 0 here and 3 in the original, whose rule turned out to count the goods left behind. A quirk that hangs on the order objects were made in is not worth copying; this one has a rule of its own.
+- **Free RAM by measurement:** the overlays' page ($4600) is a third used. ovmax.py counts what each generated level puts there; ramfree.lua lists the bytes never written after the boot.
+- **Free ROM in MARIA's half:** $D900-$DFFF was empty. Text shown by lists belongs there, not in the CPU's banks: it is read where it lies, with nothing to unpack.
+- **Dead ends:** the words packed in bank 5 were 782 bytes too many, then 636 (437 free); shorter words would not have made up for it.
+- **A table whose steps are 0 or 1** packs to every eighth value and a bit a step: the ghost's 512 bytes became 128, still exact (stbuild checks every value).
+- **"MARIA fetched a display list from bankset cartridge space ($DE21)"** at the first score screen was older than this change (KEEP_push has it). DMA went on after the sound's frame, about 50 lines into the picture
+  (warnwhen.lua). Turn it on at a vertical blank's start.
+- **Lua can fake a rules warning.** mem:read_u8 of cart RAM from a frame's end can fall inside an instruction's fetch: MAME then prints "the CPU fetched an instruction from bankset cart RAM", and the read gives $FF. Read the
+  cart's RAM item (`dev.items["0/m_ram"]`) there, or read in a write tap.
+- **`--dmat` in a level without a damsel makes one with a price** (15,000): the original counts her as stolen in step 0. The test's doing, not the game's.

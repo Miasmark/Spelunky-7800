@@ -898,8 +898,11 @@ pl_blif:                        ; life under 1 (the long drop): blood 3
     LDA #SN_THUD                ; (the long drop: sndThud)
     JSR sfx_req
     LDA PLIFE
-    BEQ pl_bleed3
+    BEQ plb_f
     BPL plb_r
+plb_f:
+    LDY #SX_FALL
+    JSR st_inc
 pl_bleed3:                      ; 3 drops at the player's (x, y)
     LDA #3
 pl_bleedn:                      ; A drops ...
@@ -2641,13 +2644,9 @@ pla_neg:
 pla_hit:
     LDA #SN_HURT               ; (sound)
     JSR sfx_req
-    LDA PLIFE                   ; life - 2, if above 0
-    BEQ pla_l2
-    BMI pla_l2
-    SEC
-    SBC #2
-    STA PLIFE
-pla_l2:
+    LDY #SX_ARROW               ; life - 2, if above 0
+    LDA #2
+    JSR pl_off
     LDA EVXL,X                  ; xVel the arrow's, yVel -4
     STA XVL
     LDA EVXH,X
@@ -4086,11 +4085,9 @@ cvc_h2:
     STA XVH
     LDA #SN_HURT               ; (sound)
     JSR sfx_req
-    LDA PLIFE                   ; a life off, if any left
-    BEQ cvc_r2
-    BMI cvc_r2
-    DEC PLIFE
-    RTS
+    LDY #SX_ECAVE               ; a life off, if any left
+    LDA #1
+    JMP pl_off
 
 ; ---- the whip (oWhip, oWhipPre: kind EWK) on a caveman not stunned (the machete, kinds 4
 ; up: any, hp - 2; hp stops at -100: a body can be struck without end): hp - 1, stunned
@@ -5974,6 +5971,8 @@ psk_fall:
 psk_kill:
     LDA DEAD
     BNE psk_bl
+    LDY #SX_SPIKES
+    JSR st_inc
     LDA PLIFE                   ; life - 99, still
     SEC
     SBC #99

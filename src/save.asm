@@ -5,9 +5,11 @@
 ; The save is 25 bytes, the size of one high score table, the same on both: the records as
 ; they are in RAM (RMON0 on: SVREC bytes), zeros kept for what later carts add (whatever is
 ; there is written back as read), and a checksum: the bytes and SVVER sum to 0.
-; - The HSC: our table in its battery RAM as 7800basic's games keep theirs (our ID,
-;   difficulty 0, one of its 69 slots).
-; - The SaveKey: one 32-byte record in its 7800basic area (our ID, part 0, the 25 bytes, 4
+; The extended stats are four more like it (parts 1-4: 24 bytes, a checksum; the last with
+; 7 counters to spare).
+; - The HSC: our tables in its battery RAM as 7800basic's games keep theirs (our ID, the part
+;   as the difficulty, five of its 69 slots).
+; - The SaveKey: 32-byte records in its 7800basic area (our ID, the part, the 25 bytes, 4
 ;   zeros).
 ; Saving goes to the HSC while it has our slot or a free one, else to the SaveKey. Reading
 ; takes the HSC's if it is good, else the SaveKey's. Always with DMA off (the RIOT's port).
@@ -19,7 +21,9 @@ SVIDL      = $50
 SVVER      = $01
 SVLEN      = 25
 SWACNT     = $0281                ; (the RIOT's port A: 1 = an output, a bit)
-SVREC      = 16                   ; the records' bytes: RMON0 .. RTUN2
+SVREC      = 16                   ; part 0, the records' bytes: RMON0 .. RTUN2
+SVSTN      = 24                   ; parts 1-4, the extended stats': 12 counters each
+SVPARTS    = 4                    ; (the last)
 SVBUF      = $1B00                ; the save's bytes; the routines' own (list RAM, free with
 SKB        = $1B20                ;   DMA off: the boot, before the score screen)
 SKA        = $1B21
@@ -31,59 +35,101 @@ SKC        = $1B27
 SKK        = $1B28
 SKH        = $1B29                ; (3)
 HSNEW      = $1B2C
+SVP        = $1B2D                ; the part
 
 ; ---- the boot (the shell's sh_boot, a real game): the saved records ----
 sv_load:
+    LDA #SVPARTS
+    STA SVP
+svd_l:
+    JSR sv_part
+    DEC SVP
+    BPL svd_l
+    RTS
+sv_part:                      ; part SVP read, then:
     JSR sv_read
-sv_merge:                     ; each record in SVBUF higher than RAM's into RAM: the tunnel
-    LDX #SVREC-1              ;   man's first, down to the money (those two 3 bytes, the
-svg_f:                        ;   others 2; BCD, low byte first)
-    LDY #3
-    CPX #SVREC-1
-    BEQ svg_c
-    CPX #2
-    BEQ svg_c
-    DEY
+sv_merge:                     ; each number in SVBUF higher than RAM's into RAM: BCD, low byte
+    JSR sv_ptr                ;   first, 2 bytes each; part 0's first and last (the money, the
+    TAY                       ;   tunnel man's) 3
+svg_f:
+    LDX #2
+    LDA SVP
+    BNE svg_c
+    CPY #SVREC-1
+    BEQ svg_3
+    CPY #2
+    BNE svg_c
+svg_3:
+    INX
 svg_c:
-    LDA SVBUF,X
-    CMP RMON0,X
+    LDA SVBUF,Y
+    CMP (PTR2),Y
     BEQ svg_e
     BCC svg_s
 svg_k:
-    LDA SVBUF,X
-    STA RMON0,X
-    DEX
+    LDA SVBUF,Y
+    STA (PTR2),Y
     DEY
+    DEX
     BNE svg_k
     BEQ svg_n
 svg_e:
-    DEX
     DEY
+    DEX
     BNE svg_c
     BEQ svg_n
 svg_s:
-    DEX
     DEY
+    DEX
     BNE svg_s
 svg_n:
-    TXA
+    TYA
     BPL svg_f
     RTS
+sv_ptr:                       ; part SVP's place in RAM: PTR2; A its last byte's number
+    LDX SVP
+    LDA SVPL,X
+    STA PTR2
+    LDY #>STB
+    LDA #SVSTN-1
+    DEX
+    BPL svt_s
+    LDY #>RMON0
+    LDA #SVREC-1
+svt_s:
+    STY PTR2+1
+    RTS
+SVPL:
+    .byte <RMON0,<STB,<STB+24,<STB+48,<STB+72
 
 ; ---- the game over's end: the records saved, then shown (sc_run) ----
 sv_over:
+    JSR kl_add                ; the stats: the last level's kills, the death by its level
+    LDA GLV                   ;   (5 on together)
+    CMP #5
+    BCC svo_l
+    LDA #5
+svo_l:
+    ASL A
+    ADC #SX_LEVEL-2
+    TAY
+    JSR st_inc
     JSR snd_quiet
     LDA #$60                  ; DMA off
     STA CTRL
     JSR sv_save
     JMP sc_run
-sv_save:                      ; carry clear: saved; set: nowhere to
-    JSR sv_load
-    LDX #SVREC-1
+sv_save:                      ; every part
+    LDA #SVPARTS
+    STA SVP
+svs_p:
+    JSR sv_part
+    JSR sv_ptr
+    TAY
 svs_c:
-    LDA RMON0,X
-    STA SVBUF,X
-    DEX
+    LDA (PTR2),Y
+    STA SVBUF,Y
+    DEY
     BPL svs_c
     LDA #$00                  ; the checksum
     STA SVBUF+SVLEN-1
@@ -93,25 +139,41 @@ svs_c:
     ADC #$01
     STA SVBUF+SVLEN-1
     JSR hs_save
-    BCC svs_r
-    JMP sk_save
+    BCC svs_n
+    JSR sk_save               ; (nowhere to: the records last till the power goes)
+svs_n:
+    DEC SVP
+    BPL svs_p
+    RTS
 
-sv_clr:                       ; every record 0 (scrResetHighscores), and what is saved: our
-    LDX #SVREC                ;   table in the HSC and our record in the SaveKey, each if
-    LDA #$00                  ;   it is there (RNEW too: after the records)
+sv_clr:                       ; every record and stat 0 (scrResetHighscores), and what is saved:
+    LDX #SVREC                ;   our tables in the HSC and our records in the SaveKey, each
+    LDA #$00                  ;   if it is there (RNEW too: after the records)
 svc_l:
     STA RMON0,X
     DEX
     BPL svc_l
+    LDX #95
+svc_t:
+    STA STB,X
+    DEX
+    BPL svc_t
+    LDA #SVPARTS
+    STA SVP
+svc_p:
     JSR hs_read
     BCS svc_k
     JSR svc_z
     JSR hs_save
 svc_k:
     JSR sk_load
-    BCS svs_r
+    BCS svc_n
     JSR svc_z
-    JMP sk_save
+    JSR sk_save
+svc_n:
+    DEC SVP
+    BPL svc_p
+    RTS
 svc_z:                        ; an empty save, its checksum right
     JSR svr_z
     LDA #$100-SVVER
@@ -179,7 +241,7 @@ hss_l:
     LDA HSDIFF,Y
     CMP #$7F
     BEQ hss_e
-    CMP #$00                  ; (our difficulty: 0)
+    CMP SVP                   ; (our difficulty: the part)
     BNE hss_l
     LDA HSID1,Y
     CMP #SVIDH
@@ -237,11 +299,11 @@ hs_save:                      ; SVBUF to our table (a new slot if none, as 7800b
     BCC hsw_w
     LDY HSNEW
     BMI hsw_full
-    LDA #SVIDH                ; (the new slot: our ID, difficulty 0; the indices from it up
+    LDA #SVIDH                ; (the new slot: our ID, the part; the indices from it up
     STA HSID1,Y               ;   renumbered 1, 2, ... as 7800basic does)
     LDA #SVIDL
     STA HSID2,Y
-    LDA #$00
+    LDA SVP
     STA HSDIFF,Y
     LDX #$00
 hsw_i:
@@ -460,7 +522,7 @@ sk_save:                      ; SVBUF to our record (or the first unused): carry
     LDA #SVIDL
     JSR sk_wbyte
     BCS sksv_f
-    LDA #$00                  ; (the part: 0)
+    LDA SVP                   ; (the part)
     JSR sk_wbyte
     BCS sksv_f
     LDA #$00
@@ -558,7 +620,8 @@ svf_a:
     LDA SKH+1
     CMP #SVIDL
     BNE svf_n
-    LDA SKH+2                 ; (the part: 0)
+    LDA SKH+2                 ; (the part)
+    CMP SVP
     BNE svf_n
     CLC
     RTS

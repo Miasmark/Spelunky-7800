@@ -2578,7 +2578,10 @@ The ghost's 114 columns left window $80. Patch: build/harness/patch_gs1.py.
 - **A record is never lowered by what is read** (`sv_merge`): the higher of the two, each record on its own. A save reads the device again
   first, so one missed at the boot or plugged in later keeps its records. (NEW may then show beside a score that the device's own record beats.)
 - **Only the real game saves.** Its header says so (byte 58 $03, port 2's type 10). Test carts (a preloaded level, `--genseed`) never touch a device.
-- **Not saved yet:** the extended stats (the cart doesn't count them), the best time (no win yet), the mini-games.
+- **The extended stats too, since 2026-12-24** ("The extended stats", below): four more parts of the same form (1-4: 24 bytes, 12 counters each, and a
+  checksum). The HSC takes five of its 69 slots (the part as the difficulty), the SaveKey five of its 255 records. With too few slots free in the HSC the
+  parts left over go to the SaveKey. A save from before them reads as it did, the stats 0.
+- **Not saved yet:** the best time (no win yet), the mini-games.
 - **Clearing them** (2026-12-23; the original has a button to stand on in the high scores' room): RESET on the score screen shows the
   original's THIS WILL CLEAR EVERYTHING! in place of its hint, RESET again clears every record (`sv_clr`), with the thump; either button
   leaves without clearing. Our table in the HSC and our record in the SaveKey are both written as zeros, each only if it is there, the 11
@@ -3031,7 +3034,8 @@ until the power goes off:** saving comes next.
 row, made in the game's list RAM from SCORE_LINES (tools/stbuild.py). TOP DEFILERS (MONEY, KILLS, SAVES, each with NEW if it
 was just made) and STATISTICS (PLAYS, DEATHS, WINS), the original's words. A button: the title. **SELECT on the title** shows it too, in place of
 the title room's door. As in the original: silent, and the title makes the new records old.
-- **Not there:** the trophies, the mini-games' records and doors, the time (the original shows it only after a win), clearing the scores.
+- **Not there:** the trophies, the mini-games' records and doors, the time (the original shows it only after a win).
+- **SELECT here** goes on to the extended stats' two pages (2026-12-24, "The extended stats").
 
 **Room:** bank 0 836 bytes (the plan said 550), bank 2 15, bank 3 167, the fixed bank 1. Free after it: fixed 162, bank 0 1,999, bank 1 743, bank 2 303,
 bank 3 869, bank 4 356, bank 5 280, bank 6 391. The RAM tables have 4 bytes to grow into.
@@ -3208,3 +3212,26 @@ pl_fire, skc_en; 3,528 free), fixed to $F824 (+8; 1,884 free below $FF80).
   shopkeeper fires, and dmsteal2 now matching every step (FINDINGS "G2-1 to G2-3"). The new
   runs g2_pis1, g2_sg1, g2_sgrun, g2_skull: everything matches but 3 and 1 bullet steps of
   8.8 noise and skull1's old 2-step jar pixel.
+
+### The extended stats (2026-12-24)
+
+Source: src/scores.asm (`kl_add`, `sc_run`), src/save.asm, `st_inc` and `pl_off` in src/enemies.asm (fixed bank); the words and pages in tools/stbuild.py (SCORE_WORDS, SCORE_PAGES).
+
+- **What is counted:** the original's scrWriteStats (stats.txt beside the game; it never shows them). Crates, chests, idols, damsels, kisses, things bought and stolen,
+  dice games; deaths by enemy, by hazard and by level; kills by enemy. Only what the Mines have: no zombies, spear traps or monkeys.
+- **Shown** on two pages after the high scores: SELECT goes round the three, a button leaves. A death or kill never had is ???, as in stats.txt. RESET clears from the first page only, and clears the stats with the records.
+- **Where:** STB, 48 counters of two bytes (BCD, low byte first; 7 to spare) at $46A0-$46FF, the end of the overlays' page. The builder stops at 160 bytes of overlays now;
+  742 generated levels needed 122 at most (an over-count). SX_* in src/game.asm are their places.
+- **When:** as it happens, but for the kills, the saves and the damsels killed: those come from the level's counters at its end (`kl_add`), or as the game over is left (`sv_over`), with
+  the death by its level, where the original counts that one. A kill after the player's death counts here and not in the records, as in the original.
+- **The original's oddities kept:** death by an explosion counts only if he outlives the blast's first step; deaths by a bat, or by a spider still hanging, are never counted (those have no type), nor by the
+  boulder (it crushes); an open chest pressed again counts again; an idol sold in a shop isn't "converted"; the damsel bought is an item bought too.
+- **Different here:** a counter goes round after 9,999. RESET in a level loses that level's kills. LEVEL 5 ON is one line.
+- **Things stolen follow another rule:** each thing carried out of a shop counts once. The original counts what stops being for sale while in view, which depends on the order its objects were made in: a bomb box carried
+  out of one shop counts 3 (the three other goods, not the box), a bag out of another 2, and a wanted player who starts beside a shop has 4 at once. A damsel carried out is a damsel bought in both. playercmp.py prints "things stolen (counted differently)" where they differ.
+- **The words** are in MARIA's half of the fixed bank, $D900 on, 32 bytes each: 54 of 56 places taken. Bank 5 was tried first: the text packed was 200 bytes too much.
+- **Checked:** tools/playercmp.py compares every counter in every step of every run with the original's (`stats()`). The save: 46 checks in the model (build/harness/save_sim5.py), and in MAME on a SaveKey, an HSC and
+  over an old cart's save (savemame5.sh). A SaveKey with 250 or more records of other games keeps the screen dark 1.8 s at the boot and 3.5 s at a save; an empty one 0.05 and 0.11 s.
+- **Also:** the DMA goes on at the vertical blank's start on this screen and in the room (`tn_vb`). It came on 50 lines into the picture, and MARIA walked a stale list once ($DE21, MAME's warning).
+- **The full regression** (fullreg_stats.txt, the next baseline): 443 results, none of the old comparisons changed; late steps 32,307 -> 32,312 of 61,170. Then the theft rule, checked on the shop and crime scenes alone (shopreg.sh). Ten kinds of cart; the loop test on three seeds, no warnings.
+- **Room after it** (free): fixed 181, bank 0 111, bank 1 619, bank 2 133, bank 3 106, bank 4 331, bank 5 437, bank 6 139. The ghost's step tables (KTC, KTS) give bank 0 384 bytes back: every eighth value and a bit a step.

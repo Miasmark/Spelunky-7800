@@ -5,7 +5,7 @@
 ; (5001) the ghost, once a level (GHE), 8 past the view's right edge (the player in the
 ; room's right half) or 32 before its left, at the view's middle (y + 120). Its step (the
 ; newest instance: after the enemies'): toward the player by a unit vector from the
-; ratio of the distances (KTC, KTS: cos and sin of atan(r / 256), 8-bit fractions; the
+; ratio of the distances (KTCB, KTSB: cos and sin of atan(r / 256), 8-bit fractions; the
 ; user's choice, 2026-12-21: a table and 8.8, a pixel's drift over a long chase
 ; accepted); x, y kept in 1/256ths. Its collision (after the blasts'): its sprite's box
 ; (24 x 24) meeting the player's, the player not invincible: the player hidden, life -99,
@@ -282,11 +282,33 @@ ghs_8:
     BEQ ghs_mv
 ghs_div:
     JSR gh_ratio                ; r = minor * 256 / major (GQ2 / GQ0): A
-    TAY
-    LDA KTC,Y                   ; the major's step, the minor's
+    TAY                         ; the major's step, the minor's: every eighth's, then 1 less
+    LSR A                       ;   and 1 more for each bit set up to r's
+    LSR A
+    LSR A
+    TAX
+    LDA KTCM,X
+    STA GQ0
+    LDA KTSM,X
+    STA GQ2
+    LDA KTCB,X
     STA GQ4
-    LDA KTS,Y
+    LDA KTSB,X
     STA GQK
+    TYA
+    AND #7
+    TAY
+ghs_kt:
+    DEY
+    BMI ghs_mv
+    LSR GQ0
+    BCC ghs_ks
+    DEC GQ4
+ghs_ks:
+    LSR GQ2
+    BCC ghs_kt
+    INC GQK
+    BNE ghs_kt
 ghs_mv:
     LDA GQS                     ; the x step and the y step
     AND #4
@@ -505,6 +527,8 @@ ghk_p:
     STA INVINC
     LDA #$9D                    ; (-99)
     STA PLIFE
+    LDY #SX_EGHOST
+    JSR st_inc
     LDA #SN_DIE
     JSR sfx_req
     LDX HOLD                    ; the held item: dropped, xVel 2, yVel -4

@@ -3726,6 +3726,12 @@ pl_crush:
     LDY #0
     JSR pt_solid
     BEQ plc_r
+    LDY #SX_CRUSH               ; (alive till now: counted)
+    LDA PLIFE
+    BEQ plc_c
+    BMI plc_c
+    JSR st_inc
+plc_c:
     LDA PLIFE
     SEC
     SBC #99

@@ -1290,9 +1290,20 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         assert len(ikb) <= 0x800                  # (unpacked to the CPU's $6800: tn_run)
         import math as _m
         kt = [(_m.cos(_m.atan(r / 256)), _m.sin(_m.atan(r / 256))) for r in range(256)]
-        b0tab("SCLN", score_table(a.sym))         # (the high scores' lines)
-        b0tab("KTC", [min(255, round(c * 256)) for c, s in kt])
-        b0tab("KTS", [round(s * 256) for c, s in kt])
+        assert [a.sym[n] - a.sym["RMON0"] for n in SCORE_REC] == list(SCORE_REC.values())
+        for nm, v in score_tables()[0].items():   # (the score screen's pages)
+            b0tab(nm, v)
+        b0t += score_tables()[1]
+        ktc = [min(255, round(c * 256)) for c, s in kt] + [181]   # (every eighth, then the
+        kts = [round(s * 256) for c, s in kt] + [181]             #   steps between: 0 or 1)
+        assert all(0 <= ktc[k] - ktc[k + 1] <= 1 and 0 <= kts[k + 1] - kts[k] <= 1
+                   for k in range(255))
+        b0tab("KTCB", ktc[:256:8])
+        b0tab("KTSB", kts[:256:8])
+        b0tab("KTCM", [sum((ktc[k + j] - ktc[k + j + 1]) << j for j in range(7))
+                       for k in range(0, 256, 8)])
+        b0tab("KTSM", [sum((kts[k + j + 1] - kts[k + j]) << j for j in range(7))
+                       for k in range(0, 256, 8)])
         if game and (ROOT / "src" / "boulder.asm").exists():
             b0src = (b0src + mines_equates(A) + (ROOT / "src" / "boulder.asm").read_text().splitlines()
                      + (ROOT / "src" / "kali.asm").read_text().splitlines()
@@ -1469,36 +1480,63 @@ TITLE_LINES = [(3, 1, "SPELUNKY 7800"),
                (15, 0, "NOT FOR SALE."),
                (20, 1, "PRESS THE BUTTON"),
                (22, 0, "SELECT: HIGH SCORES")]
-# The high scores (src/scores.asm sc_run; the original's oHighscores): row (2-21), x (320A
-# pixels), palette (0 white, 1 gold, 2 green), its text and numbers (records).
-# NEW: drawn if that record is (in RNEW's order)
-SCORE_LINES = [(2, 112, 1, "TOP DEFILERS"),
-               (4, 104, 0, "MONEY:  ", ("RMON0",)), (4, 232, 2, "NEW"),
-               (6, 104, 0, "KILLS:  ", ("RKIL0",)), (6, 232, 2, "NEW"),
-               (8, 104, 0, "SAVES:  ", ("RSAV",)), (8, 232, 2, "NEW"),
-               (11, 120, 1, "STATISTICS"),
-               (13, 104, 0, "PLAYS:  ", ("RPLY0",)),
-               (15, 104, 0, "DEATHS: ", ("RDTH0",)),
-               (17, 104, 0, "WINS:   ", ("RWIN0",)),
-               (20, 52, 1, "THIS WILL CLEAR EVERYTHING!"),        # (shown on row 21 at a RESET)
-               (19, 96, 1, "PRESS THE BUTTON"),
-               (21, 84, 0, "RESET: CLEAR SCORES")]
+SCORE_REC = {"RMON0": 0, "RKIL0": 3, "RSAV": 5, "RPLY0": 7, "RDTH0": 9, "RWIN0": 11}
+# The score screen's words (src/scores.asm), 32 characters each in MARIA's fixed half from $D900:
+# the extended stats' by their number (src/game.asm's SX_* / 2; the kills', 34-40, have the
+# deaths' names), the records', then the others: white, then gold, then NEW
+SCORE_WORDS = [
+    "CRATES OPENED:", "CHESTS OPENED:", "IDOLS GRABBED:", "IDOLS CONVERTED:",
+    "DAMSELS GRABBED:", "KISSES BOUGHT:", "DAMSELS BOUGHT:", "DAMSELS SAVED:",
+    "DAMSELS KILLED:", "ITEMS BOUGHT:", "ITEMS STOLEN:",
+    "DICE GAMES PLAYED:", "DICE GAMES WON:", "DICE GAMES LOST:",
+    "LEVEL 1", "LEVEL 2", "LEVEL 3", "LEVEL 4", "LEVEL 5 ON",
+    "BAT", "SNAKE", "SPIDER", "G. SPIDER", "CAVEMAN", "SKELETON", "SHOPKEEPER", "GHOST",
+    "ROCK", "EXPLOSION", "CRUSHED", "LONG FALL", "SPIKES", "BOULDER", "ARROW TRAP",
+    "MONEY:", "KILLS:", "SAVES:", "PLAYS:", "DEATHS:", "WINS:",
+    "SELECT: EXTENDED STATS", "RESET: CLEAR SCORES", "SELECT: SCORES", "???",
+    "TOP DEFILERS", "STATISTICS", "PRESS THE BUTTON", "THIS WILL CLEAR EVERYTHING!",
+    "EXTENDED STATS", "ENEMY DEATHS", "ENEMY KILLS", "MISC DEATHS", "LEVEL DEATHS", "NEW"]
+# The three pages: (word, row (2-21), x (320A pixels), how many: the next words on the next rows,
+# the records' on every other). KILLS: the enemies' names with the kills' numbers
+_W = SCORE_WORDS.index
+KILLS = 128
+SCORE_PAGES = [
+    [(_W("TOP DEFILERS"), 2, 112, 1), (_W("MONEY:"), 4, 104, 3), (_W("STATISTICS"), 10, 120, 1),
+     (_W("PLAYS:"), 12, 104, 3), (_W("PRESS THE BUTTON"), 18, 96, 1),
+     (_W("SELECT: EXTENDED STATS"), 19, 72, 1), (_W("RESET: CLEAR SCORES"), 21, 84, 1),
+     (_W("THIS WILL CLEAR EVERYTHING!"), 20, 52, 1)],              # (shown on row 21 at a RESET)
+    [(_W("EXTENDED STATS"), 2, 104, 1), (0, 4, 80, 2), (2, 7, 80, 2), (4, 10, 80, 5),
+     (9, 16, 80, 2), (11, 19, 80, 3)],
+    [(_W("ENEMY DEATHS"), 2, 32, 1), (_W("ENEMY KILLS"), 2, 168, 1), (19, 3, 32, 8),
+     (KILLS + 19, 3, 168, 7), (_W("MISC DEATHS"), 12, 32, 1), (_W("LEVEL DEATHS"), 12, 168, 1),
+     (27, 13, 32, 7), (14, 13, 168, 5), (_W("SELECT: SCORES"), 21, 104, 1)]]
+SCORE_COL = [8, 20, 12]          # (the pages' numbers' column)
 
 
-def score_table(sym):
-    out = []
-    for row, x, pal, *parts in SCORE_LINES:
-        new = parts == ["NEW"]
-        assert 2 <= row <= 21 and x % 2 == 0
-        out += [12 * (row - 2) + (5 if new else 0), x // 2, pal << 5]
-        for p in parts:
-            if isinstance(p, tuple):
-                out.append(0xF0 + sym[p[0]] - sym["RMON0"])
-            else:
-                out += [ord(c) - 32 for c in p]
-        out.append(0xFF)
-    assert len(out) < 255
-    return out + [0xFF]
+def score_words(maria):
+    assert len(SCORE_WORDS) <= 56 and _W("MONEY:") == 34 and _W("NEW") == len(SCORE_WORDS) - 1
+    for k, w in enumerate(SCORE_WORDS):
+        at = 7 * BANK + 0x1900 + 32 * k
+        assert len(w) <= 32 and not any(maria[at:at + 32])
+        maria[at:at + len(w)] = bytes(ord(c) - 32 for c in w)
+
+
+def score_tables():
+    """The pages' runs (SCRN: word, row, x / 2, how many; $FF), where each starts (SCST), its
+    numbers' column in x units (SCPC), the records' places (SCRO); the words' numbers."""
+    rn, st = [], []
+    for p in SCORE_PAGES:
+        st.append(len(rn))
+        for w, row, x, n in p:
+            step = 2 if 34 <= w < 40 else 1
+            assert 2 <= row and row + step * (n - 1) <= 21 and x % 2 == 0
+            rn += [w, row - 2, x // 2, n]
+        rn.append(0xFF)
+    return ({"SCRN": rn, "SCST": st, "SCPC": [4 * c for c in SCORE_COL],
+             "SCRO": list(SCORE_REC.values())},
+            [f"SCW_REC = 34", f"SCW_WHT = 40", f"SCW_Q = {_W('???')}",
+             f"SCW_GLD = {_W('TOP DEFILERS')}", f"SCW_NEW = {_W('NEW')}"])
+
 TITLE_DLL = 0x1800            # the title's list, in the game's list RAM
 TITLE_BLANK = 0x1880
 TITLE_DL = 0x1890
@@ -1526,6 +1564,7 @@ def title(maria):
         dls[row] = (at, pal, len(codes))
         at += len(codes)
     assert at <= 0xD900
+    score_words(maria)
     img = bytearray(TITLE_DL + 7 * len(TITLE_LINES) - TITLE_DLL)
     dll = [(0x0F, TITLE_BLANK), (0x08, TITLE_BLANK)]          # 25 blank lines
     dl = TITLE_DL

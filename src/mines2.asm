@@ -772,12 +772,9 @@ gsc_h2:
     STA XVH
     LDA #SN_HURT               ; (sound)
     JSR sfx_req
-    LDA PLIFE                   ; life - 2, if any left
-    BEQ gsc_r
-    BMI gsc_r
-    SEC
-    SBC #2
-    STA PLIFE
+    LDY #SX_EGS                 ; life - 2, if any left
+    LDA #2
+    JMP pl_off
 gsc_r:
     RTS
 
@@ -6989,6 +6986,11 @@ exl_end:
     SEC
     SBC #10
     STA PLIFE
+    BEQ exl_nc                  ; (the original counts it if he lives)
+    BMI exl_nc
+    LDY #SX_EXPL
+    JSR st_inc
+exl_nc:
     LDA #3                      ; thrown: rand(4,6), away from the nearest
     JSR lr_rand
     CLC

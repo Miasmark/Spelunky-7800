@@ -162,12 +162,7 @@ tnr_p:                        ;   colour of a palette alike
     JSR tm_new                ; (oTunnelMan)
     JSR tn_btn                ; (a button held from the level: not pressed)
     JSR tn_draw
-tnr_v1:                       ; DMA on at a vertical blank
-    BIT MSTAT
-    BMI tnr_v1
-tnr_v2:
-    BIT MSTAT
-    BPL tnr_v2
+    JSR tn_vb                 ; DMA on at a vertical blank
     LDA #$43                  ; DMA on, one-byte characters, 320A
     STA CTRL
 tnr_s:                        ; a step every two frames
@@ -312,12 +307,15 @@ tnic_n:
 tnic_e:
     RTS
 
-tn_frame:
+tn_vb:                        ; the next vertical blank's start
     BIT MSTAT
-    BMI tn_frame
+    BMI tn_vb
 tnf_v:
     BIT MSTAT
     BPL tnf_v
+    RTS
+tn_frame:
+    JSR tn_vb
     LDA #SH_SNDFRAME          ; the sound's frame
     JMP th_call
 

@@ -892,11 +892,9 @@ skl_hurt:
 skl_h2:
     STA XVH
     JSR sk_pblood               ; a drop of blood at the player
-    LDA PLIFE                   ; a life off, if any left
-    BEQ skl_hs
-    BMI skl_hs
-    DEC PLIFE
-skl_hs:
+    LDY #SX_ESHOP               ; a life off, if any left
+    LDA #1
+    JSR pl_off
     LDA #SN_HURT
     JMP sfx_req
 skl_r2:
@@ -2040,13 +2038,9 @@ skp2_no:
     CLC
     RTS
 skp2_hit:
-    LDA PLIFE
-    BEQ skp2_l
-    BMI skp2_l
-    SEC
-    SBC #4
-    STA PLIFE
-skp2_l:
+    LDY #SX_ESHOP
+    LDA #4
+    JSR pl_off
     LDX EK
     LDA #0
     STA XVL
@@ -2813,6 +2807,8 @@ skpy_c:
     RTS
 skpy_pay:
     JSR s3_mon                ; the money = MT0, MT1, A
+    LDY #SX_BOUGHT
+    JSR st_inc
     JSR sk_stealit              ; (a purchase: its message 80 steps)
     PHP
     LDA #80
@@ -3181,6 +3177,8 @@ sk_theft:
     JSR kz_love                 ; (her: YOU MUST BE IN LOVE!)
     JMP skth_a
 skth_g:
+    LDY #SX_STOLEN
+    JSR st_inc
     JSR sk_stealit
 skth_a:
     PLA                         ; (the held thing's slot: the caller's place; carry kept)
@@ -3224,6 +3222,8 @@ sk_goods:
     CMP SKT2
     BEQ skgo_r
     JSR s3_ang                ; (stolen: COME BACK HERE, THIEF!)
+    LDY #SX_STOLEN              ; (each thing taken counts once: GAME.md "The extended stats")
+    JSR st_inc
 skgo_f:
     LDX EK
     LDA EFACE,X
@@ -3570,6 +3570,8 @@ dc_bet:
     BNE dcb_one
     JSR kz_paid
     BCC dcb_need
+    LDY #SX_DICE
+    JSR st_inc
     LDA SKC0
     STA PBET
     LDA SKC1
@@ -3754,6 +3756,12 @@ dcre_7:
     JSR th_call
     LDX #M_SEVEN                ; YOU ROLLED A SEVEN! / YOU WIN A PRIZE!
 dcre_m:
+    LDY #SX_DWON
+    CPX #M_DLOSE
+    BNE dcre_w
+    LDY #SX_DLOST
+dcre_w:
+    JSR st_inc
     JSR msg_show
     LDA #0
     STA PBET
@@ -3811,6 +3819,8 @@ id_step:
     LDA EFACE,X
     ORA #$20
     STA EFACE,X
+    LDY #SX_IDGRAB
+    JSR st_inc
 ids_r:
     LDX EK
     RTS
@@ -4216,6 +4226,8 @@ kzp_pl:
     CLC
     RTS
 kzp_love:
+    LDY #SX_BOUGHT
+    JSR st_inc
     JSR kz_love
     LDA #80
     STA MSGT
@@ -4230,6 +4242,8 @@ kzp_kiss:
     CLC
     RTS
 kzp_k:
+    LDY #SX_KISS
+    JSR st_inc
     LDX KZD                     ; her KISS (sDamselKissL; image_index as it was)
     LDA #KZ_KISS
     STA ESTAT,X
@@ -4245,6 +4259,8 @@ kzp_r:
 ; ---- scrStealItem for her (held): no longer for sale, "YOU MUST BE IN LOVE!",
 ; sndPickup. Carry clear ----
 kz_love:
+    LDY #SX_DMBUY
+    JSR st_inc
     LDX HOLD
     LDA ECFL-1,X
     AND #$FF-KZF_SALE

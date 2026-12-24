@@ -20,6 +20,9 @@ ROOT = Path(__file__).resolve().parent.parent
 MAME = os.environ.get("MAME", os.path.expanduser("~/Documents/mame-fork/a78.exe"))
 
 
+FCNT = 22                          # (load()'s row: the loot and kill counters)
+
+
 def load(path):
     rows = {}
     for ln in Path(path).read_text().splitlines()[1:]:
@@ -58,6 +61,41 @@ def load(path):
                            ofield, dfield, gfield, ufield, rfield, zfield, ffield, nfield,
                            hfield, cfield, lfield, afield, jfield, yfield, hpfield, wfield, blfield)
     return rows
+
+
+def stats(rd, c, steps):
+    """The extended stats (src/scores.asm), each step: the original's globals and the cart's STB (but
+    the kills, saves and deaths by level, which join it at the level's or the game over's end)."""
+    def rd_(f):
+        rows = [(int(w.split()[0]), [int(v) for v in w.split()[1].split(",")]) for w in f.read_text().splitlines()]
+        end = next((n for n in range(1, len(rows)) if rows[n][0] < rows[n - 1][0]), len(rows))
+        return rows[:end]                 # (a later level's: the step count starts again)
+    def at(rows, s):
+        got = [v for k, v in rows if k <= s]
+        return got[-1] if got else rows[0][1]
+    if not (rd / "cart.stats").exists() or not (rd / "twin.stats").exists():
+        print("the statistics: not logged")
+        return
+    ts, cs = rd_(rd / "twin.stats"), rd_(rd / "cart.stats")
+    if len(cs[-1][1]) != 48:
+        return
+    bad = []
+    for s in steps:
+        o, k = list(at(ts, s)), at(cs, s)
+        g = k[:14] + k[19:34]
+        cnt = [int(v) for v in c[s][FCNT].split(",")]
+        g[8] += cnt[20]                             # (her deaths this level)
+        g += [cnt[n] for n in (13, 14, 15, 18, 17, 16, 19)]
+        o[7] = g[7]                       # (damselsSavedTotal: the exit's, tools/transcmp.py)
+        stolen, o[10] = (o[10], g[10]), g[10]   # (itemsStolen: another rule, GAME.md)
+        if g != o:
+            bad.append((s, o, g))
+    if steps and stolen[0] != stolen[1]:
+        print(f"things stolen (counted differently): original {stolen[0]} cart {stolen[1]}")
+    if bad:
+        d = [(n, x, y) for n, (x, y) in enumerate(zip(bad[0][1], bad[0][2])) if x != y]
+        print(f"the statistics differ on {len(bad)} steps, first at step {bad[0][0]}, last at {bad[-1][0]}: "
+              + "; ".join(f"number {n}: original {x} cart {y}" for n, x, y in d))
 
 
 def main():
@@ -356,6 +394,7 @@ def main():
     if dfr:                           #   steps are exact tenths on the cart, doubles there)
         print(f"  her animation frame alone differs on {len(dfr)} steps (the original's "
               f"doubles; first at step {dfr[0]}: original {t[dfr[0]][14]} cart {c[dfr[0]][14]})")
+    stats(rd, c, steps)
     tdiff = [s for s in steps if t[s][12] != c[s][12]]
     if tdiff:
         print(f"treasure differs on {len(tdiff)} steps; first at step {tdiff[0]}: original "

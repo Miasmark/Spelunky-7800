@@ -392,6 +392,8 @@ lbe_l:
     CMP #LH
     BCS lbe_n
     LDY NOV
+    CPY #160                  ; (the page's end: the extended stats, STB)
+    BCS lbe_n
     STA OVY,Y
     LDA BT
     STA OVX,Y
