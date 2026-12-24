@@ -5,10 +5,12 @@ began: its counters (c), money (m), xmoney and times (l), the level (--level), a
 rest of the script.
 
 Compared each room step: drawLoot, the counters, moneyCount, hurryup, the next level, the
+tunnel man (n: his talk, the gift, RTUN; tests: SPL_ROOMLV, SPL_TUNNEL), the
 people (a: oPDummy, oDamselKiss, oHeart: sprite, frame, place), and
 the text (each row's string from x 32, or its own x: the twin's draw_text calls merged by
 y, the label and its value). python -I tools/transcmp.py --tag t1 [playercmp's arguments]
 """
+import os
 import re
 import subprocess
 import sys
@@ -57,6 +59,7 @@ def main():
     tag = args[args.index("--tag") + 1]
     script = args[args.index("--script") + 1] if "--script" in args else ""
     level = int(args[args.index("--level") + 1]) if "--level" in args else 1
+    level = int(os.environ.get("SPL_ROOMLV", level + 1)) - 1
     r = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "playercmp.py"), "--show", "4"]
                        + args, capture_output=True, text=True)
     print(r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr[-800:])
@@ -99,6 +102,7 @@ def main():
     subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "transtwin.py"), "--level", str(level),
                     "--counters", st["c"], "--xtime", str(int(ltime)), "--time", str(int(gtime)),
                     "--money", str(money), "--xmoney", str(int(xmoney)), "--script", ";".join(rs),
+                    "--tunnel", os.environ.get("SPL_TUNNEL", "0"),
                     "-o", str(out)], check=True, capture_output=True)
     tw = [ln.split(None, 1) for ln in out.read_text().splitlines() if ln.strip()]
     print(f"the room from step {s0}: cart {len(cart)} steps, original {len(tw)}")
@@ -119,7 +123,7 @@ def main():
     for k in range(min(len(cart), len(tw))):
         a, b = fields("x " + tw[k][1]), fields("x " + cart[k][1])
         a["a"] = re.sub(r"sStandLeft\.\d+", "sStandLeft.0", a["a"])   # (its one frame)
-        diffs = [f for f in "dcmhga" if a.get(f) != b.get(f)]
+        diffs = [f for f in "dcmhgna" if a.get(f) != b.get(f)]
         ra, rb = rows(a.get("t", "")), rows(b.get("t", ""))
         if ra != rb:
             diffs.append("t")

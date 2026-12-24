@@ -429,15 +429,18 @@ TSAV       = $215F
 MCN0       = $2160            ; the final score counted so far (oGame.moneyCount: BCD)
 MCN1       = $2161
 MCN2       = $2162
-RMON0      = $5FCC            ; the records (W6: src/scores.asm; BCD, low byte first; saved:
-RMON1      = $5FCD            ;   src/save.asm): the best money,
-RMON2      = $5FCE
-RKIL0      = $5FCF            ;   kills,
-RKIL1      = $5FD0
-RSAV       = $5FD1            ;   damsels saved (its high byte 0);
-RPLY0      = $5FD3            ;   plays,
-RDTH0      = $5FD5            ;   deaths,
-RWIN0      = $5FD7            ;   wins (2 bytes each);
+RMON0      = $5FC9            ; the records (W6: src/scores.asm; BCD, low byte first; saved:
+RMON1      = $5FCA            ;   src/save.asm): the best money,
+RMON2      = $5FCB
+RKIL0      = $5FCC            ;   kills,
+RKIL1      = $5FCD
+RSAV       = $5FCE            ;   damsels saved (its high byte 0);
+RPLY0      = $5FD0            ;   plays,
+RDTH0      = $5FD2            ;   deaths,
+RWIN0      = $5FD4            ;   wins (2 bytes each);
+RTUN0      = $5FD6            ;   the tunnel man's (3 bytes): his visits and what he was
+RTUN1      = $5FD7            ;   given, all games together (src/tunnelman.asm)
+RTUN2      = $5FD8
 RNEW       = $5FD9            ;   the new ones (bit 0 money, 1 kills, 2 saves)
 KC_DAMSELSKILLED = 20
 KC_XDAMSELS = 10
@@ -2604,14 +2607,17 @@ ntn_1:                          ; 1, y 112: the browns again (line 111 has no ic
     STA $3A
     STX $3E
     BNE ntn_x
-ntn_2:                          ; 2, y 136: the back wall's grey (from y 144)
-    LDA #TNC_GR
+ntn_2:                          ; 2, y 136: the back wall's grey (from y 144); the tunnel
+    LDA #TNC_GR                 ;   man's blue for the darkest brown (none on these lines)
+    LDX #TNC_BL
     BNE ntn_p
-ntn_3:                          ; 3, y 208: white (MY HERO!)
+ntn_3:                          ; 3, y 200: white (MY HERO!, his talk), the brown again
     LDA #TNC_W
+    LDX #TNC_B1
 ntn_p:
     STA $24                     ; (in the next line's blank)
     STA $22
+    STX $26
 ntn_x:
     PLA
     TAX

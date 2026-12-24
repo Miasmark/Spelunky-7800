@@ -39,8 +39,20 @@ end
 -- d<drawLoot> c<the 21 counters> m<moneyCount> h<hurryup> g<the next level> a<the people> t<its rows:
 -- x,y,colour,text; the row's text from TNTX $1900 + 32 r, 31 glyphs>
 local tout = nil
+-- (tests: SPL_ROOMLV, the next level the room is told, 5, 9 or 13 for the tunnel man's;
+-- SPL_TUNNEL, RTUN before: src/tunnelman.asm; at the room's create, drawLoot -2)
+RTAP = mem:install_write_tap(0x2160, 0x2160, "troom", function(a, d)
+  if d ~= 0xFE then return end
+  local lv, tu = os.getenv("SPL_ROOMLV"), os.getenv("SPL_TUNNEL")
+  if lv then mem:write_u8(0x4E00, tonumber(lv)) end
+  if tu then
+    local s = string.format("%06d", tonumber(tu))
+    for k = 0, 2 do mem:write_u8(0x5FD6 + k, tonumber(s:sub(5 - 2 * k, 6 - 2 * k), 16)) end
+  end
+end)
 TTAP = mem:install_write_tap(0x216E, 0x216E, "tstep", function(a, d)
-  if d == 0 then return end   -- (the create's)
+  if d == 0 and tout == nil then return end   -- (the create's; later its 256th step)
+  tstep_n = (tstep_n or -1) + 1
   if tout == nil then
     tout = io.open((os.getenv("O") or "player.log"):gsub("[^/\\]*$", "") .. "trans.log", "w")
   end
@@ -51,7 +63,8 @@ TTAP = mem:install_write_tap(0x216E, 0x216E, "tstep", function(a, d)
   local dl = mem:read_u8(0x2160)
   if dl >= 128 then dl = dl - 256 end
   local rows, ry, rx = {}, {48, 64, 80, 96, 112, 216}, {32, 32, 32, 32, 32, 128}
-  for r = 0, 5 do
+  local tm, tk = mem:read_u8(0x1D00), mem:read_u8(0x1D01)
+  for r = 0, tm == 0 and 5 or 4 do
     local s = {}
     for k = 0, 30 do s[#s + 1] = string.char(mem:read_u8(0x1900 + 32 * r + k) + 32) end
     local txt = table.concat(s):gsub("%s+$", "")
@@ -59,6 +72,30 @@ TTAP = mem:install_write_tap(0x216E, 0x216E, "tstep", function(a, d)
       rows[#rows + 1] = string.format("%d,%d,%s,%s", rx[r + 1], ry[r + 1], r == 0 and "Y" or "W", txt)
     end
   end
+  -- (the tunnel man's talk: the rows whose zone shows a text list; the original's y, which
+  -- is a line lower with three)
+  if tm ~= 0 then
+    local e, y = 0x1800, 7
+    while y < 200 do y = y + (mem:read_u8(e) & 15) + 1; e = e + 3 end   -- (the zone at 200)
+    for k = 0, 2 do
+      local l = 256 * mem:read_u8(e + 1) + mem:read_u8(e + 2)
+      e = e + 3
+      if mem:read_u8(l + 11) == 0x60 then   -- (its third header a text)
+        local s = {}
+        for h = 0, 1 do
+          local q = l + 10 + 5 * h
+          for c = 0, 32 - (mem:read_u8(q + 3) & 31) - 1 do
+            s[#s + 1] = string.char(mem:read_u8(0x1900 + mem:read_u8(q) + c) + 32) end
+        end
+        rows[#rows + 1] = string.format("%d,%d,%s,%s", 2 * mem:read_u8(l + 14),
+          200 + 8 * k + (tk == 2 and 8 or 0), mem:read_u8(l + 13) >= 0xE0 and "Y" or "W",
+          (table.concat(s):gsub("%s+$", "")))
+      end
+    end
+  end
+  local n = "-"
+  if tm ~= 0 then n = tk .. "," .. bcd(0x1D02) end
+  n = n .. "," .. bcd(0x5FD6)
   -- (the people, G3-9d: oPDummy, oDamselKiss, oHeart, as tools/transtwin.py names them)
   local f, hx, kt, ht = mem:read_u8(0x2177), mem:read_u8(0x2176), mem:read_u8(0x217B), mem:read_u8(0x217D)
   local him = f < 6 and "sRunLeft." .. f or f == 6 and "sStandLeft.0" or "sPExit." .. (f - 7)
@@ -66,8 +103,8 @@ TTAP = mem:install_write_tap(0x216E, 0x216E, "tstep", function(a, d)
   local her = mem:read_u8(0x217A) == 0 and "-"
     or (kt > 0 and "sDamselKissL." .. ((kt + 1) >> 1) or "sDamselLeft.0") .. ".184.184"
   local heart = ht == 0 and "-" or string.format("sSmoochHeart.%d.176.%d", ht & 1, 177 - ht)
-  tout:write(string.format("%d s%d d%d c%s m%d h%d g%d a%s t%s\n", d - 1, time() - 1, dl,
-    table.concat(cl, ","), bcd(0x2169), mem:read_u8(0x2168), mem:read_u8(0x216D),
+  tout:write(string.format("%d s%d d%d c%s m%d h%d g%d n%s a%s t%s\n", tstep_n, time() - 1, dl,
+    table.concat(cl, ","), bcd(0x2169), mem:read_u8(0x2168), mem:read_u8(0x216D), n,
     him .. "/" .. her .. "/" .. heart,
     table.concat(rows, ";")))
   tout:flush()

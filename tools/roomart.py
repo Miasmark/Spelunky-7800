@@ -93,6 +93,9 @@ def letters(dump, ntsc):
         if not white[y, q]:                           #   white too)
             box[y, q] = -1
         box[y, x] = 0
+    # the darkest brown is the tunnel man's blue on lines 136-199: the next brown there
+    b = out[136:200]
+    b[b == 1] = 2
     # the palettes change on lines 90 and 91 (nmi_tn): no brick beside the box there
     for y in (90, 91):
         side = out[y]
@@ -142,6 +145,42 @@ class Blocks:
         return bytes(out)
 
 
+# the tunnel man, drawn by hand from sTunnelManLeft: g grey, U blue, b brown; K his teeth
+# (the people's skin: a second header)
+TUNNEL_BLUE = 0x95
+TUNNELMAN = ["....#g#g#g#.....",
+             "...g#g#g#g#g....",
+             "...#g#g#g#g##...",
+             "...##########...",
+             "...#bbbb##b##...",
+             "..####bb##b###..",
+             "..#bbbbbbbb###..",
+             "...bKKKKbb#b#...",
+             "....#bbbb#b##...",
+             "...##UU##UU###..",
+             "..bb#UUUUUU#bb..",
+             "..bb#UUUUUU#bb..",
+             "..#b#UUUUUU#b#..",
+             "....UUUUUUUU....",
+             "....UUU##UUU....",
+             "....ggg##ggg...."]
+# his talk (oTransition's draw)
+TALK = [("HEY", "HEY THERE! I'M THE TUNNEL MAN!"), ("DIG", "I DIG SHORTCUTS."),
+        ("CAN", "CAN YOU LEND ME A LITTLE MONEY?"), ("NEED", "I NEED $"),
+        ("FOR", " FOR A NEW SHORTCUT."), ("DON", "DONATE: "),
+        ("A3", "THANKS! YOU WON'T REGRET IT!"), ("A4", "I'LL NEVER GET THIS SHORTCUT BUILT!"),
+        ("A5", "ONE SHORTCUT, COMING UP!")]
+
+
+def talk(at):
+    """his strings from the address at -> (the glyph codes, each ended by $FF; the addresses)"""
+    out, eq = bytearray(), {}
+    for n, s in TALK:
+        eq["TMS_" + n] = at + len(out)
+        out += bytes(ord(c) - 32 for c in s) + b"\xFF"
+    return bytes(out), eq
+
+
 SETS = [("sRunLeft", range(6), True), ("sStandLeft", range(1), True), ("sPExit", range(16), True),
         ("sDamselKissL", range(10), False)]
 LISTS, DLL = 0x1A00, 0x1800
@@ -165,6 +204,8 @@ def build(dump, ntsc):
                 im = im.transpose(Image.FLIP_LEFT_RIGHT)
             rows = icons320.folk(n, f, np.asarray(im))
             frames.append(B.add(column_bytes([[key.find(ch) for ch in r] for r in rows])))
+    tm = B.add(column_bytes([["gUb".find(ch) for ch in r] for r in TUNNELMAN]))
+    tk = B.add(column_bytes([[1 if ch == "K" else -1 for ch in r[4:8]] for r in TUNNELMAN]))
     hearts = b""
     for h in icons320.HEARTS:                          # (16 lines of 4 bytes, top first)
         cols = column_bytes([[key.find(ch) for ch in r] for r in h])
@@ -227,14 +268,26 @@ def build(dump, ntsc):
     zone(144, 16, wide(144, 144, 16, 64) + heart(1))
     zone(160, 16, wide(160, 160, 16, 64) + heart(2))
     room = wide(176, 176, 16, 128)
-    a = zone(176, 16, room + head(*frames[23], 4, 4, 176) + head(*frames[0], 4, 4, 32) + heart(3))
-    at["TNLDM"], at["TNLPL"] = a + len(room), a + len(room) + 5
-    zone(192, 16, wide(192, 192, 16, 64))
+    # (the tunnel man off the screen till he is there: tm_new)
+    a = zone(176, 16, room + head(*tm, 0, 4, 336) + head(*tk, 4, 1, 336) + head(*frames[23], 4, 4, 176)
+             + head(*frames[0], 4, 4, 32) + heart(3)) + len(room)
+    at["TNLTM"], at["TNLDM"], at["TNLPL"] = a, a + 10, a + 15
+    zone(192, 8, wide(192, 192, 8, 64))
+    at["TNDLT"] = len(dll)
+    zone(200, 8, wide(192, 200, 8, 64), True)
     floor = [(0, 128), (128, 256), (256, 320)]
-    zone(208, 8, sum((art(208, 208, 8, a, b) for a, b in floor), []), True)
+    zone(208, 8, sum((art(208, 208, 8, a, b) for a, b in floor), []))
     zone(216, 8, sum((art(208, 216, 8, a, b) for a, b in floor), []) + text(5, 8, 128))
+    # the three rows' other lists, for the tunnel man's talk: the outer bricks and two texts
+    # (tm_text fills them in), all in one page
+    if (len(lists) & 0xFF) + 66 > 256:
+        lists += bytes(-len(lists) & 0xFF)
+    at["TNLT"] = LISTS + len(lists) + 10
+    for y in (200, 208, 216):
+        lists += bytes(art(y - y % 16, y, 8, 0, 16) + art(y - y % 16, y, 8, 304, 320)
+                       + [0, 0x60, 0x19, 0, 0] * 2) + b"\0\0"
     dll.extend([0x8F, BLANK >> 8, BLANK & 255, 0x09, BLANK >> 8, BLANK & 255])
     lines = sum((dll[k] & 15) + 1 for k in range(0, len(dll), 3))
     assert lines == 25 + 192 + 26, lines
-    assert len(lists) <= 0x200 and len(dll) <= 0x80, (len(lists), len(dll))
+    assert len(lists) <= 0x300 and len(dll) <= 0x80, (len(lists), len(dll))
     return B, bytes(lists), bytes(dll), frames, at, hearts

@@ -19,7 +19,7 @@ SVIDL      = $50
 SVVER      = $01
 SVLEN      = 25
 SWACNT     = $0281                ; (the RIOT's port A: 1 = an output, a bit)
-SVREC      = 13                   ; the records' bytes: RMON0 .. RWIN0 + 1
+SVREC      = 16                   ; the records' bytes: RMON0 .. RTUN2
 SVBUF      = $1B00                ; the save's bytes; the routines' own (list RAM, free with
 SKB        = $1B20                ;   DMA off: the boot, before the score screen)
 SKA        = $1B21
@@ -35,13 +35,15 @@ HSNEW      = $1B2C
 ; ---- the boot (the shell's sh_boot, a real game): the saved records ----
 sv_load:
     JSR sv_read
-sv_merge:                     ; each record in SVBUF higher than RAM's into RAM: the wins
-    LDX #SVREC-1              ;   first, down to the money (3 bytes, the others 2; BCD, low
-svg_f:                        ;   byte first)
-    LDY #2
+sv_merge:                     ; each record in SVBUF higher than RAM's into RAM: the tunnel
+    LDX #SVREC-1              ;   man's first, down to the money (those two 3 bytes, the
+svg_f:                        ;   others 2; BCD, low byte first)
+    LDY #3
+    CPX #SVREC-1
+    BEQ svg_c
     CPX #2
-    BNE svg_c
-    INY
+    BEQ svg_c
+    DEY
 svg_c:
     LDA SVBUF,X
     CMP RMON0,X

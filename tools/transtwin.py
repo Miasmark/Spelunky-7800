@@ -8,7 +8,8 @@ as its text lines.
 
 One line a step:
   k d<drawLoot> c<the 20 counters> m<moneyCount> h<hurryup> p<oPDummy's x or -> g<1 once
-  room_goto is called> a<oPDummy/oDamselKiss/oHeart: sprite.frame.x.y or -> t<the text: x,y,colour,string;...>
+  room_goto is called> n<the tunnel man's talk,donate or -,the cart's RTUN: how much of the three
+  shortcuts is done> a<oPDummy/oDamselKiss/oHeart: sprite.frame.x.y or -> t<the text: x,y,colour,string;...>
 The counters in tools/playertwin.py's COUNTERS order (the cart's CNT).
 """
 import argparse
@@ -38,6 +39,7 @@ def main():
     ap.add_argument("--time", type=int, default=0, help="the game's living steps")
     ap.add_argument("--money", type=int, default=0)
     ap.add_argument("--xmoney", type=int, default=0)
+    ap.add_argument("--tunnel", type=int, default=0, help="the cart's RTUN: 0-600003")
     ap.add_argument("--script", default="300:-")
     ap.add_argument("-o", "--out", default="build/twin/trans.log")
     a = ap.parse_args()
@@ -52,6 +54,16 @@ def main():
     G.xtime, G.time = 30 * a.xtime, 30 * a.time
     G.money, G.xmoney = a.money, a.xmoney
     G.gameStart = False
+    G.tunnel1Max, G.tunnel2Max, G.tunnel3Max = 100000, 200000, 300000    # (oGlobals' create)
+    t = a.tunnel                               # (src/tunnelman.asm)
+    G.tunnel1 = 100001 - t if t < 100001 else 0 if t < 300002 else 600003 - t
+    G.tunnel2 = 200001 if t < 100001 else 300002 - t if t < 300002 else 0
+
+    def done():
+        if G.tunnel2 == 0:
+            return 600003 - G.tunnel1
+        return 300002 - G.tunnel2 if G.tunnel1 == 0 else 100001 - G.tunnel1
+    room = {5: "rTransition1x", 9: "rTransition2x", 13: "rTransition3x"}.get(a.level + 1, "rTransition1")
     pad = R.ref(R.create(0, 0, R.res["oGamepad"]))
     G.gamepad = pad.id
 
@@ -63,8 +75,8 @@ def main():
     R.b_draw_text = lambda S, O, x, y, s: text.append(
         f"{x:g},{y:g},{'Y' if colour[0] == 0x00FFFF else 'W'},{s}")
 
-    R.setup_room("rTransition1")
-    made = [R.create(x, y, obj) for x, y, obj, cc in R.rooms["rTransition1"]["inst"]]
+    R.setup_room(room)
+    made = [R.create(x, y, obj) for x, y, obj, cc in R.rooms[room]["inst"]]
     for iid in made:
         i = R.inst.get(iid)
         if i is not None:
@@ -89,8 +101,9 @@ def main():
 
     trans = next(o for o in R.inst.values() if R.objs[o.object_index]["name"] == "oTransition")
     lines = []
-    prev = set()
-    for k, held in enumerate(parse_script(a.script)):
+    steps = parse_script(a.script)
+    prev = steps[0]                            # (held from the level: not pressed)
+    for k, held in enumerate(steps):
         for f in ("attack", "start", "up", "down"):
             setattr(pad, f + "Pressed", 0)
         for f in held - prev:
@@ -101,6 +114,7 @@ def main():
             elif f in ("up", "down"):
                 setattr(pad, f + "Pressed", 1)
         prev = held
+        pad.up, pad.down = int("up" in held), int("down" in held)
         phase(3, 1)
         for iid in order():
             o = R.inst.get(iid)
@@ -141,9 +155,12 @@ def main():
             return f"{R.spr[o.sprite_index]['name']}.{int(o.image_index)}.{o.x:g}.{o.y:g}"
 
         acts = "/".join(look(n) for n in ("oPDummy", "oDamselKiss", "oHeart"))
+        man = next((o for o in R.inst.values()
+                    if o._alive and R.objs[o.object_index]["name"] == "oTunnelMan"), None)
+        tun = (f"{man.talk:g},{man.donate:g}" if man is not None else "-") + f",{done():g}"
         lines.append(f"{k} d{trans.drawLoot:g} c" + ",".join(f"{getattr(G, n, 0):g}" for n in COUNTERS)
                      + f" m{trans.moneyCount:g} h{1 if trans.hurryup else 0} p{px}"
-                     + f" g{1 if went else 0} a{acts} t" + ";".join(text))
+                     + f" g{1 if went else 0} n{tun} a{acts} t" + ";".join(text))
         if went:
             break
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)

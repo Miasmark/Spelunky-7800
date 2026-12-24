@@ -2565,9 +2565,10 @@ The ghost's 114 columns left window $80. Patch: build/harness/patch_gs1.py.
 
 **Built** (src/save.asm, bank 0; its device routines are Triangulum's; build/harness/make_save.py writes it from them):
 
-- **The save** is 25 bytes, one HSC table, the same on both devices: the 13 record bytes as they are in RAM
-  ($5FCC-$5FD8: money, kills, saves, plays, deaths, wins), 11 bytes kept as read (zeros now: room for the best time,
-  the tunnel man and the mini-games, so this cart won't wipe what a later one adds), and a checksum (the bytes and the version, 1, sum to 0).
+- **The save** is 25 bytes, one HSC table, the same on both devices: the 16 record bytes as they are in RAM
+  ($5FC9-$5FD8: money, kills, saves, plays, deaths, wins and, since 2026-12-24, the tunnel man's three), 8 bytes kept as read (zeros now: room for the best time
+  and the mini-games, so this cart won't wipe what a later one adds), and a checksum (the bytes and the version, 1, sum to 0).
+  A save made before the tunnel man still reads: his bytes were zeros there, and 0 is "never met".
 - **The HSC:** its table under ID $53,$50, difficulty 0, laid out as 7800basic does. The HSC's own list shows it as nonsense.
   **The SaveKey or AtariVox:** one 32-byte record (ID, part 0, the 25 bytes, 4 zeros) in $6000-$7FDF.
 - **Which one:** the HSC while it has our table or a free slot, else the SaveKey. Reading takes the HSC's if its sum is right, else
@@ -2577,7 +2578,7 @@ The ghost's 114 columns left window $80. Patch: build/harness/patch_gs1.py.
 - **A record is never lowered by what is read** (`sv_merge`): the higher of the two, each record on its own. A save reads the device again
   first, so one missed at the boot or plugged in later keeps its records. (NEW may then show beside a score that the device's own record beats.)
 - **Only the real game saves.** Its header says so (byte 58 $03, port 2's type 10). Test carts (a preloaded level, `--genseed`) never touch a device.
-- **Not saved yet:** the extended stats (the cart doesn't count them), the best time (no win yet), the tunnel man, the mini-games.
+- **Not saved yet:** the extended stats (the cart doesn't count them), the best time (no win yet), the mini-games.
 - **Clearing them** (2026-12-23; the original has a button to stand on in the high scores' room): RESET on the score screen shows the
   original's THIS WILL CLEAR EVERYTHING! in place of its hint, RESET again clears every record (`sv_clr`), with the thump; either button
   leaves without clearing. Our table in the HSC and our record in the SaveKey are both written as zeros, each only if it is there, the 11
@@ -3021,7 +3022,7 @@ playfield and hides its HUD at the death. The steps after the death are the orig
 - Any other message is written over: the text is drawn again in the step one came.
 
 **The records** (`rc_die`, from `pl_died`: scrUpdateHighscores(0)): the best money, kills and damsels saved, the plays and
-deaths; the wins stay 0 until the game can be won. BCD, at $5FCC-$5FD8 (RMON0 on), RNEW ($5FD9) the new ones. **They last
+deaths; the wins stay 0 until the game can be won. BCD, at $5FC9-$5FD5 (RMON0 on; $5FCC-$5FD8 before the tunnel man), RNEW ($5FD9) the new ones. **They last
 until the power goes off:** saving comes next.
 - global.kills and global.damsels are counted from the level-complete room's counters: `kl_add` adds the kinds 13-20 and
   the saved damsels at a level's end, before the room uses them up, and at the death (TKILL, TSAV: $215D-$215F). Play has nothing to do.
@@ -3034,6 +3035,25 @@ the title room's door. As in the original: silent, and the title makes the new r
 
 **Room:** bank 0 836 bytes (the plan said 550), bank 2 15, bank 3 167, the fixed bank 1. Free after it: fixed 162, bank 0 1,999, bank 1 743, bank 2 303,
 bank 3 869, bank 4 356, bank 5 280, bank 6 391. The RAM tables have 4 bytes to grow into.
+
+## G7: the Mines, priority 3 (started 2026-12-23)
+
+### The tunnel man (2026-12-24)
+
+Source: src/tunnelman.asm (bank 0), hooks in src/transition.asm; his picture and words in tools/roomart.py. Patches: build/harness/patch_tm.py, fix_tm.py, patch_tm2.py.
+
+- **Where:** the level-complete room after levels 4, 8 and 12 (oTunnelMan). The first visit of each kind he isn't there; it is only counted.
+  From the second on he stops the player and asks for money for a shortcut: 100,000 dollars after level 4, 200,000 after 8, 300,000 after 12, over as many games as it takes.
+- **The talk** is the original's, its words and steps: up and down set the gift (100 a press; held, 100 a step after 20 steps, 1,000 after 100), never more than he still
+  needs or the player has; the attack button gives it. The damsel's kiss and the walk to the door come after, from the frame the walk had.
+- **What it does here:** the shortcuts lead to the Jungle, the Ice Caves and the Temple, which this cart doesn't have. The total is kept with the high scores (HSC or SaveKey) for a cart that has.
+- **One number for all of it:** the original keeps two (tunnel1, tunnel2: what is still needed). RTUN ($5FD6-$5FD8, BCD) counts how much of 600,003 is done: a first visit 1, a gift
+  its dollars; the phases end at 100,001, 300,002 and 600,003. It only ever rises, so the save's "higher of the two" rule holds for it too.
+- **The picture:** he has the room's palette 1; its blue is the dungarees' in his lines (136-199) and brown again from line 200, by the room's DLIs. The words stand in the
+  floor's place on a black band (8-line zones), three rows at 200, 208, 216: floor and words together are too much for MARIA's line. With three rows they are 8 lines higher than the original's, whose third is under the picture.
+- **Checked:** eight rooms against the original's (none, first visit, a gift, all of it with the damsel, no gift, after 8, after 12, the wrong room for the phase): 0 steps differ (tm_* in fullreg.sh).
+  The full regression (fullreg_tm.txt): 401 results, none changed; late steps 31,059 -> 31,041 of 56,543. Ten kinds of cart; the loop test on three seeds, no warnings.
+- **Room after it** (free): fixed 291, bank 0 163, bank 1 791, bank 2 560, bank 3 1,150, bank 4 497, bank 5 421, bank 6 395. RAM: $4E74-$4E77 and $5FC8.
 
 ## G4: the shop, priority 2 (started 2026-12-22)
 

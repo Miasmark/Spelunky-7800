@@ -421,7 +421,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         import icons320
         for names, vals in (("W T L P", icons320.KILL_PAL), ("G E S R", icons320.LOOT_PAL),
                             ("FT FK FR FY", icons320.FOLK_PAL), ("B1 B2 B3", roomart.WALL[1:]),
-                            ("GR", [roomart.GREY])):
+                            ("GR", [roomart.GREY]), ("BL", [roomart.TUNNEL_BLUE])):
             eq += [f"TNC_{n} = ${v:02X}" for n, v in zip(names.split(), vals)]
     eq += [f"SPP{p}C{c + 1}     = ${spr_pals[p - 2][c]:02X}" for p, c in
            ((5, 0), (5, 1), (5, 2), (6, 0), (6, 2))]     # (the HUD's: a dark level's DLIs)
@@ -712,7 +712,10 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                           ("TNFHI", [pg for c, pg in rf]), ("TNHB", list(rh) + [0] * 64)):
                 RMEQ.append(f"{nm} = ${0x6800 + len(ikb) + len(rmb):04X}")
                 rmb += bytes(x & 0xFF for x in v)
-            assert 0x6800 + len(ikb) + len(rmb) <= 0x7340
+            tms, TME = roomart.talk(0x6800 + len(ikb) + len(rmb))   # (the tunnel man's: G7)
+            rmb += tms
+            RMEQ += [f"{n} = ${v:04X}" for n, v in TME.items()]
+            assert 0x6800 + len(ikb) + len(rmb) <= 0x7400   # (the level's, over by then)
             OB_RMK = pack.pack_lz(bytes(rmb))
             # the ghost's frames, in RAM in play (R5): 15 at $65B8, the others at $7200
             GHR = [0x65B8 + 72 * i if i < 15 else 0x7200 + 72 * (i - 15)
@@ -756,8 +759,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         else:
             bank0 += img
         assert len(bank0) <= BANK
-        assert TABRAM + len(img) <= 0x5FCC, (    # (the records, NWB .. WBLS, HUEQ, player.asm's CANTJ, then the dark levels')
-            f"the RAM tables run to ${TABRAM + len(img):04X}, over the records at $5FCC")
+        assert TABRAM + len(img) <= 0x5FC9, (    # (the records, NWB .. WBLS, HUEQ, player.asm's CANTJ, then the dark levels')
+            f"the RAM tables run to ${TABRAM + len(img):04X}, over the records at $5FC9")
         ram_eq = [f"{n:10s} = ${TABRAM + o:04X}" for n, o in offs.items()] + [
             f"TABSRC     = ${tab_src:04X}", f"TABPG      = ${(len(img) + 255) // 256:02X}",
             f"TABRAM     = ${TABRAM:04X}", f"LVLEN      = ${lvl_len:04X}"]
@@ -1261,6 +1264,15 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         _, rl, rd, rf, rat, rh = ROOM             # (the room: G3-9d)
         b0t.append(f"TNDLLN = {len(rd)}")
         b0t += [f"{n} = ${v:04X}" for n, v in rat.items()]
+        dl0, lt = rat["TNDLT"], rat["TNLT"] - 10       # (the talk's rows: src/tunnelman.asm)
+        assert lt >> 8 == (lt + 65) >> 8
+        b0tab("TMRD", [dl0 + 3 * k + 1 for k in range(3)])
+        b0tab("TMRO", [22 * k for k in range(3)])
+        b0tab("TMRL", [(lt + 22 * k) & 255 for k in range(3)])
+        b0tab("TMBH", [rd[dl0 + 3 * k + 1] for k in range(2)])
+        b0tab("TMBL", [rd[dl0 + 3 * k + 2] for k in range(2)])
+        b0tab("TMSL", [TME[f"TMS_A{k}"] & 255 for k in (3, 4, 5)])
+        b0tab("TMSH", [TME[f"TMS_A{k}"] >> 8 for k in (3, 4, 5)])
         assert len(ikb) <= 0x800                  # (unpacked to the CPU's $6800: tn_run)
         import math as _m
         kt = [(_m.cos(_m.atan(r / 256)), _m.sin(_m.atan(r / 256))) for r in range(256)]
@@ -1275,6 +1287,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                      + (ROOT / "src" / "equip.asm").read_text().splitlines()
                      + (ROOT / "src" / "webball.asm").read_text().splitlines()
                      + (ROOT / "src" / "transition.asm").read_text().splitlines()
+                     + (ROOT / "src" / "tunnelman.asm").read_text().splitlines()
                      + (ROOT / "src" / "scores.asm").read_text().splitlines()
                      + (ROOT / "src" / "save.asm").read_text().splitlines() + b0t)
         b0a = asm.Assembler()

@@ -37,8 +37,13 @@ Where it stands (the Mines, levels 1-4):
   new level each time;
 - sound: the Mines' music and the title theme on POKEY, drums and effects on the TIA.
 
+- the damsel, the shops and their shopkeeper, the dice house and the kissing parlour, the
+  idol and its boulder, Kali's altar, the ghost, dark levels, the equipment;
+- the level-complete room, the tunnel man, the high scores (kept on a High Score Cart, a
+  SaveKey or an AtariVox).
+
 The game opens on a title with the notice above, and runs from level to level. Still to
-come in the Mines: the damsel, the idol, Kali's altar and the shop; then the other areas.
+come in the Mines: the bow, the Kapala and some details; then the other areas.
 
 ## Building
 

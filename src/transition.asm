@@ -32,7 +32,7 @@
 ; ==========================================================================
 TNDLL      = $1800            ; the room's DLL, an empty list, the rows' lists (the game's
 TNBLANK    = $1880            ;   list RAM: free between levels; sh_clear clears it after;
-TNLS       = $1A00            ;   the lists, two pages)
+TNLS       = $1A00            ;   the lists, three pages)
 TNTX       = $1900            ; the rows' glyph codes: 6 rows of 32 (31 shown)
 TNROWS     = 6
 TNBM       = $6000            ; the icons' bitmap, the CPU's copy (the level grid's place)
@@ -53,7 +53,7 @@ TNHU       = $2168            ; hurryup
 TNM0       = $2169            ; moneyCount: six BCD digits, low byte first
 TNM1       = $216A
 TNM2       = $216B
-TNPRV      = $216C            ; the buttons at the step before (bit 7)
+TNPRV      = $216C            ; the buttons at the step before (bit 7 the first, 6 the second)
 TNGO       = $216D            ; the next level now
 TNSTP      = $216E            ; the room's steps (the harness's tap: written at each end)
 TNPX       = $2176            ; oPDummy's left edge / 2 ((x - 8) / 2)
@@ -90,6 +90,8 @@ tnr_l:
     STA TNLS,X
     LDA TNLSI+256,X
     STA TNLS+256,X
+    LDA TNLSI+512,X
+    STA TNLS+512,X
     INX
     BNE tnr_l
     LDA #0
@@ -157,10 +159,8 @@ tnr_p:                        ;   colour of a palette alike
     JSR th_call
     LDA #83
     STA TNPY
-    LDA INPT0                 ; (a button held from the level: not pressed)
-    ORA INPT1
-    AND #$80
-    STA TNPRV
+    JSR tm_new                ; (oTunnelMan)
+    JSR tn_btn                ; (a button held from the level: not pressed)
     JSR tn_draw
 tnr_v1:                       ; DMA on at a vertical blank
     BIT MSTAT
@@ -342,17 +342,15 @@ tns_a1:
     BNE tns_b
     JSR tn_al1
 tns_b:
-    LDA INPT0                 ; either button pressed (two-button mode: bit 7 set held)
-    ORA INPT1
-    AND #$80
-    STA TNT0
-    LDA TNPRV
-    EOR #$80
-    AND TNT0
-    LDX TNT0
-    STX TNPRV
-    TAX
+    JSR tm_key                ; (the stick: his gift)
+    JSR tn_btn                ; either button pressed
     BEQ tns_m
+    LDA TMH                   ; (the tunnel man still to be answered: only hurry)
+    BEQ tns_g
+    LDA TMTK
+    CMP #3
+    BCC tns_hu
+tns_g:
     LDA TNDL                  ; drawLoot 2, the money counted: the next level
     CMP #2
     BNE tns_hu
@@ -415,6 +413,21 @@ tns_d:
     LDX TNSTP                 ; (one write: a write tap sees INC's first, unchanged)
     INX
     STX TNSTP
+    RTS
+
+; ---- the buttons (two-button mode: bit 7 set held): A and TMAP, those pressed now: bit 7
+; the first (start), bit 6 the second (attack) ----
+tn_btn:
+    LDA INPT1
+    ASL A
+    LDA INPT0
+    ROR A
+    AND #$C0
+    TAX
+    EOR TNPRV
+    STX TNPRV
+    AND TNPRV
+    STA TMAP
     RTS
 
 ; ---- moneyCount = xmoney: Z set ----
@@ -660,7 +673,11 @@ tnd_m:
     JSR tn_bcd
 tnd_r:
     JSR tn_rest
-    LDY #160                  ; row 5 (y 216, from x 128): MY HERO! (kissed)
+    LDY #160                  ; row 5 (y 216, from x 128): MY HERO! (kissed; the tunnel
+    LDA TMH                   ;   man there: his talk alone)
+    BEQ tnd_h
+    JMP tm_text
+tnd_h:
     LDA TNKD
     BEQ tn_rest
     LDA #<TNS_HERO
@@ -706,36 +723,56 @@ tnc_p:
     LDA TNPG                  ; leaving: the next frame, then gone
     BEQ tnc_w
     CMP #16
-    BEQ tnc_d
+    BEQ tnc_dj
     INC TNPG
     CLC
     ADC #8                    ; (7 + its frame, one on)
     STA TNPF
-    BNE tnc_d
+    BNE tnc_dj
 tnc_w:
     LDA TNPT                  ; standing
     BEQ tnc_m
+    BMI tnc_dj                ; (before the tunnel man: till he is answered)
     DEC TNPT
     BNE tnc_d
-    LDA #5                    ; (sRunLeft's image_index stood at 5)
+    LDA TNPS                  ; (sRunLeft's image_index as he stopped)
     STA TNPF
-    BNE tnc_go
+    JMP tnc_go
 tnc_m:
     LDA TNPX
     CMP #136                  ; x 280: the exit
     BNE tnc_s
-    LDA #1
-    STA TNPG
-    LDA #8
+    LDX TNPF                  ; (sPExit from the walk's image_index: 0, or 1 past the
+    INX                       ;   tunnel man)
+    STX TNPG
+    TXA
+    CLC
+    ADC #7
     STA TNPF
     LDA #SN_STEPS
     JSR sfx_req
+tnc_dj:
     JMP tnc_d
 tnc_s:
+    CMP #TMPX                 ; the tunnel man there, not met yet: he talks
+    BNE tnc_s2
+    LDA TMH
+    BEQ tnc_go
+    LDA TMTK
+    BNE tnc_go
+    INC TMTK
+    LDA #6
+    STA TNPF
+    LDA #$FF
+    STA TNPT
+    BNE tnc_d
+tnc_s2:
     CMP #81                   ; x 170, the damsel there: she kisses
     BNE tnc_go
     LDA TNDM
     BEQ tnc_go
+    LDA TNPF
+    STA TNPS
     LDA #30
     STA TNPT
     LDA #6
@@ -753,6 +790,7 @@ tnc_go:
 tnc_f:
     STX TNPF
 tnc_d:                        ; the headers: his frame and place (gone: off the screen)
+    JSR tm_step               ; (first oTunnelMan's step)
     LDX TNPF
     LDY TNPX
     LDA TNPG

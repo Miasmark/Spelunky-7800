@@ -3574,3 +3574,14 @@ what differs is listed below.
   while the player stands low in the room; higher up, the challenge doors' texts. Trophies: money 50,000 / 100,000 / 200,000; time 960 / 720 / 600 s; kills 80 / 100 / 120;
   saves 4 / 6 / 8.
 
+## The tunnel man (2026-12-24)
+
+- **Look at the sprite before drawing from memory of it.** My first sketch gave him a hard hat; sTunnelManLeft has an afro, brown skin and blue dungarees.
+- **One number instead of two.** global.tunnel1 and tunnel2 always go one way, one after the other, so the amount done says both, and the save needs three bytes and no new rule.
+- **His prices are set in scrResetHighscores,** the price and one more. The twin doesn't run it, so every visit only counted: tools/transtwin.py sets them now.
+- **A key held from the level isn't a press in the room.** The twin took the up still held from the exit door for one. Held keys are now carried over.
+- **The logger dropped the room's step 256** (its counter is a byte): every longer room run compared one step less. tools/playerlog.lua counts on now.
+- **Constants for "the frame when he stops" were wrong once he stops elsewhere.** The damsel's stop and the exit walk took the walk's frame from a fixed number; they carry the real one now.
+- **The regression's report has a list of its own:** the tm_* runs ran, but fullreg.sh's last loop didn't name them, so "none changed" said nothing about them until their files were read. Add a run in both places.
+- **The save in the model** (save_sim.py): 39 checks with the 16 record bytes, an old 13-byte save read with him unmet among them.
+- **In MAME** (savemame.sh, TUN=): 234,501 on a SaveKey and 300,777 in an HSC read back at the next boot; a game with less doesn't lower it; the clearing zeroes it in the HSC.
