@@ -2966,7 +2966,7 @@ The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
     parachute. A fourth puts the first out and that one looks clean again. One blasted away has lost its bit in the logic map
     and isn't drawn. On a dark level it goes by the light as every sprite.
 - **Not as the original:** treasure in a block that moves off it is collected a step late (the pick-up comes before the loose check).
-  The block's own sounds (sndPush, sndThud) aren't built.
+  The block's own sounds: built 2026-12-24 ("The push block's sounds").
 - **Tests:** wp_* (eight pushes), sb_boom, sb_dark, cl_lad and cl_tap in fullreg.sh; build/harness/exitshot.lua (a picture at each
   value of PEXIT), climbtwin.py and climbcart.lua (the sounds by step), spikefind.py, variants.sh (ten kinds of cart and the loop test).
 - **Room after it** (free): fixed 233, bank 0 2,153, bank 1 205, bank 2 376, bank 3 1,100, bank 4 373, bank 6 947; window $80
@@ -3099,6 +3099,20 @@ src/bank0.asm `hud_eq`, tools/area.py `hud_small_art`; patches build/harness/pat
 - **Checked:** pictures (build/harness/hudlv.sh: five levels of blood, 6, 5 after a shot, dropped, 30 arrows, six digits of money).
   Ten kinds of cart and the loop test: no warnings. Full regression: 443 results, 1 changed (a scene compares a step less, 161 to 160; no frame differs). Late steps 32,205 -> 32,219 of 61,170.
 - **Room after it** (free): bank 0 55, the others as before. RAM: $4E77.
+
+### The push block's sounds (2026-12-24)
+
+src/blocks.asm (`blk_push`, `blk_gravity`), src/mines.asm `pl_blif`; patches build/harness/patch_push.py to patch_push4.py.
+
+- **sndPush:** a pixel pushed asks for it unless it plays (moveTo). TIA 0, over the steps; 38 frames, a pair for two frames as the bow's pull.
+- **sndThud:** a block that fell lands (yVel over 0.6; TIA 1), and the player's long drop.
+- **Its repeat:** every 18 steps or so while he pushes, the original's 19. The sound has 10 silent frames after it for that: asked for again when its last
+  frame is queued, it would cut the frames still waiting (it came every 14 steps).
+- **Checked** (build/harness/pushsnd.sh: the twin's playSound calls and the cart's requests, by step): the blocks' thuds on the same steps in
+  eight scenes, the first push and the long drop's thud (three scenes) one number later in all of them: the cart's log numbers the player's own part of
+  a step so (the scenes' states match step for step). By ear: not yet (build/sound/cmp_push.wav, cmp_thud.wav: the original's, then the TIA's).
+  Ten kinds of cart and the loop test: no warnings. Full regression: 443 results, 1 changed (a scene compares a step less, 111 to 110; no frame differs). Late steps 32,219 -> 32,307 of 61,170.
+- **Room after it** (free): fixed 249, bank 1 619, bank 2 153, the others as before.
 
 ## G4: the shop, priority 2 (started 2026-12-22)
 

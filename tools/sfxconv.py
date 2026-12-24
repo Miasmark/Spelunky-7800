@@ -43,13 +43,13 @@ CLOCK = 63921.0                    # POKEY's 64 kHz clock (NTSC)
 # impacts, TIA 1 the big ones. Ids: 1-15 POKEY, 16-31 TIA 0, 32-47 TIA 1.
 VOICES = {"p": ["bowpull", "climb1", "climb2", "throw", "pickup", "coin", "gem", "jump", "chestopen", "die",
                "damsel", "kiss", "teleport"],
-          "t0": ["steps", "jetpack", "whip", "break", "arrowtrap", "hit", "hurt", "crunch",
+          "t0": ["steps", "push", "jetpack", "whip", "break", "arrowtrap", "hit", "hurt", "crunch",
                  "mattockbreak"],
-          "t1": ["hat", "ohat", "snare", "kick", "kicksnare", "thump", "cavemandie",
+          "t1": ["hat", "ohat", "snare", "kick", "kicksnare", "thud", "thump", "cavemandie",
                  "explosion", "shotgun", "smallexplode", "ghost"]}
 # effects added after the first set (the shopkeeper's, 2026-12-03): left out of the
 # loudness reference
-LATE = {"bowpull", "teleport", "shotgun", "kiss", "crunch", "smallexplode", "ghost",   # (G3: the boulder's, the
+LATE = {"push", "thud", "bowpull", "teleport", "shotgun", "kiss", "crunch", "smallexplode", "ghost",   # (G3: the boulder's, the
         "jetpack", "mattockbreak", "climb2"}                    #   sacrifice's, the ghost's;
                                                                 #   G5: the jetpack's, the mattock's)
 # the drums: made for the TIA, not measured (AUDC, AUDF, AUDV a frame); the music's drum
@@ -65,7 +65,9 @@ DRUMS = {
                   (8, 10, 3), (8, 11, 1)],
 }
 # stored a pair for every two frames (src/sound.asm sfx_play)
-HALF = {"bowpull"}
+HALF = {"bowpull", "push"}
+# silent frames after it: it is asked for again when it ends, and that cuts the frames queued
+PAD = {"push": 10}
 BASE = {"p": 1, "t0": 16, "t1": 32}
 MINES = [n for v in ("p", "t0", "t1") for n in VOICES[v]]
 
@@ -297,7 +299,7 @@ def asm_lines(effects):
         L.append(f"SFX_{n}:                ; {len(rows)} frames: AUDF, "
                  + ("AUDC << 4 | AUDV (TIA)" if tia else "AUDC (POKEY)"))
         if n in HALF:
-            rows = rows[:len(rows) // 2 * 2]
+            rows = rows[:len(rows) // 2 * 2] + [(0, 0, 0)] * PAD.get(n, 0)
         bts = [len(rows)]
         if n in HALF:
             rows = rows[::2]

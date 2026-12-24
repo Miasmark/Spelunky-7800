@@ -62,9 +62,9 @@ kbg_l:
 kbg_one:
     STX BI
     LDA BREST,X                 ; resting, and nothing has moved since: the original's
-    BNE kbg_next                ;   check would find the same support (yVel 0.6, then 0),
+    BNE kbg_nj                  ;   check would find the same support (yVel 0.6, then 0),
     JSR blk_inview              ;   in view or not
-    BCC kbg_next
+    BCC kbg_nj
     LDX BI
     LDA BKV,X                   ; yVel += 0.6, at most 8
     CLC
@@ -83,6 +83,8 @@ kbg_div:
     SBC #10
     INY
     JMP kbg_div
+kbg_nj:
+    JMP kbg_next
 kbg_n:
     STY BN
     BEQ kbg_next
@@ -107,6 +109,12 @@ kbg_px:
     JSR box_solid
     BEQ kbg_fall
     LDX BI
+    LDA BKV,X                   ; it fell (yVel > 0.6): sndThud
+    CMP #7
+    BCC kbg_q
+    LDA #SN_THUD
+    JSR sfx_req
+kbg_q:
     LDA #0
     STA BKV,X
     LDA #1                      ; on something: resting until something moves
@@ -506,6 +514,11 @@ kbp_y:
     STA QY2H
     JSR box_solid
     BNE kbp_stay                 ; a solid there: it stays
+    LDA #SN_PUSH                ; sndPush, unless it plays
+    CMP SFXID+1
+    BEQ kbp_q
+    JSR sfx_req
+kbp_q:
     JSR rest_clear              ; it moves: every block checks again
     LDX BKHIT
     STX BPSH                    ; (what was on it: tr_blocks)

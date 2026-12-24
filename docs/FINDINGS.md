@@ -3605,3 +3605,11 @@ what differs is listed below.
 - **The generator's test cart must set every byte the generator reads.** The crime ($213F) is the game's; src/gentest.asm sets it now, or it would be whatever RAM held.
 - **A bomb dropped at step 16 goes off at step 134:** a rope thrown with it must be timed from that, and beside it (a thrown bomb is 110 pixels off by then).
 - **A frame's end can find MARIA's half of the bank RAM mapped:** Lua reads $4000-$7FFF as $FF then. kapala.lua skips those frames.
+
+## The status row's levels, the push block's sounds (2026-12-24)
+
+- **playSound's callee is a script too:** SS_PlaySound is one of the original's scripts (the sound library's wrapper), so a wrapper of the twin that hooks the runtime's
+  built-ins never sees a sound. build/harness/pushtwin.py hooks `Runtime.script`.
+- **An effect asked for again as it ends cuts itself short:** its frames are queued ahead of the sound's playing, so the voice looks free while the last are still
+  waiting. A looping effect needs silent frames after it (tools/sfxconv.py `PAD`).
+- **A loop past 127 bytes, twice:** hud_eq's and blk_gravity's branches ran out of range with a few bytes more; a JMP each.

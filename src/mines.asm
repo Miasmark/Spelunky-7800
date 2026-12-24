@@ -895,6 +895,8 @@ pl_gibd:                        ; life under -99, shown: hidden, blood 3 (Z clea
     LDA #1
     RTS
 pl_blif:                        ; life under 1 (the long drop): blood 3
+    LDA #SN_THUD                ; (the long drop: sndThud)
+    JSR sfx_req
     LDA PLIFE
     BEQ pl_bleed3
     BPL plb_r
