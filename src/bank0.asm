@@ -57,6 +57,9 @@
     JMP wf_stop               ; 144: a thing's box in one? (wb_box, dm_web)
     JMP wf_spit               ; 147: a giant spider's ball (bank 4's gl_n3)
     JMP wf_gun                ; 150: the web cannon fired (imu_gun)
+    JMP rc_die                ; 153: the death: the records (pl_died; src/scores.asm)
+    JMP go_step               ; 156: a step while dead: GAME OVER (lv_after)
+    JMP sc_run                ; 159: the high scores (after it; the title's SELECT)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:
@@ -561,7 +564,7 @@ gn_init:
     STA KGIFT
     LDA #0                    ; (global.kaliPunish 0)
     STA KPUN
-    LDX #XMON2-CNT            ; (the counters, the times, xmoney: 0)
+    LDX #TSAV-CNT             ; (the counters, the times, xmoney, kills, saves: 0)
 gni_c:
     STA CNT,X
     DEX

@@ -3508,6 +3508,22 @@ what differs is listed below.
   pictures of the ball, its opening and the web in its three shades; ten kinds of cart build; the loop test on three seeds, no warnings.
 - **The full regression** (fullreg_g63b.txt): all 373 earlier results as G6-2's but st_16l, whose start was corrected; 25 new runs. Late steps 26,190 of 48,713 against 26,143 in the same 362 runs.
 
+## W6: the game over and the high scores (2026-12-23)
+
+- **Timing by reading the code was a step out.** oGame's step comes before the player's, so GAME OVER is drawn in the step after the
+  death, and FINAL SCORE: 51 after it; the first build had 0 and 50. The money comes at 100, not 101: the second alarm is set inside the first's event and
+  counted down in that same step. Now the stage, the money counted and a press at any step are the original's
+  (build/harness/gorun.sh, gocmp.py: three runs of 81-180 steps, 0 different).
+- **Killing the player in a test:** the cart's TIMEL is one more than oGame.time as a step begins, so the same number injects a step early;
+  and INC writes twice, so a write tap sees the old value again.
+- **A press after a death** no longer starts a new game at once in a test cart: the first hurries the text. looptest4.lua presses twice now.
+- **MAME: a script's read of the cart's RAM outside the CPU's own cycles** (in a frame callback) gives $FF and a rules warning
+  ("the CPU fetched an instruction from bankset cart RAM"). Read it in a write tap, or through the cart's own save item, as looptest4.lua does.
+- **Checked:** kills and a save over two levels (5 + 3 + 1, idols not counted), a second game with less money and more kills, no money, six digits, a message
+  pending at the death, a dark level (scorecases.sh, w6dark2.sh, scorerun.sh); pictures of each stage and of the table; ten kinds of cart build; the loop
+  test on three seeds, no warnings.
+- **The full regression** (fullreg_w6b.txt; the next baseline is fullreg_w6c.txt, its message lines by the rule below): 398 results. 46 differ from R6's in one thing: a message still running at the death (I HEAR SNAKES, YOU GOT 3 MORE BOMBS) is behind GAME OVER, which takes the one row; the original has room for both. playercmp.py counts those steps apart now, only where both players are dead and the row is its own. All of them were checked from the logs (regmsg.py). One step is left, in g2_dcheat, whose player already died two steps before the original's. cape_whip compares the step more that it had before R6. No rules warnings. Late steps 29,909 -> 30,026 of 55,294 over the same 387 runs.
+
 ## R5, R6: room for the high scores and saving (2026-12-23)
 
 - **A table of lists packs badly.** The room's 512 bytes of display lists pack to 464 with three-byte repeats: their repeats are 2-4 bytes long and near.

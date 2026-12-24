@@ -248,7 +248,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | W13 16 ropes | open | 0 code; 80 bytes of RAM, unlocated | - | SPL_ROPES; today the 9th throw is refused |
 | W8 bloodied spikes drawn | built 2026-12-23 (G6-1), as a sprite | 0; 1: -18; 3: 11 | 2 cols of window $80 | seed 3 L1 --start 584,440; lbcmp for v=$26 |
 | W9 the web ball and the web it leaves (+the web cannon, merged with items' web-ball) | built 2026-12-23 (G6-3) | 0: 1,562; 1: 135; 4: 17; fixed: 14 | 10 cols of window $80 | wf_* in fullreg.sh |
-| W6 game over and the high scores. In the original the scores are a room to walk in (rHighscores): trophies, and doors to three challenge rooms and the changing room. A room or a table is the user's decision | partial (no text, no screen) | 0: about 550 (screen); 3: about 250 (overlay messages); fixed: about 10 | trophies copied into MARIA RAM | overtest.lua on a --genseed cart |
+| W6 game over and the high scores. In the original the scores are a room to walk in (rHighscores): trophies, and doors to three challenge rooms and the changing room. A table, the user's decision (2026-12-23) | built 2026-12-23 (GAME.md, "W6"); the room and its trophies not | 0: 836; 3: 167; 2: 15; fixed: 1 | - | scorecases.sh, scorerun.sh, gorun.sh |
 
 #### G7: priority 3, later
 
@@ -301,6 +301,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | **Measured after G6-2** (2026-12-23) | 177 | 2,058 | 205 | 376 | 1,100 | 373 | 947 |
 | **Measured after G6-3** (2026-12-23; window $80 8 columns; banks 0 and 1 need room before W6 and saving) | 163 | 496 | 70 | 367 | 1,036 | 356 | 947 |
 | **Measured after R5, R6** (2026-12-23; bank 5 280; GAME.md "Room work before the high scores and saving") | 163 | 2,835 | 743 | 318 | 1,036 | 356 | 391 |
+| **Measured after W6** (2026-12-23; bank 5 280) | 162 | 1,999 | 743 | 303 | 869 | 356 | 391 |
 | after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.

@@ -459,9 +459,9 @@ then `level_new`. **A level's start** (`level_new`, also after an exit or a game
   still, for the exit animation's 32 steps (sPExit: 16 frames at 0.5), with no player
   step and no contact. Then the level counts up and the next one loads. (The exit's sprite:
   G6-1; the transition room: G3-9.)
-- **Dead:** the button, 50 or more steps after death (when the original shows "GAME
-  OVER"), starts a new game. The original takes two presses of attack or start (the
-  first shows the money) and goes through the high scores. The generator's numbers go
+- **Dead** (since W6, 2026-12-23: "W6: the game over and the high scores"): GAME OVER,
+  the final score, the high scores, the title. A test cart starts a new game at once
+  instead of the scores. The generator's numbers go
   on, stirred by POKEY's `RANDOM`.
 - **After level 4** the generator keeps level 4's rules (levels 5-8 are the Jungle).
 
@@ -2967,6 +2967,39 @@ The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
 - **Tests:** wf_* and land* in fullreg.sh (sqtwin.py and sqcart.lua hold squirtTimer to 15, for many squirts); wbruns.sh, wbinter.sh (things meeting the
   webs), listshot.lua (pictures at listed steps). SPL_BLOG=1 logs the balls and webs (field V).
 - **Room after it** (free): fixed 163, bank 0 496, bank 1 70, bank 2 367, bank 3 1,036, bank 4 356, bank 6 947; window $80 8 columns.
+
+### W6: the game over and the high scores (2026-12-23)
+
+Source: src/scores.asm (bank 0).
+
+**The text** (`go_step`, each step while dead) is in the HUD's row, as messages M_GO1-M_GO3: the original draws it in the
+playfield and hides its HUD at the death. The steps after the death are the original's:
+
+| Steps after | Line 1 | Line 2 |
+|---|---|---|
+| 1 | GAME OVER | |
+| 51 | GAME OVER, FINAL SCORE: | |
+| 100 | ... and the money, counting up (1000 a step, then 100, then the rest) | PRESS THE BUTTON FOR HIGH SCORES. |
+
+- Either button hurries it to the last line with all the money; pressed again it goes to the high scores. (The
+  original takes attack or start; here the jump button too.)
+- Line 1 is always 32 characters, filled with blanks ($FA), so nothing moves as it grows. $FB is the money counted.
+- Any other message is written over: the text is drawn again in the step one came.
+
+**The records** (`rc_die`, from `pl_died`: scrUpdateHighscores(0)): the best money, kills and damsels saved, the plays and
+deaths; the wins stay 0 until the game can be won. BCD, at $5FCC-$5FD8 (RMON0 on), RNEW ($5FD9) the new ones. **They last
+until the power goes off:** saving comes next.
+- global.kills and global.damsels are counted from the level-complete room's counters: `kl_add` adds the kinds 13-20 and
+  the saved damsels at a level's end, before the room uses them up, and at the death (TKILL, TSAV: $215D-$215F). Play has nothing to do.
+
+**The table** (`sc_run`, b0_call 159): the user's choice (2026-12-23) over the original's room to walk in. 320A text, a list a
+row, made in the game's list RAM from SCORE_LINES (tools/stbuild.py). TOP DEFILERS (MONEY, KILLS, SAVES, each with NEW if it
+was just made) and STATISTICS (PLAYS, DEATHS, WINS), the original's words. A button: the title. **SELECT on the title** shows it too, in place of
+the title room's door. As in the original: silent, and the title makes the new records old.
+- **Not there:** the trophies, the mini-games' records and doors, the time (the original shows it only after a win), clearing the scores.
+
+**Room:** bank 0 836 bytes (the plan said 550), bank 2 15, bank 3 167, the fixed bank 1. Free after it: fixed 162, bank 0 1,999, bank 1 743, bank 2 303,
+bank 3 869, bank 4 356, bank 5 280, bank 6 391. The RAM tables have 4 bytes to grow into.
 
 ## G4: the shop, priority 2 (started 2026-12-22)
 

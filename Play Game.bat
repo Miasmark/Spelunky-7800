@@ -7,7 +7,8 @@ rem  Press a button at the title: the cart makes a new level (about 2 seconds of
 rem  black screen). The stick runs and climbs; button 1 jumps (hold it for a higher
 rem  jump), button 2 whips (held: run). Down + button 2: a bomb; up + button 2: a rope,
 rem  or open a chest. Ducking + button 1 picks up and puts down; button 2 throws.
-rem  Up at the exit: the next level. Dead: a button, back to the title.
+rem  Up at the exit: the next level. Dead: a button, the high scores; again, the title.
+rem  SELECT at the title: the high scores.
 rem  Esc quits. For the Pocket, copy build\game-signed.a78 to its 7800 folder.
 rem ---------------------------------------------------------------------------
 cd /d "%~dp0"

@@ -387,6 +387,13 @@ st_w1:                        ; the buttons up, then either pressed (two-button 
     BMI st_w1
 st_w2:
     JSR st_frame
+    LDA SWCHB                 ; SELECT: the high scores, the title again
+    AND #2
+    BNE st_w3
+    LDA #159
+    JSR b0_call
+    JMP sh_title
+st_w3:
     LDA INPT0
     ORA INPT1
     BPL st_w2

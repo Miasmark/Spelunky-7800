@@ -3809,6 +3809,8 @@ pd_dead:
     STA PLIFE
     LDA #1
     STA DEAD
+    LDA #153                  ; the records (rc_die)
+    JSR b0_call
     LDA #SN_DIE               ; (sound)
     JSR sfx_req
 pd_done:

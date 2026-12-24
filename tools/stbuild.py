@@ -755,8 +755,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         else:
             bank0 += img
         assert len(bank0) <= BANK
-        assert TABRAM + len(img) <= 0x5FDA, (    # (NWB .. WBLS, HUEQ, player.asm's CANTJ, then the dark levels')
-            f"the RAM tables run to ${TABRAM + len(img):04X}, over NWB at $5FDA")
+        assert TABRAM + len(img) <= 0x5FCC, (    # (the records, NWB .. WBLS, HUEQ, player.asm's CANTJ, then the dark levels')
+            f"the RAM tables run to ${TABRAM + len(img):04X}, over the records at $5FCC")
         ram_eq = [f"{n:10s} = ${TABRAM + o:04X}" for n, o in offs.items()] + [
             f"TABSRC     = ${tab_src:04X}", f"TABPG      = ${(len(img) + 255) // 256:02X}",
             f"TABRAM     = ${TABRAM:04X}", f"LVLEN      = ${lvl_len:04X}"]
@@ -1244,7 +1244,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         ksh = A.sprites.header(A.sprites.thing_key["oSpiderHang"])   # (the head's spiders)
         b0t += [f"KSGLO = ${ksh[0] & 0xFF:02X}", f"KSPW = ${ksh[1] & 0xFF:02X}",
                 f"KSPG = ${ksh[2] & 0xFF:02X}"]
-        b0t += [ln for ln in message_tables() if ln.startswith(("M_K", "M_CHILL"))]
+        b0t += [ln for ln in message_tables() if ln.startswith(("M_K", "M_CHILL", "M_GO1"))]
         gs = A.sprites                                  # (the ghost, streamed: G3-8)
         for n, d in enumerate(gs.gh_data):
             assert len(d) == 72, n
@@ -1263,6 +1263,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         assert len(ikb) <= 0x800                  # (unpacked to the CPU's $6800: tn_run)
         import math as _m
         kt = [(_m.cos(_m.atan(r / 256)), _m.sin(_m.atan(r / 256))) for r in range(256)]
+        b0tab("SCLN", score_table(a.sym))         # (the high scores' lines)
         b0tab("KTC", [min(255, round(c * 256)) for c, s in kt])
         b0tab("KTS", [round(s * 256) for c, s in kt])
         if game and (ROOT / "src" / "boulder.asm").exists():
@@ -1272,7 +1273,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                      + (ROOT / "src" / "ghost.asm").read_text().splitlines()
                      + (ROOT / "src" / "equip.asm").read_text().splitlines()
                      + (ROOT / "src" / "webball.asm").read_text().splitlines()
-                     + (ROOT / "src" / "transition.asm").read_text().splitlines() + b0t)
+                     + (ROOT / "src" / "transition.asm").read_text().splitlines()
+                     + (ROOT / "src" / "scores.asm").read_text().splitlines() + b0t)
         b0a = asm.Assembler()
         b0a.sym.update(a.sym)
         b0c = bytes(b0a.assemble(b0src))
@@ -1433,7 +1435,36 @@ TITLE_LINES = [(3, 1, "SPELUNKY 7800"),
                (13, 0, "USED UNDER THE SPELUNKY"),
                (14, 0, "USER LICENSE V1.1B."),
                (15, 0, "NOT FOR SALE."),
-               (20, 1, "PRESS THE BUTTON")]
+               (20, 1, "PRESS THE BUTTON"),
+               (22, 0, "SELECT: HIGH SCORES")]
+# The high scores (src/scores.asm sc_run; the original's oHighscores): row (2-21), x (320A
+# pixels), palette (0 white, 1 gold, 2 green), its text and numbers (records).
+# NEW: drawn if that record is (in RNEW's order)
+SCORE_LINES = [(3, 112, 1, "TOP DEFILERS"),
+               (5, 104, 0, "MONEY:  ", ("RMON0",)), (5, 232, 2, "NEW"),
+               (7, 104, 0, "KILLS:  ", ("RKIL0",)), (7, 232, 2, "NEW"),
+               (9, 104, 0, "SAVES:  ", ("RSAV",)), (9, 232, 2, "NEW"),
+               (12, 120, 1, "STATISTICS"),
+               (14, 104, 0, "PLAYS:  ", ("RPLY0",)),
+               (16, 104, 0, "DEATHS: ", ("RDTH0",)),
+               (18, 104, 0, "WINS:   ", ("RWIN0",)),
+               (21, 96, 1, "PRESS THE BUTTON")]
+
+
+def score_table(sym):
+    out = []
+    for row, x, pal, *parts in SCORE_LINES:
+        new = parts == ["NEW"]
+        assert 2 <= row <= 21 and x % 2 == 0
+        out += [12 * (row - 2) + (5 if new else 0), x // 2, pal << 5]
+        for p in parts:
+            if isinstance(p, tuple):
+                out.append(0xF0 + sym[p[0]] - sym["RMON0"])
+            else:
+                out += [ord(c) - 32 for c in p]
+        out.append(0xFF)
+    assert len(out) < 255
+    return out + [0xFF]
 TITLE_DLL = 0x1800            # the title's list, in the game's list RAM
 TITLE_BLANK = 0x1880
 TITLE_DL = 0x1890
@@ -1613,7 +1644,7 @@ def mines2_tables(A, R):
 # the messages (src/mines2.asm msg_show; the original's texts): glyph codes (char - 32),
 # $F0 the shopkeeper's name, $F1 the shop's, $F2 the goods', $F3 the cost, $F4 a kiss's
 # price, $F5 the damsel's, $F6 the dice house's bet, $F7 the dice's sum, $FE line 2,
-# $FF the end. MESSAGES' order is the M_* numbers'.
+# $FF the end; $FA blanks to 32 characters, $FB the final score. MESSAGES' order is the M_* numbers'.
 MSG_NAMES = ["AHKMED", "TERRY", "SMITHY", "LEON", "ALI", "ELBERT", "KAO", "DUKE", "TONY",
              "GUERT", "PANCHO", "EARL", "IVAN", "OLLIE", "SPOONY", "BOB", "RUDY", "JIMBO",
              "TOR", "WILLY", "HAMISH", "LAZLO", "WANG", "HERBIE", "ANDY", "DONG", "LEMMY",
@@ -1705,6 +1736,10 @@ MESSAGES = [  # (name, timer, line 1, line 2)
     ("KDEF", 200, ["YOU DARE DEFILE MY ALTAR?"], ["I WILL PUNISH YOU!"]),
     # G3-8: the level's time past 4000 steps (oGame's step)
     ("CHILL", 200, ["A CHILL RUNS UP YOUR SPINE..."], ["LET'S GET OUT OF HERE!"]),
+    # W6: the death (oGame's draw, drawStatus 1-3), in one place whatever is shown yet
+    ("GO1", 0, ["GAME OVER", 0xFA], []),
+    ("GO2", 0, ["GAME OVER   FINAL SCORE:", 0xFA], []),
+    ("GO3", 0, ["GAME OVER   FINAL SCORE: $", 0xFB, 0xFA], ["PRESS THE BUTTON FOR HIGH SCORES."]),
 ]
 MSG_KALIW = ["YOUR", "THE"]
 MSG_KALI2 = ["SHE SEEMS VERY ANGRY WITH YOU!", "SHE SEEMS ANGRY WITH YOU.",   # (KMSG2's order:

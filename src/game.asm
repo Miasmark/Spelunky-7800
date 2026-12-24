@@ -422,6 +422,22 @@ LTM        = $2158            ; the level's minutes (beside LSTEPL, LSTEPH)
 XMON0      = $2159            ; global.xmoney: six BCD digits, low byte first (the level's)
 XMON1      = $215A
 XMON2      = $215B
+TKILL      = $215D            ; global.kills, global.damsels up to the last level's end (BCD;
+TKILH      = $215E            ;   src/scores.asm; gn_init clears CNT .. TSAV)
+TSAV       = $215F
+MCN0       = $2160            ; the final score counted so far (oGame.moneyCount: BCD)
+MCN1       = $2161
+MCN2       = $2162
+RMON0      = $5FCC            ; the records (W6: src/scores.asm; BCD, low byte first; kept
+RMON1      = $5FCD            ;   until the power goes): the best money,
+RMON2      = $5FCE
+RKIL0      = $5FCF            ;   kills,
+RKIL1      = $5FD0
+RSAV       = $5FD1            ;   damsels saved (its high byte 0);
+RPLY0      = $5FD3            ;   plays,
+RDTH0      = $5FD5            ;   deaths,
+RWIN0      = $5FD7            ;   wins (2 bytes each);
+RNEW       = $5FD9            ;   the new ones (bit 0 money, 1 kills, 2 saves)
 KC_DAMSELSKILLED = 20
 KC_XDAMSELS = 10
 KC_SCARABS = 11
@@ -2694,20 +2710,18 @@ la_n:
     JSR b0_call
     JMP level_new
 la_dead:
-    LDA DTIME                 ; dead: the button, 50 steps on ("GAME OVER" shows then),
-    CMP #50                   ;   starts a new game; the generator's numbers go on,
-    BCS la_d1                 ;   stirred by POKEY
-    INC DTIME
+    LDA #156                  ; dead: GAME OVER, the final score, the button (go_step)
+    JSR b0_call
+    BCS la_d1
 la_r:
     RTS
 la_d1:
-    LDA KPRS
-    AND #K_J
-    BEQ la_r
-    LDA #LVGEN                ; the title, then a new game (a test cart: a new game now,
-    BEQ la_d2                 ;   the generator's numbers stirred by POKEY)
+    LDA #LVGEN                ; the high scores, the title, then a new game (a test cart: a
+    BEQ la_d2                 ;   new game now, the generator's numbers stirred by POKEY)
     LDA #GSFIX
     BNE la_d2
+    LDA #159
+    JSR b0_call
     JMP title
 la_d2:
     LDA RANDOM

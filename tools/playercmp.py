@@ -157,12 +157,18 @@ def main():
               f"original {t[pdiff[0]][7]} cart {c[pdiff[0]][7]}")
     else:
         print("life and hurt (plife, invincible, stunned, dead, fallTimer) match every step")
-    gdiff = [s for s in steps if t[s][15] != c[s][15]]   # the messages (timer:line1|line2)
+    # the messages (timer:line1|line2). After the death the cart's row has GAME OVER (W6), which
+    # the original draws elsewhere: one still running there is behind it, not a difference
+    over = [s for s in steps if t[s][15] != c[s][15] == '0' and t[s][7].split(",")[3] == "1"
+            and c[s][7].split(",")[3] == "1"]
+    gdiff = [s for s in steps if t[s][15] != c[s][15] and s not in over]
     if gdiff:
         print(f"messages differ on {len(gdiff)} steps; first at step {gdiff[0]}: original "
               f"{t[gdiff[0]][15]} cart {c[gdiff[0]][15]}")
     elif any(t[s][15] != '0' for s in steps):
         print("messages match every step")
+    if over:
+        print(f"messages behind GAME OVER on {len(over)} steps, from step {over[0]}")
     mdiff = [s for s in steps if t[s][8] != c[s][8]]
     mseen = sorted({t[s][8] for s in steps})
     if mdiff:

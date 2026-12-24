@@ -4949,6 +4949,10 @@ msh_e:
     STA PTR
     RTS
 msh_sp:                         ; a part: the name, the shop, the goods, the cost, a
+    CMP #$FA
+    BCC msh_spa
+    JMP msh_go
+msh_spa:
     CMP #$F8                    ;   kiss's price, the damsel's; Kali's ($F8, $F9)
     BCC msh_sp0
     TAX
@@ -5051,6 +5055,10 @@ msh_skc:
     JSR msh_bcd
     LDA SKC0
     JSR msh_bcd
+    LDA MSGD                    ; (none: 0)
+    BNE msh_c2
+    JSR msh_d1
+msh_c2:
     JMP msh_l
 msh_bcd:
     PHA
@@ -5072,6 +5080,25 @@ msh_d1:
     JMP msh_put
 msh_dr:
     RTS
+msh_go:                         ; the game over's ($FA: blanks to 32 characters; $FB: the
+    BNE msh_fs                  ;   final score so far)
+msh_pad:
+    LDA MSGC
+    CMP #32
+    BCS msh_pd
+    LDA #0
+    JSR msh_put
+    JMP msh_pad
+msh_pd:
+    JMP msh_l
+msh_fs:
+    LDA MCN0
+    STA SKC0
+    LDA MCN1
+    STA SKC1
+    LDA MCN2
+    STA SKC2
+    JMP msh_skc
 msh_get:
     LDY #0
     LDA (PTR2),Y

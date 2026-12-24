@@ -73,6 +73,7 @@ TNT2       = $2174
 
 tn_run:
     JSR snd_quiet             ; stopAllMusic
+    JSR kl_add                ; the level's kills and saves (the icons use the counters up)
     LDA #$60                  ; DMA off while the lists are made
     STA CTRL
     LDA #SH_ICONS             ; the icons and the tables unpacked (bank 2), through $6000:
