@@ -356,6 +356,30 @@ hg_r:
 ; alone, its number's after the groups'. The list ends after the last (MARIA would read
 ; headers off the screen too) ----
 hud_eq:
+    LDA #31                   ; HUKEY: the arrows, with a bow in hand (19 shown at most),
+    LDX HOLD
+    BEQ hk_n
+    LDY ETYP-1,X
+    CPY #ET_BOW
+    BNE hk_n
+    LDA ARROWS
+    CMP #20
+    BCC hk_n
+    LDA #19
+hk_n:
+    STA MT0
+    LDA BLOODL                ; and the Kapala's picture, (blood + 1) / 2, in bits 5-7
+    CLC
+    ADC #1
+    LSR A
+    LSR A
+    ROR A
+    ROR A
+    ROR A
+    ORA MT0
+    TAX
+    CPX HUKEY
+    BNE he_go
     LDA EQF2
     CMP HUEQ+1
     BNE he_go
@@ -364,6 +388,7 @@ hud_eq:
     BNE he_go
     RTS
 he_go:
+    STX HUKEY
     LDA EQF
     STA HUEQ
     LDX #0                    ; X the kind, Y the bytes so far, MT0 the next's x, MT1 how
@@ -395,6 +420,14 @@ he_b:
     LDA #0
     STA MT1
 he_l:
+    CPX #11                   ; (the last: the arrows)
+    BCC he_k
+    LDA HUKEY
+    AND #31
+    CMP #31
+    BNE he_3
+    BEQ he_n
+he_k:
     LDA EQF
     CPX #2                    ; (0, 1, 10: EQF2's)
     BCC he_2
@@ -405,13 +438,37 @@ he_2:
 he_1:
     AND HEMSK,X
     BEQ he_n
+he_3:
     LDA MT1                   ; (ten shown at most)
     CMP #10
     BCS he_n
-    CMP #5                    ; its art's column: 2 a kind, the second line's 22 on
+    LDA HUKEY                 ; its art: the kind's, the blood's or the arrows'
+    CPX #11
+    BCS he_a
+    CPX #1
+    BNE he_x1
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    CLC
+    ADC #HSBLD
+    BNE he_p
+he_x1:
     TXA
+    BPL he_p
+he_a:
+    AND #31
+    CLC
+    ADC #HSARR
+he_p:
+    PHA                       ; its column: 2 an icon, the second line's after the first's
+    LDA MT1
+    CMP #5
+    PLA
     BCC he_c
-    ADC #10                   ; (carry set)
+    ADC #HSN-1                ; (carry set)
 he_c:
     ASL A
     STA $1914,Y
@@ -439,8 +496,10 @@ he_x:
     INY
 he_n:
     INX
-    CPX #11
-    BNE he_l
+    CPX #12
+    BEQ he_e
+    JMP he_l
+he_e:
     LDA #0                    ; the end
     STA $1915,Y
     STA $2215,Y
@@ -452,7 +511,7 @@ HEDIG:                        ; the bombs' number: its two characters
 HEMSK:
     .byte $04,$08,$01,$02,$04,$08,$10,$20,$40,$80,$01
 HEPAL:
-    .byte HEP0,HEP1,HEP2,HEP3,HEP4,HEP5,HEP6,HEP7,HEP8,HEP9,HEP10
+    .byte HEP0,HEP1,HEP2,HEP3,HEP4,HEP5,HEP6,HEP7,HEP8,HEP9,HEP10,HEP11
 hud_bcd:                      ; two BCD digits of A
     PHA
     LSR A

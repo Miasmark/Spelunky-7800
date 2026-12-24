@@ -2942,7 +2942,7 @@ The step plan: build/team/g5/plan.md. Patches: build/harness/patch_g5_*.py.
   - **Their headers** are in zone 0's list after the groups' (65 bytes at most), written by bank 0's `hud_eq` when EQF or EQF2 changed
     (HUEQ, $5FE5), at most 4 steps later; the list ends after the last. The messages' lists moved after them ($1948, $1954).
   - **The sticky bomb's icon** (character 15, palette 5) takes the bomb's place with paste; the bombs' number then has a header of its own.
-  - **Not as the original:** the held item isn't shown (it is in the player's hand), and the Kapala's blood isn't (the port doesn't count it).
+  - **Not as the original:** the held item isn't shown (it is in the player's hand), and the Kapala's blood wasn't until 2026-12-24.
 - **Tests:** pictures, build/harness/hudrow.sh (everything, three things, the jetpack with six digits, nothing, a dark level, bought in a shop).
 - **Room after it** (free): fixed 266, bank 0 2,436, bank 1 187, bank 2 521, bank 3 1,111, bank 4 373, bank 6 947; window $80
   44 columns, page $90 212; the RAM tables 29 bytes.
@@ -3066,7 +3066,7 @@ picked up, the lighter fall). Patches: build/harness/patch_g7t.py, patch_bow.py,
   arrows at rest are picked up. No arrows: "I'M OUT OF ARROWS!". Its three pictures by strength, its pull's sound at half speed. ARROWS $5FC8, BOWN $4E74 (the steps drawn).
 - **The mitt:** a thrown thing flies 6 faster, flatter (6 down with down held), and falls lighter: for its first step, a jar, a skull or a die for good.
 - **The bow's picture** has the arrow's palette (red-brown limbs, grey grip, white string). The nearest colours of its first palette were dark grey and orange; brown and tan were lost against the player.
-- **Not built:** arrows with bombs (the original's sticky or bomb arrows: up to the user), the arrows shown in the status row (bank 0 has 156 bytes), a rock caught with the mitt (nothing in the Mines throws one).
+- **Not built:** arrows with bombs (the original's sticky or bomb arrows: up to the user), a rock caught with the mitt (nothing in the Mines throws one).
 - **Checked:** 23 bow scenes, 7 mitt scenes and 17 teleporter scenes. What is left is a pixel or a step's rounding: an arrow's rest 1 pixel off in two scenes, a dead player's clock and thing a step on.
   Full regression: 401 results before, 439 now, 3 changed: two scenes take a big gem on the original's step now, and one compares a step less (91 to 90, cause not looked into; no frame differs either time). Late steps 31,041 -> 31,112 of 56,543.
 - **Room after it** (free): fixed 274, bank 0 156, bank 1 637, bank 2 225, bank 3 168, bank 4 497, bank 5 421, bank 6 395; MARIA's $E0 5 columns. RAM: $4E75-$4E77.
@@ -3077,7 +3077,7 @@ Patches: build/harness/patch_kapala.py, patch_wanted.py, patch_wanted2.py, patch
 
 - **The Kapala** (src/mines2.asm `dz_kapala`, bank 4): with it had, a drop of blood five steps old that touches the player is taken; the ninth gives a life, a heart and the kiss's sound.
   BLOODL $4E75 counts, kept across levels. The drops are the cart's own particles (8 at most, their own random numbers), so how many reach him isn't the original's step for step.
-  Left out: the spark where a drop was, the player's red glow, the icon filling in the status row (it shows the Kapala only).
+  Left out: the spark where a drop was, the player's red glow.
 - **Wanted posters:** a shop's "W" for a murderer or a thief (src/gen.asm `t_W`: bits 5-7 of the cell's flags; src/levelbuild.asm template T_WANT, four cells of bgWanted in the stone's greys).
   The word WANTED can't be read at 14 pixels. The generator's own unused symbol list (TSYM) is gone; tools/gencmp.py's `tsym` is the list.
 - **The dark levels' code** moved up a page, $9CF0 -> $9DF0 (A2W's high byte $9D), for the poster's 171 bytes in the builder.
@@ -3086,6 +3086,19 @@ Patches: build/harness/patch_kapala.py, patch_wanted.py, patch_wanted2.py, patch
   The Kapala: two scenes with the rest as the original, and the ninth drop's life and heart with the count set to 7 and 8. Ten kinds of cart, the loop test on three seeds: no warnings.
   Full regression: 439 results before, none changed, 4 new. Late steps 32,098 -> 32,140 of 60,578.
 - **Room after it** (free): fixed 274, bank 0 153, bank 1 624, bank 2 225, bank 3 168, bank 4 334, bank 5 437, bank 6 139. RAM: $4E76, $4E77.
+
+### The arrows and the Kapala's blood in the status row (2026-12-24)
+
+src/bank0.asm `hud_eq`, tools/area.py `hud_small_art`; patches build/harness/patch_hudlv.py, patch_hudlv2.py, patch_hudlv3.py.
+
+- **The Kapala's cup** fills in four steps, as the original's five pictures: blood 0, 1-2, 3-4, 5-6, 7-8.
+- **With a bow in hand:** an arrow and the number of arrows after the other icons, 0-19 (more shows 19). The original draws one arrow icon 4 pixels on for each.
+- **Ten icons at most:** with ten kinds of equipment and a bow, the arrows aren't shown.
+- **When it is written:** HUKEY ($4E76: the blood's picture in bits 5-7, the arrows in 0-4, 31 without a bow) is made at each `hud` call and compared, as the equipment's two bytes are.
+- **Art:** page $90 has 36 pictures a line now, columns 0-143 (it was 0-43); 112 left.
+- **Checked:** pictures (build/harness/hudlv.sh: five levels of blood, 6, 5 after a shot, dropped, 30 arrows, six digits of money).
+  Ten kinds of cart and the loop test: no warnings. Full regression: 443 results, 1 changed (a scene compares a step less, 161 to 160; no frame differs). Late steps 32,205 -> 32,219 of 61,170.
+- **Room after it** (free): bank 0 55, the others as before. RAM: $4E77.
 
 ## G4: the shop, priority 2 (started 2026-12-22)
 

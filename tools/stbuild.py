@@ -445,6 +445,9 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         eq.append(f"HUDDP      = ${(A.hud.pal[1] << 5) | 30:02X}")
         eq.append(f"HUDSP      = ${(getattr(A.hud, 'sticky_pal', 0) << 5) | 31:02X}")
         eq += [f"HEP{k}{' ' * (8 - len(str(k)))}= ${(p << 5) | 30:02X}" for k, (_, p, _) in enumerate(area.HUD_SMALL)]
+        hs = area.hud_small_art()
+        assert len(hs[0]) <= 64
+        eq += [f"HSBLD      = {hs[1]}", f"HSARR      = {hs[2]}", f"HSN        = {len(hs[0])}"]
         stab("HUDHDR", hh)
         # the treasures' kinds (levelbuild.TREASURES; src/treasure.asm): value (BCD, the
         # Mines: levelType 0 adds nothing), box from the origin, origin, a 20-step wait
@@ -852,7 +855,9 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     # in columns 0-213 (a straddle below it reads MARIA RAM, zero only there)
     for k in range(1, 7):
         assert maria[k * BANK:(k + 1) * BANK] == maria[0:BANK], f"MARIA's bank {k} differs"
-    assert not any(any(maria[pg * 256 + 44:pg * 256 + 256]) for pg in range(0x10, 0x20)) and (game or not any(maria[0x3000:BANK])) \
+    import area as _arh                       # (page $90: the HUD's small icons)
+    hsc = 4 * len(_arh.hud_small_art()[0])
+    assert not any(any(maria[pg * 256 + hsc:pg * 256 + 256]) for pg in range(0x10, 0x20)) and (game or not any(maria[0x3000:BANK])) \
         and not any(any(maria[pg * 256 + 214:pg * 256 + 256]) for pg in range(16)), \
         "the window has bytes outside blocks $80 (columns 0-213) and $A0"
 

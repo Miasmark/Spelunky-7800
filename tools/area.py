@@ -944,7 +944,7 @@ HUD_HDR = [(0, 3, 2, 0), (3, 3, 48, 1), (6, 3, 94, 2), (9, 7, 140, 3)]
 # pixels by 7 lines, a palette and its colours 1-3; in the original's order
 HUD_SMALL = [
     ("sUdjatEyeIcon", 7, ["......", ".2332.", "231132", "331133", "231132", ".2332.", "......"]),
-    ("sKapalaIcon", 5, [".3333.", "333333", "3.33.3", "333333", ".3333.", ".3.3..", "......"]),
+    ("sKapalaIcon", 5, [".3333.", "3....3", "3....3", "333333", "3.33.3", ".3333.", ".3.3.."]),
     ("sSpectaclesIcon", 7, ["......", "2....2", "2....2", "332233", "33..33", "......", "......"]),
     ("sGlovesIcon", 4, ["3.3.3.", "3.3.3.", "333333", "333333", "233332", ".2222.", "......"]),
     ("sMittIcon", 7, [".222..", "22222.", "222212", "222112", "122222", ".1222.", "......"]),
@@ -953,22 +953,45 @@ HUD_SMALL = [
     ("sCapeIcon", 0, [".3333.", ".3333.", ".3332.", "33332.", "3332..", "33....", "......"]),
     ("sJetpackIcon", 2, [".2..2.", "31..31", "312231", "31..31", "312231", "31..31", "......"]),
     ("sCompassIcon", 5, [".333..", "33133.", "31113.", "33133.", ".333..", "......", "......"]),
-    ("sParachuteIcon", 6, [".222..", "23232.", "22322.", "23232.", ".222..", "......", "......"])]
+    ("sParachuteIcon", 6, [".222..", "23232.", "22322.", "23232.", ".222..", "......", "......"]),
+    ("sArrowIcon", 7, ["......"] * 7)]    # (its pictures below: with the arrows' number)
 HUD_SMALL_PG = 0x90               # their page: a hole to the zones of play, in every bank
 
 
+def hud_small_art():
+    """The icons' pictures: HUD_SMALL's, the Kapala's five (blood 0, 1-2 ... 7-8: the cup
+    filling), an arrow with its number, 0-19. -> (pictures, first Kapala, first arrow)."""
+    art = [rows for _, _, rows in HUD_SMALL[:11]]
+    kap = len(art)
+    cup = art[1]
+    for a, b in (("3....3", "3....3"), ("3....3", "3.11.3"), ("3....3", "311113"),
+                 ("3.11.3", "311113"), ("311113", "311113")):
+        art.append([cup[0], a, b] + cup[3:])
+    arr = len(art)
+    dig = ["333 3.3 3.3 3.3 333", ".3. 33. .3. .3. 333", "333 ..3 333 3.. 333", "333 ..3 333 ..3 333",
+           "3.3 3.3 333 ..3 ..3", "333 3.. 333 ..3 333", "333 3.. 333 3.3 333", "333 ..3 ..3 ..3 ..3",
+           "333 3.3 333 3.3 333", "333 3.3 333 ..3 333"]
+    for n in range(20):
+        rows = [".3......", "333....."]
+        for r, d in enumerate(dig[n % 10].split()):
+            rows.append((".2." if r < 3 else "1.1" if n < 10 else ".1.") + ("3." + d if n > 9 else "." + d + "."))
+        art.append(rows)
+    return art, kap, arr
+
+
 def hud_small():
-    """-> {offset in the window: byte}: each icon twice, on the first line (columns 0-21)
-    and the second (22-43)."""
+    """-> {offset in the window: byte}: each icon twice, on the first line (2 columns each)
+    and the second (after them)."""
     out = {}
-    for k, (_, _, rows) in enumerate(HUD_SMALL):
+    art = hud_small_art()[0]
+    for k, rows in enumerate(art):
         for low in (0, 1):
             for r, row in enumerate(rows):
-                px = [0 if c == "." else int(c) for c in row] + [0, 0]
+                px = [0 if c == "." else int(c) for c in row.ljust(8, ".")]
                 page = HUD_SMALL_PG + 15 - (r + 8 * low)
                 for b in (0, 1):
                     v = px[4 * b] << 6 | px[4 * b + 1] << 4 | px[4 * b + 2] << 2 | px[4 * b + 3]
-                    out[(page << 8) + 2 * k + 22 * low + b - 0x8000] = v
+                    out[(page << 8) + 2 * k + 2 * len(art) * low + b - 0x8000] = v
     return out
 
 

@@ -258,7 +258,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
   for money for a shortcut ($100,000, $200,000, $300,000, paid over many games: up and down set the gift) and keeps what is paid. His shortcuts lead to the other areas, so in this
   cart he could only take the money and save it for a later one: the room's text and keys, his picture, 3-6 of the save's 11 kept bytes.
 - **shop-wanted-posters:** built 2026-12-24 (bank 6 171 bytes, bank 5 13).
-- **Smaller items:** teleporter, bow and mitt built 2026-12-24 (GAME.md, "G7"). The Kapala built the same day. Left: the arrows and the Kapala's level in the status row; bomb arrows (your decision).
+- **Smaller items:** teleporter, bow and mitt built 2026-12-24 (GAME.md, "G7"). The Kapala built the same day. The arrows and the Kapala's level in the status row too. Left: bomb arrows (your decision).
 - **flares:** come with darkness and must share W1's alarm.
 - **item-pop-ups**, about 20 cols.
 - **W11** blocks firing traps: no test seed found yet.
