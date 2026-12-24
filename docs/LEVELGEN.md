@@ -404,8 +404,8 @@ bgTikiArms, bgDiceSign):
   in the tiki head's var byte (right | left << 4).
 - **The dice sign:** the craps shop's "Q" symbol had no handler (it makes no roll), so
   the sign was lost. It now sets GFLG bit 7 on the sign's top-left cell.
-- **bgWanted** ("W") is drawn only for a murderer or a thief, which the port doesn't have
-  at the start; left out.
+- **bgWanted** ("W") is drawn only for a murderer or a thief: GFLG bits 5-7 on its top-left
+  cell (2026-12-24).
 - Bank 5 is 14,986 bytes with these.
 
 **Found on the way:** `budget.analyse` placed a static sprite without its origin, so the

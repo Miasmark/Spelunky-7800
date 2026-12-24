@@ -7210,7 +7210,7 @@ exb_n:
     JMP exb_l
 
 ; ---- shotguns in it (slots with no level entry: ex_items doesn't see them): thrown, as
-; oItem's are ----
+; oItem's are; a rope thrown up too, until it comes down ----
 ex_guns:
     LDX #0
 exgn_l:
@@ -7218,7 +7218,14 @@ exgn_l:
     BCC exgn_1
     RTS
 exgn_1:
-    LDA ETYP,X                  ; an item slot with no level entry (ECNT $FF: im_make's):
+    LDA ETYP,X
+    CMP #ET_ROPE
+    BNE exgn_2
+    LDA EFACE,X                 ; (2: falling)
+    CMP #2
+    BNE exgn_3
+    BEQ exgn_n
+exgn_2:                         ; an item slot with no level entry (ECNT $FF: im_make's):
     CMP #ET_ROCK                ;   24, 27-33, 37 on (not the jar and skull, 34-36)
     BCC exgn_n
     CMP #ET_SKULL
@@ -7233,6 +7240,7 @@ exgn_it:
     LDA ECNT,X
     CMP #$FF
     BNE exgn_n
+exgn_3:
     LDA EACT,X
     BEQ exgn_n
     STX ARI

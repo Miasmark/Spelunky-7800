@@ -39,6 +39,8 @@ reset:
     STA GNODARK
     LDA #GSEQ1                ; EQF2 (SPL_EQUIP: madeUdjatEye's bit 4)
     STA GEQF2
+    LDA #GSCRM                ; the crime (SPL_CRIME: a wanted poster in a shop)
+    STA GCRIME
     JSR GEN
 done:
     JMP done

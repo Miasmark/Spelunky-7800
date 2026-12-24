@@ -3039,6 +3039,34 @@ dzh_d:
 dzh_k:
     JMP dz_kill
 
+; ---- the Kapala's: a drop taken; the ninth is a life, its entry the heart (at x, y - 8) ----
+dz_kapala:
+    INC BLOODL
+    LDA BLOODL
+    CMP #9
+    BCC dzh_k
+    LDA #0
+    STA BLOODL
+    STA DZAN,X
+    INC PLIFE
+    LDA #DZ_HEART
+    STA DZK,X
+    LDA #30
+    STA DZLF,X
+    LDA PXL
+    STA DZXL,X
+    LDA PXH
+    STA DZXH,X
+    LDA PYL
+    SEC
+    SBC #8
+    STA DZYL,X
+    LDA PYH
+    SBC #0
+    STA DZYH,X
+    LDA #SN_KISS
+    JMP sfx_req
+
 ; ---- blood, flames (oDetritus, oBlood, oFlame) ----
 dz_det:
     LDA DZLF,X                  ; life
@@ -3057,6 +3085,49 @@ dzd_live:
     SBC #48
 dzd_an:
     STA DZAN,X
+    LDA EQF2                    ; the Kapala (oPlayer1's collision with oBlood): blood 5
+    AND #8                      ;   steps old at him (its box -3 .. 2, -3 .. 1; his -6 .. 5,
+    BEQ dzd_mx                  ;   -8 .. 7) is his
+    LDA DEAD
+    BNE dzd_mx
+    LDA DZLF,X
+    CMP #56
+    BCS dzd_mx
+    LDA DZXL,X                  ; x - his, + 8: 0-16
+    CLC
+    ADC #8
+    STA DZT0
+    LDA DZXH,X
+    ADC #0
+    STA DZT1
+    LDA DZT0
+    SEC
+    SBC PXL
+    STA DZT0
+    LDA DZT1
+    SBC PXH
+    BNE dzd_mx
+    LDA DZT0
+    CMP #17
+    BCS dzd_mx
+    LDA DZYL,X                  ; y - his, + 9: 0-19
+    CLC
+    ADC #9
+    STA DZT0
+    LDA DZYH,X
+    ADC #0
+    STA DZT1
+    LDA DZT0
+    SEC
+    SBC PYL
+    STA DZT0
+    LDA DZT1
+    SBC PYH
+    BNE dzd_mx
+    LDA DZT0
+    CMP #20
+    BCS dzd_mx
+    JMP dz_kapala
 dzd_mx:
     LDA #0                      ; DZU0: what the moves met (1 a wall, 2 the floor, 4 a
     STA DZU0                    ;   ceiling)

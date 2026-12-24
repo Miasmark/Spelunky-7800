@@ -3597,3 +3597,11 @@ what differs is listed below.
 - **A script that goes on after the player is dead never ends:** the button leaves the level. It looked like a hung cart.
 - **A level's crate by its seed:** build/harness/crateseed.py oBow gives the SPL_LRSEED values whose first crate holds a bow (0B1D); it gives the eight known seeds' kinds right.
 - **The nearest colour is not the best one.** The bow's own group of colours turned its wood into dark grey and orange. Tan and brown looked right alone and vanished in the hand, being the player's own. Look at a held thing in the hand.
+
+## The Kapala, wanted posters, a rope in a blast (2026-12-24)
+
+- **A table in the source that nothing read.** src/gen.asm's TSYM looked like the generator's symbols; the real list is `tsym` in tools/gencmp.py, which makes SYMIX. A symbol added to the first did nothing.
+- **A thief's level has one shopkeeper more** in the original's list than in the generator's: the exit's, whom scrInitLevel makes and the cart makes at the level's start. levelbuild.py and gencmp.py leave him out with SPL_CRIME.
+- **The generator's test cart must set every byte the generator reads.** The crime ($213F) is the game's; src/gentest.asm sets it now, or it would be whatever RAM held.
+- **A bomb dropped at step 16 goes off at step 134:** a rope thrown with it must be timed from that, and beside it (a thrown bomb is 110 pixels off by then).
+- **A frame's end can find MARIA's half of the bank RAM mapped:** Lua reads $4000-$7FFF as $FF then. kapala.lua skips those frames.

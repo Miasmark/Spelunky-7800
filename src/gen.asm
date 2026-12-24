@@ -11,7 +11,8 @@
 ;          original makes at x = 672): bits 0-4 the kind (GK_*), 5-7 the sprite
 ;   GFLG   a byte a cell: bit 0 invincible, 1 a shop's wall, 2-4 the things' classes
 ;          marked, 5-6 an overhang (bgCaveTop's first or second tile), 7 the dice
-;          sign's top-left (bgDiceSign, 48 x 32: a craps shop's "Q")
+;          sign's top-left (bgDiceSign, 48 x 32: a craps shop's "Q"); 5-7 all: a wanted
+;          poster's (bgWanted, 32 x 32: a shop's "W", for a murderer or a thief)
 ;   GSOL   the solids in creation order (GM's instance order, for `with oSolid`
 ;          and `with oBrick`): their cells, x and y ($FF x: destroyed)
 ;   GOFF   the objects off the grid (treasure, items...): kind, x, y (4 bytes)
@@ -20,6 +21,7 @@
 GW         = 43               ; the grid's width
 GGRID      = $6000
 GFLG       = $6A00
+GCRIME     = $213F            ; (src/game.asm's SKCRIME: a murderer, a thief)
 GSOL       = $7400            ; up to 800 solids ($7400-$7A3F)
 SOLMAX     = 800
 GOFF       = $7A40            ; the things (not terrain): kind, sprite, cell x, y,
@@ -1569,15 +1571,13 @@ rtl_n:
 rtl_go:
     JMP (GJV)
 
-TSYM:
-    .byte $31,$32,$4C,$50,$37,$34,$39,$41,$78,$61,$49,$42,$71,$2B,$2E,$62
-    .byte $6C,$4B,$6B,$69,$64,$44,$73,$53,$54,$4D,$51,0
+                              ; (the symbols in order: tools/gencmp.py's tsym, SYMIX)
 TJLO:
     .byte <t_1,<t_2,<t_L,<t_P,<t_7,<t_4,<t_9,<t_A,<t_x,<t_a,<t_I,<t_B,<t_q,<t_plus,<t_dot,<t_b
-    .byte <t_l,<t_K,<t_k,<t_i,<t_d,<t_D,<t_s,<t_S,<t_T,<t_M,<t_Q
+    .byte <t_l,<t_K,<t_k,<t_i,<t_d,<t_D,<t_s,<t_S,<t_T,<t_M,<t_Q,<t_W
 TJHI:
     .byte >t_1,>t_2,>t_L,>t_P,>t_7,>t_4,>t_9,>t_A,>t_x,>t_a,>t_I,>t_B,>t_q,>t_plus,>t_dot,>t_b
-    .byte >t_l,>t_K,>t_k,>t_i,>t_d,>t_D,>t_s,>t_S,>t_T,>t_M,>t_Q
+    .byte >t_l,>t_K,>t_k,>t_i,>t_d,>t_D,>t_s,>t_S,>t_T,>t_M,>t_Q,>t_W
 
 ; ---- helpers at (GCX, GCY) ----
 is_solid:                     ; a solid on the cell: Z clear
@@ -1830,6 +1830,11 @@ t_Q:
     CMP #5
     BNE tq_r
     LDA #$80
+    JMP gflag
+t_W:
+    LDA GCRIME                ; a murderer or a thief: the wanted poster (no roll)
+    BEQ tq_r
+    LDA #$E0
     JMP gflag
 tq_r:
     RTS

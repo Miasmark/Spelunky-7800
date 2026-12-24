@@ -253,7 +253,7 @@ PEXIT      = $4E05            ; steps of the exit's animation left (0: not leavi
 SHV        = $4E20            ; sh_go's jump (2)
 BCB        = $4E49            ; bank_copy's bank
 A2V        = $4FB9            ; the banked calls' jump (2; the high byte $80: sh_boot sets it)
-A2W        = $4E72            ; dk_call's (2; the high byte $9C)
+A2W        = $4E72            ; dk_call's (2; the high byte $9D)
 AREA2_BANK = 4                ; the area's second code bank (src/mines2.asm)
 SHELL      = 2                ; the shell's bank (src/shell.asm): its entries
 SH_BOOT    = $00
@@ -382,6 +382,7 @@ BHQI       = $7EA3            ; (bul_hits' place)
 BOWN       = $4E74            ; the bow drawn (oPlayer1: bowArmed, bowStrength): 0 not, else
                               ;   the steps it has been + 1 (0.2 a step, 61 at most)
 ARROWS     = $5FC8            ; global.arrows (kept across levels)
+BLOODL     = $4E75            ; global.bloodLevel (the Kapala's; kept across levels)
 PFIRE      = $7EA1            ; the player's firing (oPlayer1: firing; 0 at a level's start)
 PBET       = $7EA4            ; (2) the dice house's bet (oPlayer1.bet): four BCD digits, low
                               ;   byte first, as the money; 0 at a level's start (G2-7)
@@ -2891,10 +2892,10 @@ dm_call:
     LDA #DAMSEL_BANK
     JMP a2_in
 
-; ---- the dark levels' (src/dark.asm, bank 6 from $9CF0): A = an entry's low
+; ---- the dark levels' (src/dark.asm, bank 6 from $9DF0): A = an entry's low
 ; byte; the caller's bank back after ----
 dk_call:
-    STA A2W                   ; (its high byte: $9C from the boot on)
+    STA A2W                   ; (its high byte: $9D from the boot on)
     LDA CURBANK
     PHA
     LDA #6

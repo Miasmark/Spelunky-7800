@@ -71,7 +71,8 @@ def gen_tables():
                                for i in range(0, len(vals), 16)]
     th = [0, 0] + [-(-65536 // n) for n in range(2, 256)]    # ceil(65536 / n)
     tsym = [0x31, 0x32, 0x4C, 0x50, 0x37, 0x34, 0x39, 0x41, 0x78, 0x61, 0x49, 0x42, 0x71, 0x2B,
-            0x2E, 0x62, 0x6C, 0x4B, 0x6B, 0x69, 0x64, 0x44, 0x73, 0x53, 0x54, 0x4D, 0x51]
+            0x2E, 0x62, 0x6C, 0x4B, 0x6B, 0x69, 0x64, 0x44, 0x73, 0x53, 0x54, 0x4D, 0x51,
+            0x57]                        # (src/gen.asm's TJLO, in its order)
     symix = [0] * 128
     for k, c in enumerate(tsym):
         symix[c] = k + 1
@@ -136,7 +137,9 @@ def build(level, seed, out, no_dark=True, fixed_src="gentest.asm", banks=None):
     fx = equates(ROOT / "src" / "gen.asm") + [
         f"GSEED{k} = ${(seed >> (8 * k)) & 0xFF:02X}" for k in range(4)] + [
         f"GLEV = ${level:02X}", f"GNOD = ${1 if no_dark else 0:02X}",
-        f"GSEQ1 = ${__import__('g1kinds').equip(os.environ.get('SPL_EQUIP', ''))[0][1]:02X}"]
+        f"GSEQ1 = ${__import__('g1kinds').equip(os.environ.get('SPL_EQUIP', ''))[0][1]:02X}",
+        "GSCRM = $%02X" % ((0x80 if os.environ.get("SPL_CRIME", "").startswith("m") else 0)
+                           | int(os.environ.get("SPL_CRIME", "").lstrip("m") or 0))]
     fx += (ROOT / "src" / fixed_src).read_text().splitlines()
     af = asm.Assembler()
     fixed = bytes(af.assemble(fx))
@@ -259,6 +262,8 @@ def compare(level, seed, rd, quiet=False, no_dark=True):
         for bg, l, tp, x, y in t["tiles"]:
             if bg == "bgCaveTop":
                 want[(int(x) // 16, int(y) // 16)] = 1 + int(l) // 16
+            elif bg == "bgWanted":        # (a poster: bits 5-7)
+                want[(int(x) // 16, int(y) // 16)] = 3
         bad = 0
         for y in range(rows):
             for x in range(GW):
@@ -287,6 +292,8 @@ def compare(level, seed, rd, quiet=False, no_dark=True):
     tt = [(o[0], int(o[2]), int(o[3]), o[1] if o[0] == "oKaliHead" else
            "forSale" if len(o) > 4 and o[4] else "") for o in t["things"]
           if o[0] not in ("oRubble", "oRubbleSmall")]     # (the cart keeps only rubble's rolls)
+    if os.environ.get("SPL_CRIME") and tt and tt[-1][0] == "oShopkeeper":
+        tt.pop()                      # (the exit's, for a criminal: the level's start makes him)
     first = next((k for k in range(min(len(ct), len(tt))) if ct[k] != tt[k]), None)
     out.append(f"things: cart {len(ct)} original {len(tt)}"
                + ("" if first is None and len(ct) == len(tt) else

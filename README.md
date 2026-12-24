@@ -43,7 +43,7 @@ Where it stands (the Mines, levels 1-4):
   SaveKey or an AtariVox).
 
 The game opens on a title with the notice above, and runs from level to level. Still to
-come in the Mines: the Kapala and some details; then the other areas.
+come in the Mines: some details; then the other areas.
 
 ## Building
 

@@ -530,6 +530,7 @@ gn_init:
     STA COLL1
     STA COLL2
     STA CCNT
+    STA BLOODL
     STA CARRY                 ; (global.pickupItem "")
     LDA #GSARR                ; (global.arrows 0; a test's: SPL_ARROWS)
     STA ARROWS

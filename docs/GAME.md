@@ -3071,6 +3071,22 @@ picked up, the lighter fall). Patches: build/harness/patch_g7t.py, patch_bow.py,
   Full regression: 401 results before, 439 now, 3 changed: two scenes take a big gem on the original's step now, and one compares a step less (91 to 90, cause not looked into; no frame differs either time). Late steps 31,041 -> 31,112 of 56,543.
 - **Room after it** (free): fixed 274, bank 0 156, bank 1 637, bank 2 225, bank 3 168, bank 4 497, bank 5 421, bank 6 395; MARIA's $E0 5 columns. RAM: $4E75-$4E77.
 
+### The Kapala, wanted posters, a rope in a blast (2026-12-24)
+
+Patches: build/harness/patch_kapala.py, patch_wanted.py, patch_wanted2.py, patch_wanted3.py, patch_w12.py.
+
+- **The Kapala** (src/mines2.asm `dz_kapala`, bank 4): with it had, a drop of blood five steps old that touches the player is taken; the ninth gives a life, a heart and the kiss's sound.
+  BLOODL $4E75 counts, kept across levels. The drops are the cart's own particles (8 at most, their own random numbers), so how many reach him isn't the original's step for step.
+  Left out: the spark where a drop was, the player's red glow, the icon filling in the status row (it shows the Kapala only).
+- **Wanted posters:** a shop's "W" for a murderer or a thief (src/gen.asm `t_W`: bits 5-7 of the cell's flags; src/levelbuild.asm template T_WANT, four cells of bgWanted in the stone's greys).
+  The word WANTED can't be read at 14 pixels. The generator's own unused symbol list (TSYM) is gone; tools/gencmp.py's `tsym` is the list.
+- **The dark levels' code** moved up a page, $9CF0 -> $9DF0 (A2W's high byte $9D), for the poster's 171 bytes in the builder.
+- **A rope thrown up is thrown aside by a blast** until it comes down (src/mines.asm `ex_guns`).
+- **Checked:** the levels against the original's: 120 for a thief and 120 for an honest player in the model, 42 and 24 on the cart, all the same; at most 59 characters of 83. The rope's flight in eight timings: 0 steps differ.
+  The Kapala: two scenes with the rest as the original, and the ninth drop's life and heart with the count set to 7 and 8. Ten kinds of cart, the loop test on three seeds: no warnings.
+  Full regression: 439 results before, none changed, 4 new. Late steps 32,098 -> 32,140 of 60,578.
+- **Room after it** (free): fixed 274, bank 0 153, bank 1 624, bank 2 225, bank 3 168, bank 4 334, bank 5 437, bank 6 139. RAM: $4E76, $4E77.
+
 ## G4: the shop, priority 2 (started 2026-12-22)
 
 The step plan: build/team/g4/plan.md. Patches: build/harness/patch_g4_*.py.

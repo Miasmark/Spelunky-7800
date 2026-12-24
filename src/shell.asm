@@ -63,7 +63,7 @@ sb_z:                         ;   sh_clear leaves it to keep across a load, so z
     STA CURBANK
     LDA #$80                  ; the banked calls' jumps: their high bytes, for good
     STA A2V+1
-    LDA #$9C
+    LDA #$9D
     STA A2W+1
     LDA #0
     STA SWCHB                 ; the two buttons: port B bit 2 an output, low (port 1)

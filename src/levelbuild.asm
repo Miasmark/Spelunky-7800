@@ -314,7 +314,7 @@ lbo_c:
     BEQ lbo_dice
     JMP lbo_t
 lbo_dice:
-    LDA #<GFLG                ; the dice sign: GFLG bit 7 on its top-left cell
+    LDA #<GFLG                ; the dice sign, a poster: GFLG bit 7 on its top-left cell
     STA Z1
     LDA #>GFLG
     STA Z1+1
@@ -327,7 +327,13 @@ lbo_dc:
     BPL lbo_dn
     STY AX
     STY BK
-    LDA #T_DICE
+    LDX #T_WANT               ; (bits 5-6 too: a wanted poster)
+    AND #$60
+    CMP #$60
+    BEQ lbo_dw
+    LDX #T_DICE
+lbo_dw:
+    TXA
     JSR lb_emit
     LDY BK
 lbo_dn:

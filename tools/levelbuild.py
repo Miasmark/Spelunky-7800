@@ -22,6 +22,7 @@ numbers and compares every cell's stack with budget.analyse's.
 """
 import argparse
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -200,6 +201,8 @@ def from_twin(R):
             extras.append((l // 32, x // 16, y // 16))
         elif bgn == "bgDiceSign":
             flags[(y // 16) * GW + x // 16] |= 0x80
+        elif bgn == "bgWanted":
+            flags[(y // 16) * GW + x // 16] |= 0xE0
     return Gen(grid, flags, things, extras, pushes, solids,
                snake=int(bool(getattr(R.G, "snakePit", 0))),
                dark=int(bool(getattr(R.G, "darkLevel", 0))))
@@ -211,7 +214,7 @@ def tiles(G):
     out = []
     for k in range(GW * H):
         f = G.flags[k]
-        if f & 0x60:
+        if f & 0x60 and f < 0xE0:
             out.append(("bgCaveTop", 16 * (((f >> 5) & 3) - 1), 0, 16, 16,
                         16 * (k % GW), 16 * (k // GW), 3))
     for code, var, x, y in G.things:
@@ -225,7 +228,9 @@ def tiles(G):
             out.append(("bgTikiArms", 16 * (var & 15), 0, 16, 16, xp + 32, yp + 32, 10001))
             out.append(("bgTikiArms", 16 * (var >> 4), 16, 16, 16, xp - 16, yp + 32, 10001))
     for k in range(GW * H):
-        if G.flags[k] & 0x80:
+        if G.flags[k] >= 0xE0:
+            out.append(("bgWanted", 0, 0, 32, 32, 16 * (k % GW), 16 * (k // GW), 9004))
+        elif G.flags[k] & 0x80:
             out.append(("bgDiceSign", 0, 0, 48, 32, 16 * (k % GW), 16 * (k // GW), 9004))
     for v, cx, cy in G.extras:
         out.append(("bgExtras", 32 * v, 0, 32, 32, 16 * cx, 16 * cy, 10002))
@@ -701,6 +706,8 @@ def templates():
     t["WEB"] = [(0, 0, "sWeb#0@0,0", 200)]
     t["DICE"] = [(ox, oy, f"bgDiceSign@{16 * ox},{16 * oy}", 9004)
                  for oy in range(2) for ox in range(3)]
+    t["WANT"] = [(ox, oy, f"bgWanted@{16 * ox},{16 * oy}", 9004)
+                 for oy in range(2) for ox in range(2)]
     for v in range(2):
         t[f"EXT{v}"] = [(ox, oy, f"bgExtras@{32 * v + 16 * ox},{16 * oy}", 10002)
                         for oy in range(2) for ox in range(2)]
@@ -808,7 +815,7 @@ def builder_lines(A, gen_equates):
            f"RUNMAX     = {RUNMAX}", f"LVLEN      = ${lvlen:04X}", f"TABRAM     = ${TABRAM:04X}",
            f"RUNLIM     = ${TABRAM + offs['RUNS'] + RUNMAX + 1:04X}"]
     eq += [f"{n:10s} = ${TABRAM + o:04X}" for n, o in offs.items()]
-    for n in ("KALI0", "TIKIB", "ARMR0", "ARML0", "WEB", "DICE", "EXT0"):
+    for n in ("KALI0", "TIKIB", "ARMR0", "ARML0", "WEB", "DICE", "WANT", "EXT0"):
         eq.append(f"T_{n.rstrip('0'):8s} = {names.index(n)}")
     L = []
 
@@ -961,6 +968,8 @@ def main():
             if gt != [(t[0], t[1]) for t in tb]:
                 msg.append(f"still sprites differ: {len(gt)} / {len(tb)}")
             ge = [(e["x"], e["y"], e["vx"], e["f"]) for e in L.enemies]
+            if os.environ.get("SPL_CRIME") and ens and ens[-1][0] == "oShopkeeper":
+                ens.pop()             # (the exit's, for a criminal: the level's start makes him)
             if ge != [e[1:] for e in ens]:
                 msg.append(f"enemies differ: {ge[:3]} / {ens[:3]}")
             if L.start[:2] != st:

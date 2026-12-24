@@ -66,7 +66,8 @@ def library():
         w, h = info[s]["size"]
         keys += [f"{s}#0@{ox},{oy}" for oy in range(0, h, 16) for ox in range(0, w, 16)]
     for bg, w, h in (("bgCaveTop", 32, 16), ("bgExtras", 64, 32), ("bgKaliBody", 64, 64),
-                     ("bgTiki", 32, 64), ("bgTikiArms", 48, 32), ("bgDiceSign", 48, 32)):
+                     ("bgTiki", 32, 64), ("bgTikiArms", 48, 32), ("bgDiceSign", 48, 32),
+                     ("bgWanted", 32, 32)):
         keys += [f"{bg}@{ox},{oy}" for oy in range(0, h, 16) for ox in range(0, w, 16)]
     return keys
 
