@@ -1274,7 +1274,8 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                      + (ROOT / "src" / "equip.asm").read_text().splitlines()
                      + (ROOT / "src" / "webball.asm").read_text().splitlines()
                      + (ROOT / "src" / "transition.asm").read_text().splitlines()
-                     + (ROOT / "src" / "scores.asm").read_text().splitlines() + b0t)
+                     + (ROOT / "src" / "scores.asm").read_text().splitlines()
+                     + (ROOT / "src" / "save.asm").read_text().splitlines() + b0t)
         b0a = asm.Assembler()
         b0a.sym.update(a.sym)
         b0c = bytes(b0a.assemble(b0src))
@@ -1348,6 +1349,9 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         h[49:53] = len(body).to_bytes(4, "big")
         h[53:55] = CART_TYPE.to_bytes(2, "big")
         h[55] = 1
+        if game and lvgen and genseed is None:    # the real game saves its records
+            h[56] = 10                            #   (src/save.asm): port 2 a SaveKey or an
+            h[58] = 3                             #   AtariVox; saves to the HSC, a SaveKey
         h[57] = 0
         h[100:128] = b"ACTUAL CART DATA STARTS HERE"
         Path(path).parent.mkdir(parents=True, exist_ok=True)

@@ -2548,9 +2548,27 @@ The ghost's 114 columns left window $80. Patch: build/harness/patch_gs1.py.
   moved; every kind of cart builds; level 1 to 2 and a new game; the full
   regression identical on its 1,566 lines (build/harness/fullreg_gs1.txt).
 
-## Saving: the High Score Cart and the SaveKey (planned, 2026-12-03)
+## Saving: the High Score Cart and the SaveKey (planned 2026-12-03, the records built 2026-12-23)
 
-The user raised it for later. Nothing is built yet.
+**Built** (src/save.asm, bank 0; its device routines are Triangulum's; build/harness/make_save.py writes it from them):
+
+- **The save** is 25 bytes, one HSC table, the same on both devices: the 13 record bytes as they are in RAM
+  ($5FCC-$5FD8: money, kills, saves, plays, deaths, wins), 11 bytes kept as read (zeros now: room for the best time,
+  the tunnel man and the mini-games, so this cart won't wipe what a later one adds), and a checksum (the bytes and the version, 1, sum to 0).
+- **The HSC:** its table under ID $53,$50, difficulty 0, laid out as 7800basic does. The HSC's own list shows it as nonsense.
+  **The SaveKey or AtariVox:** one 32-byte record (ID, part 0, the 25 bytes, 4 zeros) in $6000-$7FDF.
+- **Which one:** the HSC while it has our table or a free slot, else the SaveKey. Reading takes the HSC's if its sum is right, else
+  the SaveKey's. So records on a SaveKey move to an HSC at the first save with one plugged in.
+- **When:** read at the boot, before the title (entry 162). Saved when a press leaves GAME OVER for the high scores (entry 165), with DMA
+  off. **Switched off at GAME OVER, before that press, the game's records are lost;** the original keeps them at the death.
+- **A record is never lowered by what is read** (`sv_merge`): the higher of the two, each record on its own. A save reads the device again
+  first, so one missed at the boot or plugged in later keeps its records. (NEW may then show beside a score that the device's own record beats.)
+- **Only the real game saves.** Its header says so (byte 58 $03, port 2's type 10). Test carts (a preloaded level, `--genseed`) never touch a device.
+- **Not saved yet:** the extended stats (the cart doesn't count them), the best time (no win yet), the tunnel man, the mini-games.
+  **There is no way to clear the records** (the original has a button in the high scores' room).
+- **Cost:** 938 bytes of bank 0 (1,061 free), 5 of bank 2. The screen is dark 21-38 ms at a save in MAME.
+
+The design notes it was built from:
 
 - **The ID:** $53,$50 ("SP"), the user's choice. The user checked AtariAge's "High Score
   Cart values" list (2026-12-03). The list may move to a github.io page if its keeper,
@@ -2571,7 +2589,7 @@ The user raised it for later. Nothing is built yet.
   records: the ID, the difficulty, 29 bytes).
   Notes: Triangulum FINDINGS "Step 6a: the save", "The save packed into one high score
   table, for the HSC too".
-- **Open:** whether to use the HSC's own name-entry screen for the money (through its ROM
+- **Was open, now decided by the build (as data):** whether to use the HSC's own name-entry screen for the money (through its ROM
   at $3FF7/$3FFA/$3FFD). That needs its DLL fragment copied into console RAM, our NMI
   kept out of its way, and fixed-bank callbacks (the `7800-game-shell` skill). The other
   choice is to keep the scores as data in its RAM, as Triangulum keeps its save.

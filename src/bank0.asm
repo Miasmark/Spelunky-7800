@@ -59,7 +59,9 @@
     JMP wf_gun                ; 150: the web cannon fired (imu_gun)
     JMP rc_die                ; 153: the death: the records (pl_died; src/scores.asm)
     JMP go_step               ; 156: a step while dead: GAME OVER (lv_after)
-    JMP sc_run                ; 159: the high scores (after it; the title's SELECT)
+    JMP sc_run                ; 159: the high scores (the title's SELECT)
+    JMP sv_load               ; 162: the boot: the saved records (the shell; src/save.asm)
+    JMP sv_over               ; 165: the game over's end: saved, then 159
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:

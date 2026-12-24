@@ -76,6 +76,8 @@ sb_z:                         ;   sh_clear leaves it to keep across a load, so z
     STA SKCTL
     LDA #GSFIX
     BNE sb_fix
+    LDA #162                  ; the saved records (src/save.asm)
+    JSR b0_call
     LDA #1
     RTS
 sb_fix:

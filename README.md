@@ -59,7 +59,8 @@ Then:
   the cart makes its level from that moment, in about 2 seconds of black screen. Button
   1 jumps, button 2 whips (`Play Game.bat` lists the rest). Take the exit (up at the
   door) for the next level; after dying, a button shows the high scores
-  (SELECT does on the title), another goes back to the title. `--measure` shows the spare CPU cycles in the HUD instead (hex);
+  (SELECT does on the title), another goes back to the title. The high scores are saved to a
+  High Score Cart, or to a SaveKey or AtariVox in port 2, as the score screen comes up. `--measure` shows the spare CPU cycles in the HUD instead (hex);
 - `python -I tools/gencmp.py --level 1 --seeds 20` checks the level generator against
   the original's, and `python -I tools/lbcmp.py --level 1 --seeds 10` the level builder
   against its model;

@@ -428,8 +428,8 @@ TSAV       = $215F
 MCN0       = $2160            ; the final score counted so far (oGame.moneyCount: BCD)
 MCN1       = $2161
 MCN2       = $2162
-RMON0      = $5FCC            ; the records (W6: src/scores.asm; BCD, low byte first; kept
-RMON1      = $5FCD            ;   until the power goes): the best money,
+RMON0      = $5FCC            ; the records (W6: src/scores.asm; BCD, low byte first; saved:
+RMON1      = $5FCD            ;   src/save.asm): the best money,
 RMON2      = $5FCE
 RKIL0      = $5FCF            ;   kills,
 RKIL1      = $5FD0
@@ -2720,7 +2720,7 @@ la_d1:
     BEQ la_d2                 ;   new game now, the generator's numbers stirred by POKEY)
     LDA #GSFIX
     BNE la_d2
-    LDA #159
+    LDA #165                  ; (the records saved first)
     JSR b0_call
     JMP title
 la_d2:

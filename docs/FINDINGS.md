@@ -3524,6 +3524,23 @@ what differs is listed below.
   test on three seeds, no warnings.
 - **The full regression** (fullreg_w6b.txt; the next baseline is fullreg_w6c.txt, its message lines by the rule below): 398 results. 46 differ from R6's in one thing: a message still running at the death (I HEAR SNAKES, YOU GOT 3 MORE BOMBS) is behind GAME OVER, which takes the one row; the original has room for both. playercmp.py counts those steps apart now, only where both players are dead and the row is its own. All of them were checked from the logs (regmsg.py). One step is left, in g2_dcheat, whose player already died two steps before the original's. cape_whip compares the step more that it had before R6. No rules warnings. Late steps 29,909 -> 30,026 of 55,294 over the same 387 runs.
 
+## Saving the high scores (2026-12-23)
+
+- **Less than half the estimate:** 938 bytes against about 2,000. Triangulum's 1,960 were mostly packing; the records go as they are.
+- **The model** (build/harness/save_sim.py: the cart's own code in the toolkit's 6502, a 24LC256 with its write time, an HSC's RAM): 29 checks.
+  - No device; an empty SaveKey; one of zeros; one full (untouched); one with a single record free; other games' records and another part of ours first.
+  - A SaveKey left mid-read at each of 8 places; a broken record; another version; a later cart's bytes kept.
+  - The HSC blank ($00 and $FF), with other tables, full (then the SaveKey), broken (then the SaveKey).
+  - 300 random pairs of records: each one the higher.
+- **Costs in the model** (CPU cycles): a save with no device 2,466; on an empty SaveKey 27,523; in an HSC with our table 7,062. A SaveKey full of
+  other games' records takes 1,257,580, about 0.7 s: 255 records read twice.
+- **A trap in the model:** it kept the SaveKey's "still writing" time between runs whose clocks start at 0, so the first load found nothing. The cart was right.
+- **MAME** (savemame.sh, savemame.lua): a game, 43,750 dollars, 12 kills and a save, a death; then a new boot: the same records at the title and on the
+  score screen, with the SaveKey alone and with the HSC (`-cart hsc.bin -cart2` the game). The files hold our record or table and nothing else;
+  with the HSC the SaveKey beside it stays empty. Not tried on the Pocket yet.
+- **Two names clashed** with src/skeleton.asm's (ska_r, skl_l, sks_l); the SaveKey's are skad_, skld_, sksv_ here.
+- **The full regression** (fullreg_save.txt, the next baseline): 398 results, none changed. Late steps 30,026 -> 30,013 of 55,294. Ten kinds of cart build; the loop test on three seeds, no warnings.
+
 ## R5, R6: room for the high scores and saving (2026-12-23)
 
 - **A table of lists packs badly.** The room's 512 bytes of display lists pack to 464 with three-byte repeats: their repeats are 2-4 bytes long and near.

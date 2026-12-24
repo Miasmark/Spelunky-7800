@@ -192,7 +192,7 @@ Notes on G2:
 | W4 transition room and stats: per-level loot and kill counters, the stats screen, the original's alarms | open | 0: about 2,300; hooks in 1-4: about 10 each; fixed: 7 | icons copied into MARIA RAM $4000 between levels | looptest-style exit; level 2's generator state must stay $45D318CD; a twin dump of the counters at the exit |
 | W2 darkness (completes W19, the dark level): lit spans per zone, the runs clipped, sprites culled | **built 2026-12-22**: W2-1 the light, W2-2 the flares, W2-3 the falling lamp (GAME.md "The dark levels"); a Pocket test open | 6: about 2,000-2,500; fixed: 60-120 | none | **prototype first**: dark seeds 41, 14, 38 L2; a --verify-style model of the clipped headers; headroom against the same levels lit |
 
-After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). No team designed it. Triangulum's save.asm was 1,960 bytes there (measured). Plan about 2,000 in bank 0 (est.), with shop-stats (about 70) and W6's totals as its fields.
+After G3 comes **saving** (HSC, then SaveKey, ID $53,$50; your list's item 5). **The records' save is built (2026-12-23; GAME.md "Saving"): 938 bytes of bank 0.** The estimate before it: no team designed it. Triangulum's save.asm was 1,960 bytes there (measured). Plan about 2,000 in bank 0 (est.), with shop-stats (about 70) and W6's totals as its fields.
 
 #### G4: the shop, priority 2
 
@@ -253,7 +253,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 #### G7: priority 3, later
 
 - **shop-comparisons:** test work only. Take it with G4. The stomp's 1 px x lead is twin 626 against cart 625 from step 12.
-- **shop-stats:** goes with saving.
+- **shop-stats:** was to go with saving; not built: the records are saved, the extended stats are not counted yet.
 - **shop-wanted-posters:** banks 5 and 6, about 175 bytes.
 - **Smaller items:** kapala, mitt, bow (bomb arrows are your decision), teleporter.
 - **flares:** come with darkness and must share W1's alarm.
@@ -302,6 +302,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | **Measured after G6-3** (2026-12-23; window $80 8 columns; banks 0 and 1 need room before W6 and saving) | 163 | 496 | 70 | 367 | 1,036 | 356 | 947 |
 | **Measured after R5, R6** (2026-12-23; bank 5 280; GAME.md "Room work before the high scores and saving") | 163 | 2,835 | 743 | 318 | 1,036 | 356 | 391 |
 | **Measured after W6** (2026-12-23; bank 5 280) | 162 | 1,999 | 743 | 303 | 869 | 356 | 391 |
+| **Measured after saving** (2026-12-23; bank 5 280) | 162 | 1,061 | 743 | 298 | 869 | 356 | 391 |
 | after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.
