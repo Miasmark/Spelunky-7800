@@ -305,7 +305,6 @@ tnic_n:
     LDA #$C7
     STA PTR2+1
     LDA PTR
-    CLC
     ADC #48
     STA PTR
     STA PTR2

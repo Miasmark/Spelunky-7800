@@ -80,20 +80,14 @@ gh_go:
     LDY #8
     JSR ept_solid
     BEQ gh_hp
-    LDX EK
-    LDA #0
-    STA EHP,X
+    JSR s4_hp0                ; slot EK's life 0
 gh_hp:
     LDX EK
     LDA EHP,X
     BEQ gh_die
     BPL gh_live
 gh_die:
-    JSR gs_drops
-    LDX EK
-    LDA #KC_GIANTSPIDERS        ; (counted: countsAsKill)
-    JSR kc_kill
-    JMP dz_gsbleed              ; gone, its blood
+    JMP s4_gsdie              ; (counted: countsAsKill) gone, its blood
 gh_live:
     CMP #10
     BCC gh_drop
@@ -124,9 +118,7 @@ gh_drop:
     LDX EK                      ; loose (the same slot and stream): its create event
     LDA #ET_GSP
     STA ETYP,X
-    LDA #0
-    STA EVXL,X
-    STA EVXH,X
+    JSR s4_vx0                ; slot X's xVel 0 (A 0)
     STA EVYL,X
     STA EVYH,X
     STA ESTAT,X
@@ -211,20 +203,14 @@ gl_w:
     LDY #24
     JSR ept_solid
     BEQ gl_hp
-    LDX EK
-    LDA #0
-    STA EHP,X
+    JSR s4_hp0                ; slot EK's life 0
 gl_hp:
     LDX EK
     LDA EHP,X
     BEQ gl_die
     BPL gl_live
 gl_die:
-    JSR gs_drops                ; its gems, its paste
-    LDX EK
-    LDA #KC_GIANTSPIDERS        ; (counted: countsAsKill)
-    JSR kc_kill
-    JMP dz_gsbleed              ; gone, its blood
+    JMP s4_gsdie              ; its gems, its paste (counted: countsAsKill) gone, its blood
 
 ; ---- dead (either kind): rand(1,3) big gems at (x + 16, y + 24), each rand(1,3) an
 ; emerald, a sapphire or a ruby, xVel rand(0,3) - rand(0,3), yVel -2 (its stream) ----
@@ -527,10 +513,7 @@ gs_pmid:                        ; GSPX = |px - (x + 16)| (to 255), GSPL = 1 if p
     LDA EXL,X
     CLC
     ADC #16
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
+    JSR s4_mtx                ; MT = A and slot X's x's high byte
     LDA #0
     STA GSPL
     LDA PXL
@@ -558,10 +541,7 @@ gs_inview:                      ; its view test: x - (VX - 32) in 1 .. 351, y - 
     LDA EXL,X
     CLC
     ADC #32
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
+    JSR s4_mtx                ; MT = A and slot X's x's high byte
     LDA MT0
     SEC
     SBC VXL
@@ -572,7 +552,7 @@ gs_inview:                      ; its view test: x - (VX - 32) in 1 .. 351, y - 
     BNE giv_x1
     LDA MT0
     BEQ giv_no
-    JMP giv_y
+    BNE giv_y
 giv_x1:
     CMP #1
     BNE giv_no
@@ -583,10 +563,7 @@ giv_y:
     LDA EYL,X
     CLC
     ADC #32
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR s4_mty                ; MT = A and slot X's y's high byte
     LDA MT0
     SEC
     SBC OVYL
@@ -624,10 +601,7 @@ gs_dist:
     LDA EXL,X                   ; dx = max(pL - (x + r), (x + l) - pR, 0)
     CLC
     ADC EBX1,Y
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
+    JSR s4_mtx                ; MT = A and slot X's x's high byte
     LDA CPLL
     SEC
     SBC MT0
@@ -638,10 +612,7 @@ gs_dist:
     LDA EXL,X
     CLC
     ADC EBX0,Y
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
+    JSR s4_mtx                ; MT = A and slot X's x's high byte
     LDA MT0
     SEC
     SBC CPRL
@@ -661,10 +632,7 @@ gsd_xs:
     LDA EYL,X
     CLC
     ADC EBY1,Y
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR s4_mty                ; MT = A and slot X's y's high byte
     LDA CPTL
     SEC
     SBC MT0
@@ -675,10 +643,7 @@ gsd_xs:
     LDA EYL,X
     CLC
     ADC EBY0,Y
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR s4_mty                ; MT = A and slot X's y's high byte
     LDA MT0
     SEC
     SBC CPBL
@@ -708,7 +673,6 @@ gs_d2:                          ; MT0/MT1 = GSDX^2 + GSDY^2 (each under 160), A 
     CPY #160
     BCS gd2_big
     LDA SQL,Y
-    CLC
     ADC MT0
     STA MT0
     LDA SQH,Y
@@ -744,10 +708,7 @@ gsc_j:
     LDA EYL,X
     CLC
     ADC #16
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR s4_mty                ; MT = A and slot X's y's high byte
     LDA PYL
     CMP MT0
     LDA PYH
@@ -849,7 +810,6 @@ gan_a:
     LDY ESPR,X
     CMP GSNT,Y                  ; past its frames (in tenths): wrap, and the end event
     BCC gs_frame
-    SEC
     SBC GSNT,Y
     STA EANL,X
     CPY #0
@@ -896,14 +856,7 @@ gfr_2:
 
 ; ---- drawn: its two 16-line parts at x / 2, y and y + 16 ----
 gs_draw:
-    LDX EK
-    LDA EXH,X
-    LSR A
-    STA SXH
-    LDA EXL,X
-    ROR A
-    STA SXL
-    LDA EYL,X
+    JSR s4_scr                ; slot EK's x / 2 to SX, A its y
     STA SYL
     LDA EYH,X
     STA SYH
@@ -915,14 +868,7 @@ gs_draw:
     LDA GSP0,Y
     STA SPG
     JSR spr_emit
-    LDX EK
-    LDA EXH,X
-    LSR A
-    STA SXH
-    LDA EXL,X
-    ROR A
-    STA SXL
-    LDA EYL,X
+    JSR s4_scr                ; slot EK's x / 2 to SX, A its y
     CLC
     ADC #16
     STA SYL
@@ -1034,12 +980,7 @@ scr_c1:
     BPL scr_bnc
 scr_c2:
     JSR scr_dir
-    LDA #21
-    JSR en_rand
-    CLC
-    ADC #10
-    LDX EK
-    STA ECNT,X
+    JSR s4_cnt                ; slot EK's count 10 .. 30
 scr_bnc:                        ; right and xVel > 0, left and < 0, top and yVel < 0,
     JSR scr_ldx                 ;   bottom and > 0: the speed's sign turned
     JSR scr_pos
@@ -1195,7 +1136,7 @@ scm_r:
 scm_r1:
     DEC MVN
     BNE scm_r
-    JMP scm_y
+    BEQ scm_y
 scm_l:
     LDA EBT
     CLC
@@ -1383,7 +1324,6 @@ scr_dir:
     JSR scr_r63
     BCC scr_rnd
     LDA PYL                     ; dy alike
-    SEC
     SBC #8
     STA MT0
     LDA PYH
@@ -1745,7 +1685,6 @@ srd_qd:
     LDA MT0
     BCC srd_xc
     LDA #90
-    SEC
     SBC MT0
 srd_xc:
     JSR scr_cmag
@@ -1975,11 +1914,7 @@ xmb_z:
     DEX
     STA XRML,X
     BNE xmb_z
-    LDA #<GSOL
-    STA PTR2
-    LDA #>GSOL
-    STA PTR2+1
-    LDA GNSOL
+    JSR s4_gsol               ; PTR2 = the solids, A their count
     STA MT2
     LDA GNSOLH
     STA MT3
@@ -2096,10 +2031,7 @@ xnr_y0:
     LDA #0
     STA XNN
     STA XNI
-    LDA #<GOFF
-    STA PTR2
-    LDA #>GOFF
-    STA PTR2+1
+    JSR s4_goff               ; PTR2 = the things
 xnr_l:
     LDA XNI
     CMP GNOFF
@@ -2255,6 +2187,78 @@ rdr_one:
     STA SYH
     LDA #0
     STA RDJ
+    LDA DKSD                    ; (a dark level's parts one by one: dp_go)
+    BEQ rdf_go
+    JMP rdr_seg
+rdf_go:
+    LDA SXL                     ; as spr_emit, once for the rope: in the view across?
+    SEC
+    SBC CX
+    STA HPOS
+    LDA SXH
+    SBC #0
+    BEQ rdf_x0
+    CMP #$FF
+    BNE rdf_out
+    LDA HPOS
+    CMP #$E0
+    BCS rdf_y
+rdf_out:
+    JMP rdr_next
+rdf_x0:
+    LDA HPOS
+    CMP #160
+    BCS rdf_out
+rdf_y:                          ; its first part's D = SY - the view's top + 16 (T0 its low
+    LDA SYL                     ;   byte), the zone D >> 4 (signed)
+    SEC
+    SBC CYTL
+    STA T0
+    LDA SYH
+    SBC CYTH
+    STA TMP
+    LDA T0
+    CLC
+    ADC #16
+    STA T0
+    LDA TMP
+    ADC #0
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    STA TMP
+    LDA T0
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    ORA TMP
+    STA RDZ
+    LDX RDI
+    LDA RPN,X
+    STA RDN
+    LDY #2
+    JSR rdr_set
+rdf_l:                          ; a part of two segments (the last of one) a zone down
+    LDA RDN
+    BEQ rdf_out
+    CMP #1
+    BNE rdf_2
+    LDY #1
+    JSR rdr_set
+    INC RDN
+rdf_2:
+    LDA RDZ
+    BMI rdf_n                   ; above
+    CMP ZLIM
+    BCS rdf_out                 ; below: so are the others
+    JSR sp_in
+rdf_n:
+    INC RDZ
+    DEC RDN
+    DEC RDN
+    JMP rdf_l
 rdr_seg:
     LDX RDI
     LDA RPN,X
@@ -2282,13 +2286,16 @@ rdr_next:
     LDX RDI
     INX
     JMP rdr_l
-rdr_emit:                       ; part Y (0 top, 1 a segment, 2 two) at SX, SY
+rdr_set:                        ; part Y's art (0 top, 1 a segment, 2 two)
     LDA RPGLO,Y
     STA SGLO
     LDA RPPW,Y
     STA SPW
     LDA RPPG,Y
     STA SPG
+    RTS
+rdr_emit:                       ; part Y at SX, SY
+    JSR rdr_set
     LDA SXL                     ; (spr_emit may move SX, SY: kept)
     PHA
     LDA SXH
@@ -2348,9 +2355,7 @@ bat_go:
     LDY #8
     JSR ept_solid
     BEQ bat_hp
-    LDX EK                      ; inside a solid: hp 0
-    LDA #0
-    STA EHP,X
+    JSR s4_hp0                ; inside a solid: hp 0
 bat_hp:
     LDX EK                      ; hp < 1: dead (a stomp too)
     LDA EHP,X
@@ -2501,18 +2506,14 @@ bat_vert:                       ; dir 90 if the player is above y + 8 (dy < 0), 
     LDA BDYH
     BMI bat_n90
     LDX EK                      ; 270: down 1
-    LDA #0
-    STA EVXL,X
-    STA EVXH,X
+    JSR s4_vx0                ; slot X's xVel 0 (A 0)
     STA EVYH,X
     LDA #1
     STA EVYL,X
     RTS
 bat_n90:
     LDX EK                      ; 90: up 1
-    LDA #0
-    STA EVXL,X
-    STA EVXH,X
+    JSR s4_vx0                ; slot X's xVel 0 (A 0)
     LDA #1
     STA EVYL,X
     LDA #$FF
@@ -2610,7 +2611,6 @@ bat_delta:
     LDX BAX                     ; S = dx^2 + dy^2
     LDY BAY
     LDA SQL,X
-    CLC
     ADC SQL,Y
     STA BSL
     LDA SQH,X
@@ -2823,19 +2823,9 @@ dz_bl:
     LDA #DZ_BLOOD
     STA DZSK
     PLA
-    CLC
-    ADC EXCL
-    STA DZSXL
-    LDA EXCH
-    ADC #0
-    STA DZSXH
+    JSR s4_dzx                ; the particle's x = EXC + A
     TYA
-    CLC
-    ADC EYCL
-    STA DZSYL
-    LDA EYCH
-    ADC #0
-    STA DZSYH
+    JSR s4_dzy                ; the particle's y = EYC + A
     JSR dz_spawn
     LDX EK
     RTS
@@ -3149,7 +3139,7 @@ dzd_y0:
     LDA DZTYH
     SBC #0
     LDY #2
-    JMP dzd_ys
+    BNE dzd_ys
 dzd_yu:
     LDA #0
     LDY #$FB
@@ -3449,7 +3439,7 @@ lv_shake:
     LDA #96                     ; (no shake: the border 96)
     LDX #145
     LDY #144
-    JMP lvs_bs
+    BNE lvs_bs
 lvs_go:
     LDA PYH                     ; y < 96 or y > 448 ($1C0): border 0
     BNE lvs_hi
@@ -3674,7 +3664,7 @@ lvs_act0:
     JSR lv_pfoot
     JSR fl_act
     LDX #0
-    JMP lva_l
+    BEQ lva_l
 lva_skip:
     INX
 lva_l:
@@ -3863,10 +3853,7 @@ lva_bl:
     LDA EXL,X                   ; its left, right: MT0/MT1, MT2/ET1
     CLC
     ADC ETAX,Y
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
+    JSR s4_mtx                ; MT = A and slot X's x's high byte
     LDA EXL,X
     CLC
     ADC ETAR,Y
@@ -3910,10 +3897,7 @@ lvb_y:
     LDA EYL,X
     CLC
     ADC ETAY,Y
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR s4_mty                ; MT = A and slot X's y's high byte
     LDA EYL,X
     CLC
     ADC ETAB,Y
@@ -4020,7 +4004,6 @@ fla_pl:                         ; the player's region: left < 2 PX and PX - 16 <
     SBC FLT1
     BCS fla_o
     LDA FLXL
-    CLC
     ADC #30
     STA FLT0
     LDA FLXH
@@ -4043,7 +4026,6 @@ fla_pl:                         ; the player's region: left < 2 PX and PX - 16 <
     SBC FLT1
     BCS fla_o
     LDA FLYL
-    CLC
     ADC #30
     STA FLT0
     LDA FLYH
@@ -4054,7 +4036,7 @@ fla_pl:                         ; the player's region: left < 2 PX and PX - 16 <
     LDA PYH
     SBC FLT1
     BCS fla_o
-    JMP fla_in
+    BCC fla_in
 
 ; ---- a level's start: the flare crate (one, by the entrance, on a dark level): its
 ; alarm[0] 1 (oFlareCrate's create event), active (made before oLevel), its box's corner
@@ -4220,9 +4202,7 @@ lvp_nz:
     EOR LVPC
     STA LVPC                    ; (LVPC: LVPF changed; then its foot's whole row)
     BEQ lvp_m
-    LDA LVPE
-    ORA #1
-    STA LVPE
+    JSR s4_lvpe               ; LVPE's bit 0 set
     BNE lvp_c
 lvp_m:
     LDA ET1                     ; the player unmoved: as it was
@@ -4270,9 +4250,9 @@ lvp_2:
     BEQ lvp_c2
     STA PRLO
     INC LVPC
-    LDA LVPE                    ; (its top row moved: a row's floor may have gone, re-check
-    ORA #1                      ;   its foot's whole row: cheap and exact enough)
-    STA LVPE
+    JSR s4_lvpe
+                              ; (its top row moved: a row's floor may have gone, re-check its
+                              ;   foot's whole row: cheap and exact enough)
 lvp_c2:
     LDY PY1H
     LDA PY1L
@@ -4286,9 +4266,7 @@ lvp_3b:
     BEQ lvp_4
     STA PRHI
     INC LVPC
-    LDA LVPE                    ; (the foot row moved: its whole row)
-    ORA #1
-    STA LVPE
+    JSR s4_lvpe               ; (the foot row moved: its whole row)
     JMP lvp_4
 lvp_0:
     STA LVPC
@@ -4318,7 +4296,7 @@ lv_pfoot:
     LSR A                       ;   row ARHI over PCLO .. PCHI (their floor below may have
     BCC lvpf_d                  ;   gone to sleep)
     LDA ARHI
-    JMP lvpf_row
+    BCS lvpf_row
 lvpf_1:
     LDA LVPE                    ; the whole row, the new columns, or nothing
     LSR A
@@ -4328,7 +4306,7 @@ lvpf_1:
     LDX LPCO
     INX
     STX BRX0
-    JMP lvpf_r
+    BCS lvpf_r
 lvpf_w:
     LDA PRHI
 lvpf_row:
@@ -4399,9 +4377,7 @@ lvb_1:
     STA BKV,X
     LDA LVF1
     BNE lvb_l
-    LDA BKXL,X                  ; off the grid: by pixels (lvb_px)
-    ORA BKYL,X
-    AND #15
+    JSR s4_bk15               ; off the grid: by pixels (lvb_px)
     BEQ lvb_g
     INC NBOFF
     JSR lvb_px
@@ -4480,9 +4456,7 @@ lv_bkoff:
 lvbo_n:
     DEX
     BMI lvbo_c
-    LDA BKXL,X
-    ORA BKYL,X
-    AND #15
+    JSR s4_bk15               ; push block X on a cell? (Z)
     BEQ lvbo_n
     INC NBOFF
     JMP lvbo_n
@@ -4494,9 +4468,7 @@ lvbo_c:
 lvbo_l:
     DEX
     BMI lvbo_r
-    LDA BKXL,X
-    ORA BKYL,X
-    AND #15
+    JSR s4_bk15               ; push block X on a cell? (Z)
     BEQ lvbo_l
     JSR lvb_px
     JMP lvbo_l
@@ -4555,7 +4527,6 @@ lvx_p:
     SBC PX1H
     BCS lvx_off
     LDA BKXL,X
-    CLC
     ADC #16
     STA ET0
     LDA BKXH,X
@@ -4572,7 +4543,6 @@ lvx_p:
     SBC PY1H
     BCS lvx_off
     LDA BKYL,X
-    CLC
     ADC #16
     STA ET0
     LDA BKYH,X
@@ -4749,10 +4719,7 @@ lvt_y:
     LDA TTYL,X                  ; y + 14 - (OVY - 96) >= 0
     CLC
     ADC #14
-    STA ET0
-    LDA TTYH,X
-    ADC #0
-    STA ET1
+    JSR s4_ttyh               ; ET = A and the trigger's y's high byte
     LDA ET0
     SEC
     SBC AYBL
@@ -4762,10 +4729,7 @@ lvt_y:
     LDA TTYL,X                  ; y + 1 - (OVY - 96) < 432 ($1B0)
     CLC
     ADC #1
-    STA ET0
-    LDA TTYH,X
-    ADC #0
-    STA ET1
+    JSR s4_ttyh               ; ET = A and the trigger's y's high byte
     LDA ET0
     SEC
     SBC AYBL
@@ -4804,7 +4768,6 @@ lvt_pc:                         ; the trap's cell (TTC, TTR) in PCLO .. PCHI by 
     LDA PRHI
     CMP TTR,X
     BCC lvtp_n
-    SEC
     RTS
 lvtp_n:
     CLC
@@ -4825,22 +4788,15 @@ lvt_pb:                         ; the box (x0 .. x1 inclusive, rows y+1 .. y+14)
     LDA TTYL,X
     CLC
     ADC #1
-    STA ET0
-    LDA TTYH,X
-    ADC #0
-    STA ET1
+    JSR s4_ttyh               ; ET = A and the trigger's y's high byte
     LDA ET0
     CMP PY1L
     LDA ET1
     SBC PY1H
     BCS lvtp_n
     LDA TTYL,X
-    CLC
     ADC #15
-    STA ET0
-    LDA TTYH,X
-    ADC #0
-    STA ET1
+    JSR s4_ttyh               ; ET = A and the trigger's y's high byte
     LDA PY0L
     CMP ET0
     LDA PY0H
@@ -4858,7 +4814,7 @@ lvt_bc:                         ; trap X's cell (TTC, TTR: 16 by 16) meets the b
     BCC lvbc_r
     LDA TTR,X
     LDY #1
-    JMP lvb_cell
+    BNE lvb_cell
 lvbc_n:
     CLC
 lvbc_r:
@@ -4880,10 +4836,7 @@ lvt_bb:                         ; trap X's box (x0 .. x1, rows y+1 .. y+14) meet
     LDA TTYL,X
     CLC
     ADC #1
-    STA ET0
-    LDA TTYH,X
-    ADC #0
-    STA ET1
+    JSR s4_ttyh               ; ET = A and the trigger's y's high byte
     LDA TTYL,X
     CLC
     ADC #14
@@ -4892,7 +4845,7 @@ lvt_bb:                         ; trap X's box (x0 .. x1, rows y+1 .. y+14) meet
     ADC #0
     STA BLQ2
     LDY #1
-    JMP lvb_sp
+    BNE lvb_sp
 lvb_cell:                       ; cell A's pixels 16A .. 16A + 15 on axis Y (0 x, 1 y)
     STA ET0
     LDA #0
@@ -4974,11 +4927,7 @@ TBCH       = $4E97
 tt_build:                       ; the traps among the solids, in the order made (GSOL)
     LDA #0
     STA TTN
-    LDA #<GSOL
-    STA PTR2
-    LDA #>GSOL
-    STA PTR2+1
-    LDA GNSOL
+    JSR s4_gsol               ; PTR2 = the solids, A their count
     STA TBCL
     LDA GNSOLH
     STA TBCH
@@ -5066,7 +5015,7 @@ tta_k:
     SEC
     SBC TBN
     BCC tta_kn
-    JMP tta_kt
+    BCS tta_kt
 tta_kr:
     LDA TBX
     CLC
@@ -5097,7 +5046,7 @@ tta_kd:
     LDA #$F0                    ; k 1: x - 16 .. x - 1
     JSR tt_x0
     LDA #$FF
-    JMP tt_x1
+    BNE tt_x1
 tta_l2:
     LDA TBN                     ; x - 16k + 15 .. x - 2
     ASL A
@@ -5109,7 +5058,7 @@ tta_l2:
     ADC #16                     ; (-16k + 15, as a byte)
     JSR tt_x0
     LDA #$FE
-    JMP tt_x1
+    BNE tt_x1
 tta_r:
     LDA #1                      ; right
     STA TTF,X
@@ -5130,8 +5079,7 @@ tta_r2:
     ASL A
     SEC
     SBC #1
-    JSR tt_x1u
-    RTS
+    JMP tt_x1u
 
 tt_x16:                         ; MT *= 16
     ASL MT0
@@ -5221,22 +5169,12 @@ en_burn:
     LDY ETYP,X
     LDA ENBW,Y
     JSR en_rand
-    CLC
-    ADC EXCL
-    STA DZSXL
-    LDA EXCH
-    ADC #0
-    STA DZSXH
+    JSR s4_dzx                ; the particle's x = EXC + A
     LDX EK
     LDY ETYP,X
     LDA ENBH,Y
     JSR en_rand
-    CLC
-    ADC EYCL
-    STA DZSYL
-    LDA EYCH
-    ADC #0
-    STA DZSYH
+    JSR s4_dzy                ; the particle's y = EYC + A
     LDA #DZ_BURN
     STA DZSK
     LDA #1
@@ -5655,10 +5593,7 @@ exd_r:
     CMP #LH
     BCS exd_no
     TAX
-    LDA LMROWLO,X
-    STA PTR
-    LDA LMROWHI,X
-    STA PTR+1
+    JSR s4_lmr                ; PTR = the map's row X
     LDA MGRL,X
     STA PTR2
     LDA MGRH,X
@@ -5752,7 +5687,6 @@ exg_rx:
     AND XCOH
     STA XMKH
     LDA XMT                     ; the columns' width (their end, clamped, less EXCX0, + 1)
-    SEC
     SBC EXCX0
     CLC
     ADC #1
@@ -5894,12 +5828,8 @@ exg_x:
 exg_y:
     STA EXR
     TAX                         ; a push block's entry: theirs is the blocks' list
-    LDA MGRL,X
-    STA PTR
-    LDA MGRH,X
-    STA PTR+1
-    LDY EXQ
-    LDA (PTR),Y
+    JSR s4_mgrl               ; PTR = row X of the solids' grid (A: its high byte)
+    JSR s4_cell               ; the grid's cell at column EXQ
     AND #31
     CMP #GK_PUSH
     BEQ exg_n
@@ -5947,14 +5877,10 @@ exs_nab:
     JSR ex_ovh
 exs_nbl:
     LDX EXR                     ; invincible: stays
-    LDA MGRL,X
-    STA PTR
-    LDA MGRH,X
+    JSR s4_mgrl               ; PTR = row X of the solids' grid (A: its high byte)
     CLC
     ADC #$0A
-    STA PTR+1
-    LDY EXQ
-    LDA (PTR),Y
+    JSR s4_cell               ; the grid's cell at column EXQ
     AND #1
     BEQ mfb_007
     JMP exs_done
@@ -5963,9 +5889,7 @@ mfb_007:
     AND #2                      ;   destroy: a vandal)
     BEQ exs_nw
     LDX EXR
-    LDA MGRL,X
-    STA PTR
-    LDA MGRH,X
+    JSR s4_mgrl               ; PTR = row X of the solids' grid (A: its high byte)
     STA PTR+1
     LDA (PTR),Y
     JSR ex_inh                  ; (not oBlock's, a sign's: their own events only)
@@ -5981,12 +5905,8 @@ exs_nw:
     LDA #$FF
     STA (PTR2),Y
     LDX EXR                     ; its kind, then the grid's cell empty
-    LDA MGRL,X
-    STA PTR
-    LDA MGRH,X
-    STA PTR+1
-    LDY EXQ
-    LDA (PTR),Y
+    JSR s4_mgrl               ; PTR = row X of the solids' grid (A: its high byte)
+    JSR s4_cell               ; the grid's cell at column EXQ
     STA EXT
     LDA #0
     STA (PTR),Y
@@ -6028,9 +5948,7 @@ exs_lm:
     LDA LMROWLO,X
     STA PTR
     LDA LMROWHI,X
-    STA PTR+1
-    LDY EXQ
-    LDA (PTR),Y
+    JSR s4_cell               ; the grid's cell at column EXQ
     AND #$FE
     STA (PTR),Y
     LDX EXQ                     ; (the loose checks' rectangle: bank 4)
@@ -6101,11 +6019,7 @@ exal_go:
     DEX
 exal_c:
     STX EXQ
-    LDA #<GSOL                  ; its GSOL entry (cx, cy)
-    STA PTR2
-    LDA #>GSOL
-    STA PTR2+1
-    LDA GNSOL
+    JSR s4_gsol               ; its GSOL entry (cx, cy)
     STA BLQ1
     LDA GNSOLH
     STA BLQ2
@@ -6122,12 +6036,8 @@ exal_l:
     CMP EXR
     BNE exal_n
     LDX EXR                     ; (still an altar there)
-    LDA MGRL,X
-    STA PTR
-    LDA MGRH,X
-    STA PTR+1
-    LDY EXQ
-    LDA (PTR),Y
+    JSR s4_mgrl               ; PTR = row X of the solids' grid (A: its high byte)
+    JSR s4_cell               ; the grid's cell at column EXQ
     AND #31
     CMP #GK_SACL
     BEQ exal_d
@@ -6197,10 +6107,7 @@ elp_l:
     STA DKLC,X
     LDA DKLR,Y
     STA DKLR,X
-    LDA #<GOFF                  ; its thing
-    STA PTR2
-    LDA #>GOFF
-    STA PTR2+1
+    JSR s4_goff               ; its thing
     LDX GNOFF
 elp_f:
     LDY #0
@@ -6310,9 +6217,7 @@ exi_r:
     RTS
 
 ex_spk:                         ; spikes in the cell (column Y, row X) go
-    LDA MGRL,X
-    STA PTR
-    LDA MGRH,X
+    JSR s4_mgrl               ; PTR = row X of the solids' grid (A: its high byte)
     STA PTR+1
     LDA (PTR),Y
     AND #31
@@ -6320,10 +6225,7 @@ ex_spk:                         ; spikes in the cell (column Y, row X) go
     BNE exk_r
     LDA #0
     STA (PTR),Y
-    LDA LMROWLO,X               ; (the logic map: no spikes)
-    STA PTR
-    LDA LMROWHI,X
-    STA PTR+1
+    JSR s4_lmr                ; (the logic map: no spikes)
     LDA (PTR),Y
     AND #$CF
     STA (PTR),Y
@@ -6336,14 +6238,10 @@ exk_r:
 ex_ovh:                         ; row A, column EXQ: its overhang goes (drawn again)
     STA CFY
     TAX
-    LDA MGRL,X
-    STA PTR
-    LDA MGRH,X
+    JSR s4_mgrl               ; PTR = row X of the solids' grid (A: its high byte)
     CLC
     ADC #$0A
-    STA PTR+1
-    LDY EXQ
-    LDA (PTR),Y
+    JSR s4_cell               ; the grid's cell at column EXQ
     AND #$60
     BEQ exo_n
     LDA (PTR),Y
@@ -6500,16 +6398,7 @@ epb_sh:
     INX
     CPX NBK
     BCS epb_cut
-    LDA BKXL,X
-    STA BKXL-1,X
-    LDA BKXH,X
-    STA BKXH-1,X
-    LDA BKYL,X
-    STA BKYL-1,X
-    LDA BKYH,X
-    STA BKYH-1,X
-    LDA BKV,X
-    STA BKV-1,X
+    JSR s4_bkdn               ; push block X moved one place down the list
     JMP epb_sh
 epb_cut:
     DEC NBK
@@ -6679,12 +6568,7 @@ eei_l:
     CMP #ET_SCAR
     BNE eei_gs
     STX EK                      ; a scarab: counter rand(10,30) from its stream (the
-    LDA #21                     ;   original's create event drew it from the level's),
-    JSR en_rand                 ;   speeds 0 in 8.16
-    CLC
-    ADC #10
-    LDX EK
-    STA ECNT,X
+    JSR s4_cnt                ; original's create event drew it from the level's), speeds 0 in 8.16
     LDA #0
     STA ECFL,X
     STA ECYL,X
@@ -6762,10 +6646,7 @@ wbi_r:
     RTS
 
 w4_first:                       ; PTR2 = the things (GOFF), EXN their count: Z set if none
-    LDA #<GOFF
-    STA PTR2
-    LDA #>GOFF
-    STA PTR2+1
+    JSR s4_goff               ; PTR2 = the things
     LDA GNOFF
     STA EXN
     RTS
@@ -6978,10 +6859,7 @@ exl_d:
     LDA EXL,X
     CLC
     ADC #24
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
+    JSR s4_mtx                ; MT = A and slot X's x's high byte
     LDA PXL
     SEC
     SBC MT0
@@ -6998,10 +6876,7 @@ exl_d:
     LDA EYL,X
     CLC
     ADC #24
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR s4_mty                ; MT = A and slot X's y's high byte
     LDA PYL
     SEC
     SBC MT0
@@ -7176,7 +7051,7 @@ blc_x0:
     STA MT0
     LDA EYCH
     BPL blc_y0
-    JMP blc_r
+    BMI blc_r
 blc_y0:
     JSR ex_div16
     STA EXCY0
@@ -7358,16 +7233,7 @@ blph_sh:
     INX
     CPX NBK
     BCS blph_cut
-    LDA BKXL,X
-    STA BKXL-1,X
-    LDA BKXH,X
-    STA BKXH-1,X
-    LDA BKYL,X
-    STA BKYL-1,X
-    LDA BKYH,X
-    STA BKYH-1,X
-    LDA BKV,X
-    STA BKV-1,X
+    JSR s4_bkdn               ; push block X moved one place down the list
     JMP blph_sh
 blph_cut:
     DEC NBK
@@ -7407,7 +7273,6 @@ mtd_r:
     JSR mt_pt
     BCS mtd_box
     LDA EYA0L
-    CLC
     ADC #9
     STA EYA0L
     STA EYA1L
@@ -7472,9 +7337,7 @@ mt_one:                         ; the solid at (EXQ, EXR): the first only
     CMP #2
     BNE mto_r
     LDX EXR
-    LDA MGRL,X
-    STA PTR
-    LDA MGRH,X
+    JSR s4_mgrl               ; PTR = row X of the solids' grid (A: its high byte)
     CLC
     ADC #$0A
     STA PTR+1
@@ -7497,10 +7360,7 @@ mt_pt:                          ; a solid at the point (EXA0, EYA0)? carry set
     LDY EXCX0
     CPY #LW
     BCS mtp_n
-    LDA LMROWLO,X
-    STA PTR
-    LDA LMROWHI,X
-    STA PTR+1
+    JSR s4_lmr                ; PTR = the map's row X
     LDA (PTR),Y
     LSR A
     BCS mtp_r
@@ -7532,14 +7392,10 @@ bl_one2:
     CMP #1
     BNE mt_one
     LDX EXR                     ; invincible, or |xVel| < 1: xVel * -0.5
-    LDA MGRL,X
-    STA PTR
-    LDA MGRH,X
+    JSR s4_mgrl               ; PTR = row X of the solids' grid (A: its high byte)
     CLC
     ADC #$0A
-    STA PTR+1
-    LDY EXQ
-    LDA (PTR),Y
+    JSR s4_cell               ; the grid's cell at column EXQ
     AND #1
     BNE blo_half
     JSR scr_ldx
@@ -7642,3 +7498,125 @@ blo_z:
     STA SCVL
 blo_st:
     JMP scr_stx
+
+; ---- R7: runs of instructions that stood in several places (build/harness/patch_r7.py). Each
+; leaves A, X, Y and the flags as the run did ----
+s4_mgrl:                      ; PTR = row X of the solids' grid (A: its high byte)
+    LDA MGRL,X
+    STA PTR
+    LDA MGRH,X
+    RTS
+s4_ttyh:                      ; ET = A and the trigger's y's high byte
+    STA ET0
+    LDA TTYH,X
+    ADC #0
+    STA ET1
+    RTS
+s4_mtx:                       ; MT = A and slot X's x's high byte
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    RTS
+s4_mty:                       ; MT = A and slot X's y's high byte
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    RTS
+s4_bkdn:                      ; push block X moved one place down the list
+    LDA BKXL,X
+    STA BKXL-1,X
+    LDA BKXH,X
+    STA BKXH-1,X
+    LDA BKYL,X
+    STA BKYL-1,X
+    LDA BKYH,X
+    STA BKYH-1,X
+    LDA BKV,X
+    STA BKV-1,X
+    RTS
+s4_cell:                      ; the grid's cell at column EXQ
+    STA PTR+1
+    LDY EXQ
+    LDA (PTR),Y
+    RTS
+s4_gsol:                      ; PTR2 = the solids, A their count
+    LDA #<GSOL
+    STA PTR2
+    LDA #>GSOL
+    STA PTR2+1
+    LDA GNSOL
+    RTS
+s4_scr:                       ; slot EK's x / 2 to SX, A its y
+    LDX EK
+    LDA EXH,X
+    LSR A
+    STA SXH
+    LDA EXL,X
+    ROR A
+    STA SXL
+    LDA EYL,X
+    RTS
+s4_gsdie:                     ; the giant spider's end
+    JSR gs_drops
+    LDX EK
+    LDA #KC_GIANTSPIDERS
+    JSR kc_kill
+    JMP dz_gsbleed
+s4_lmr:                       ; PTR = the map's row X
+    LDA LMROWLO,X
+    STA PTR
+    LDA LMROWHI,X
+    STA PTR+1
+    RTS
+s4_dzx:                       ; the particle's x = EXC + A
+    CLC
+    ADC EXCL
+    STA DZSXL
+    LDA EXCH
+    ADC #0
+    STA DZSXH
+    RTS
+s4_dzy:                       ; the particle's y = EYC + A
+    CLC
+    ADC EYCL
+    STA DZSYL
+    LDA EYCH
+    ADC #0
+    STA DZSYH
+    RTS
+s4_cnt:                       ; slot EK's count 10 .. 30
+    LDA #21
+    JSR en_rand
+    CLC
+    ADC #10
+    LDX EK
+    STA ECNT,X
+    RTS
+s4_goff:                      ; PTR2 = the things
+    LDA #<GOFF
+    STA PTR2
+    LDA #>GOFF
+    STA PTR2+1
+    RTS
+s4_hp0:                       ; slot EK's life 0
+    LDX EK
+    LDA #0
+    STA EHP,X
+    RTS
+s4_vx0:                       ; slot X's xVel 0 (A 0)
+    LDA #0
+    STA EVXL,X
+    STA EVXH,X
+    RTS
+s4_lvpe:                      ; LVPE's bit 0 set
+    LDA LVPE
+    ORA #1
+    STA LVPE
+    RTS
+s4_bk15:                      ; push block X on a cell? (Z)
+    LDA BKXL,X
+    ORA BKYL,X
+    AND #15
+    RTS

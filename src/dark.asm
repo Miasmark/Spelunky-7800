@@ -307,7 +307,7 @@ dkf_0:
     LDA R
     CMP DKSR0
     BEQ dkf_1                 ; (too far for a branch)
-    JMP dst_go
+    BNE dst_go
 dkf_1:
     CMP DKLR0
     BNE dsm_n
@@ -662,7 +662,7 @@ dke_fn:
     LDA ESTAT,X               ; (at rest: among the still ones)
     AND #$40
     BNE dke_x
-    JMP dke_f
+    BEQ dke_f
 dke_e:
     STX DKI
     LDA #24
@@ -840,7 +840,7 @@ dkr_z:
     STA DSB
     LDA DKLO+11,X
     ORA DKPC,Y
-    JMP dkr_p2
+    BCS dkr_p2
 dkr_p1:
     STA DSB
     LDA #0
@@ -1332,7 +1332,7 @@ dkh_b:
     LDY DQX                   ; (narrower than the pixels left over: the next tile on)
     INY
     TYA
-    JMP dkh_c
+    BCC dkh_c
 dkh_a:
     LSR A
     LSR A

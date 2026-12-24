@@ -114,12 +114,14 @@ TTN        = $4E8D            ; the arrow traps' trigger boxes (src/mines.asm)
 TTINIT     = $4E8E            ; ... made (the level's first step)
 RDI        = $4E4D            ; (rope_draw's rope and segment)
 RDJ        = $4E4E
-RPMAX      = 8
+RDZ        = $4E70            ;   (its zone, the segments left)
+RDN        = $4E71
+RPMAX      = 16
 RPXL       = $4E50            ; each rope: its x (oRope's: the top's - 8), the top's y,
-RPXH       = $4E58            ;   its segments (y + 8i, i = 1 .. n)
-RPYL       = $4E60
-RPYH       = $4E68
-RPN        = $4E70
+RPXH       = $4E60            ;   its segments (y + 8i, i = 1 .. n)
+RPYL       = $7320            ; (past the ghost's frames; the generator clears these
+RPYH       = $7330            ;   three: only RCNT says which are there)
+RPN        = $69F0
 RBX0L      = $4E78            ; rope_box's box (inclusive)
 RBX0H      = $4E79
 RBX1L      = $4E7A
@@ -348,7 +350,6 @@ ps_run:
     JSR xv_small
     BCC ps_rl
     LDA XAL
-    SEC
     SBC #$80
     STA XAL
     LDA XAH
@@ -461,7 +462,7 @@ ps_c0:
     BEQ ps_c1
     LDA #0
     STA PFACE
-    JMP ps_c2
+    BEQ ps_c2
 ps_c1:
     LDA KEYS
     AND #K_R
@@ -516,15 +517,13 @@ ps_cjump:
     BEQ ps_grav
     LDA WHIP                    ; (not while whipping)
     BNE ps_grav
-    LDA #0
-    STA XVL
-    STA XVH
+    JSR sf_xv0                ; xVel 0 (A 0)
     LDA KEYS
     AND #K_L
     BEQ ps_cj1
     LDA #$FC
     STA XVH
-    JMP ps_cj2
+    BNE ps_cj2
 ps_cj1:
     LDA KEYS
     AND #K_R
@@ -637,9 +636,7 @@ ps_wr:
     LDA CR
     BEQ ps_jump
 ps_wstop:
-    LDA #0
-    STA XVL
-    STA XVH
+    JSR sf_xv0                ; xVel 0 (A 0)
 
 ; ---- jumping (lines 284-375) ----
 ps_jump:
@@ -667,7 +664,6 @@ ps_jn:
     LDA FALLT                   ; (line 338: only with fallTimer 0: not on the step he lands)
     BNE ps_jt
     LDA YAH                     ; yAcc += initialJumpAcc * 2 (-4)
-    SEC
     SBC #4
     STA YAH
     LDA #SN_JUMP               ; (sound)
@@ -867,7 +863,7 @@ ps_hjump:
     LDA KEYS
     AND #K_L
     BNE ps_hfall
-    JMP ps_hup
+    BEQ ps_hup
 ps_hj1:
     LDA KEYS
     AND #K_R
@@ -932,7 +928,7 @@ ps_duck:
     BEQ ps_ndk
     LDA WHIP                    ; (not while whipping: nor the un-duck below, down held)
     BEQ ps_dk0
-    JMP ps_states
+    BNE ps_states
 ps_dk0:
     JSR on_ground
     BCC ps_states
@@ -940,7 +936,7 @@ ps_dk0:
     BEQ ps_dk1
     LDA #ST_DUCK
     STA PST
-    JMP ps_states
+    BCS ps_states
 ps_dk1:
     LDA CPB                     ; on a ledge: down the ladder below, or drop through
     BEQ ps_states
@@ -969,9 +965,7 @@ ps_ndk:
     BNE ps_states
     LDA #ST_STAND
     STA PST
-    LDA #0
-    STA XVL
-    STA XVH
+    JSR sf_xv0                ; xVel 0 (A 0)
     STA XAL
     STA XAH
 
@@ -1007,7 +1001,7 @@ ps_s2:
     BPL ps_s3
     LDA #ST_JUMP
     STA PST
-    JMP ps_cl
+    BCS ps_cl
 ps_s3:
     ORA YVL
     BEQ ps_cl
@@ -1037,7 +1031,7 @@ ps_cl:
     LDY #$F8
     JSR pt_ladder
     BNE ps_cl4
-    JMP ps_fric
+    BEQ ps_fric
 ps_cl2:
     LDA KEYS                    ; down, standing at a ladder's top, still
     AND #K_D
@@ -1107,7 +1101,6 @@ ps_f0:
     AND #K_L
     BEQ ps_rfr
     LDA XVL
-    SEC
     SBC #26
     STA XVL
     LDA XVH
@@ -1127,7 +1120,7 @@ ps_rfl:
     STA XVLIM
     LDA #251
     STA XFRIC
-    JMP ps_frun
+    BNE ps_frun
 ps_f0n:
     LDA PST
     CMP #ST_DUCK
@@ -1152,19 +1145,15 @@ ps_f0n:
     CMP #$80
     BCS ps_fd2
 ps_fd1:
-    LDA #0
-    STA XVL
-    STA XVH
+    JSR sf_xv0                ; xVel 0 (A 0)
 ps_fd2:
     LDA #205                    ; (lines 706, 726: image_speed 0.8)
-    STA IMSL
-    LDA #0
-    STA IMSH
+    JSR sf_ims                ; the picture's speed = A
     LDA #51
     STA XFRIC
     LDA #3
     STA XVLIM
-    JMP ps_frun
+    BNE ps_frun
 ps_fair:
     LDA #205                    ; 0.8 in the air, 0.6 on the ground
     STA XFRIC
@@ -1224,7 +1213,7 @@ ps_ptc:
     BCC ps_ptd
     LDA #100
     STA PUSHT
-    JMP ps_ptd
+    BNE ps_ptd
 ps_pt0:
     LDA #0
     STA PUSHT
@@ -1462,9 +1451,7 @@ sp_go:
     JSR pt_solid
     BNE sp_st
     LDA #154                    ; (image_speed 0.6)
-    STA IMSL
-    LDA #0
-    STA IMSH
+    JSR sf_ims                ; the picture's speed = A
     LDA #SP_WHOA
     JMP sp_set
 sp_st:
@@ -1493,7 +1480,7 @@ sp_2a:
     JSR xv_under3
     BCC sp_run
     LDA #SP_CRAWL
-    JMP sp_set
+    BCS sp_set
 sp_3:
     CMP #ST_LOOK
     BNE sp_4
@@ -1595,7 +1582,7 @@ fa_end:
     LDA PFACE                   ; a ladder 8 to the side
     BNE fa_r
     LDA #$F8
-    JMP fa_lad
+    BNE fa_lad
 fa_r:
     LDA #8
 fa_lad:
@@ -1662,9 +1649,7 @@ ia_no:
     RTS
 
 stop_all:                       ; xVel, yVel, xAcc, yAcc = 0
-    LDA #0
-    STA XVL
-    STA XVH
+    JSR sf_xv0                ; xVel 0 (A 0)
     STA YVL
     STA YVH
     STA XAL
@@ -2078,21 +2063,21 @@ col_left_v:                     ; column x-6, rows y-VTOP .. y+7, solids
     LDA #1
     STA CMASK
     LDA #$FA                    ; -6
-    JMP col_v
+    BNE col_v
 col_left2:                      ; isCollisionLeft(2): column x-7
     LDA TBOFF
     STA VTOP
     LDA #1
     STA CMASK
     LDA #$F9
-    JMP col_v
+    BNE col_v
 col_right2:                     ; isCollisionRight(2): column x+6
     LDA TBOFF
     STA VTOP
     LDA #1
     STA CMASK
     LDA #6
-    JMP col_v
+    BNE col_v
 col_right_v:                    ; column x+5
     LDA #1
     STA CMASK
@@ -2186,23 +2171,13 @@ col_top:                        ; row y-TBOFF-1, columns x-5 .. x+4, solids
     STA CMASK
     LDA PYL
     CLC                         ; y - TBOFF - 1
-    SBC TBOFF
-    STA MT0
-    LDA PYH
-    SBC #0
-    STA MT1
+    JSR sf_top                ; MT = PY's A - TBOFF
     JMP col_h
 col_bot:                        ; row y+8, solids
     LDA #1
     STA CMASK
 col_bot_m:                      ; ... with CMASK's bit
-    LDA PYL
-    CLC
-    ADC #8
-    STA MT0
-    LDA PYH
-    ADC #0
-    STA MT1
+    JSR sf_y8                 ; MT = the player's y + 8
 col_h:
     LDA MT0
     STA QY1L
@@ -2252,11 +2227,7 @@ col_plat:                       ; isCollisionPlatform: the bounds overlap a ledg
     STA CMASK
     LDA PYL                     ; rows (y-TBOFF)>>4 and (y+7)>>4
     SEC
-    SBC TBOFF
-    STA MT0
-    LDA PYH
-    SBC #0
-    STA MT1
+    JSR sf_top                ; MT = PY's A - TBOFF
     JSR cell_of
     STA CROW
     JSR col_h2
@@ -2272,7 +2243,7 @@ col_plat:                       ; isCollisionPlatform: the bounds overlap a ledg
     CMP CROW
     BEQ cp_no
     STA CROW
-    JMP col_h2
+    BNE col_h2
 cp_no:
     LDA #0
 cp_ret:
@@ -2347,7 +2318,6 @@ col_lcell:                      ; x-3..x+3 on row y meets a ladder top,
     LDA #0
     STA PINX
     LDA T1
-    SEC
     SBC #16
     STA T1
     JMP cl_cell
@@ -2395,20 +2365,12 @@ pl_cells:                       ; the collision flags' columns and rows (CXM6 ..
     STA CXP5
     LDA PYL
     SEC
-    SBC TBOFF
-    STA MT0
-    LDA PYH
-    SBC #0
-    STA MT1
+    JSR sf_top                ; MT = PY's A - TBOFF
     JSR cell_of
     STA RYT
     LDA PYL
     CLC
-    SBC TBOFF
-    STA MT0
-    LDA PYH
-    SBC #0
-    STA MT1
+    JSR sf_top                ; MT = PY's A - TBOFF
     JSR cell_of
     STA RYT1
     LDA PYL
@@ -2420,13 +2382,7 @@ pl_cells:                       ; the collision flags' columns and rows (CXM6 ..
     STA MT1
     JSR cell_of
     STA RYB7
-    LDA PYL
-    CLC
-    ADC #8
-    STA MT0
-    LDA PYH
-    ADC #0
-    STA MT1
+    JSR sf_y8                 ; MT = the player's y + 8
     JSR cell_of
     STA RYB8
     RTS
@@ -2440,7 +2396,7 @@ ctest:                          ; X = row, Y = column -> A = the logic map's byt
     RTS
 
 blk_hline:                      ; MT0/MT1 = a row's y: A = 1 if a near push block meets
-    LDA MT0                     ;   x-5 .. x+4 on it
+    LDA MT0
     STA QY1L
     STA QY2L
     LDA MT1
@@ -2623,7 +2579,7 @@ pt_ladder_or_top:               ; Z clear: a ladder or its top there
     STA CMASK
     JSR cell_at
     BNE plt_yes
-    JMP pl_lad
+    BEQ pl_lad
 plt_yes:
     LDA #1
     RTS
@@ -2839,17 +2795,7 @@ ladder_close:                   ; carry set: |x - (LADX + 8)| < 4
     ADC #8
     STA MT0
     LDA LADXH
-    ADC #0
-    STA MT1
-    LDA PXL
-    SEC
-    SBC MT0
-    STA MT0
-    LDA PXH
-    SBC MT1
-    STA MT1
-    JSR abs_mt
-    LDA MT1
+    JSR sf_dpx                ; |the player's x - A:MT0|
     BNE lc_no
     LDA MT0
     CMP #4
@@ -3362,7 +3308,7 @@ rb_x1:
     CMP RPN,X
     BCC rb_hit
     BEQ rb_hit
-    JMP rb_n
+    BNE rb_n
 rb_i1:
     LDA #1
 rb_hit:
@@ -3510,9 +3456,7 @@ pl_active:
     BEQ pa_s1
     DEC STUNT
     LDA #102                    ; (line 518: image_speed 0.4)
-    STA IMSL
-    LDA #0
-    STA IMSH
+    JSR sf_ims                ; the picture's speed = A
 pa_s1:
     LDA STUNT
     BNE pa_fall
@@ -3736,9 +3680,7 @@ pl_hidden:
     BEQ phd_r
     LDA PHIDE
     BEQ phd_r
-    LDA #0
-    STA XVL
-    STA XVH
+    JSR sf_xv0                ; xVel 0 (A 0)
     STA YVL
     STA YVH
     LDA #1
@@ -3921,21 +3863,11 @@ pl_flags:
     STA CR
     LDA PYL                     ; row y-TBOFF-1
     CLC
-    SBC TBOFF
-    STA MT0
-    LDA PYH
-    SBC #0
-    STA MT1
+    JSR sf_top                ; MT = PY's A - TBOFF
     JSR blk_hline
     ORA CT
     STA CT
-    LDA PYL                     ; row y+8
-    CLC
-    ADC #8
-    STA MT0
-    LDA PYH
-    ADC #0
-    STA MT1
+    JSR sf_y8                 ; row y+8
     JSR blk_hline
     ORA CB
     STA CB
@@ -3946,3 +3878,45 @@ SPFRAME:                        ; SP_* -> the first frame drawn for it (a rope's
     .byte 0,0,2,2,1,1,10,8,9,11,0,12,1,18,19,20,21,22,23,24,12   ;   draws the ladder's)
 PNFR:                           ; SP_* -> its sprite's frames (GM8's wrap; checked by
     .byte 1,7,6,6,1,10,1,1,1,1,7,6,9,5,1,1,1,1,1,11,12            ;   tools/stbuild.py)
+
+; ---- R7: runs of instructions that stood in several places (build/harness/patch_r7.py). Each
+; leaves A, X, Y and the flags as the run did ----
+sf_top:                       ; MT = PY's A - TBOFF
+    SBC TBOFF
+    STA MT0
+    LDA PYH
+    SBC #0
+    STA MT1
+    RTS
+sf_y8:                        ; MT = the player's y + 8
+    LDA PYL
+    CLC
+    ADC #8
+    STA MT0
+    LDA PYH
+    ADC #0
+    STA MT1
+    RTS
+sf_dpx:                       ; |the player's x - A:MT0|
+    ADC #0
+    STA MT1
+    LDA PXL
+    SEC
+    SBC MT0
+    STA MT0
+    LDA PXH
+    SBC MT1
+    STA MT1
+    JSR abs_mt
+    LDA MT1
+    RTS
+sf_xv0:                       ; xVel 0 (A 0)
+    LDA #0
+    STA XVL
+    STA XVH
+    RTS
+sf_ims:                       ; the picture's speed = A
+    STA IMSL
+    LDA #0
+    STA IMSH
+    RTS

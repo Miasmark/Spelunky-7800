@@ -259,13 +259,12 @@ tr_one:                       ; the treasure TRQ (TRI its number; bit 7: a slot)
     BCS to_r0
     LDY TRQK                  ; the box against the player's: x + L <= px + 8 and
     LDA TRDX                  ;   x + R >= px - 8 (and y), as dx + L + 128 <= 136
-    CLC                       ;   and dx + R + 128 >= 120
+                              ; and dx + R + 128 >= 120
     ADC TKX0,Y
     EOR #$80
     CMP #137
     BCS to_d
     LDA TRDX
-    CLC
     ADC TKX1,Y
     EOR #$80
     CMP #120
@@ -277,7 +276,6 @@ tr_one:                       ; the treasure TRQ (TRI its number; bit 7: a slot)
     CMP #137
     BCS to_d
     LDA TRDY
-    CLC
     ADC TKY1,Y
     EOR #$80
     CMP #120
@@ -286,16 +284,12 @@ tr_one:                       ; the treasure TRQ (TRI its number; bit 7: a slot)
     STA TRHIT
 to_d:
     LDA TRDX                  ; dx^2 + dy^2
-    JSR tr_abs
-    TAY
-    LDA SQL,Y
+    JSR s2_abs                ; |A| squared, low (Y |A|)
     STA TRSL
     LDA SQH,Y
     STA TRSH
     LDA TRDY
-    JSR tr_abs
-    TAY
-    LDA SQL,Y
+    JSR s2_abs                ; |A| squared, low (Y |A|)
     CLC
     ADC TRSL
     STA TRSL
@@ -389,15 +383,7 @@ trv_s:
     STA COLL0
     LDA COLL1
     ADC TKVH,Y
-    STA COLL1
-    LDA COLL2
-    ADC #0
-    STA COLL2
-    CLD
-    LDA CCNT
-    CLC
-    ADC #20
-    CMP #101
+    JSR s2_col                ; the collected count's carry; CCNT + 20 past 100? (C)
     BCC tv_c
     LDA #100
 tv_c:
@@ -672,16 +658,7 @@ tr_setcol:                    ; TRQ as a slot for the collision tests: EXC, EYC 
     LDA #0
     STA EBIG
     LDA TKT,Y
-    TAY
-    LDA ETBL,Y
-    STA EBL
-    LDA ETBT,Y
-    STA EBT
-    LDA ETBR,Y
-    STA EBR
-    LDA ETBB,Y
-    STA EBB
-    RTS
+    JMP s2_box                ; kind A's box to EBL .. EBB
 
 tr_view:                      ; TRQ in oTreasure's view: x > VX - 16, x < VX + 336, y >
     LDA TRQXL                 ;   OVY - 16, y < OVY + 256: carry set
@@ -811,9 +788,7 @@ tr_new:                       ; (A: its rank) slot X, carry clear; carry set: no
     LDA TRMVX
     STA EVXH,X
     LDA TRMVY
-    STA EVYH,X
-    LDA #$FF                  ; (a new run for en_grav)
-    STA ESTRT,X
+    JSR s2_vyst               ; (a new run for en_grav)
     LDA TKW,Y                 ; the gems: alarm[0] 20
     BEQ tn_a
     LDA #20
@@ -943,7 +918,7 @@ tb_gl:
     STA EVYH,X
     LDA #$FE
     STA ESTRT,X
-    JMP tb_cap
+    BNE tb_cap
 tb_gt:
     LDA #6
     JSR en_grav
@@ -983,9 +958,7 @@ tb_top:
     STA EVYL,X
     LDA #0
     SBC MP1
-    STA EVYH,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR s2_vyst               ; slot X's yVel's high byte; its ground looked for again
     JMP tb_wall
 tb_t1:
     INC EYCL
@@ -996,10 +969,7 @@ tb_wall:
     ORA TRCR
     BEQ tb_flo
     LDX EK
-    LDA EVXL,X
-    STA MT0
-    LDA EVXH,X
-    STA MT1
+    JSR s2_vxmt               ; slot X's xVel to MT
     LDA #1
     LDY #2
     JSR vscale_mt
@@ -1015,10 +985,7 @@ tb_flo:
     LDA TRCB
     BEQ tb_side
     LDX EK                    ; |xVel| under 0.1: 0; else * 0.3
-    LDA EVXL,X
-    STA MT0
-    LDA EVXH,X
-    STA MT1
+    JSR s2_vxmt               ; slot X's xVel to MT
     JSR abs_mt
     LDA MT1
     BNE tb_f3
@@ -1029,13 +996,10 @@ tb_flo:
     LDA #0
     STA EVXL,X
     STA EVXH,X
-    JMP tb_up
+    BEQ tb_up
 tb_f3:
     LDX EK
-    LDA EVXL,X
-    STA MT0
-    LDA EVXH,X
-    STA MT1
+    JSR s2_vxmt               ; slot X's xVel to MT
     LDA #3
     LDY #10
     JSR vscale_mt
@@ -1059,9 +1023,7 @@ tb_u2:
     LDX EK
     LDA #0
     STA EVYL,X
-    STA EVYH,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR s2_vyst               ; slot X's yVel's high byte; its ground looked for again
 tb_side:
     LDA TRCL                  ; a wall on the left: right a pixel (not walled both
     BEQ tb_sr                 ;   sides); on the right: left a pixel

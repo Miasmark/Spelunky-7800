@@ -250,7 +250,7 @@ skl_look:
     LDA #0
     STA ESPR,X
     LDY #6
-    JMP skl_lf
+    BNE skl_lf
 skl_lw:
     LDA #1
     STA ESPR,X
@@ -380,7 +380,10 @@ snk_alive:
     BEQ snk_st
     LDX EK
     LDA #0
-    JSR sb_vyst               ; (a new run for en_grav)
+    STA EVYL,X
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
 snk_st:
     LDX EK
     LDA ESTAT,X
@@ -423,7 +426,7 @@ snk_w1:
     LDX EK
     LDA #1
     STA EFACE,X
-    JMP snk_w3
+    BNE snk_w3
 snk_w2:
     LDA #16
     LDY #16
@@ -459,7 +462,7 @@ snk_rok:
     BEQ snk_bl
     LDA #1
     STA EFACE,X
-    JMP snk_b2
+    BNE snk_b2
 snk_bl:
     LDA #0
     STA EFACE,X
@@ -474,7 +477,7 @@ snk_move:
     BNE snk_mr
     LDA #$FF
     STA EVXH,X
-    JMP snk_rnd
+    BNE snk_rnd
 snk_mr:
     LDA #1
     STA EVXH,X
@@ -512,7 +515,7 @@ snk_anim:
     ORA EVXH,X
     BEQ snk_a2
     LDA #102
-    JMP snk_a3
+    BNE snk_a3
 snk_a2:
     LDA #51
 snk_a3:
@@ -715,7 +718,7 @@ spd_done:
 
 spd_hop8:                       ; yVel = -rand(2,5), xVel -2.5 if the player is left of
     LDA #8                      ;   x + 8, else 2.5
-    JMP spd_hop
+    BNE spd_hop
 spider_alarm0:                  ; alarm 0: bounce; on the ground, a hop (player left of x)
     LDX EK
     LDA #SP_BOUNCE
@@ -1255,7 +1258,7 @@ bm_gl:
     STA EVYH,X
     LDA #$FE                    ; (not a run of tenths)
     STA ESTRT,X
-    JMP bm_cap
+    BNE bm_cap
 bm_gt:
     LDA BGRT
     JSR en_grav
@@ -1377,7 +1380,7 @@ bms_fast:
     STA EXCL
     BCS bms_0
     DEC EXCH
-    JMP bms_0
+    BCC bms_0
 bms_r:
     LDA BFR
     BEQ bms_st
@@ -1483,8 +1486,7 @@ bm_i4:
 bm_i3:
     LDX EK
     JSR sb_vx0                ; slot X's xVel 0 (A 0)
-    JSR sb_vyst               ; slot X's yVel = A (both bytes), its ground looked for again
-    RTS
+    JMP sb_vyst               ; slot X's yVel = A (both bytes), its ground looked for again
 
 bm_flags:                       ; the four collisions, a pixel out
     JSR ecol_left
@@ -1497,11 +1499,9 @@ bm_flags:                       ; the four collisions, a pixel out
     STA BFT
     RTS
 bm_vx:                          ; MT = the slot's xVel
-    JSR sb_vxmt               ; slot EK's xVel to MT
-    RTS
+    JMP sb_vxmt               ; slot EK's xVel to MT
 bm_negx:                        ; xVel = -MP
-    JSR sb_vxneg              ; slot EK's xVel = -MP
-    RTS
+    JMP sb_vxneg              ; slot EK's xVel = -MP
 
 ; ---- oItem line 312: thrown (|xVel| or |yVel| over 2), its box (x - 2 .. x + 2, y - 2
 ; .. y + 2) meeting an enemy's: the nearest enemy (instance_nearest, from x, y) is hit.
@@ -1678,11 +1678,11 @@ mfb_011:
     BEQ bh_oth                  ;   explosion takes them)
     CPY #ET_BOMB                ; (enemies only)
     BCC mfb_012
-    JMP bh_n
+    BCS bh_n
 mfb_012:
     LDA EACT,X
     BNE mfb_013
-    JMP bh_n
+    BEQ bh_n
 mfb_013:
     LDA EBOXB,Y
     CLC
@@ -1915,15 +1915,13 @@ rp_f1:
     BCS rp_end
     LDY EHP,X                   ; else a segment (oRope at x - 8, y)
     LDA RPN,Y
-    CLC
     ADC #1
     STA RPN,Y
 rp_r:
     RTS
 rp_end:
     LDX EK                      ; gone
-    JSR sb_gone               ; slot X empty, a thing less
-    RTS
+    JMP sb_gone               ; slot X empty, a thing less
 
 rp_arm:                         ; move_snap(16, 1): x (the slot's + 4) to 16s, y to 1s
     JSR sb_xc4                ; MT = EXCL/EXCH + 4
@@ -1954,7 +1952,7 @@ rpa_m8:
     STA EXCL
     BCS rpa_top
     DEC EXCH
-    JMP rpa_top
+    BCC rpa_top
 rpa_r:
     LDA #12                     ; collision_point(x + 8, y)
     LDY #4
@@ -2152,7 +2150,6 @@ tts_l:
     CPY #ET_BOMB
     BCS tts_th
     LDA EBOXB,Y                 ; an enemy: its sprite's box
-    CLC
     ADC ESPR,X
     TAY
     JSR exe_bx
@@ -2344,7 +2341,7 @@ ttf_go:
     SBC #0
     STA EXH,X
     LDA #$F8
-    JMP ttf_v
+    BNE ttf_v
 ttf_r:
     LDA MT0                     ; right: x + 18 - 4
     CLC
@@ -2434,8 +2431,7 @@ ar_hit:
     JSR bomb_hits
     BCC ar_dir
     LDX EK                      ; it hit one: gone
-    JSR sb_gone               ; slot X empty, a thing less
-    RTS
+    JMP sb_gone               ; slot X empty, a thing less
 ar_dir:
     JSR sb_vxmt               ; |x|, |y| (8.8): MT, MP
     JSR abs_mt
@@ -2500,7 +2496,7 @@ ard_y0:
     LDA EVXH,X                  ; (yVel 0: xVel < 0 points left)
     BPL ard_x0
     LDA #4
-    JMP ard_set
+    BNE ard_set
 ard_x0:
     LDA #0                      ; (xVel 0, or not moving: right)
 ard_set:
@@ -2634,7 +2630,7 @@ pla_end:
     BNE pla_hit
     LDA EVXL,X
     BEQ pla_r
-    JMP pla_hit
+    BNE pla_hit
 pla_neg:
     CMP #$FD
     BCS pla_r
@@ -3114,7 +3110,7 @@ cw_l2:
     STA EVXH,X
     LDA #$F1                    ; (-15 tenths)
     STA ECXS,X
-    JMP cw_3
+    BNE cw_3
 cw_r:
     LDA #16                     ; right: no ground at (x + 16, y + 16): idle
     LDY #16
@@ -3180,7 +3176,7 @@ cv_stun:
     BEQ cs_1
     BMI cs_1
     LDA #2
-    JMP cs_spr
+    BNE cs_spr
 cs_1:
     LDA ECFL,X
     AND #1
@@ -3188,16 +3184,16 @@ cs_1:
     LDA EVYH,X
     BPL cs_fall
     LDA #3
-    JMP cs_spr
+    BNE cs_spr
 cs_fall:
     LDA #4
-    JMP cs_spr
+    BNE cs_spr
 cs_nb:
     LDA EVXL,X
     ORA EVXH,X
     BEQ cs_lr
     LDA #5
-    JMP cs_spr
+    BNE cs_spr
 cs_lr:
     LDA #6
 cs_spr:
@@ -3356,7 +3352,7 @@ cck_y8:
     STA EVYH,X
     LDA #$FF
     STA ESTRT,X
-    JMP cck_fr
+    BNE cck_fr
 cck_yn:
     CMP #$FF                    ; |yVel| < 1: 0
     BNE cck_fr
@@ -3391,8 +3387,7 @@ cv_xscale:                      ; MP = xVel * A / Y; xVel's run: none
     PLA
     JMP vscale_mt
 cv_xneg:                        ; xVel = -MP
-    JSR sb_vxneg              ; slot EK's xVel = -MP
-    RTS
+    JMP sb_vxneg              ; slot EK's xVel = -MP
 
 ; ---- the friction (every step): xVel 0.1 toward 0, under 0.5 it stops. In doubles, from
 ; the run's start (ECXS, tenths): CXT says at k.4 whether moveTo takes 3 steps (the
@@ -3495,8 +3490,7 @@ cf_pos:
     RTS
 cf_zero:
     LDX EK
-    JSR sb_vx0                ; slot X's xVel 0 (A 0)
-    RTS
+    JMP sb_vx0                ; slot X's xVel 0 (A 0)
 cf_plain:
     LDA MT0                     ; not a run of tenths: 26/256 off
     SEC
@@ -3510,7 +3504,7 @@ cf_plain:
     LDA MT0
     CMP #128
     BCC cf_zero
-    JMP cf_sgn
+    BCS cf_sgn
 cf_bits:                        ; A = CXT[|ECXS|] (X: EK; the original's table is
     LDX EK                      ;   symmetric about 0, so only its half from 0 is kept)
     LDA ECXS,X
@@ -3579,7 +3573,6 @@ cp_one:
     LDA EACT,X
     BEQ cp_n
     LDA EBOXB,Y
-    CLC
     ADC ESPR,X
     TAY
     JMP cp_t
@@ -3693,7 +3686,7 @@ sgs_one:
     STA SGXL,X
     BCC sgs_t
     INC SGXH,X
-    JMP sgs_t
+    BCS sgs_t
 sgs_lf:
     LDA SGXL,X
     SEC
@@ -3794,13 +3787,13 @@ sgo_c:
     CPY SPC1
     BCS sgo_nr
     INY
-    JMP sgo_c
+    BCC sgo_c
 sgo_nr:
     LDA SPR0
     CMP SPR1
     BCS sgo_no
     INC SPR0
-    JMP sgo_r
+    BCC sgo_r
 sgo_no:
     LDA #0
 sgo_r1:
@@ -3871,7 +3864,6 @@ mfb_021:
     BCS cva_n
     STA CVS
     LDA EYL,X                   ; dy the same way
-    CLC
     ADC EBY1,Y
     STA MT0
     LDA EYH,X
@@ -3912,7 +3904,6 @@ cva_dy:
     STA MT1
     LDY CVS
     LDA SQL,Y
-    CLC
     ADC MT0
     STA MT0
     LDA SQH,Y
@@ -4397,7 +4388,7 @@ hv_go2:
                               ; a die held keeps its speeds (oDice's step): its hits too, about
                               ;   its held place
     BNE hvh_r
-    JMP hvf_nr
+    BEQ hvf_nr
 hvh_r:
     RTS
 hv_fly:
@@ -4649,7 +4640,7 @@ jr_in:
 jr_bot:
     LDA BFB                     ; the floor: faster than 3 breaks; over 1 bounces (* -0.5),
     BNE jr_b0                   ;   else 0; friction 0.3 (0 under 0.1)
-    JMP jr_side
+    BEQ jr_side
 jr_b0:
     LDX EK
     LDA EVYH,X
@@ -5000,7 +4991,7 @@ jw_mv:
 jw_n:
     JSR wb_next
     BEQ jw_r
-    JMP jw_l
+    BNE jw_l
 jw_r:
     RTS
 jw_brk:                         ; the whip's event, then the destroy event
@@ -5171,7 +5162,6 @@ jw_meet:                        ; OB0 .. OB1, OC0 .. OC1 against CPL .. CPR, CPT
     LDA OC1H
     SBC CPTH
     BCC jwm_no
-    SEC
     RTS
 jwm_no:
     CLC
@@ -5265,13 +5255,13 @@ jb_c4:
     JSR lr_rand
     BNE jb_c5
     LDA #3                      ; (a big sapphire)
-    JMP jb_tr
+    BNE jb_tr
 jb_c5:
     LDA #12
     JSR lr_rand
     BNE jb_c6
     LDA #2                      ; (a big ruby)
-    JMP jb_tr
+    BNE jb_tr
 jb_c6:
     LDA #6
     JSR lr_rand
@@ -5288,7 +5278,7 @@ jb_c7:
     LSR A
     BCC jb_s1
     LDY #0
-    JMP jb_s2
+    BEQ jb_s2
 jb_s1:
     LSR A
     BCC jb_s2
@@ -5357,7 +5347,6 @@ jb_en:                          ; an enemy of type A at (x + Y, y - 8): its stre
     LDA MT2
     STA ETYP,X
     LDA JBXL
-    CLC
     ADC MT3
     STA EXL,X
     LDA JBXH
@@ -5395,7 +5384,7 @@ jbe_y:
     LDA #1
     STA EFACE,X
     LDY #1
-    JMP jbe_look
+    BNE jbe_look
 jbe_sp:
     STA NSPID
 jbe_look:
@@ -5611,7 +5600,6 @@ wbc_one:
     CPY #ET_BOMB
     BCS wbc_th
     LDA EBOXB,Y                 ; an enemy's box
-    CLC
     ADC ESPR,X
     TAY
     JSR exe_bx
@@ -5728,13 +5716,13 @@ wbb_c:
     CPY WBC1
     BCS wbb_nr
     INY
-    JMP wbb_c
+    BCC wbb_c
 wbb_nr:
     LDA WBR0
     CMP WBR1
     BCS wbb_no
     INC WBR0
-    JMP wbb_r
+    BCC wbb_r
 wbb_no:
     LDA NWBW                    ; a free one (bank 0's wf_stop: carry)
     BEQ wbb_r1
@@ -5930,13 +5918,13 @@ psk_nc:
     CPY SPC1
     BCS psk_nr
     INY
-    JMP psk_c
+    BCC psk_c
 psk_nr:
     LDA SPRR
     CMP SPR1
     BCS psk_end
     INC SPRR
-    JMP psk_r
+    BCC psk_r
 psk_end:
     LDA SPHIT
     BEQ psk_r0
@@ -6131,7 +6119,7 @@ ba_1:
     BEQ ba_2
     DEC EAL1,X
     BNE ba_2
-    JMP bomb_blow               ; [1]: the explosion; the bomb goes
+    BEQ bomb_blow               ; [1]: the explosion; the bomb goes
 ba_2:
     LDA ECNT,X
     BEQ ba_r
@@ -6156,7 +6144,7 @@ bn_0:
     STA EANL,X
     BCC bn_f
     INC EANH,X
-    JMP bn_f
+    BCS bn_f
 bn_1:
     INC EANH,X
 bn_f:
@@ -6677,7 +6665,7 @@ exi_l:
     JMP exi_n
 exi_k:
     BPL exi_st
-    JMP exi_mv
+    BMI exi_mv
 exi_st:
     TAY
     LDA TITEM,Y
@@ -6709,7 +6697,7 @@ exi_rock:
     LDA #SH_IMCVP
     JSR th_call
     BCC mfb_027
-    JMP exi_n
+    BCS exi_n
 mfb_027:
     JSR ex_throw
     JMP exi_n
@@ -6785,7 +6773,7 @@ jbl_l:
     BEQ jbl_mv
     CMP #GO_SKULL+$80
     BEQ jbl_mv
-    JMP jbl_n
+    BNE jbl_n
 jbl_st:
     JSR ex_thing_box            ; still: its box from the entry
     JSR bul_meet
@@ -7627,8 +7615,7 @@ sb_itbox:                     ; the thing at (PTR2)'s box against slot X's type 
     TAX
     STX ARI
     LDY ETYP,X
-    JSR it_box
-    RTS
+    JMP it_box
 sb_hvs:                       ; EXCL .. EYCH kept in HVS0-3
     LDA EXCL
     STA HVS0

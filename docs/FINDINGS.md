@@ -3524,6 +3524,24 @@ what differs is listed below.
   test on three seeds, no warnings.
 - **The full regression** (fullreg_w6b.txt; the next baseline is fullreg_w6c.txt, its message lines by the rule below): 398 results. 46 differ from R6's in one thing: a message still running at the death (I HEAR SNAKES, YOU GOT 3 MORE BOMBS) is behind GAME OVER, which takes the one row; the original has room for both. playercmp.py counts those steps apart now, only where both players are dead and the row is its own. All of them were checked from the logs (regmsg.py). One step is left, in g2_dcheat, whose player already died two steps before the original's. cape_whip compares the step more that it had before R6. No rules warnings. Late steps 29,909 -> 30,026 of 55,294 over the same 387 runs.
 
+## Room, time, 16 ropes, clearing the records (2026-12-23)
+
+- **Subroutines for repeated code cost more than they look.** R7 as first built (127 runs of code, about 1,900 bytes with the small savings) changed nothing in the game but
+  took about 1,100 cycles more a step: late steps 30,013 -> 31,540 of 55,294 (fullreg_r7.txt). callcount.py/.lua counts each one's calls a step by the return
+  address its JSR pushes: seven of them made nearly all of it (the bank calls' 15.3 a step, the collisions' boxes 8.8, the map row in the cell loops).
+  Those are in line again. **Count the calls before keeping one, not after a regression.**
+- **A constant written at every call:** the four bank wrappers stored $80 to their jump's high byte each time, because the dark levels' one stores $9C. Two vectors, both set at the boot.
+- **The slow stretches have no one cause.** prof2.lua (the time between the CPU's writes, by the routine that made them: MARIA's reads set off no taps in the fork, so
+  pcprof's way finds nothing) over a step of 165,000 cycles: no routine above 6%. Nothing cheap is left there.
+- **A rope on the screen cost about 4,000 to 8,000 cycles a step** (three spread out, sixteen in one place): spr_emit worked out x, y and the view again for every 16 lines. With 17 throws in one place the mean step
+  went from 135,327 to 117,755 cycles, with three ropes 105,334 to 102,183. The lists' bytes are the same, in the same order, at every step (emitlog.lua, three scenes).
+  Sixteen ropes on one screen are still slow (their two headers a zone are MARIA's time too).
+- **W13's 80 bytes** were the 40 the 8 ropes had and the 48 the ghost's frames left ($69F0, $7320). Only the generator and the load touch those (gapw.lua).
+  16 ropes match the original at every step; the 17th is refused.
+- **Clearing the records:** the model has 9 more checks (38): the SaveKey's record and the HSC's table cleared together, other games' untouched, nothing written where we have none.
+  MAME: RESET then a button keeps them; RESET twice clears them, after a new boot too, with either device.
+- **Regression:** The full regression (fullreg_r8.txt, the next baseline): 398 results as before (one run a step shorter) and 3 new ones (rope16, rope_walk, rope_dark); late steps 30,013 -> 30,080 of 55,294.
+
 ## Saving the high scores (2026-12-23)
 
 - **Less than half the estimate:** 938 bytes against about 2,000. Triangulum's 1,960 were mostly packing; the records go as they are.

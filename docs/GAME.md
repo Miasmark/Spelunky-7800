@@ -790,8 +790,8 @@ run's mid-jump pixel at step 98, as before).
   from the player's side (back the other way if a solid is there), and the rope's top
   is made there. Then it falls 8 a step, one segment a step, until the ground (gone)
   or 17 steps. Drawn as sRopeEnd.
-- **The ropes** (`RCNT`, `RPX`/`RPY`/`RPN` in the CPU's bank RAM, at most 8 a level:
-  no throw past them): each the top's place and its count of segments. A segment is
+- **The ropes** (`RCNT`, `RPX`/`RPY`/`RPN` in the CPU's bank RAM, at most 16 a level
+  since 2026-12-23, 8 before: no throw past them): each the top's place and its count of segments. A segment is
   an oRope, a ladder: its box x + 6 .. x + 9 by y - 4 .. y + 3, so a rope's is x + 6
   .. x + 9 by y0 + 4 .. y0 + 8n + 3 (y0 the top's y, x the top's - 8, on the 16s).
 - **Climbing** (`rope_box`): the player's ladder tests ask the ropes when no ladder
@@ -801,15 +801,15 @@ run's mid-jump pixel at step 98, as before).
   climb's start). Ropes aren't ladder tops (oRopeTop isn't a ladder).
 - **Drawn** (`rope_draw`, the Mines' bank's `AREA_RDRAW`, first in the sprites: behind
   everything, as depth 200): the top (sRopeTop, 8 x 8), then the segments two to a
-  16-line part (`sRope2`, made by area.py from two sRope) and a last one alone.
+  16-line part (`sRope2`, made by area.py from two sRope) and a last one alone. The segments' x, their line in a zone and
+  the check for the view are worked out once a rope (2026-12-23), the parts put in the lists by `sp_in`; dark levels go part by part as before.
 - **Looking up and down** (line 658, `pl_look`, found while testing ropes): down or up
   held on the ground or hanging, with no left or right, for 30 steps moves the view 4
   a step (OVY, and the screen's camera with it); the follow and the room's edges pull
   it back at the step's end. Things stepping after the player see the moved view: a
   snake at the view's foot stopped when the player looked up.
 - **Not yet:** an explosion meeting a rope in flight (oItem's blast reaction), ropes
-  burning in lava (no lava in the Mines), rope piles to pick up, more than 8 ropes a
-  level.
+  burning in lava (no lava in the Mines), more than 16 ropes a level.
 
 **Checked** (`playercmp.py`, the log's `q` field: the tops and the segments' count):
 
@@ -2485,11 +2485,24 @@ Patches: build/harness/patch_r5.py, patch_r6.py.
 
 - **The RAM:** $65B6-$69FF and $7200-$733F are the only large stretches there with no owner, and nothing touches them in play (build/harness/ramuse.lua,
   twelve scenes; gapw.lua, three game loops). The generator's clear runs over them, so the ghost's frames are unpacked after it, through the lists' RAM at $2200
-  (DMA off, zeroed again). **They are taken now:** 16 bytes at $69F0 and 32 at $7320 are all that is left of them.
+  (DMA off, zeroed again). **They are taken now:** 16 bytes at $69F0 and 32 at $7320 were all that was left of them; the 16 ropes have those.
 - **Room after it** (free): fixed 163, bank 0 2,835, bank 1 743, bank 2 318, bank 3 1,036, bank 4 356, bank 5 280, bank 6 391.
 - **Still there if it is needed** (build/harness/peep.py's estimates, not built): repeats in bank 4 about 430, bank 5 440, bank 3 350, bank 0 190.
 - **Checked:** the ghost's frames in RAM as the last cart's in ROM; MARIA's RAM on level 2 and the room's pictures the same on three seeds; ten kinds of cart;
   the loop test on three seeds with no warnings; the stack's deepest $01E2. The full regression (fullreg_r6b.txt): 398 results, all as G6-3's (one compares a step fewer), no rules warnings. Late steps 29,707 -> 29,909 of 55,294 over the same 387 runs.
+
+### Room and time after saving (2026-12-23): R7, R8
+
+Patches: build/harness/patch_r7.py, peep2.py, tails.py, patch_r8.py.
+
+| Step | What |
+|---|---|
+| R7 | repeated code in banks 0, 2, 3, 4, 5 and the fixed bank as subroutines (s0_, s2_, s3_, s4_, sg_, sf_*), as R6 did for bank 1; then what costs no time: a JMP that can be a branch (177), a SEC or CLC the branch above makes needless (71), JSR + RTS as JMP (27) |
+| R8 | **the banked calls** (`area2`, `th_call`, `dm_call`, `b0_call`: about 15 a step) no longer write their jump's high byte: `sh_boot` sets A2V's ($80) for good, and the dark levels' `dk_call` has its own (A2W, $4E72, $9C). The busiest of R6's and R7's subroutines put back in line |
+| | the ropes' drawing (above) |
+
+- **Room now** (free): fixed 297, bank 0 1,047 (with the clearing), bank 1 791, bank 2 560, bank 3 1,150, bank 4 497, bank 5 681, bank 6 395.
+- **Checked:** the generator on 150 seeds (levels 1-4, dark ones too); ten kinds of cart; the loop test on three seeds, no warnings. The full regression (fullreg_r8.txt, the next baseline): 398 results as before (one run a step shorter) and 3 new ones (rope16, rope_walk, rope_dark); late steps 30,013 -> 30,080 of 55,294.
 
 ### A1: the enemy block's art by level (2026-12-22)
 
@@ -2565,8 +2578,11 @@ The ghost's 114 columns left window $80. Patch: build/harness/patch_gs1.py.
   first, so one missed at the boot or plugged in later keeps its records. (NEW may then show beside a score that the device's own record beats.)
 - **Only the real game saves.** Its header says so (byte 58 $03, port 2's type 10). Test carts (a preloaded level, `--genseed`) never touch a device.
 - **Not saved yet:** the extended stats (the cart doesn't count them), the best time (no win yet), the tunnel man, the mini-games.
-  **There is no way to clear the records** (the original has a button in the high scores' room).
-- **Cost:** 938 bytes of bank 0 (1,061 free), 5 of bank 2. The screen is dark 21-38 ms at a save in MAME.
+- **Clearing them** (2026-12-23; the original has a button to stand on in the high scores' room): RESET on the score screen shows the
+  original's THIS WILL CLEAR EVERYTHING! in place of its hint, RESET again clears every record (`sv_clr`), with the thump; either button
+  leaves without clearing. Our table in the HSC and our record in the SaveKey are both written as zeros, each only if it is there, the 11
+  kept bytes too. (A later cart must take 0 there as "never saved": the original's tunnel1 = 0 means the shortcut is paid.) 147 bytes of bank 0.
+- **Cost:** 938 bytes of bank 0 (1,061 free then), 5 of bank 2. The screen is dark 21-38 ms at a save in MAME.
 
 The design notes it was built from:
 

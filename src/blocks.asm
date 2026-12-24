@@ -111,7 +111,7 @@ kbg_px:
     STA BKV,X
     LDA #1                      ; on something: resting until something moves
     STA BREST,X
-    JMP kbg_next
+    BNE kbg_next
 kbg_fall:
     JSR rest_clear              ; a block moves: every block checks again
     LDX BI
@@ -166,7 +166,6 @@ blk_inview:
     BCC kbiv_no
     LDX BI
     LDA BKYL,X
-    SEC
     SBC OVYL
     STA BT0
     LDA BKYH,X
@@ -308,7 +307,7 @@ box_map:                        ; the map's solid cells under the box (2 x 2 at 
     CMP CROW
     BEQ kbm_no
     STA CROW
-    JMP kbm_row
+    BNE kbm_row
 kbm_no:
     LDA #0
 kbm_ret:
@@ -450,7 +449,7 @@ kbq_l:
     LDY BN
     BCS kbq_hit
     INY
-    JMP kbq_l
+    BCC kbq_l
 kbq_hit:
     LDA NEARI,Y
     STA BKHIT

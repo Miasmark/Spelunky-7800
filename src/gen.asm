@@ -614,15 +614,7 @@ gsa_ok:
     ASL A
     STA GPT2
     LDA GNSOLH
-    ROL A
-    STA GPT2+1
-    LDA GPT2
-    CLC
-    ADC #<GSOL
-    STA GPT2
-    LDA GPT2+1
-    ADC #>GSOL
-    STA GPT2+1
+    JSR sg_gsol               ; GPT2 = GSOL + 2 x (A:GPT2)'s
     LDY #0                    ; the cell: x, y ($FF x: destroyed)
     LDA GCX
     STA (GPT2),Y
@@ -755,7 +747,7 @@ bn_1:
     BCS bn_2
     LDA #GV_GOLD
     STA GVAR
-    JMP bn_put
+    BCC bn_put
 bn_2:
     LDA XS2
     CMP #<19006
@@ -764,7 +756,7 @@ bn_2:
     BCS bn_3
     LDA #GV_GOLDBIG
     STA GVAR
-    JMP bn_put
+    BCC bn_put
 bn_3:
     LDA GCX                   ; inside (x > 1, x < 656, y > 1, y < 528): the jewels'
     BEQ bn_put                ;   rolls (not yet: no border brick gets them)
@@ -792,9 +784,7 @@ bn_j3:
     BNE bn_j4
     LDA #GO_RUBY
 bn_jw:
-    LDX #8
-    LDY #8
-    JMP off_at
+    JMP sg_off88              ; a thing at x + 8, y + 8
 bn_j4:
     LDA #<55                  ; rand(1,1200) == 1 (s < 55): an underground item
     STA RTL
@@ -913,7 +903,7 @@ gp_n:
     BCS gp_left
     CMP #5
     BEQ gp_down
-    JMP gp_right              ; 3 or 4: right
+    BNE gp_right                ; 3 or 4: right
 gp_left:
     LDA GRX                   ; if roomX > 0: if path[x-1] == 0: x -= 1
     BEQ gp_l2                 ;   else if roomX < 3: if path[x+1] == 0: x += 1
@@ -936,7 +926,7 @@ gp_lelse:
 gp_l5:
     LDA #5
     STA GN
-    JMP gp_md
+    BNE gp_md
 gp_l2:
     JMP gp_md
 gp_right:
@@ -983,7 +973,7 @@ gp_down:
     JSR gp_at
     LDA #3
     STA GPATH,X
-    JMP gp_nd
+    BNE gp_nd
 gp_end:
     LDA GRX
     STA GENDX
@@ -1052,28 +1042,28 @@ gps_i:
     STA GPATH+8,X
     LDA #9
     STA GPATH+12,X
-    JMP gps_set
+    BNE gps_set
 gps_j0:
     LDA #9
     STA GPATH+8,X
-    JMP gps_set
+    BNE gps_set
 gps_j1:
     LDA #9
     STA GPATH+8,X
-    JMP gps_set
+    BNE gps_set
 gps_9:
     LDA #9
     STA GPATH+4,X
 gps_set:
     LDA #1
     STA GSNAKE
-    JMP gp_row4
+    BNE gp_row4
 gps_n:
     INC GI
     LDA GI
     CMP #4
     BCS gps_nj
-    JMP gps_i
+    BCC gps_i
 gps_nj:
     INC GJ
     LDA GJ
@@ -1262,9 +1252,7 @@ ro_a:
     JMP ro_st
 ro_s1:
     LDA #4
-    JSR rnd_a
-    CLC
-    ADC #1
+    JSR sg_rnd1               ; 1 .. A at random
 ro_st:
     STA GN
     LDA #<RT_START
@@ -1298,7 +1286,7 @@ ro_et:
 ro_side:
     LDA RPATH                 ; a side room (0)
     BEQ ro_sd
-    JMP ro_m1
+    BNE ro_m1
 ro_sd:
     LDA GLEVEL                ; level > 1, no altar yet, rand(1,16) == 1: the altar
     CMP #2
@@ -1312,7 +1300,7 @@ ro_sd:
     STA GN
     LDA #1
     STA GALTAR
-    JMP ro_sdt
+    BNE ro_sdt
 ro_sd2:
     LDA GIDOL                 ; an idol made, or the bottom row: rand(1,9)
     BNE ro_sd3
@@ -1320,20 +1308,16 @@ ro_sd2:
     CMP #3
     BEQ ro_sd3
     LDA #10                   ; else rand(1,10); 10 is the idol
-    JSR rnd_a
-    CLC
-    ADC #1
+    JSR sg_rnd1               ; 1 .. A at random
     STA GN
     CMP #10
     BNE ro_sdt
     LDA #1
     STA GIDOL
-    JMP ro_sdt
+    BNE ro_sdt
 ro_sd3:
     LDA #9
-    JSR rnd_a
-    CLC
-    ADC #1
+    JSR sg_rnd1               ; 1 .. A at random
     STA GN
 ro_sdt:
     LDA #<RT_SIDE
@@ -1343,9 +1327,7 @@ ro_m1:
     CMP #1                    ; a main room (1): rand(1,12)
     BNE ro_m3
     LDA #12
-    JSR rnd_a
-    CLC
-    ADC #1
+    JSR sg_rnd1               ; 1 .. A at random
     STA GN
     LDA #<RT_MAIN1
     LDX #>RT_MAIN1
@@ -1354,9 +1336,7 @@ ro_m3:
     CMP #3                    ; a main room (3): rand(1,8)
     BNE ro_shop
     LDA #8
-    JSR rnd_a
-    CLC
-    ADC #1
+    JSR sg_rnd1               ; 1 .. A at random
     STA GN
     LDA #<RT_MAIN3
     LDX #>RT_MAIN3
@@ -1426,15 +1406,11 @@ ro_d1:
     CMP #2
     BEQ ro_d2
     LDA #12
-    JSR rnd_a
-    CLC
-    ADC #1
+    JSR sg_rnd1               ; 1 .. A at random
     JMP ro_dt
 ro_d2:
     LDA #8
-    JSR rnd_a
-    CLC
-    ADC #1
+    JSR sg_rnd1               ; 1 .. A at random
 ro_dt:
     STA GN
     LDA #<RT_DROP
@@ -1526,7 +1502,7 @@ rob_r:
     BEQ rob_nr
     CPY #15
     BEQ rob_n0
-    JMP rob_r
+    BNE rob_r
 rob_nr:
     TXA
     CLC
@@ -1605,9 +1581,7 @@ TJHI:
 
 ; ---- helpers at (GCX, GCY) ----
 is_solid:                     ; a solid on the cell: Z clear
-    JSR gcell
-    LDA (GPTR),Y
-    AND #$1F
+    JSR sg_kind               ; the cell's kind
     TAX
     LDA SOLIDK,X
     RTS
@@ -1622,11 +1596,7 @@ gput_sol:                     ; ... and a solid: into the creation order
     JMP gsol_add
 gput_new:                     ; a new solid replacing one: its flags (invincible, shop wall)
     PHA                       ;   start clear
-    JSR gcell
-    LDA GPTR+1
-    CLC
-    ADC #$0A
-    STA GPTR+1
+    JSR sg_cell2              ; the cell's second plane
     LDA (GPTR),Y
     AND #$FC
     STA (GPTR),Y
@@ -1634,11 +1604,7 @@ gput_new:                     ; a new solid replacing one: its flags (invincible
     JMP gput_sol
 gflag:                        ; the cell's flags |= A
     PHA
-    JSR gcell
-    LDA GPTR+1
-    CLC
-    ADC #$0A
-    STA GPTR+1
+    JSR sg_cell2              ; the cell's second plane
     PLA
     ORA (GPTR),Y
     STA (GPTR),Y
@@ -1686,14 +1652,10 @@ off_at:                       ; a thing of kind A at the cell + (X, Y)
     STY ODY
     LDA #0
     STA OVAR
-    JMP off_add
+    BEQ off_add
 exists:                       ; a thing of kind A anywhere: Z clear
     STA RT0
-    LDA #<GOFF
-    STA GPT2
-    LDA #>GOFF
-    STA GPT2+1
-    LDX GNOFF
+    JSR sg_goff               ; GPT2, X: the things
     BEQ ex_no
 ex_l:
     LDY #0
@@ -1729,14 +1691,14 @@ t1_br:
 t_1:
     JSR is_solid
     BNE t_ret
-    JMP t1_new
+    BEQ t1_new
 t_2:
     LDA #2                    ; rand(1,2) == 1 first, then the cell
     JSR rnd1
     BNE t_ret
     JSR is_solid
     BNE t_ret
-    JMP t1_new
+    BEQ t1_new
 t_ret:
     RTS
 t_L:
@@ -1811,21 +1773,13 @@ t_x:
     JMP off_add
 t_a:
     LDA #GO_CHEST
-    LDX #0
-    LDY #0
-    JMP off_at
+    JMP sg_off00              ; a thing at x, y
 t_I:
     LDA #GO_IDOL
     LDX #16
     LDY #12
     JSR off_at
-    LDA GOFFP                 ; its box, for the treasure's distance
-    SEC
-    SBC #6
-    STA GPT2
-    LDA GOFFP+1
-    SBC #0
-    STA GPT2+1
+    JSR sg_gp2b               ; its box, for the treasure's distance
     LDA #GO_IDOL
     STA RT1
     JSR t_box
@@ -1866,13 +1820,7 @@ t_B:
     PLA
     ORA RT0
     TAX
-    LDA GOFFP                 ; the entry just made: its var
-    SEC
-    SBC #6
-    STA GPT2
-    LDA GOFFP+1
-    SBC #0
-    STA GPT2+1
+    JSR sg_gp2b               ; the entry just made: its var
     TXA
     LDY #1
     STA (GPT2),Y
@@ -1924,9 +1872,7 @@ t_l:
     BEQ tl_1
     LDA #GO_LAMPRED
 tl_1:
-    LDX #0
-    LDY #0
-    JMP off_at
+    JMP sg_off00              ; a thing at x, y
 t_K:
     LDA #GO_SHOPKEEPER
     STA OKIND
@@ -1959,14 +1905,12 @@ t_d:
     JMP off_add
 t_D:
     LDA #GO_DAMSEL
-    LDX #8
-    LDY #8
-    JMP off_at
+    JMP sg_off88              ; a thing at x + 8, y + 8
 t_s:
     LDA #10                   ; one in 10 a snake, else one in 2 a brick
     JSR rnd1
     BNE ts_1
-    JMP t_S
+    BEQ t_S
 ts_1:
     LDA #2
     JSR rnd1
@@ -1974,20 +1918,14 @@ ts_1:
     JMP brick_new
 t_S:
     LDA #GO_SNAKE
-    LDX #0
-    LDY #0
-    JMP off_at
+    JMP sg_off00              ; a thing at x, y
 t_T:
     LDA #GO_RUBY
-    LDX #8
-    LDY #8
-    JMP off_at
+    JMP sg_off88              ; a thing at x + 8, y + 8
 t_M:
     JSR brick_new             ; a brick, and a mattock in it
     LDA #GO_MATTOCK
-    LDX #8
-    LDY #8
-    JMP off_at
+    JMP sg_off88              ; a thing at x + 8, y + 8
 
 ; ==========================================================================
 ; Items: scrGenerateItem's sets, scrShopItemsGen
@@ -2013,9 +1951,7 @@ ic_last:
     INY
     LDA (GPT2),Y
 ic_put:
-    LDX #8
-    LDY #8
-    JMP off_at
+    JMP sg_off88              ; a thing at x + 8, y + 8
 item_high:                    ; scrGenerateItem(x + 8, y + 8, 1)
     LDA #<IT_HIGH
     STA GPT2
@@ -2078,7 +2014,7 @@ si_gen:                       ; General (and the rest)
     BNE si_gen
     LDA #GO_MATTOCK
     LDY #10
-    JMP si_put
+    BNE si_put
 sg_2:
     LDA #10
     JSR rnd1
@@ -2088,7 +2024,7 @@ sg_2:
     BNE si_gen
     LDA #GO_GLOVES
     LDY #8
-    JMP si_put
+    BNE si_put
 sg_3:
     LDA #10
     JSR rnd1
@@ -2098,7 +2034,7 @@ sg_3:
     BNE si_gen
     LDA #GO_COMPASS
     LDY #10
-    JMP si_put
+    BNE si_put
 sg_n:
     LDX RN
     LDA SG_K,X
@@ -2125,27 +2061,25 @@ si_bomb:
     BNE si_bomb
     LDA #GO_PASTE
     LDY #10
-    JMP si_put
+    BNE si_put
 sb_2:
     LDA #4
     JSR rnd1
     BNE sb_3
     LDA #GO_BOMBBOX
     LDY #8
-    JMP si_put
+    BNE si_put
 sb_3:
     LDA #GO_BOMBBAG
     LDY #10
-    JMP si_put
+    BNE si_put
 
 si_weapon:
     LDA #20                   ; m = 20
     STA RM
 sw_l:
     LDA #4                    ; n = rand(1,4)
-    JSR rnd_a
-    STA RN
-    LDA RM                    ; m <= 0: a bomb bag
+    JSR sg_rnrm               ; m <= 0: a bomb bag
     BEQ sw_bag
     BMI sw_bag
     LDA #12
@@ -2153,14 +2087,14 @@ sw_l:
     BNE sw_2
     LDA #GO_WEBCANNON
     LDY #12
-    JMP sw_try
+    BNE sw_try
 sw_2:
     LDA #10
     JSR rnd1
     BNE sw_3
     LDA #GO_SHOTGUN
     LDY #12
-    JMP sw_try
+    BNE sw_try
 sw_3:
     LDA #6
     JSR rnd1
@@ -2175,13 +2109,9 @@ sw_4:
     LDA SW_K,X
     LDY #12
 sw_try:                       ; if there is none yet: it; else m -= 1, again
-    STA RT1
-    STY RT2
-    JSR exists
+    JSR sg_ex                 ; kept in RT1, RT2; made already?
     BNE sw_m
-    LDA RT1
-    LDY RT2
-    JMP si_put
+    JMP sg_siput              ; the shop's thing put
 sw_m:
     DEC RM
     JMP sw_l
@@ -2197,9 +2127,7 @@ si_cloth:
     STA RM
 sc_l:
     LDA #6                    ; n = rand(1,6)
-    JSR rnd_a
-    STA RN
-    LDA RM                    ; rand(1,m) == 1: a rope pile
+    JSR sg_rnrm               ; rand(1,m) == 1: a rope pile
     JSR rnd1
     BNE sc_n
     LDA #GO_ROPEPILE
@@ -2209,13 +2137,9 @@ sc_n:
     LDX RN
     LDA SC_K,X
     LDY SC_Y,X
-    STA RT1
-    STY RT2
-    JSR exists
+    JSR sg_ex                 ; kept in RT1, RT2; made already?
     BNE sc_m
-    LDA RT1
-    LDY RT2
-    JMP si_put
+    JMP sg_siput              ; the shop's thing put
 sc_m:
     DEC RM
     JMP sc_l
@@ -2229,9 +2153,7 @@ si_rare:
     STA RM
 sr_l:
     LDA #11                   ; n = rand(1,11)
-    JSR rnd_a
-    STA RN
-    LDA RM                    ; rand(1,m) == 1: a bomb box
+    JSR sg_rnrm               ; rand(1,m) == 1: a bomb box
     JSR rnd1
     BNE sr_n
     LDA #GO_BOMBBOX
@@ -2241,13 +2163,9 @@ sr_n:
     LDX RN
     LDA SR_K,X
     LDY SR_Y,X
-    STA RT1
-    STY RT2
-    JSR exists
+    JSR sg_ex                 ; kept in RT1, RT2; made already?
     BNE sr_m
-    LDA RT1
-    LDY RT2
-    JMP si_put
+    JMP sg_siput              ; the shop's thing put
 sr_m:
     DEC RM
     JMP sr_l
@@ -2287,14 +2205,14 @@ gf_u:
     LDA #3
     JSR rnd1
     BNE gf_d
-    JMP gf_set
+    BEQ gf_set
 gf_u3:
     CMP #3
     BNE gf_u4
     LDA #2
     JSR rnd1
     BNE gf_d
-    JMP gf_set
+    BEQ gf_set
 gf_u4:
     CMP #4
     BNE gf_d
@@ -2321,12 +2239,7 @@ q_cell:                       ; (GQX, GQY) -> GCX, GCY; carry set if off the gri
     LDA GQXL                  ; x >> 4 (x < 1024)
     STA RT0
     LDA GQXH
-    LSR A
-    ROR RT0
-    LSR A
-    ROR RT0
-    LSR A
-    ROR RT0
+    JSR sg_div8               ; A:RT0 / 8
     LSR A
     ROR RT0
     LDA RT0
@@ -2336,19 +2249,13 @@ q_cell:                       ; (GQX, GQY) -> GCX, GCY; carry set if off the gri
     LDA GQYL
     STA RT0
     LDA GQYH
-    LSR A
-    ROR RT0
-    LSR A
-    ROR RT0
-    LSR A
-    ROR RT0
+    JSR sg_div8               ; A:RT0 / 8
     LSR A
     ROR RT0
     LDA RT0
     CMP #GROWS
     BCS qc_off
     STA GCY
-    CLC
     RTS
 qc_off:
     SEC
@@ -2365,9 +2272,7 @@ q_kind:                       ; the grid's kind A at (GQX, GQY): Z clear
     STA RT1
     JSR q_cell
     BCS q_none
-    JSR gcell
-    LDA (GPTR),Y
-    AND #$1F
+    JSR sg_kind               ; the cell's kind
     CMP RT1
     BEQ q_yes
     LDA #0
@@ -2407,21 +2312,13 @@ q_thing:
     STA RT2
     JSR q_cell                ; the cell's marks first (GFLG bits 2-4: the classes of the
     BCS q_none                ;   things whose boxes reach it)
-    JSR gcell
-    LDA GPTR+1
-    CLC
-    ADC #$0A
-    STA GPTR+1
+    JSR sg_cell2              ; the cell's second plane
     LDA (GPTR),Y
     LSR A
     LSR A
     AND RT2
     BEQ q_none
-    LDA #<GOFF                ; then the things, one by one
-    STA GPT2
-    LDA #>GOFF
-    STA GPT2+1
-    LDX GNOFF
+    JSR sg_goff               ; then the things, one by one
     BEQ q_none
 qt_l:
     LDY #0
@@ -2614,21 +2511,12 @@ tm_go:
     ASL A
     ASL A
     STA RT2
-    LDA GOFFP                 ; (the thing just added: GOFFP - 6)
-    SEC
-    SBC #6
-    STA GPT2
-    LDA GOFFP+1
-    SBC #0
-    STA GPT2+1
+    JSR sg_gp2b               ; (the thing just added: GOFFP - 6)
     LDA OKIND
     STA RT1
     LDX #0
     JSR t_box
-    LDA TX0L                  ; the cells TX0 >> 4 .. TX1 >> 4, TY0 >> 4 .. TY1 >> 4
-    STA GQXL
-    LDA TX0H
-    STA GQXH
+    JSR sg_gqx                ; the cells TX0 >> 4 .. TX1 >> 4, TY0 >> 4 .. TY1 >> 4
     LDA TY0L
     STA GQYL
     LDA TY0H
@@ -2644,10 +2532,7 @@ tm_go:
     LDA TY1H
     STA GQYH
     JSR tm_c
-    LDA TX0L
-    STA GQXL
-    LDA TX0H
-    STA GQXH
+    JSR sg_gqx                ; GQX = TX0
 tm_c:                         ; the cell at (GQX, GQY) |= RT2 (a box spans 2 x 2 cells at most)
     JSR q_cell
     BCS tm_d
@@ -2671,14 +2556,9 @@ gen_entities:
     LDA #1
     STA EGENG
 ge_0:
-    LDA #0                    ; every solid, in creation order
-    STA ESIL
-    STA ESIH
+    JSR sg_es0                ; every solid, in creation order
 ge_l:
-    LDA ESIL
-    CMP GNSOL
-    LDA ESIH
-    SBC GNSOLH
+    JSR sg_esn                ; past the last solid? (C)
     BCC ge_one
     JMP ge_chest
 ge_one:
@@ -2692,9 +2572,7 @@ ge_one:
     LDA GCY
     CMP #2
     BCC ge_next
-    JSR gcell                 ; the sacrificial altar's type is "Altar": no treasure
-    LDA (GPTR),Y
-    AND #$1F
+    JSR sg_kind               ; the sacrificial altar's type is "Altar": no treasure
     CMP #GK_SACL
     BEQ ge_en
     CMP #GK_SACR
@@ -2725,16 +2603,7 @@ sol_ptr:                      ; GPT2 = GSOL + 2 ESI
     ASL A
     STA GPT2
     LDA ESIH
-    ROL A
-    STA GPT2+1
-    LDA GPT2
-    CLC
-    ADC #<GSOL
-    STA GPT2
-    LDA GPT2+1
-    ADC #>GSOL
-    STA GPT2+1
-    RTS
+    JMP sg_gsol               ; GPT2 = GSOL + 2 x (A:GPT2)'s
 sg_rd:
     LDY #0
     LDA (GPT2),Y
@@ -2906,7 +2775,7 @@ ea_up:
     LDY #43
     JSR nbs
     BEQ ea_u1
-    JMP ea_d
+    RTS
 ea_u1:
     LDA #60                   ; a snake one in 60, a caveman one in 800
     JSR rnd1
@@ -2937,11 +2806,7 @@ s_ptr:
     STA GPTR+1
     RTS
 nbs:                          ; a solid at Y: Z clear
-    LDA (GPTR),Y
-    AND #$1F
-    TAX
-    LDA SOLIDK,X
-    RTS
+    JMP sg_solk               ; the cell's kind solid?
 nbf:                          ; the flags at Y (GFLG: $0A00 on)
     LDA SPL
     STA GPT2
@@ -2956,7 +2821,7 @@ up_left:                      ; a solid above left (column 0: none): Z clear
     BEQ ul_no
     JSR s_ptr
     LDY #42
-    JMP nbs
+    BNE nbs
 ul_no:
     LDA #0
     RTS
@@ -2966,7 +2831,7 @@ up_right:                     ; above right (column 42: off the grid, none)
     BCS ul_no
     JSR s_ptr
     LDY #44
-    JMP nbs
+    BNE nbs
 s_base:                       ; SPL/SPH = the cell (GCX, GCY) - 2 rows
     JSR gcell
     LDA GPTR
@@ -3005,10 +2870,7 @@ tg_0:
     STA ECOL                  ;   spikes, the entrance or exit
     JSR s_ptr
     LDY #43
-    LDA (GPTR),Y
-    AND #$1F
-    TAX
-    LDA SOLIDK,X
+    JSR sg_solk               ; the cell's kind solid?
     BNE tg_c
     CPX #GK_SPIKES
     BEQ tg_c
@@ -3022,21 +2884,17 @@ tg_0:
     BEQ tg_free
     LDA #0
     LDY #$FF
-    JSR q_set
-    LDA #TC_TREASURE
-    JSR q_thing
+    JSR sg_qtre               ; treasure there?
     BNE tg_c
     LDA #0
     LDY #$F8
-    JSR q_set
-    LDA #TC_CHEST
-    JSR q_thing
+    JSR sg_qchest             ; a chest there?
     BNE tg_c
-    JMP tg_free
+    BEQ tg_free
 tg_c:
     LDA #1
     STA ECOL
-    JMP tg_alc
+    BNE tg_alc
 tg_r:
     RTS
 tg_free:
@@ -3044,9 +2902,7 @@ tg_free:
     JSR rnd1
     BNE tg_f2
     LDA #GO_ROCK
-    LDX #8
-    LDY #$FC
-    JMP mk_at
+    JMP sg_mk8fc              ; made at x + 8, y - 4
 tg_f2:
     LDA #40
     JSR rnd1
@@ -3079,10 +2935,7 @@ tg_tun:
 tg_nor:
     JSR s_ptr                 ; normal: no solid above, no chest at (x, y - 8), no
     LDY #43                   ;   spikes, entrance or exit above
-    LDA (GPTR),Y
-    AND #$1F
-    TAX
-    LDA SOLIDK,X
+    JSR sg_solk               ; the cell's kind solid?
     BNE tg_r
     CPX #GK_SPIKES
     BEQ tg_r
@@ -3096,11 +2949,9 @@ tg_nor:
     BEQ tn_1
     LDA #0
     LDY #$F8
-    JSR q_set
-    LDA #TC_CHEST
-    JSR q_thing
+    JSR sg_qchest             ; a chest there?
     BEQ fb_001
-    JMP tg_r
+    RTS
 fb_001:
 tn_1:
     LDA #40                   ; gold one in 40, gold bars one in 50, bones
@@ -3131,9 +2982,7 @@ tg_alcove:
                               ;   so n is always 5 here
     BNE ta_2
     LDA #GO_WEB
-    LDX #0
-    LDY #$F0
-    JMP mk_at
+    JMP sg_mk0f0              ; made at x, y - 16
 ta_2:
     LDA GUDJAT                ; the Udjat eye's locked chest: one in lockedChestChance
     BEQ ta_3
@@ -3145,9 +2994,7 @@ ta_2:
     LDA #1
     STA ELOCK
     LDA #GO_LOCKEDCHEST
-    LDX #8
-    LDY #$F8
-    JMP mk_at
+    JMP sg_mk8f8              ; made at x + 8, y - 8
 ta_2n:
     DEC ELCC
     RTS
@@ -3156,17 +3003,13 @@ ta_3:
     JSR rnd1
     BNE ta_4
     LDA #GO_CRATE
-    LDX #8
-    LDY #$F8
-    JMP mk_at
+    JMP sg_mk8f8              ; made at x + 8, y - 8
 ta_4:
     LDA #15
     JSR rnd1
     BNE ta_5
     LDA #GO_CHEST
-    LDX #8
-    LDY #$F8
-    JMP mk_at
+    JMP sg_mk8f8              ; made at x + 8, y - 8
 ta_5:
     LDA GDAMSEL               ; the damsel, once, one in 8
     BNE ta_6
@@ -3176,9 +3019,7 @@ ta_5:
     LDA #1
     STA GDAMSEL
     LDA #GO_DAMSEL
-    LDX #8
-    LDY #$F8
-    JMP mk_at
+    JMP sg_mk8f8              ; made at x + 8, y - 8
 ta_6:
     LDA GLEVEL                ; bones: rand(1, 40 - 2 level) == 1
     ASL A
@@ -3225,26 +3066,24 @@ tg_tunnel:
     JSR rnd1                  ;   4, gold bars one in 8
     BNE tt_2
     LDA #GO_WEB
-    LDX #0
-    LDY #$F0
-    JMP mk_at
+    JMP sg_mk0f0              ; made at x, y - 16
 tt_2:
     LDA #4
     JSR rnd1
     BNE tt_3
-    JMP mk_goldbar
+    BEQ mk_goldbar
 tt_3:
     LDA #8
     JSR rnd1
     BNE tt_4
-    JMP mk_goldbars
+    BEQ mk_goldbars
 tt_4:
     LDA #80                   ; bones: rand(1, 80 - level) == 1
     SEC
     SBC GLEVEL
     JSR rnd1
     BNE tt_5
-    JMP mk_bones
+    BEQ mk_bones
 tt_5:
     LDA #8
     JSR rnd1
@@ -3267,27 +3106,19 @@ tt_r:
     RTS
 
 mk_gem:
-    LDX #8
-    LDY #$FC
-    JMP mk_at
+    JMP sg_mk8fc              ; made at x + 8, y - 4
 mk_goldbar:
     LDA #GO_GOLDBAR
-    LDX #8
-    LDY #$FC
-    JMP mk_at
+    JMP sg_mk8fc              ; made at x + 8, y - 4
 mk_goldbars:
     LDA #GO_GOLDBARS
-    LDX #8
-    LDY #$F8
-    JMP mk_at
+    JMP sg_mk8f8              ; made at x + 8, y - 8
 mk_bones:                     ; fake bones one in 8, else bones and a skull
     LDA #8
     JSR rnd1
     BNE mb_2
     LDA #GO_FAKEBONES
-    LDX #0
-    LDY #$F0
-    JMP mk_at
+    JMP sg_mk0f0              ; made at x, y - 16
 mb_2:
     LDA #GO_BONES
     LDX #0
@@ -3334,14 +3165,7 @@ near_idol:
     STA RT0
     LDA EIDX0H
     SBC SXH
-    STA RT1
-    LDA RT0
-    SEC
-    SBC #15
-    STA RT0
-    LDA RT1
-    SBC #0
-    STA RT1
+    JSR sg_rt15               ; RT = A:RT0 - 15
     BPL ni_dx
     LDA SXL
     SEC
@@ -3367,14 +3191,7 @@ ni_dx:
     STA RT0
     LDA EIDY0H
     SBC SYH
-    STA RT1
-    LDA RT0
-    SEC
-    SBC #15
-    STA RT0
-    LDA RT1
-    SBC #0
-    STA RT1
+    JSR sg_rt15               ; RT = A:RT0 - 15
     BPL ni_dy
     LDA SYL
     SEC
@@ -3400,7 +3217,6 @@ ni_dy:
     STA RT2
     LDY NIDX
     LDA SQGL,Y
-    CLC
     ADC RT0
     LDA SQGH,Y
     ADC RT2
@@ -3414,11 +3230,11 @@ ni_far:
 ge_chest:
     LDA GUDJAT
     BNE fb_009
-    JMP ge_key
+    BEQ ge_key
 fb_009:
     LDA ELOCK
     BEQ fb_010
-    JMP ge_key
+    BNE ge_key
 fb_010:
     LDA EXCX                  ; the exit's cell
     STA GCX
@@ -3426,50 +3242,38 @@ fb_010:
     STA GCY
     JSR s_xy
     LDA #$F8                  ; left: no solid at x - 8, no treasure at (x - 8, y + 15),
-    LDY #0                    ;   no chest or spikes at (x - 8, y + 8)
-    JSR q_set
-    JSR q_solid
+    JSR sg_q0                 ; no chest or spikes at (x - 8, y + 8)
     BNE gc_r
     LDA #$F8
     LDY #15
-    JSR q_set
-    LDA #TC_TREASURE
-    JSR q_thing
+    JSR sg_qtre               ; treasure there?
     BNE gc_r
     LDA #$F8
     LDY #8
-    JSR q_set
-    LDA #TC_CHEST
-    JSR q_thing
+    JSR sg_qchest             ; a chest there?
     BNE gc_r
     LDA #GK_SPIKES
     JSR q_kind
     BNE gc_r
     LDX #$F8
-    JMP gc_mk
+    BNE gc_mk
 gc_r:
     LDA #8                    ; right: the same at x + 8
-    LDY #0
-    JSR q_set
-    JSR q_solid
+    JSR sg_q0                 ; a solid there? (Y 0)
     BNE gc_m
     LDA #8
     LDY #15
-    JSR q_set
-    LDA #TC_TREASURE
-    JSR q_thing
+    JSR sg_qtre               ; treasure there?
     BNE gc_m
     LDA #8
     LDY #8
-    JSR q_set
-    LDA #TC_CHEST
-    JSR q_thing
+    JSR sg_qchest             ; a chest there?
     BNE gc_m
     LDA #GK_SPIKES
     JSR q_kind
     BNE gc_m
     LDX #24
-    JMP gc_mk
+    BNE gc_mk
 gc_m:
     LDX #8
 gc_mk:
@@ -3507,19 +3311,11 @@ key_pass:
     LDA #1
     STA EKROLL
 key_scan:                     ; the treasure in creation order (EKROLL: with the rolls)
-    LDA #<GOFF
-    STA EKP
-    LDA #>GOFF
-    STA EKP+1
-    LDA GNOFF
-    STA EKN
+    JSR sg_gofft              ; EKP, EKN: the things from the first
     BNE ks_l
     RTS
 ks_l:
-    LDA EKP
-    STA GPT2
-    LDA EKP+1
-    STA GPT2+1
+    JSR sg_ekp                ; GPT2 = EKP
     LDY #0
     LDA (GPT2),Y
     BEQ ks_n
@@ -3534,20 +3330,8 @@ ks_l:
     JSR rnd1
     BNE ks_n
 ks_nr:
-    LDA EKP
-    STA GPT2
-    LDA EKP+1
-    STA GPT2+1
-    JSR t_pos                 ; not inside a solid
-    LDA TPXL
-    STA GQXL
-    LDA TPXH
-    STA GQXH
-    LDA TPYL
-    STA GQYL
-    LDA TPYH
-    STA GQYH
-    JSR q_solid
+    JSR sg_ekp                ; GPT2 = EKP
+    JSR sg_tpq                ; not inside a solid
     BNE ks_n
     LDY #0                    ; the key there (gold bars: 4 lower); the treasure gone
     LDA (GPT2),Y
@@ -3580,7 +3364,7 @@ ks_n:
 ks_c:
     DEC EKN
     BEQ fb_011
-    JMP ks_l
+    BNE ks_l
 fb_011:
     RTS
 
@@ -3588,13 +3372,8 @@ fb_011:
 ; level with the entrance within 144, farther than 48: a solid beside it and room on
 ; the other side -> an arrow trap there (the block destroyed, the trap a new solid) ----
 ge_traps:
-    LDA #0
-    STA ESIL
-    STA ESIH
-    LDA GNSOL                 ; (the traps made here come after: not blocks)
-    STA ENSL
-    LDA GNSOLH
-    STA ENSH
+    JSR sg_es0                ; from the first solid
+    JSR sg_ens                ; (the traps made here come after: not blocks)
 gt_l:
     LDA ESIL
     CMP ENSL
@@ -3607,9 +3386,7 @@ gt_one:
     BCC fb_012
     JMP gt_n
 fb_012:
-    JSR gcell
-    LDA (GPTR),Y
-    AND #$1F
+    JSR sg_kind               ; the cell's kind
     CMP #GK_BLOCK
     BEQ fb_013
     JMP gt_n
@@ -3653,7 +3430,7 @@ fb_015:
     LDA RT0
     CMP #81
     BCS fb_016
-    JMP gt_n
+    BCC gt_n
 fb_016:
 gt_d:
     LDA RT1                   ; farther than 48 (9)
@@ -3663,9 +3440,7 @@ gt_d:
     BCC gt_n
 gt_go:
     LDA #16                   ; a solid to the right, none in the two to the left
-    LDY #0
-    JSR q_set
-    JSR q_solid
+    JSR sg_q0                 ; a solid there? (Y 0)
     BEQ gt_r
     JSR s_cell
     DEC GCX
@@ -3678,9 +3453,7 @@ gt_go:
     JMP gt_mk
 gt_r:
     LDA #$F0                  ; a solid to the left, none in the three to the right
-    LDY #0
-    JSR q_set
-    JSR q_solid
+    JSR sg_q0                 ; a solid there? (Y 0)
     BEQ gt_n
     JSR s_cell
     INC GCX
@@ -3705,13 +3478,9 @@ gt_m1:
     STA (GPT2),Y
     JSR s_cell
     LDA RT2
-    JSR gput_new
-    LDA #GO_RUBBLE            ; the block's destroy event: three pieces of rubble, each
-    JSR rubble1               ;   at (x + 8 + rand(0,8) - rand(0,8), the same for y)
-    LDA #GO_RUBBLESMALL
-    JSR rubble1
-    LDA #GO_RUBBLESMALL
-    JSR rubble1
+    JSR sg_rubble
+                              ; the block's destroy event: three pieces of rubble, each at (x + 8
+                              ;   + rand(0,8) - rand(0,8), the same for y)
 gt_n:
     INC ESIL
     BNE gt_c
@@ -3720,30 +3489,9 @@ gt_c:
     JMP gt_l
 rubble1:
     STA RUBK
-    LDA #9
-    JSR rnd_a
-    STA RUBA
-    LDA #9
-    JSR rnd_a
-    STA RUBB
-    LDA #8
-    CLC
-    ADC RUBA
-    SEC
-    SBC RUBB
+    JSR sg_rub                ; 8 + rand(0,8) - rand(0,8)
     STA RUBX
-    LDA #9
-    JSR rnd_a
-    STA RUBA
-    LDA #9
-    JSR rnd_a
-    STA RUBB
-    LDA #8
-    CLC
-    ADC RUBA
-    SEC
-    SBC RUBB
-    RTS                       ; (the pieces themselves aren't kept: the game ignores them)
+    JMP sg_rub                ; 8 + rand(0,8) - rand(0,8)
 rect1:                        ; a solid in cell (GCX, GCY) (off the grid: none): Z clear
     LDA GCX
     CMP #GW
@@ -3763,20 +3511,16 @@ ge_flare:
     STA GCY
     JSR s_xy
     LDA #$F0
-    LDY #0
-    JSR q_set
-    JSR q_solid
+    JSR sg_q0                 ; a solid there? (Y 0)
     BNE gfl_2
     LDX #$F8
-    JMP gfl_mk
+    BNE gfl_mk
 gfl_2:
     LDA #16
-    LDY #0
-    JSR q_set
-    JSR q_solid
+    JSR sg_q0                 ; a solid there? (Y 0)
     BNE gfl_3
     LDX #24
-    JMP gfl_mk
+    BNE gfl_mk
 gfl_3:
     LDX #8
 gfl_mk:
@@ -3793,14 +3537,9 @@ gf_r:
 ; (rand(1,3) < 3 the first, else the second: GFLG bits 5-6 = 1, 2)
 ; ==========================================================================
 gen_walls:
-    LDA #0
-    STA ESIL
-    STA ESIH
+    JSR sg_es0                ; from the first solid
 gw_l:
-    LDA ESIL
-    CMP GNSOL
-    LDA ESIH
-    SBC GNSOLH
+    JSR sg_esn                ; past the last solid? (C)
     BCC gw_one
     RTS
 gw_one:
@@ -3900,13 +3639,8 @@ gw_c:
 ; ---- scrSetupWalls' blocks: each block (creation order) on a brick, one in 4, becomes
 ; a push block (made, then the block destroyed: its rubble) ----
 gen_blocks:
-    LDA #0
-    STA ESIL
-    STA ESIH
-    LDA GNSOL                 ; (the push blocks made here come after: not blocks)
-    STA ENSL
-    LDA GNSOLH
-    STA ENSH
+    JSR sg_es0                ; from the first solid
+    JSR sg_ens                ; (the push blocks made here come after: not blocks)
 gbk_l:
     LDA ESIL
     CMP ENSL
@@ -3917,16 +3651,12 @@ gbk_l:
 gbk_one:
     JSR sol_get
     BCS gbk_n
-    JSR gcell
-    LDA (GPTR),Y
-    AND #$1F
+    JSR sg_kind               ; the cell's kind
     CMP #GK_BLOCK
     BNE gbk_n
     JSR s_xy
     INC GCY                   ; a brick below
-    JSR gcell
-    LDA (GPTR),Y
-    AND #$1F
+    JSR sg_kind               ; the cell's kind
     CMP #GK_BRICK
     BNE gbk_n
     LDA #4
@@ -3938,13 +3668,7 @@ gbk_one:
     STA (GPT2),Y
     JSR s_cell
     LDA #GK_PUSH
-    JSR gput_new
-    LDA #GO_RUBBLE
-    JSR rubble1
-    LDA #GO_RUBBLESMALL
-    JSR rubble1
-    LDA #GO_RUBBLESMALL
-    JSR rubble1
+    JSR sg_rubble             ; a cell gone, its three bits of rubble
 gbk_n:
     INC ESIL
     BNE gbk_c
@@ -3963,15 +3687,11 @@ gx_l:
     LDX RT1
     STA GEXT,X
     LDA #42
-    JSR rnd_a
-    CLC
-    ADC #1
+    JSR sg_rnd1               ; 1 .. A at random
     LDX RT1
     STA GEXT+1,X
     LDA #33
-    JSR rnd_a
-    CLC
-    ADC #1
+    JSR sg_rnd1               ; 1 .. A at random
     LDX RT1
     STA GEXT+2,X
     INX
@@ -3984,19 +3704,11 @@ gx_l:
 ; ---- the treasure inside an invincible solid goes: for each treasure in creation
 ; order, a solid at its point -> the first solid (in creation order) its box meets ----
 gen_clean:
-    LDA #<GOFF
-    STA EKP
-    LDA #>GOFF
-    STA EKP+1
-    LDA GNOFF
-    STA EKN
+    JSR sg_gofft              ; EKP, EKN: the things from the first
     BNE gcn_l
     RTS
 gcn_l:
-    LDA EKP
-    STA GPT2
-    LDA EKP+1
-    STA GPT2+1
+    JSR sg_ekp                ; GPT2 = EKP
     LDY #0
     LDA (GPT2),Y
     BNE fb_021
@@ -4009,16 +3721,7 @@ fb_021:
     BNE fb_022
     JMP gcn_n
 fb_022:
-    JSR t_pos                 ; a solid at its point?
-    LDA TPXL
-    STA GQXL
-    LDA TPXH
-    STA GQXH
-    LDA TPYL
-    STA GQYL
-    LDA TPYH
-    STA GQYH
-    JSR q_solid
+    JSR sg_tpq                ; a solid at its point?
     BNE fb_023
     JMP gcn_n
 fb_023:
@@ -4051,16 +3754,11 @@ fb_023:
     STA GCX
     JSR is_solid
     BEQ gcn_n
-    JMP gcn_inv
+    BNE gcn_inv
 gcn_scan:
-    LDA #0                    ; else the first solid within them, in creation order
-    STA ESIL
-    STA ESIH
+    JSR sg_es0                ; else the first solid within them, in creation order
 gcn_s:
-    LDA ESIL
-    CMP GNSOL
-    LDA ESIH
-    SBC GNSOLH
+    JSR sg_esn                ; past the last solid? (C)
     BCS gcn_n
     JSR sol_get
     BCS gcn_sn
@@ -4077,18 +3775,11 @@ gcn_s:
     CMP GCY
     BCC gcn_sn
 gcn_inv:
-    JSR gcell                 ; invincible: the treasure goes
-    LDA GPTR+1
-    CLC
-    ADC #$0A
-    STA GPTR+1
+    JSR sg_cell2              ; invincible: the treasure goes
     LDA (GPTR),Y
     AND #1
     BEQ gcn_n
-    LDA EKP
-    STA GPT2
-    LDA EKP+1
-    STA GPT2+1
+    JSR sg_ekp                ; GPT2 = EKP
     LDY #0
     TYA
     STA (GPT2),Y
@@ -4115,18 +3806,198 @@ px_cell:                      ; A (low), X (high) pixels -> A = the cell (>= 0)
     STA RT0
     TXA
     BMI pc_0
-    LSR A
-    ROR RT0
-    LSR A
-    ROR RT0
-    LSR A
-    ROR RT0
+    JSR sg_div8               ; A:RT0 / 8
     LSR A
     ROR RT0
     LDA RT0
     RTS
 pc_0:
     LDA #0
+    RTS
+
+; ---- R7: runs of instructions that stood in several places (build/harness/patch_r7.py). Each
+; leaves A, X, Y and the flags as the run did ----
+sg_gp2b:                      ; GPT2 = GOFFP - 6 (the thing before)
+    LDA GOFFP
+    SEC
+    SBC #6
+    STA GPT2
+    LDA GOFFP+1
+    SBC #0
+    STA GPT2+1
+    RTS
+sg_tpq:                       ; the thing's place asked for a solid
+    JSR t_pos
+    LDA TPXL
+    STA GQXL
+    LDA TPXH
+    STA GQXH
+    LDA TPYL
+    STA GQYL
+    LDA TPYH
+    STA GQYH
+    JMP q_solid
+sg_cell2:                     ; the cell's second plane
+    JSR gcell
+    LDA GPTR+1
+    CLC
+    ADC #$0A
+    STA GPTR+1
+    RTS
+sg_ekp:                       ; GPT2 = EKP
+    LDA EKP
+    STA GPT2
+    LDA EKP+1
+    STA GPT2+1
+    RTS
+sg_q0:                        ; a solid there? (Y 0)
+    LDY #0
+    JSR q_set
+    JMP q_solid
+sg_rnd1:                      ; 1 .. A at random
+    JSR rnd_a
+    CLC
+    ADC #1
+    RTS
+sg_rub:                       ; 8 + rand(0,8) - rand(0,8)
+    LDA #9
+    JSR rnd_a
+    STA RUBA
+    LDA #9
+    JSR rnd_a
+    STA RUBB
+    LDA #8
+    CLC
+    ADC RUBA
+    SEC
+    SBC RUBB
+    RTS
+sg_off88:                     ; a thing at x + 8, y + 8
+    LDX #8
+    LDY #8
+    JMP off_at
+sg_kind:                      ; the cell's kind
+    JSR gcell
+    LDA (GPTR),Y
+    AND #$1F
+    RTS
+sg_es0:                       ; from the first solid
+    LDA #0
+    STA ESIL
+    STA ESIH
+    RTS
+sg_mk8f8:                     ; made at x + 8, y - 8
+    LDX #8
+    LDY #$F8
+    JMP mk_at
+sg_div8:                      ; A:RT0 / 8
+    LSR A
+    ROR RT0
+    LSR A
+    ROR RT0
+    LSR A
+    ROR RT0
+    RTS
+sg_gsol:                      ; GPT2 = GSOL + 2 x (A:GPT2)'s
+    ROL A
+    STA GPT2+1
+    LDA GPT2
+    CLC
+    ADC #<GSOL
+    STA GPT2
+    LDA GPT2+1
+    ADC #>GSOL
+    STA GPT2+1
+    RTS
+sg_esn:                       ; past the last solid? (C)
+    LDA ESIL
+    CMP GNSOL
+    LDA ESIH
+    SBC GNSOLH
+    RTS
+sg_rt15:                      ; RT = A:RT0 - 15
+    STA RT1
+    LDA RT0
+    SEC
+    SBC #15
+    STA RT0
+    LDA RT1
+    SBC #0
+    STA RT1
+    RTS
+sg_siput:                     ; the shop's thing put
+    LDA RT1
+    LDY RT2
+    JMP si_put
+sg_rubble:                    ; a cell gone, its three bits of rubble
+    JSR gput_new
+    LDA #GO_RUBBLE
+    JSR rubble1
+    LDA #GO_RUBBLESMALL
+    JSR rubble1
+    LDA #GO_RUBBLESMALL
+    JMP rubble1
+sg_qchest:                    ; a chest there?
+    JSR q_set
+    LDA #TC_CHEST
+    JMP q_thing
+sg_gofft:                     ; EKP, EKN: the things from the first
+    LDA #<GOFF
+    STA EKP
+    LDA #>GOFF
+    STA EKP+1
+    LDA GNOFF
+    STA EKN
+    RTS
+sg_off00:                     ; a thing at x, y
+    LDX #0
+    LDY #0
+    JMP off_at
+sg_rnrm:                      ; RN = a random one of A; A = RM
+    JSR rnd_a
+    STA RN
+    LDA RM
+    RTS
+sg_ex:                        ; kept in RT1, RT2; made already?
+    STA RT1
+    STY RT2
+    JMP exists
+sg_mk8fc:                     ; made at x + 8, y - 4
+    LDX #8
+    LDY #$FC
+    JMP mk_at
+sg_mk0f0:                     ; made at x, y - 16
+    LDX #0
+    LDY #$F0
+    JMP mk_at
+sg_solk:                      ; the cell's kind solid?
+    LDA (GPTR),Y
+    AND #$1F
+    TAX
+    LDA SOLIDK,X
+    RTS
+sg_goff:                      ; GPT2, X: the things
+    LDA #<GOFF
+    STA GPT2
+    LDA #>GOFF
+    STA GPT2+1
+    LDX GNOFF
+    RTS
+sg_qtre:                      ; treasure there?
+    JSR q_set
+    LDA #TC_TREASURE
+    JMP q_thing
+sg_gqx:                       ; GQX = TX0
+    LDA TX0L
+    STA GQXL
+    LDA TX0H
+    STA GQXH
+    RTS
+sg_ens:                       ; ENS = the solids' count
+    LDA GNSOL
+    STA ENSL
+    LDA GNSOLH
+    STA ENSH
     RTS
 
 ;@GENTABLES

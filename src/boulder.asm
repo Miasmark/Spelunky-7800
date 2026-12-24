@@ -49,7 +49,6 @@ bl_make:
     STA ETYP,X
     STX EK
     TXA
-    CLC
     ADC #1
     STA BLS
     LDA #1
@@ -378,29 +377,12 @@ baz_r:
 ; ---- carry set: its box widened by its pixels and 3 meets the player's (lb .. rb, tb ..
 ; bb: x - 5 .. x + 5, y - TBOFF .. y + 8) ----
 blm_near:
-    LDA PXL
-    SEC
-    SBC #5
-    STA QX1L
-    LDA PXH
-    SBC #0
-    STA QX1H
-    LDA PXL
-    CLC
+    JSR s0_qx5                ; QX1 = the player's x - 5; A = PXL
     ADC #5
     STA QX2L
     LDA PXH
     ADC #0
-    STA QX2H
-    LDA PYL
-    SEC
-    SBC TBOFF
-    STA QY1L
-    LDA PYH
-    SBC #0
-    STA QY1H
-    LDA PYL
-    CLC
+    JSR s0_qy                 ; QX2H; QY1 = the player's top; A = PYL
     ADC #8
     STA QY2L
     LDA PYH
@@ -437,16 +419,12 @@ bl_wmeets:
     ADC #31
     STA BT0
     LDA EXCH
-    ADC #0
-    STA BT1
-    LDA BT0
+    JSR s0_bt                 ; BT1 and the carry; A = BT0
     CLC
     ADC BLWX
     STA BT0
     LDA BT1
-    ADC #0
-    STA BT1
-    LDA BT0
+    JSR s0_bt                 ; BT1 and the carry; A = BT0
     SEC
     SBC QX1L
     LDA BT1
@@ -474,16 +452,12 @@ blw_y:
     ADC #31
     STA BT0
     LDA EYCH
-    ADC #0
-    STA BT1
-    LDA BT0
+    JSR s0_bt                 ; BT1 and the carry; A = BT0
     CLC
     ADC BLWY
     STA BT0
     LDA BT1
-    ADC #0
-    STA BT1
-    LDA BT0
+    JSR s0_bt                 ; BT1 and the carry; A = BT0
     SEC
     SBC QY1L
     LDA BT1
@@ -495,7 +469,7 @@ blw_y:
 ; ---- the character tests against its box (unwidened): carry set if met ----
 blm_cr:                         ; isCollisionCharacterRight(1): column x - 6, rows tb .. bb - 1
     LDA #$FA
-    JMP blm_col
+    BNE blm_col
 blm_cl:                         ; isCollisionCharacterLeft(1): column rb (x + 5)
     LDA #5
 blm_col:
@@ -512,16 +486,7 @@ blmc_p:
     TXA
     ADC PXH
     STA QX1H
-    STA QX2H
-    LDA PYL
-    SEC
-    SBC TBOFF
-    STA QY1L
-    LDA PYH
-    SBC #0
-    STA QY1H
-    LDA PYL
-    CLC
+    JSR s0_qy                 ; QX2H; QY1 = the player's top; A = PYL
     ADC #7
     STA QY2L
     LDA PYH
@@ -530,10 +495,10 @@ blmc_p:
     JMP blm_q0
 blm_ct1:                        ; isCollisionCharacterTop(1): row bb (y + 8), columns lb .. rb - 1
     LDA #8
-    JMP blm_row
+    BNE blm_row
 blm_ct2:                        ; isCollisionCharacterTop(2): row bb + 1
     LDA #9
-    JMP blm_row
+    BNE blm_row
 blm_cb:                         ; isCollisionCharacterBottom(1): row tb - 1
     LDA #0
     SEC
@@ -554,15 +519,7 @@ blmr_p:
     ADC PYH
     STA QY1H
     STA QY2H
-    LDA PXL
-    SEC
-    SBC #5
-    STA QX1L
-    LDA PXH
-    SBC #0
-    STA QX1H
-    LDA PXL
-    CLC
+    JSR s0_qx5                ; QX1 = the player's x - 5; A = PXL
     ADC #4
     STA QX2L
     LDA PXH
@@ -579,7 +536,7 @@ blm_px:
     LDA BLMX                    ; x
     STA BLN
     BNE blmp_x0
-    JMP blmp_y
+    BEQ blmp_y
 blmp_x0:
     LDX EK
     LDA EVXH,X
@@ -807,9 +764,7 @@ bls_e:
     INC EXCL
     BNE bls_rev
 bls_er:
-    LDA EVXH,X
-    ORA EVXL,X
-    ORA ECYL,X
+    JSR s0_vany               ; slot X moving? (Z)
     BEQ bls_t
     LDA EXCL
     CMP #<623
@@ -864,9 +819,7 @@ bls_b0:
     STA ECYH,X
 bls_fr:
     LDX EK                      ; xVel * 0.99 (64881)
-    LDA EVXH,X
-    ORA EVXL,X
-    ORA ECYL,X
+    JSR s0_vany               ; slot X moving? (Z)
     BEQ bls_fz
     JSR scr_ldx
     LDX #0                      ; (0.99)
@@ -876,9 +829,7 @@ bls_fr:
 bls_fz:
     LDA ESPR,X                  ; not bounced and xVel 0: 4.5 toward the player, bounced
     BNE bls_h
-    LDA EVXH,X
-    ORA EVXL,X
-    ORA ECYL,X
+    JSR s0_vany               ; slot X moving? (Z)
     BNE bls_h
     LDA #1
     STA ESPR,X

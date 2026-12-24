@@ -60,7 +60,7 @@ ksd_s:
     LDA EYH,X
     STA KSYH
     LDA #16                     ; her point (x, y + 8): the slot's (+ 8, + 16)
-    JMP ks_core
+    BNE ks_core
 
 ; ---- oEnemy's (slot EK, a caveman's or the shopkeeper's body): stunned or dead ----
 ks_en:
@@ -244,10 +244,7 @@ ks_kind:                        ; the grid's kind at (KSC, KSR): A (bits 0-4)
     LDA #0
     ADC #0
     STA MT3
-    ASL MT0                     ; 4r, 8r
-    ROL MT1
-    ASL MT0
-    ROL MT1
+    JSR s0_mt4                ; 4r, 8r
     LDA MT0
     CLC
     ADC MT2
@@ -255,10 +252,7 @@ ks_kind:                        ; the grid's kind at (KSC, KSR): A (bits 0-4)
     LDA MT1
     ADC MT3
     STA MT3
-    ASL MT0                     ; 16r, 32r
-    ROL MT1
-    ASL MT0
-    ROL MT1
+    JSR s0_mt4                ; 16r, 32r
     LDA MT0
     CLC
     ADC MT2
@@ -311,7 +305,7 @@ ksm_nz:
     BCS ksm_32
     CMP #16
     BCC ksm_l16
-    JMP ksm_16
+    BCS ksm_16
 ksm_l16:
     CMP #8
     BCC ksm_l8
@@ -323,19 +317,12 @@ ksm_32:
     LDA KGIFT                   ; >= 32: kaliGift >= 3 and favour >= 32 + (kaliGift - 2) * 16:
     CMP #3                      ;   invigorated
     BCC ksm_bomb
-    SEC
     SBC #2
     STA MT0
     LDA #0
     STA MT1
-    ASL MT0
-    ROL MT1
-    ASL MT0
-    ROL MT1
-    ASL MT0
-    ROL MT1
-    ASL MT0
-    ROL MT1
+    JSR s0_mt4                ; MT x 4
+    JSR s0_mt4                ; MT x 4
     LDA MT0
     CLC
     ADC #32
@@ -584,15 +571,7 @@ kha_l:
     LDA KQYL
     STA EYL,X
     LDA KQYH
-    STA EYH,X
-    LDA LRNL                    ; (its stream: the level stream's state now)
-    STA ERNL,X
-    LDA LRNH
-    STA ERNH,X
-    LDA #1
-    STA EHP,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR s0_new                ; (its stream: the level stream's state now)
     LDA #KSGLO                  ; (its look: the level's hanging spider's)
     STA EN0GLO,X
     LDA #KSPW
@@ -623,7 +602,7 @@ kha_l:
 kha_s:
     DEC KSN
     BEQ kha_e
-    JMP kha_l
+    BNE kha_l
 kha_e:
     LDA #SN_THUMP
     JMP sfx_req

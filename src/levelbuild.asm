@@ -382,7 +382,6 @@ lbe_l:
     BCS lbe_n
     STA BT
     LDA TPDY,X
-    CLC
     ADC AY
     CMP #LH
     BCS lbe_n
@@ -563,7 +562,7 @@ lbi_l:
     TXA                       ; nearer: one place on
     STA RL0+48,Y
     DEC BK
-    JMP lbi_l
+    BCC lbi_l
 lbi_put:
     LDX BK
     LDA M48,X
@@ -702,7 +701,7 @@ lbn_p:
     STA PS0L
     BCC lbn_pn
     INC PS0H
-    JMP lbn_pn
+    BCS lbn_pn
 lbn_p1:
     LDA LYPULL,X
     CLC
@@ -830,7 +829,7 @@ lbg_m:
     INX
     CPX BT
     BNE lbg_m
-    JMP lbg_l
+    BEQ lbg_l
 lbg_d:
     LDA #$FE                  ; (none yet)
     STA CUR
@@ -846,10 +845,10 @@ lbu_l:
     CMP #$FE
     BNE lbu_p
     LDA #0
-    JMP lbu_p
+    BEQ lbu_p
 lbu_g:
     LDA #1
-    JMP lbu_p
+    BNE lbu_p
 lbu_c:
     ASL A
     ASL A
@@ -1294,7 +1293,7 @@ lbw_c:
     SBC CMPH
     BCS lbw_s
     INX
-    JMP lbw_c
+    BCC lbw_c
 lbw_s:
     TXA
     LDX BK
@@ -1372,7 +1371,7 @@ lbk_l:
     SBC CMPH
     BCS lbk_r
     INX
-    JMP lbk_l
+    BCC lbk_l
 lbk_r:
     TXA
     RTS

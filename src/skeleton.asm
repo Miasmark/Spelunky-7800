@@ -151,7 +151,7 @@ sk_near:                        ; carry set: in view (x > vx - 16, x < vx + 320,
     BNE skn_xh
     LDA MT0
     BEQ skn_no
-    JMP skn_y
+    BNE skn_y
 skn_xh:
     CMP #1
     BNE skn_no
@@ -215,13 +215,7 @@ skn_no:
 
 sk_look:                        ; the rising bones' still sprite: the rise's frame A (0-5)
     PHA                         ;   (its table entry by x / 2, y; FBX, FBY the bones')
-    LDA FBXH
-    CMP #$80
-    ROR A
-    STA MT1
-    LDA FBXL
-    ROR A
-    STA MT0
+    JSR s0_fbx2               ; MT = FBX / 2
     LDX #0
 skl_l:
     CPX LVNOBJ
@@ -295,13 +289,7 @@ sk_anim:
     BCS ska_end
     JMP sk_look                 ; (the frame shown: image_index, 1-5)
 ska_end:
-    LDA FBXH                    ; the still sprite hidden, the entry gone
-    CMP #$80
-    ROR A
-    STA MT1
-    LDA FBXL
-    ROR A
-    STA MT0
+    JSR s0_fbx2               ; the still sprite hidden, the entry gone
     LDA FBYL
     PHA
     LDA FBYH
@@ -327,15 +315,7 @@ ska_end:
     LDA FBYL
     STA EYL,X
     LDA FBYH
-    STA EYH,X
-    LDA LRNL
-    STA ERNL,X
-    LDA LRNH
-    STA ERNH,X
-    LDA #1
-    STA EHP,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR s0_new                ; slot X made: its y's high byte, its random numbers, life 1
     LDA #20
     STA ECNT,X
     LDA #SKST_IDLE

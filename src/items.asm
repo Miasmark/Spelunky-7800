@@ -241,7 +241,7 @@ imu_r1:
 imu_en:
     JSR im_enlift             ; (line 1573: no item; an enemy, stunned or dead)
     BCC imu_r1
-    JMP imu_hold
+    BCS imu_hold
 imu_free:
     LDA DEAD                  ; (dead or stunned: nothing picked up, oPlayer1 line 1223)
     ORA STUNNED
@@ -267,7 +267,7 @@ imu_free:
 imu_cv:
     JSR im_conv
     BCS imu_r1
-    JMP imu_hold
+    BCC imu_hold
 imu_slot:
     AND #$7F
     TAX
@@ -275,11 +275,7 @@ imu_hold:
     INX
     STX HOLD
     DEX
-    LDA #0
-    STA EVXL,X
-    STA EVXH,X
-    STA EVYL,X
-    STA EVYH,X
+    JSR s2_v0                 ; slot X at rest
     LDA ETYP,X                ; (the damsel: sDamselHoldL)
     CMP #ET_DAMSEL
     BNE imu_id
@@ -393,15 +389,7 @@ im_idcol:
     CLC
     LDA COLL1
     ADC #$50
-    STA COLL1
-    LDA COLL2
-    ADC #0
-    STA COLL2
-    CLD
-    LDA CCNT
-    CLC
-    ADC #20
-    CMP #101
+    JSR s2_col                ; the collected count's carry; CCNT + 20 past 100? (C)
     BCC imic_c
     LDA #100
 imic_c:
@@ -463,11 +451,7 @@ imh_r2:
 ; 10 steps, xVel = (+-8, heavy +-4, + the player's xVel) * 0.4, yVel 0.5; no y - 2, no
 ; wall nudge, no sound (the throw's down case has them) ----
 im_wput:
-    LDX HOLD
-    DEX
-    STX IMI
-    JSR im_release
-    JSR im_kind
+    JSR s2_rel                ; the held thing let go
     LDY IMQK
     LDA #8
     LDX IKHV,Y
@@ -496,15 +480,8 @@ imwp_s:
     JSR vscale_mt
     LDX IMI
     LDA MP0
-    STA EVXL,X
-    LDA MP1
-    STA EVXH,X
-    LDA #128                  ; yVel 0.5
-    STA EVYL,X
-    LDA #0
-    STA EVYH,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR s2_vup                ; yVel 0.5
+    JSR s2_vyst               ; slot X's yVel's high byte; its ground looked for again
     LDA ESTAT,X               ; safe, alarm[2] 10 (ESTAT bit 0, bits 1-4 the steps: as
     AND #$E0                  ;   im_throw)
     ORA #$15
@@ -515,11 +492,7 @@ imwp_s:
 ; player faces (+ its xVel), -3; up -9; down on the ground put down (y - 2, xVel * 0.6,
 ; yVel 0.5), in the air 3; a wall at head height by the throw: flat, 1 more along ----
 im_throw:
-    LDX HOLD
-    DEX
-    STX IMI
-    JSR im_release
-    JSR im_kind               ; heavy: 4 along, yVel -2, up -4; else 8, -3, -9
+    JSR s2_rel                ; heavy: 4 along, yVel -2, up -4; else 8, -3, -9
     LDA ETYP,X                ; (the damsel: THROWN, stunned 120, y - 4)
     CMP #ET_DAMSEL
     BNE imt_nd
@@ -562,7 +535,7 @@ imt_lt:
     STA EXL,X
     BCC imt_y
     INC EXH,X
-    JMP imt_y
+    BCS imt_y
 imt_r:
     LDA XVL                   ; right: 8 + xVel; a wall at (x + 8, y): x - 8
     STA EVXL,X
@@ -576,7 +549,6 @@ imt_r:
     BCC imt_y
     LDX IMI
     LDA EXL,X
-    SEC
     SBC #8
     STA EXL,X
     BCS imt_y
@@ -596,9 +568,7 @@ imt_y1:
     LDA #0                    ; yVel -3; up: -9
     STA EVYL,X
     LDA IMQXH
-    STA EVYH,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR s2_vyst               ; slot X's yVel's high byte; its ground looked for again
     LDA KRAW
     AND #K_U
     BEQ imt_d
@@ -612,16 +582,12 @@ imt_d:
     LDX IMI
     BCC imt_air
     LDA EYL,X                 ; put down: y - 2, xVel * 0.6, yVel 0.5
-    SEC
     SBC #2
     STA EYL,X
     BCS imt_d1
     DEC EYH,X
 imt_d1:
-    LDA EVXL,X
-    STA MT0
-    LDA EVXH,X
-    STA MT1
+    JSR s2_vxmt               ; slot X's xVel to MT
     LDA #3
     LDY #5
     JSR vscale_mt
@@ -641,12 +607,7 @@ imt_dn:
     BNE imt_d2
     LDA #155
 imt_d2:
-    STA EVXL,X
-    LDA MP1
-    STA EVXH,X
-    LDA #128
-    STA EVYL,X
-    LDA #0
+    JSR s2_vup                ; slot X's xVel A:MP1's, its yVel's low byte 128, A 0
     STA EVYH,X
     RTS
 imt_air:
@@ -720,7 +681,6 @@ iel_l:
     CPY #ET_BOMB
     BCS iel_n
     LDA EBOXB,Y
-    CLC
     ADC ESPR,X
     TAY
     JSR ecl_box
@@ -1073,11 +1033,7 @@ imh_o2:
     LDA ETYP,X                ; (a die keeps its speeds: oDice's held branch)
     CMP #ET_DICE
     BEQ imh_dk
-    LDA #0
-    STA EVXL,X
-    STA EVXH,X
-    STA EVYL,X
-    STA EVYH,X
+    JSR s2_v0                 ; slot X at rest
 imh_dk:
     RTS
 
@@ -1134,21 +1090,10 @@ imr_yes:
 
 im_inrect:                    ; IMQ's box against px - 8 .. px + 8, py .. py + 8: carry
     LDY IMQK                  ;   set if they meet (all within 64 of the player)
-    LDA IMQXL                 ; dx = x - px, within -64 .. 63
-    SEC
-    SBC PXL
-    STA MT0
-    LDA IMQXH
-    SBC PXH
+    JSR s2_dx                 ; dx = x - px, within -64 .. 63
     JSR im_near64
     BCS imi_no
-    LDA IMQYL
-    SEC
-    SBC PYL
-    STA MT1
-    LDA IMQYH
-    SBC PYH
-    LDY MT1
+    JSR s2_dy                 ; the thing's y less the player's (Y low, A high)
     JSR im_near64y
     BCS imi_no
     LDY IMQK
@@ -1161,7 +1106,6 @@ im_inrect:                    ; IMQ's box against px - 8 .. px + 8, py .. py + 8
     CMP #137
     BCS imi_no
     LDA MT0
-    CLC
     ADC IKX1,Y
     EOR #$80
     CMP #120
@@ -1173,12 +1117,10 @@ im_inrect:                    ; IMQ's box against px - 8 .. px + 8, py .. py + 8
     CMP #137
     BCS imi_no
     LDA MT1
-    CLC
     ADC IKY1,Y
     EOR #$80
     CMP #128
     BCC imi_no
-    SEC
     RTS
 imi_no:
     CLC
@@ -1193,7 +1135,6 @@ imi_dm:
     CMP #137
     BCS imi_no
     LDA MT0
-    CLC
     ADC IMDX1,Y
     EOR #$80
     CMP #120
@@ -1205,7 +1146,6 @@ imi_dm:
     CMP #137
     BCS imi_no
     LDA MT1
-    CLC
     ADC IMDY1,Y
     EOR #$80
     CMP #128
@@ -1281,35 +1221,20 @@ imnr_no:
 
 im_cand:                      ; IMQ (number A) nearer than the nearest so far?
     PHA
-    LDA IMQXL
-    SEC
-    SBC PXL
-    STA MT0
-    LDA IMQXH
-    SBC PXH
+    JSR s2_dx                 ; the thing's x less the player's (MT0, A)
     LDY MT0
     JSR tr_near
     BCS imc_no
-    LDA IMQYL
-    SEC
-    SBC PYL
-    STA MT1
-    LDA IMQYH
-    SBC PYH
-    LDY MT1
+    JSR s2_dy                 ; the thing's y less the player's (Y low, A high)
     JSR tr_near
     BCS imc_no
     LDA MT0
-    JSR tr_abs
-    TAY
-    LDA SQL,Y
+    JSR s2_abs                ; |A| squared, low (Y |A|)
     STA MT2
     LDA SQH,Y
     STA MT3
     LDA MT1
-    JSR tr_abs
-    TAY
-    LDA SQL,Y
+    JSR s2_abs                ; |A| squared, low (Y |A|)
     CLC
     ADC MT2
     STA MT2
@@ -1327,15 +1252,7 @@ im_cand:                      ; IMQ (number A) nearer than the nearest so far?
     STA IMBDH
     PLA
     STA IMBI
-    LDA IMQXL                 ; (its place, for the solid test)
-    STA IMTXL
-    LDA IMQXH
-    STA IMTXH
-    LDA IMQYL
-    STA IMTYL
-    LDA IMQYH
-    STA IMTYH
-    RTS
+    JMP s2_imt                ; (its place, for the solid test)
 imc_no:
     PLA
     RTS
@@ -1451,15 +1368,7 @@ ims_no:
 
 ; ---- the level's things: the rocks, skulls and jars (moved ones through their slot) ----
 im_first:                     ; PTR2 to the first thing, IMN their count, IMI 0: Z set if
-    LDA #<GOFF                ;   none
-    STA PTR2
-    LDA #>GOFF
-    STA PTR2+1
-    LDA #0
-    STA IMI
-    LDA GNOFF
-    STA IMN
-    RTS
+    JMP s2_goff               ; none
 im_next:                      ; the next: Z set past the last
     LDA PTR2
     CLC
@@ -1566,7 +1475,7 @@ im_sload:                     ; slot X an item (rock, skull, jar, bomb, arrow): 
     BMI isl_no
     TAY
     LDA ETYP,X
-    JMP ims_f
+    BCC ims_f
 isl_no:
     CLC
     RTS
@@ -1607,26 +1516,16 @@ im_conv:
 imcv_go:
     LDA #1                    ; (the sparkle: its goods looked at again)
     STA SPKQ
-    LDY IMQK
-    LDA IKT,Y
-    STA ETYP,X
-    LDA IMQXL
-    SEC
-    SBC IKOX,Y
-    STA EXL,X
+    JSR s2_ikx                ; slot X: kind IMQK's type, its x
     STA MT0
-    LDA IMQXH
-    SBC #0
-    STA EXH,X
+    JSR s2_xh                 ; slot X's x's high byte
     STA MT1
     LDA IMQYL
     SEC
     SBC IKOY,Y
     STA EYL,X
     STA MT2
-    LDA IMQYH
-    SBC #0
-    STA EYH,X
+    JSR s2_yh                 ; slot X's y's high byte
     STA MT3
     LDA #$FF
     STA ESTRT,X
@@ -1635,13 +1534,7 @@ imcv_go:
     STA EHP,X
     LDA IMI
     STA ECNT,X
-    LDA IKGLO,Y
-    STA EN0GLO,X
-    LDA IKPW,Y
-    STA EN0PW,X
-    LDA IKPG,Y
-    STA EN0PG,X
-    INC NITEM
+    JSR s2_art                ; slot X's art from kind Y; a thing more
     LDY #1
     LDA ETYP,X                ; a die: its var is its value (1-6: the generator's t_d),
     CMP #ET_DICE              ;   kept in EFACE bits 0-2; its face sDice1's look + 2
@@ -1942,7 +1835,7 @@ imfs_l:
     AND #$7F
     STA EFACE,X
     INX
-    JMP imfs_l
+    BCC imfs_l
 imfs_d:
     JSR im_first
     BEQ imfb_r
@@ -2047,15 +1940,7 @@ imck_g1:
     LDA #0
     STA EBIG
     LDA IKT,Y
-    TAY
-    LDA ETBL,Y
-    STA EBL
-    LDA ETBT,Y
-    STA EBT
-    LDA ETBR,Y
-    STA EBR
-    LDA ETBB,Y
-    STA EBB
+    JSR s2_box                ; kind A's box to EBL .. EBB
     JSR en_near               ; (the push blocks about it: one may hold it up)
     JSR ecol_bot              ; nothing under it: it falls
     BEQ imck_cv
@@ -2212,7 +2097,7 @@ im_onchest:
     JSR im_findpt
     BCS imo_r
     LDA #GO_FLARECRATE
-    JMP im_findpt
+    BCC im_findpt
 imo_r:
     RTS
 
@@ -2221,14 +2106,7 @@ imo_r:
 ; ($FF still) ----
 im_findpt:
     STA IMQK
-    LDA #<GOFF
-    STA PTR2
-    LDA #>GOFF
-    STA PTR2+1
-    LDA #0
-    STA IMI
-    LDA GNOFF
-    STA IMN
+    JSR s2_goff               ; PTR2 = the things, IMI 0, IMN their count
     BNE imf_l
     CLC
     RTS
@@ -2242,7 +2120,7 @@ imf_l:
     BMI imf_mv
     JSR im_tplace             ; still: its place from the entry
     LDX #$FF
-    JMP imf_t
+    BNE imf_t
 imf_mv:
     LDY #1
     LDA (PTR2),Y
@@ -2266,7 +2144,6 @@ imf_t:
     JSR im_ptbox
     BCC imf_n
     LDX IMBI
-    SEC
     RTS
 imf_n:
     LDA PTR2
@@ -2369,7 +2246,6 @@ imp_y1:
     EOR #$80
     CMP MT1
     BCC imp_no
-    SEC
     RTS
 imp_no:
     CLC
@@ -2435,7 +2311,7 @@ imof_l:                       ;   yVel -rand(1,3)
     STA EVYH,X
     PLA
     STA EVXH,X
-    JMP imof_x
+    BCC imof_x
 imof_n:
     PLA
 imof_x:
@@ -2473,16 +2349,12 @@ im_chest:
     SEC
     SBC #4
     STA EXL,X
-    LDA IMQXH
-    SBC #0
-    STA EXH,X
+    JSR s2_xh                 ; slot X's x's high byte
     LDA IMQYL
     SEC
     SBC #4
     STA EYL,X
-    LDA IMQYH
-    SBC #0
-    STA EYH,X
+    JSR s2_yh                 ; slot X's y's high byte
     LDA #$FE
     STA EVYH,X
     LDA #40                   ; alarm[1] 40; image_speed 1 (the fast fuse)
@@ -2585,7 +2457,7 @@ imcr_n:
     CMP #19
     BCC imcr_l
     LDA #9                    ; (the last: a bomb bag)
-    JMP imcr_mk
+    BNE imcr_mk
 imcr_hit:
     LDX IMN                   ; the roll's kind (CRTK: the jetpack .. the parachute, a
     LDA CRTK,X                ;   rope pile)
@@ -2597,13 +2469,7 @@ imcr_gone:
     BEQ imcr_st
     JMP im_gone
 imcr_st:
-    LDY #0
-    TYA
-    STA (PTR2),Y
-    LDA #$F8
-    STA MT2
-    STA MT3
-    JMP im_hidexy
+    JMP s2_hide               ; the thing at (PTR2) gone
 
 ; ---- (SH_PRIZE: bank 3's dc_result, a seven; oShopkeeper lines 236-256) the dice
 ; house's prize: the still one (its entry's byte 2) made a slot; the first item slot
@@ -2667,7 +2533,7 @@ imzh_n:
     CMP #12
     BCC imzh_l
     LDA #11                   ; (the last: a bomb box)
-    JMP imzh_mk
+    BNE imzh_mk
 imzh_hit:
     LDX IMN
     LDA HIK,X
@@ -2751,23 +2617,13 @@ im_make:                      ; an item of kind A at IMQ: its slot, still, new t
     STA IMQK
     JSR en_new
     BCS imk_rr
-    LDY IMQK
-    LDA IKT,Y
-    STA ETYP,X
-    LDA IMQXL
-    SEC
-    SBC IKOX,Y
-    STA EXL,X
-    LDA IMQXH
-    SBC #0
-    STA EXH,X
+    JSR s2_ikx                ; slot X: kind IMQK's type, its x
+    JSR s2_xh                 ; slot X's x's high byte
     LDA IMQYL
     SEC
     SBC IKOY,Y
     STA EYL,X
-    LDA IMQYH
-    SBC #0
-    STA EYH,X
+    JSR s2_yh                 ; slot X's y's high byte
     LDA #$FF
     STA ESTRT,X
     STA ECNT,X                ; (no level entry)
@@ -2781,13 +2637,7 @@ im_make:                      ; an item of kind A at IMQ: its slot, still, new t
     LDA #1
     STA EAL0,X
 imk_nf:
-    LDA IKGLO,Y
-    STA EN0GLO,X
-    LDA IKPW,Y
-    STA EN0PW,X
-    LDA IKPG,Y
-    STA EN0PG,X
-    INC NITEM
+    JSR s2_art                ; slot X's art from kind Y; a thing more
     CLC                       ; (made: carry clear; none free: set, from en_new)
 imk_rr:
     RTS
@@ -2982,7 +2832,6 @@ imb_l:
     BCS imb_n1
     LDA IMN                   ; its count (binary: the throws and the HUD's; capped at
     AND #$7F                  ;   99 at the next step's start, im_keys)
-    CLC
     BIT IMN
     BMI imb_rope
     ADC BOMBS
@@ -3018,33 +2867,20 @@ imb_r:
 im_bagrect:                   ; IMQ's box meets x - 8 .. x + 8, y - 8 .. y + 8: carry set
     LDY IMQK
     JSR im_kind8
-    LDA IMQXL
-    SEC
-    SBC PXL
-    STA MT0
-    LDA IMQXH
-    SBC PXH
+    JSR s2_dx                 ; the thing's x less the player's (MT0, A)
     LDY MT0
     JSR im_near64y
     BCS imbr_no
-    LDA IMQYL
-    SEC
-    SBC PYL
-    STA MT1
-    LDA IMQYH
-    SBC PYH
-    LDY MT1
+    JSR s2_dy                 ; the thing's y less the player's (Y low, A high)
     JSR im_near64y
     BCS imbr_no
     LDY IMQK
     LDA MT0
-    CLC
     ADC IKX0,Y
     EOR #$80
     CMP #137
     BCS imbr_no
     LDA MT0
-    CLC
     ADC IKX1,Y
     EOR #$80
     CMP #120
@@ -3056,12 +2892,10 @@ im_bagrect:                   ; IMQ's box meets x - 8 .. x + 8, y - 8 .. y + 8: 
     CMP #137
     BCS imbr_no
     LDA MT1
-    CLC
     ADC IKY1,Y
     EOR #$80
     CMP #120
     BCC imbr_no
-    SEC
     RTS
 imbr_no:
     CLC
@@ -3082,22 +2916,8 @@ im_lock:
     STX IMBI
     JSR im_sload              ; the key's box: KX0 .. KY1 (MT0 .. MT3 as low bytes; within
     LDY IMQK                  ;   reach, 8-bit offsets from the key)
-    LDA IMQXL
-    STA IMTXL
-    LDA IMQXH
-    STA IMTXH
-    LDA IMQYL
-    STA IMTYL
-    LDA IMQYH
-    STA IMTYH
-    LDA #<GOFF
-    STA PTR2
-    LDA #>GOFF
-    STA PTR2+1
-    LDA #0
-    STA IMI
-    LDA GNOFF
-    STA IMN
+    JSR s2_imt                ; IMT = IMQ
+    JSR s2_goff               ; PTR2 = the things, IMI 0, IMN their count
     BEQ iml_r
 imlk_l:
     LDY #0
@@ -3109,7 +2929,7 @@ imlk_l:
     BMI imlk_mv
     JSR im_tplace
     LDX #$FF
-    JMP imlk_t
+    BNE imlk_t
 imlk_mv:
     LDY #1
     LDA (PTR2),Y
@@ -3170,9 +2990,7 @@ imlk_hit:
     STA EVXL,X
     STA EVYL,X
     LDA #$FE
-    STA EVYH,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR s2_vyst               ; slot X's yVel's high byte; its ground looked for again
     LDA #0                    ; (made in the collision phase: it steps from the next step,
     STA ESTAT,X               ;   not a step later as im_make's player-step things)
 imlk_ne:
@@ -3181,13 +2999,7 @@ imlk_ne:
     BEQ imlk_st
     JMP im_gone
 imlk_st:
-    LDY #0
-    TYA
-    STA (PTR2),Y
-    LDA #$F8
-    STA MT2
-    STA MT3
-    JMP im_hidexy
+    JMP s2_hide               ; the thing at (PTR2) gone
 
 im_keymeet:                   ; the key's box (at IMT) and the locked chest's (at IMQ) meet:
     LDA IMQXL                 ;   carry set. dx = chest - key, |dx| < 64
@@ -3209,7 +3021,6 @@ im_keymeet:                   ; the key's box (at IMT) and the locked chest's (a
     JSR im_near64y
     BCS imkm_no
     LDA MT0                   ; dx + chest.x0 <= key.x1 and dx + chest.x1 >= key.x0
-    CLC
     ADC IKX0+7
     SEC
     SBC IKX1+8
@@ -3262,4 +3073,153 @@ isok_y:
     RTS
 isok_n:
     CLC
+    RTS
+
+; ---- R7: runs of instructions that stood in several places (build/harness/patch_r7.py). Each
+; leaves A, X, Y and the flags as the run did ----
+s2_goff:                      ; PTR2 = the things, IMI 0, IMN their count
+    LDA #<GOFF
+    STA PTR2
+    LDA #>GOFF
+    STA PTR2+1
+    LDA #0
+    STA IMI
+    LDA GNOFF
+    STA IMN
+    RTS
+s2_vyst:                      ; slot X's yVel's high byte; its ground looked for again
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+    RTS
+s2_dy:                        ; the thing's y less the player's (Y low, A high)
+    LDA IMQYL
+    SEC
+    SBC PYL
+    STA MT1
+    LDA IMQYH
+    SBC PYH
+    LDY MT1
+    RTS
+s2_box:                       ; kind A's box to EBL .. EBB
+    TAY
+    LDA ETBL,Y
+    STA EBL
+    LDA ETBT,Y
+    STA EBT
+    LDA ETBR,Y
+    STA EBR
+    LDA ETBB,Y
+    STA EBB
+    RTS
+s2_imt:                       ; IMT = IMQ
+    LDA IMQXL
+    STA IMTXL
+    LDA IMQXH
+    STA IMTXH
+    LDA IMQYL
+    STA IMTYL
+    LDA IMQYH
+    STA IMTYH
+    RTS
+s2_vxmt:                      ; slot X's xVel to MT
+    LDA EVXL,X
+    STA MT0
+    LDA EVXH,X
+    STA MT1
+    RTS
+s2_dx:                        ; the thing's x less the player's (MT0, A)
+    LDA IMQXL
+    SEC
+    SBC PXL
+    STA MT0
+    LDA IMQXH
+    SBC PXH
+    RTS
+s2_art:                       ; slot X's art from kind Y; a thing more
+    LDA IKGLO,Y
+    STA EN0GLO,X
+    LDA IKPW,Y
+    STA EN0PW,X
+    LDA IKPG,Y
+    STA EN0PG,X
+    INC NITEM
+    RTS
+s2_col:                       ; the collected count's carry; CCNT + 20 past 100? (C)
+    STA COLL1
+    LDA COLL2
+    ADC #0
+    STA COLL2
+    CLD
+    LDA CCNT
+    CLC
+    ADC #20
+    CMP #101
+    RTS
+s2_ikx:                       ; slot X: kind IMQK's type, its x
+    LDY IMQK
+    LDA IKT,Y
+    STA ETYP,X
+    LDA IMQXL
+    SEC
+    SBC IKOX,Y
+    STA EXL,X
+    RTS
+s2_hide:                      ; the thing at (PTR2) gone
+    LDY #0
+    TYA
+    STA (PTR2),Y
+    LDA #$F8
+    STA MT2
+    STA MT3
+    JMP im_hidexy
+s2_sfx3:                      ; SFXQT = A / 4, A = 3 x it
+    LSR A
+    LSR A
+    STA SFXQT
+    ASL A
+    CLC
+    ADC SFXQT
+    RTS
+s2_vup:                       ; slot X's xVel A:MP1's, its yVel's low byte 128, A 0
+    STA EVXL,X
+    LDA MP1
+    STA EVXH,X
+    LDA #128
+    STA EVYL,X
+    LDA #0
+    RTS
+s2_abs:                       ; |A| squared, low (Y |A|)
+    JSR tr_abs
+    TAY
+    LDA SQL,Y
+    RTS
+s2_v0:                        ; slot X at rest
+    LDA #0
+    STA EVXL,X
+    STA EVXH,X
+    STA EVYL,X
+    STA EVYH,X
+    RTS
+s2_rel:                       ; the held thing let go
+    LDX HOLD
+    DEX
+    STX IMI
+    JSR im_release
+    JMP im_kind
+s2_p60:                       ; PTR = $6000
+    LDA #0
+    STA PTR
+    LDA #$60
+    STA PTR+1
+    RTS
+s2_xh:                        ; slot X's x's high byte
+    LDA IMQXH
+    SBC #0
+    STA EXH,X
+    RTS
+s2_yh:                        ; slot X's y's high byte
+    LDA IMQYH
+    SBC #0
+    STA EYH,X
     RTS

@@ -145,13 +145,13 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
     end
   end
   pf = pf .. " i" .. table.concat(it, ";")
-  -- q: the ropes (RCNT at $4E4C; x, y, segments at $4E50..): the top's x (the rope's
+  -- q: the ropes (RCNT at $4E4C; x, y, segments: src/player.asm RPXL): the top's x (the rope's
   -- + 8), y, the segments
   local rq, nseg = {}, 0
   for r = 0, mem:read_u8(0x4E4C) - 1 do
-    rq[#rq + 1] = string.format("%d,%d", mem:read_u8(0x4E50 + r) + 256 * mem:read_u8(0x4E58 + r) + 8,
-      mem:read_u8(0x4E60 + r) + 256 * mem:read_u8(0x4E68 + r))
-    nseg = nseg + mem:read_u8(0x4E70 + r)
+    rq[#rq + 1] = string.format("%d,%d", mem:read_u8(0x4E50 + r) + 256 * mem:read_u8(0x4E60 + r) + 8,
+      mem:read_u8(0x7320 + r) + 256 * mem:read_u8(0x7330 + r))
+    nseg = nseg + mem:read_u8(0x69F0 + r)
   end
   pf = pf .. " q" .. table.concat(rq, ";") .. "/" .. nseg
   -- k: the solids (GSOL less the destroyed and the push blocks' entries, + the blocks)

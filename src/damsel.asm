@@ -237,9 +237,7 @@ dms_sl:
 dm_slave:                       ; SLAVE (a shop's): facing the player (oPlayer1.x < x:
     LDA #DS_LEFT                ;   left)
     STA EAL1,X
-    LDA EXCL
-    CLC
-    ADC #8
+    JSR s3_xc8                ; A = EXCL + 8
     STA DMT0
     LDA EXCH
     ADC #0
@@ -336,7 +334,7 @@ dm_run:                         ; RUN: 1.5 the way she faces, turning at walls 2
     LDX EK
     LDA #1
     STA EFACE,X
-    JMP dmr_v
+    BNE dmr_v
 dmr_r:
     LDA EBT                     ; facing right: isCollisionRight(2), column rb + 1
     STA ET0
@@ -527,13 +525,13 @@ dmw_c:
     CMP DMCY
     BCS dmw_nr
     INC CCOL
-    JMP dmw_c
+    BCC dmw_c
 dmw_nr:
     LDA DMT0
     CMP DMT1
     BCS dmw_no
     INC DMT0
-    JMP dmw_r
+    BCC dmw_r
 dmw_no:
     LDA NWBW                    ; a free one (bank 0's wf_stop)
     BEQ dmw_y
@@ -674,12 +672,7 @@ dm_blood:
     STA DZSK
     TYA
 dm_dz:
-    CLC
-    ADC EXCL
-    STA DZSXL
-    LDA EXCH
-    ADC #0
-    STA DZSXH
+    JSR s3_dzx                ; the particles' x = EXC + A
     TYA
     CLC
     ADC EYCL
@@ -768,9 +761,7 @@ dwh_m:
     DEC EHP,X
     DEC EHP,X
 dwh_b:
-    LDA #1
-    LDY #8
-    JSR dm_bloodx
+    JSR s3_blood              ; one drop of blood
     LDA #SN_HIT
     JSR sfx_req
     JMP dm_scream
@@ -790,9 +781,7 @@ dwh_go:
     LDA #0
     STA EVYL,X
     LDA #$FE
-    STA EVYH,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR s3_vyst               ; slot X's yVel's high byte; its ground looked for again
     LDA #10
     STA ERNH,X
     LDA #SN_HIT
@@ -855,18 +844,14 @@ dbl_hp:
     SBC EXH,X
     LDA DMT1
     BCC dbl_x
-    EOR #$FF
-    CLC
-    ADC #1
+    JSR s3_neg                ; A = -A
 dbl_x:
     STA EVXH,X
     LDA #0
     STA EVXL,X
     STA EVYL,X
     LDA #$FA                    ; yVel -6
-    STA EVYH,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR s3_vyst               ; slot X's yVel's high byte; its ground looked for again
     LDA #50                     ; burning 50
     STA EANH,X
     LDA #DM_THROWN
@@ -940,9 +925,7 @@ dm_jarhit:
 ; ---- the hit: no longer held, hp - 1 (stops at -128), yVel -6, THROWN, counter 120;
 ; xVel the thing's (EK) * 0.3. X kept ----
 dm_hitcore:
-    LDA #1                      ; blood: 1 at her (x, y) (oItem line 427)
-    LDY #8
-    JSR dm_bloodx
+    JSR s3_blood              ; blood: 1 at her (x, y) (oItem line 427)
     TXA
     CLC
     ADC #1
@@ -959,9 +942,7 @@ dhc_v:
     LDA #0
     STA EVYL,X
     LDA #$FA
-    STA EVYH,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR s3_vyst               ; slot X's yVel's high byte; its ground looked for again
     LDA #DM_THROWN
     STA ESTAT,X
     LDA #120
@@ -1100,7 +1081,7 @@ dma_a:
     STA ESTAT,X
     LDA #200
     STA ERNL,X
-    JMP dm_look
+    BNE dm_look
 dma_x:
     CMP #DM_KISS                ; a kiss ends: SLAVE
     BNE dma_x2

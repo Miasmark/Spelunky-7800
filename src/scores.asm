@@ -232,6 +232,7 @@ gos_a1:
 ; in the safe area. Then the title (which makes the new records old: oTitle's create) ----
 sc_run:
     JSR snd_quiet
+scr_a:                        ; (again, the records cleared)
     LDA #$60                  ; DMA off while the lists are made
     STA CTRL
     LDA #0
@@ -340,6 +341,10 @@ scr_h:
 scr_nl:
     JMP scr_l
 scr_go:
+    LDA #$F0                  ; the warning's row: empty
+    STA SCDLL+65
+    LDA #0
+    STA SCV0
     LDA #$0F                  ; white, gold, green
     STA $22
     LDA #$1A
@@ -355,13 +360,33 @@ scr_go:
     JSR tn_frame
     LDA #$43                  ; DMA on, one-byte characters, 320A
     STA CTRL
-scr_u:                        ; the buttons up, then either pressed
+scr_u:                        ; the buttons (and RESET) up, then either pressed
     JSR tn_frame
+    LDA SWCHB
+    LSR A
+    BCC scr_u
     LDA INPT0
     ORA INPT1
     BMI scr_u
-scr_p:
-    JSR tn_frame
+scr_p:                        ; RESET: the warning over its hint's row; again: the records
+    JSR tn_frame              ;   cleared (the original's button in rHighscores)
+    LDA SWCHB
+    LSR A
+    BCS scr_p1
+    LDA SCV0
+    BNE scr_clr
+    INC SCV0
+    LDA #216
+    STA SCDLL+68
+    BNE scr_u
+scr_clr:
+    LDA #$60                  ; (DMA off for the device)
+    STA CTRL
+    JSR sv_clr
+    LDA #SN_THUMP
+    JSR sfx_req
+    JMP scr_a
+scr_p1:
     LDA INPT0
     ORA INPT1
     BPL scr_p

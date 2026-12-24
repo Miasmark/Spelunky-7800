@@ -279,7 +279,7 @@ ghs_8:
     STA GQ4                     ; (the major's step: 255/256)
     LDA #0
     STA GQK
-    JMP ghs_mv
+    BEQ ghs_mv
 ghs_div:
     JSR gh_ratio                ; r = minor * 256 / major (GQ2 / GQ0): A
     TAY
@@ -335,7 +335,6 @@ ghs_r:
 
 gh_addx:                        ; GHX += A/256 (carry in: subtract)
     BCS gha_xs
-    CLC
     ADC GHXF
     STA GHXF
     BCC gha_r
@@ -359,7 +358,6 @@ gha_x1:
     RTS
 gh_addy:                        ; GHY += A/256 (carry in: subtract)
     BCS gha_ys
-    CLC
     ADC GHYF
     STA GHYF
     BCC gha_r

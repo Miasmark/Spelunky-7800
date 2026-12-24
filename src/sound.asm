@@ -52,7 +52,7 @@ dr_start:
     LDA #$FF                    ; (as MU_START: the first frame falls on a row)
     STA DACCL
     STA DACCH
-    JMP dr_pair
+    BNE dr_pair
 
 ; ---- the drums, a frame: a row of the music's, then the hits due on it ----
 dr_tick:
@@ -186,7 +186,7 @@ sfx_new:
 sn_go:
     CMP SFXID,X
     BCS sn_st
-    JMP sn_drop
+    BCC sn_drop
 sn_st:
     JSR sfx_start
     LDA SNCNT                   ; the queued frames
@@ -207,12 +207,7 @@ sn_q:
     JMP sn_nx
 sn_t:
     LDA SFXQX                   ; a TIA channel: its three bytes (AUDC, AUDF, AUDV)
-    LSR A
-    LSR A
-    STA SFXQT
-    ASL A
-    CLC
-    ADC SFXQT
+    JSR s2_sfx3               ; SFXQT = A / 4, A = 3 x it
     CLC
     ADC SFXV
     TAX
@@ -337,12 +332,7 @@ sfr_p:
     CPY #8
     BNE sfr_p
     LDA SNRD                    ; the TIA's: its place SNRD * 3 / 4
-    LSR A
-    LSR A
-    STA SFXQT
-    ASL A
-    CLC
-    ADC SFXQT
+    JSR s2_sfx3               ; SFXQT = A / 4, A = 3 x it
     TAX
     LDY #0
 sfr_t:

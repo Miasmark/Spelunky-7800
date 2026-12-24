@@ -252,7 +252,8 @@ DTIME      = $4E04            ; steps since death (to 50)
 PEXIT      = $4E05            ; steps of the exit's animation left (0: not leaving)
 SHV        = $4E20            ; sh_go's jump (2)
 BCB        = $4E49            ; bank_copy's bank
-A2V        = $4FB9            ; area2's jump (2)
+A2V        = $4FB9            ; the banked calls' jump (2; the high byte $80: sh_boot sets it)
+A2W        = $4E72            ; dk_call's (2; the high byte $9C)
 AREA2_BANK = 4                ; the area's second code bank (src/mines2.asm)
 SHELL      = 2                ; the shell's bank (src/shell.asm): its entries
 SH_BOOT    = $00
@@ -736,7 +737,7 @@ idn2:
 idn3:
     BIT MSTAT
     BMI idn3
-    JMP idl2
+    BPL idl2
 idl1:                         ; two frames since the last flip (the HUD's DLIs)
     INC IDLO
     BNE idl1b
@@ -940,7 +941,7 @@ fb_cols:
     BCC fb_right              ; 1 or 2 to the right
     CMP #$FE
     BCS fb_left               ; 1 or 2 to the left
-    JMP fb_full
+    BCC fb_full
 fb_same:
     JSR bg_patch
     JMP fb_spr
@@ -1084,7 +1085,6 @@ bp_h:
     CPY E
     BCS bp_next
     LDA (PTR),Y
-    CLC
     ADC T0
     STA (PTR),Y
     TYA
@@ -1569,7 +1569,7 @@ rs_dl:
     CMP KMAX
     BCC rs_dl
     BEQ rs_dl
-    JMP rs_end
+    BNE rs_end
 rs_up:
     LDA KMAX
     CLC
@@ -1660,7 +1660,7 @@ rs_c:
     LDA (PTR2),Y
     STA (PTR),Y
     INY
-    JMP rs_c
+    BCC rs_c
 rs_cd:
     LDA Z
     CLC
@@ -1690,7 +1690,7 @@ zptr:                         ; X = zone -> PTR, the set's list for it
 bg_build1:                    ; zone K+1 alone (row R+K)
     LDA #1
     STA ONEZ
-    JMP bg_zone
+    BNE bg_zone
 build_bg:
     LDA #0
     STA ONEZ
@@ -2689,7 +2689,7 @@ la_g1:
 la_g2:
     LDA PEXIT                 ; leaving: the exit's animation (sPExit, 16 frames at 0.5)
     BNE la_t3
-    JMP pl_exit
+    BEQ pl_exit
 la_t3:
     DEC PEXIT
     BNE la_r
@@ -2767,9 +2767,7 @@ pl_exit:
     JSR pe_m16
     STA PYL
     STX PYH
-    LDA #0
-    STA XVL
-    STA XVH
+    JSR sf_xv0                ; xVel 0 (A 0)
     STA YVL
     STA YVH
     JSR pe_len                ; PEXIT: the exit's animation's steps
@@ -2834,10 +2832,7 @@ pe_len:
     ADC #0
     STA ANIMH
     LDA #128
-    STA IMSL
-    LDA #0
-    STA IMSH
-    RTS
+    JMP sf_ims                ; the picture's speed = A
 
 ; ---- the shell (bank 2): its entry A ($8000 + A), the bank in; it returns to the
 ; caller ----
@@ -2853,9 +2848,7 @@ sh_go:
 ; ---- the area's second bank (4): A = an entry's offset in its header at $8000; that
 ; bank in (CURBANK too, so what it calls restores it), the caller's back after ----
 area2:
-    STA A2V
-    LDA #$80
-    STA A2V+1
+    STA A2V                   ; (its high byte: $80 from the boot on)
     LDA CURBANK
     PHA
     LDA #AREA2_BANK
@@ -2863,6 +2856,7 @@ a2_in:
     STA CURBANK
     STA BANKSEL
     JSR a2_go
+a2_out:
     PLA
     STA CURBANK
     STA BANKSEL
@@ -2873,9 +2867,7 @@ a2_go:
 ; ---- bank 2's play-time things (src/things.asm): A = an entry's offset in the shell's
 ; header at $8000; that bank in, the caller's back after (area2's tail) ----
 th_call:
-    STA A2V
-    LDA #$80
-    STA A2V+1
+    STA A2V                   ; (its high byte: $80 from the boot on)
     LDA CURBANK
     PHA
     LDA #SHELL
@@ -2884,9 +2876,7 @@ th_call:
 ; ---- the damsel's bank (3, src/damsel.asm): A = an entry's offset in its header at
 ; $A400; X kept; that bank in, the caller's back after ----
 dm_call:
-    STA A2V
-    LDA #$80                    ; (bank 3's header at $8000)
-    STA A2V+1
+    STA A2V                   ; (its high byte: $80 from the boot on)
     LDA CURBANK
     PHA
     LDA #DAMSEL_BANK
@@ -2895,25 +2885,26 @@ dm_call:
 ; ---- the dark levels' (src/dark.asm, bank 6 from $9CF0): A = an entry's low
 ; byte; the caller's bank back after ----
 dk_call:
-    STA A2V
-    LDA #$9C
-    STA A2V+1
+    STA A2W                   ; (its high byte: $9C from the boot on)
     LDA CURBANK
     PHA
     LDA #6
-    JMP a2_in
+    STA CURBANK
+    STA BANKSEL
+    JSR dk_go
+    JMP a2_out
+dk_go:
+    JMP (A2W)
 
 ; ---- bank 0's code (src/bank0.asm, the common bank): A = an entry's offset in its
 ; header at $8000; X, Y and carry kept; CURBANK set (nested wrappers come back to bank 0);
 ; the caller's bank back after ----
 b0_call:
-    STA A2V
-    LDA #$80
-    STA A2V+1
+    STA A2V                   ; (its high byte: $80 from the boot on)
     LDA CURBANK
     PHA
     LDA #0
-    JMP a2_in
+    BEQ a2_in
 
 ; ---- X pages from (PTR2) in bank BCB to (PTR), then the caller's bank (CURBANK) back ----
 bank_copy:

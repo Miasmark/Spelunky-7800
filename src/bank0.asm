@@ -174,7 +174,7 @@ pst_fr:
     LDA #0
     STA XVL
     STA XVH
-    JMP pst_bnc
+    BEQ pst_bnc
 pst_f3:
     LDX #0
     LDA #3
@@ -215,15 +215,7 @@ pbm_go:
     SBC #4
     STA EXL,X
     LDA PXH
-    SBC #0
-    STA EXH,X
-    LDA PYL
-    SEC
-    SBC #4
-    STA EYL,X
-    LDA PYH
-    SBC #0
-    STA EYH,X
+    JSR s0_y4                 ; slot X's x's high byte, its y the player's - 4
     LDA XVL                     ; xVel: +-8 + the player's
     STA MT0
     LDA XVH
@@ -287,8 +279,7 @@ pbm_ns:
     INC NITEM
     DEC BOMBS
     LDA #SN_THROW               ; (sound)
-    JSR sfx_req
-    RTS
+    JMP sfx_req
 
 prp_go:
     LDA #ET_ROPE
@@ -300,15 +291,7 @@ prp_go:
     STA EXL,X
     LDA PXH
     STA EAL1,X
-    SBC #0
-    STA EXH,X
-    LDA PYL
-    SEC
-    SBC #4
-    STA EYL,X
-    LDA PYH
-    SBC #0
-    STA EYH,X
+    JSR s0_y4                 ; slot X's x's high byte, its y the player's - 4
     LDA #$F4                    ; yVel -12
     STA EVYH,X
     LDA #$FF
@@ -326,8 +309,7 @@ prp_go:
     INC NITEM
     DEC ROPES
     LDA #SN_THROW               ; (sound)
-    JSR sfx_req
-    RTS
+    JMP sfx_req
 
 ; ---- the HUD (scrDrawHUD): life, bombs, ropes, money (from the fixed bank) ----
 hud:
@@ -535,6 +517,7 @@ gn_init:
     LDA #4                    ; global.plife, bombs, rope: 4 at a game's start; no money
     STA PLIFE
     STA BOMBS
+    LDA #GSROPE               ; (a test's ropes: SPL_ROPES; else 4)
     STA ROPES
     LDA #GSM0                 ; (a test's money: SPL_MONEY; else none)
     STA MONEY0

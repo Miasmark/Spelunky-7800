@@ -94,6 +94,28 @@ svs_c:
     BCC svs_r
     JMP sk_save
 
+sv_clr:                       ; every record 0 (scrResetHighscores), and what is saved: our
+    LDX #SVREC                ;   table in the HSC and our record in the SaveKey, each if
+    LDA #$00                  ;   it is there (RNEW too: after the records)
+svc_l:
+    STA RMON0,X
+    DEX
+    BPL svc_l
+    JSR hs_read
+    BCS svc_k
+    JSR svc_z
+    JSR hs_save
+svc_k:
+    JSR sk_load
+    BCS svs_r
+    JSR svc_z
+    JMP sk_save
+svc_z:                        ; an empty save, its checksum right
+    JSR svr_z
+    LDA #$100-SVVER
+    STA SVBUF+SVLEN-1
+    RTS
+
 sv_read:                      ; the save into SVBUF: carry clear; none good: zeros, carry
     JSR hs_read               ;   set
     BCS svr_k
@@ -469,7 +491,6 @@ sk_load:                      ; our record's 25 bytes into SVBUF: carry clear; s
     JSR sv_find
     BCS sksv_r
     LDA SKAL                  ; (past the ID and the part)
-    CLC
     ADC #3
     STA SKAL
     JSR sk_addr

@@ -135,6 +135,8 @@ def main():
     G = R.G
     if os.environ.get("SPL_MONEY"):              # (a test's money, the cart's too)
         G.money = int(os.environ["SPL_MONEY"])
+    if os.environ.get("SPL_ROPES"):              # (a test's ropes)
+        G.rope = int(os.environ["SPL_ROPES"])
     R.RV.room_speed = 30                         # (oGame's step: global.time, xtime + 30)
     if os.environ.get("SPL_COUNT"):              # (a test's counters, xmoney: the cart's too)
         for n, v in zip(COUNTERS, os.environ["SPL_COUNT"].split(",")):

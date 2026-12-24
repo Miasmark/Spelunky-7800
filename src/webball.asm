@@ -149,14 +149,7 @@ wf_n:
 
 ; ---- slot X active (carry set): its 16 pixels in the view and 96 around it (oLevel) ----
 wf_act:
-    LDA EXL,X
-    CLC
-    ADC #15
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
-    LDA MT0
+    JSR s0_x15                ; MT = slot X's x + 15 (A low)
     SEC
     SBC AXBL
     STA MT0
@@ -390,14 +383,7 @@ wf_meet:                        ; slot X's 16 pixels (a row more with a fraction
     LDA CPRH
     SBC EXH,X
     BCC wfm_r
-    LDA EXL,X
-    CLC
-    ADC #15
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
-    LDA MT0
+    JSR s0_x15                ; MT = slot X's x + 15 (A low)
     CMP CPLL
     LDA MT1
     SBC CPLH
@@ -612,7 +598,6 @@ wsp_x:
     STA EVYH,X
     LDY EK
     LDA EXL,Y                   ; (the picture's corner: 8 less)
-    CLC
     ADC #8
     STA EXL,X
     LDA EXH,Y
@@ -648,7 +633,6 @@ wfn_1:
     LDY NWB
     STA WBLS,Y
     INC NWB
-    CLC
 wfn_r:
     RTS
 
@@ -801,4 +785,97 @@ wfd_n:
     LDX WFI
     JMP wfd_l
 wfd_r:
+    RTS
+
+; ---- R7: runs of instructions that stood in several places (build/harness/patch_r7.py). Each
+; leaves A, X, Y and the flags as the run did ----
+s0_new:                       ; slot X made: its y's high byte, its random numbers, life 1
+    STA EYH,X
+    LDA LRNL
+    STA ERNL,X
+    LDA LRNH
+    STA ERNH,X
+    LDA #1
+    STA EHP,X
+    LDA #$FF
+    STA ESTRT,X
+    RTS
+s0_qy:                        ; QX2H; QY1 = the player's top; A = PYL
+    STA QX2H
+    LDA PYL
+    SEC
+    SBC TBOFF
+    STA QY1L
+    LDA PYH
+    SBC #0
+    STA QY1H
+    LDA PYL
+    CLC
+    RTS
+s0_y4:                        ; slot X's x's high byte, its y the player's - 4
+    SBC #0
+    STA EXH,X
+    LDA PYL
+    SEC
+    SBC #4
+    STA EYL,X
+    LDA PYH
+    SBC #0
+    STA EYH,X
+    RTS
+s0_mt4:                       ; MT x 4
+    ASL MT0
+    ROL MT1
+    ASL MT0
+    ROL MT1
+    RTS
+s0_qx5:                       ; QX1 = the player's x - 5; A = PXL
+    LDA PXL
+    SEC
+    SBC #5
+    STA QX1L
+    LDA PXH
+    SBC #0
+    STA QX1H
+    LDA PXL
+    CLC
+    RTS
+s0_bt:                        ; BT1 and the carry; A = BT0
+    ADC #0
+    STA BT1
+    LDA BT0
+    RTS
+s0_eqx:                       ; SX and the worn thing's side
+    LDX PFACE
+    LDA SXL
+    CLC
+    ADC EQDXL,X
+    STA SXL
+    LDA SXH
+    ADC EQDXH,X
+    STA SXH
+    RTS
+s0_x15:                       ; MT = slot X's x + 15 (A low)
+    LDA EXL,X
+    CLC
+    ADC #15
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    LDA MT0
+    RTS
+s0_vany:                      ; slot X moving? (Z)
+    LDA EVXH,X
+    ORA EVXL,X
+    ORA ECYL,X
+    RTS
+s0_fbx2:                      ; MT = FBX / 2
+    LDA FBXH
+    CMP #$80
+    ROR A
+    STA MT1
+    LDA FBXL
+    ROR A
+    STA MT0
     RTS

@@ -1263,7 +1263,7 @@ emt_r:
 emt_r1:
     DEC MVN
     BNE emt_r
-    JMP emt_y
+    BEQ emt_y
 emt_left:
     LDA EBT
     CLC
@@ -1346,7 +1346,7 @@ eiv_yy:
     LDA ET0
     CMP #$07
     BCS eiv_no
-    JMP eiv_yes
+    BCC eiv_yes
 eiv_yes:
     JSR en_nearv                ; in view: its push block list
     SEC
@@ -1467,7 +1467,7 @@ eg_t:
     BIT ET1
     BMI eg_big
     LDA VGCAP                   ; falling: at the cap (12.6 + the step is past every
-    SEC                         ;   cap: 10, 8 after for items, the player's after)
+                              ; cap: 10, 8 after for items, the player's after)
     SBC #1
     JMP eg_back
 eg_big:                         ; rising: + the step in 8.8 (no noise: rare)
@@ -1537,7 +1537,6 @@ eg_add:
     CMP VGCAP                   ; at most the cap (+1)
     BCC eg_back
     LDA VGCAP
-    SEC
     SBC #1
 eg_back:
     STA ET1                     ; tenths back to 8.8
@@ -1843,7 +1842,6 @@ ewa_l:
     CPY #ET_BOMB                ; (enemies only)
     BCS ewa_n
     LDA EBOXB,Y
-    CLC
     ADC ESPR,X
     TAY
     JSR ecl_box
@@ -1916,7 +1914,6 @@ enn_go:
     STA ESPR,X
     STA EN0VXL,X                ; (src/kali.asm's sacCount, KSAC)
     STA EN0T,X                  ; (counts as a kill: G3-9)
-    CLC
 enn_r:
     RTS
 
@@ -2054,17 +2051,7 @@ ecl_event:
     ADC #8
     STA MT0
     LDA EXH,X
-    ADC #0
-    STA MT1
-    LDA PXL
-    SEC
-    SBC MT0
-    STA MT0
-    LDA PXH
-    SBC MT1
-    STA MT1
-    JSR abs_mt
-    LDA MT1
+    JSR sf_dpx                ; |the player's x - A:MT0|
     BNE ece_r0
     LDA MT0
     CMP #13

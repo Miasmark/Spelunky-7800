@@ -250,23 +250,9 @@ ski_4:
 ski_w:
     LDA SKWEL                   ; else not welcomed, the player in his room (scrGetRoomX,
     BNE ski_r                   ;   scrGetRoomY): welcomed, his name rand(1,32) (the
-    LDA PXL                     ;   message's: every shop but the Ankh's, none in the Mines)
-    LDY PXH
-    JSR sk_cellx
-    STA SKT0
-    LDA EXCL
-    LDY EXCH
-    JSR sk_cellx
-    CMP SKT0
+    JSR s3_colx               ; message's: every shop but the Ankh's, none in the Mines)
     BNE ski_r
-    LDA PYL
-    LDY PYH
-    JSR sk_celly
-    STA SKT0
-    LDA EYCL
-    LDY EYCH
-    JSR sk_celly
-    CMP SKT0
+    JSR s3_rowy               ; in the player's row of cells? (Z)
     BNE ski_r
     LDA #32
     JSR en_rand
@@ -293,11 +279,7 @@ skf_r:
     LDX EK
     RTS
 sk_cellx:                       ; (A, Y: x) its room column: x < 176: 0, else (x - 16) / 160,
-    SEC                         ;   at most 3
-    SBC #16
-    STA MT0
-    TYA
-    SBC #0
+    JSR s3_m16                ; at most 3
     BCC skcx_0
     TAY
     LDX #0
@@ -324,11 +306,7 @@ skcx_0:
     LDA #0
     RTS
 sk_celly:                       ; (A, Y: y) its room row: y < 144: 0, else (y - 16) / 128,
-    SEC                         ;   at most 4
-    SBC #16
-    STA MT0
-    TYA
-    SBC #0
+    JSR s3_m16                ; at most 4
     BCC skcx_0
     STA MT1
     LDA MT0
@@ -390,7 +368,7 @@ sk_walk:
     JSR sk_pause
 skw_l:
     LDA #$F1                    ; xVel -1.5
-    JMP skw_v
+    BNE skw_v
 skw_r:
     LDA #16                     ; facing right: (x + 16, y)
     LDY #0
@@ -505,14 +483,7 @@ ska_j1:
     LDA EYCL                    ; py <= y + 16, no floor ahead at y + 16: a jump
     CLC
     ADC #16
-    STA MT0
-    LDA EYCH
-    ADC #0
-    STA MT1
-    LDA MT0
-    CMP PYL
-    LDA MT1
-    SBC PYH
+    JSR s3_ypy                ; A and EYC's high byte against the player's y
     BCC ska_air
     JSR sk_ahead
     LDY #16
@@ -531,26 +502,15 @@ ska_jump:
     JSR en_rand
     CLC
     ADC #7
-    EOR #$FF
-    CLC
-    ADC #1
+    JSR s3_neg                ; A = -A
     LDX EK
     JSR sk_yset
 ska_air:
     LDX EK                      ; in the air, the player below y + 8: xVel +-1.5
     LDA BFB
     BNE ska_d
-    LDA EYCL
-    CLC
-    ADC #8
-    STA MT0
-    LDA EYCH
-    ADC #0
-    STA MT1
-    LDA MT0
-    CMP PYL
-    LDA MT1
-    SBC PYH
+    JSR s3_y8                 ; A = EYCL + 8
+    JSR s3_ypy                ; A and EYC's high byte against the player's y
     BCS ska_d
     LDA EFACE,X
     BNE ska_ar
@@ -658,16 +618,12 @@ sk_dead:
     ADC #1
 skd_n:
     PHA
-    LDA EXCL
-    CLC
-    ADC #8
+    JSR s3_xc8                ; A = EXCL + 8
     STA TRMXL
     LDA EXCH
     ADC #0
     STA TRMXH
-    LDA EYCL
-    CLC
-    ADC #8
+    JSR s3_y8                 ; A = EYCL + 8
     STA TRMYL
     LDA EYCH
     ADC #0
@@ -725,16 +681,12 @@ sk_gun:
     LDA #3
     JSR en_rand
     PHA
-    LDA EXCL                    ; oShotgun at (x + 8, y + 8)
-    CLC
-    ADC #8
+    JSR s3_xc8                ; oShotgun at (x + 8, y + 8)
     STA IMQXL
     LDA EXCH
     ADC #0
     STA IMQXH
-    LDA EYCL
-    CLC
-    ADC #8
+    JSR s3_y8                 ; A = EYCL + 8
     STA IMQYL
     LDA EYCH
     ADC #0
@@ -762,9 +714,7 @@ skg_s:
     LDX SKT0
     CPY #$80
     BCC skg_x
-    EOR #$FF
-    CLC
-    ADC #1
+    JSR s3_neg                ; A = -A
 skg_x:
     STA EVXH,X
     PLA
@@ -846,10 +796,7 @@ skl_j:
     LDA EYL,X
     CLC
     ADC #5
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR s3_mty                ; MT = A and slot X's y's high byte
     LDA PYL
     CMP MT0
     LDA PYH
@@ -896,12 +843,7 @@ skl_st:
     LDA ECFL,X
     AND #$FF-SKF_FAST
     STA ECFL,X
-    LDA EXL,X                   ; the player left of x + 8: xVel + 1, else - 1
-    CLC
-    ADC #8
-    STA MT0
-    LDA EXH,X
-    ADC #0
+    JSR s3_x8                 ; the player left of x + 8: xVel + 1, else - 1
     STA MT1
     LDA PXL
     CMP MT0
@@ -993,7 +935,7 @@ skl_throw:
     STA PXH
     LDA #6
     STA XVH
-    JMP skl_ts
+    BNE skl_ts
 skl_tl:
     LDA #0
     STA EFACE,X
@@ -1034,9 +976,7 @@ skl_di:
     LDA XVH
     STA EVXH,X
     LDA #$FA
-    STA EVYH,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR s3_vyst               ; slot X's yVel's high byte; its ground looked for again
 skl_dr:
     LDX EK
     RTS
@@ -1088,9 +1028,7 @@ skw2_b:
     PHA
     LDA MT1
     PHA
-    LDA #1
-    LDY #8
-    JSR dm_bloodx
+    JSR s3_blood              ; one drop of blood
     PLA
     STA MT1
     PLA
@@ -1300,9 +1238,7 @@ sk_xv:                          ; xVel = A tenths (signed), its run A
     STA SKT0
     CMP #0                      ; (the sign: the caller's flags may be another's)
     BPL skx_a
-    EOR #$FF
-    CLC
-    ADC #1
+    JSR s3_neg                ; A = -A
 skx_a:
     LDY #0
 skx_d:
@@ -1364,9 +1300,7 @@ sky_s:
     RTS
 
 sk_face8:                       ; facing: px < x + 8 left, else right (the step: EXC)
-    LDA EXCL
-    CLC
-    ADC #8
+    JSR s3_xc8                ; A = EXCL + 8
     STA MT0
     LDA EXCH
     ADC #0
@@ -1389,9 +1323,7 @@ skf_c:
     RTS
 
 sk_pdx8:                        ; MT0/MT1 = |px - (x + 8)| (the step: EXC), MT2 its sign
-    LDA EXCL
-    CLC
-    ADC #8
+    JSR s3_xc8                ; A = EXCL + 8
     STA MT0
     LDA EXCH
     ADC #0
@@ -1399,12 +1331,7 @@ sk_pdx8:                        ; MT0/MT1 = |px - (x + 8)| (the step: EXC), MT2 
     JMP skp_s
 sk_pdx8c:                       ; (the collision phase: the slot's x)
     LDX EK
-    LDA EXL,X
-    CLC
-    ADC #8
-    STA MT0
-    LDA EXH,X
-    ADC #0
+    JSR s3_x8                 ; MT0 = slot X's x + 8 (A: the high byte)
     STA MT1
 skp_s:
     LDA PXL
@@ -1420,9 +1347,7 @@ skp_s:
     RTS
 
 sk_pdy8:                        ; MT0/MT1 = |py - (y + 8)| (the step: EYC)
-    LDA EYCL
-    CLC
-    ADC #8
+    JSR s3_y8                 ; A = EYCL + 8
     STA MT0
     LDA EYCH
     ADC #0
@@ -1491,7 +1416,6 @@ skd_x:
     BCS skd_far
     STA SKDL                    ; (the gap across, for now)
     LDA EYCL                    ; his top, bottom
-    CLC
     ADC EBY0,Y
     STA SKT0
     LDA EYCH
@@ -1531,7 +1455,6 @@ skd_y:
     BCS skd_far
     LDX SKDL
     LDA SQL,X
-    CLC
     ADC SQL,Y
     STA SKDL
     LDA SQH,X
@@ -1600,12 +1523,7 @@ sk_fire:
     BEQ skfi_f
     LDA #16
 skfi_f:
-    CLC
-    ADC EXCL
-    STA DZSXL
-    LDA EXCH
-    ADC #0
-    STA DZSXH
+    JSR s3_dzx                ; the particles' x = EXC + A
     LDA EYCL
     CLC
     ADC #9
@@ -1623,9 +1541,7 @@ skfi_b:
     ADC #9
     LDY SKT3
     BNE skfi_x
-    EOR #$FF
-    CLC
-    ADC #1
+    JSR s3_neg                ; A = -A
 skfi_x:
     STA SKT0
     LDA #1                      ; yVel: random(1) - random(1), from the stream's states
@@ -1669,30 +1585,15 @@ skfi_x:
     LDA EXCH
     ADC #0
     STA EXH,X
-    LDA EYCL
-    CLC
-    ADC #8
+    JSR s3_y8                 ; A = EYCL + 8
     STA EYL,X
     LDA EYCH
     ADC #0
     STA EYH,X
     LDA SKT0
     STA EVXH,X
-    LDA SKT1
-    STA EVYL,X
-    LDA SKDL
-    STA EVYH,X
-    LDA #1
-    STA EACT,X
-    STA SKBUL
-    LDA #$80                    ; (made among the steps: its own from the next)
-    STA ESTAT,X
-    LDA BLH
-    STA EN0GLO,X
-    LDA BLH+1
-    STA EN0PW,X
-    LDA BLH+2
-    STA EN0PG,X
+    JSR s3_bul                ; slot X a shot: its yVel, active
+    JSR s3_blh                ; (made among the steps: its own from the next)
 skfi_n:
     DEC SKT2
     BEQ skfi_e
@@ -1778,9 +1679,7 @@ plf_b:
     ADC #6
     LDY PFACE
     BNE plf_xr
-    EOR #$FF
-    CLC
-    ADC #1
+    JSR s3_neg                ; A = -A
 plf_xr:
     CLC
     ADC XVH
@@ -1869,22 +1768,9 @@ plf_sy:
     STA EVXH,X
     LDA SKDH
     STA EVXL,X
-    LDA SKT1
-    STA EVYL,X
-    LDA SKDL
-    STA EVYH,X
-    LDA #1
-    STA EACT,X
-    STA SKBUL
+    JSR s3_bul                ; slot X a shot: its yVel, active
     STA EFACE,X                 ; (the player's: not safe)
-    LDA #$80                    ; (made among the steps: its own from the next)
-    STA ESTAT,X
-    LDA BLH
-    STA EN0GLO,X
-    LDA BLH+1
-    STA EN0PW,X
-    LDA BLH+2
-    STA EN0PG,X
+    JSR s3_blh                ; (made among the steps: its own from the next)
 plf_n:
     DEC SKT2
     BEQ plf_e
@@ -1906,9 +1792,7 @@ plf_e:
 plf_ka:
     LDY PFACE
     BEQ plf_xa
-    EOR #$FF
-    CLC
-    ADC #1
+    JSR s3_neg                ; A = -A
 plf_xa:
     CLC
     ADC XVH
@@ -2205,14 +2089,7 @@ skc_hs:
     LDA EXL,X
     CLC
     ADC #4
-    STA DZSXL
-    LDA EXH,X
-    ADC #0
-    STA DZSXH
-    LDA EYL,X
-    STA DZSYL
-    LDA EYH,X
-    STA DZSYH
+    JSR s3_dzs                ; the particles' place: x A and slot X's, y slot X's
     JSR dmz_go
     LDA #SN_HIT
     JSR sfx_req
@@ -2261,7 +2138,6 @@ ske_l:
     LDA EACT,X
     BEQ ske_n
     LDA EBOXB,Y
-    CLC
     ADC ESPR,X
     TAY
     JMP ske_box
@@ -2297,9 +2173,7 @@ ske_hit:
     INY
     STY BHQN
 ske_b:
-    LDA #1                      ; its blood
-    LDY #8
-    JSR dm_bloodx
+    JSR s3_blood              ; its blood
 ske_g:
     LDA #SN_HIT
     JSR sfx_req
@@ -2392,7 +2266,7 @@ sgw_x1:
     BNE sgw_n0
     CMP #28
     BCS sgw_n0
-    JMP sgw_yt
+    BCC sgw_yt
 sgw_n0:
     JMP sgw_n
 sgw_yt:
@@ -2564,12 +2438,7 @@ skb2_sr:
     LDA EYCL                    ; the bomb's room: its x, y (the slot keeps x - 4, y - 4)
     CLC
     ADC #4
-    STA MT2
-    LDA EYCH
-    ADC #0
-    STA MT3
-    LDA EXCL
-    CLC
+    JSR s3_mt23               ; MT2 = A and EYC's high byte; A = EXCL
     ADC #4
     PHA
     LDA EXCH
@@ -2665,23 +2534,9 @@ skb2_r:
 sk_hs:                          ; carry set: something for sale held (bank 4's kz_hsale)
     JMP kz_hsale                ; (bank 3's own, O9)
 sk_sameroom:
-    LDA PXL
-    LDY PXH
-    JSR sk_cellx
-    STA SKT0
-    LDA EXCL
-    LDY EXCH
-    JSR sk_cellx
-    CMP SKT0
+    JSR s3_colx               ; in the player's column of cells? (Z)
     BNE sksr_r
-    LDA PYL
-    LDY PYH
-    JSR sk_celly
-    STA SKT0
-    LDA EYCL
-    LDY EYCH
-    JSR sk_celly
-    CMP SKT0
+    JSR s3_rowy               ; in the player's row of cells? (Z)
 sksr_r:
     RTS
 
@@ -2833,11 +2688,7 @@ M_BUY      = 1
 SKROOM     = EN0RL            ; (the shopkeeper's shop room: src/shopkeeper.asm)
 SKT3       = $4F0F            ; (the goods' number 0-3: as src/shopkeeper.asm's)
 lv_rcx:                         ; (A, Y: x) its room column: x < 176: 0, else (x - 16) / 160,
-    SEC                         ;   at most 3 (scrGetRoomX)
-    SBC #16
-    STA MT0
-    TYA
-    SBC #0
+    JSR s3_m16                ; at most 3 (scrGetRoomX)
     BCC lvrx_0
     TAY
     LDX #0
@@ -2863,11 +2714,7 @@ lvrx_0:
     LDA #0
     RTS
 lv_rcy:                         ; (A, Y: y) its room row: y < 144: 0, else (y - 16) / 128,
-    SEC                         ;   at most 4 (scrGetRoomY)
-    SBC #16
-    STA MT0
-    TYA
-    SBC #0
+    JSR s3_m16                ; at most 4 (scrGetRoomY)
     BCC lvrx_0
     STA MT1
     LDA MT0
@@ -2929,7 +2776,7 @@ skpy_g:
     BNE skpy_r
     JSR sk_gnum                 ; its cost: by its goods number (none: nothing, critique L6)
     BMI skpy_r
-    JMP skpy_c
+    BPL skpy_c
 sk_gnum:                        ; the held goods' number in Y (SKGN by type 31-55, from
     LDX HOLD                    ;   tools/stbuild.py GOODS: 0 bag, 1 pile, 2 box, 3 shotgun,
     DEX                         ;   4-19 G1's kinds); $FF none (N set)
@@ -2948,17 +2795,7 @@ skgn_n:
 skpy_c:
     STY SKT3                    ; (its number)
     JSR sk_cost
-    LDA MONEY0                  ; money - cost (BCD): short of it, let go
-    SEC
-    SED
-    SBC SKC0
-    STA MT0
-    LDA MONEY1
-    SBC SKC1
-    STA MT1
-    LDA MONEY2
-    SBC SKC2
-    CLD
+    JSR s3_pay                ; money - cost (BCD): short of it, let go
     BCS skpy_pay
     LDX #M_POOR                 ; YOU HAVEN'T GOT ENOUGH MONEY!: let go
     JSR msg_show
@@ -2967,11 +2804,7 @@ skpy_c:
     CLC
     RTS
 skpy_pay:
-    STA MONEY2
-    LDA MT1
-    STA MONEY1
-    LDA MT0
-    STA MONEY0
+    JSR s3_mon                ; the money = MT0, MT1, A
     JSR sk_stealit              ; (a purchase: its message 80 steps)
     PHP
     LDA #80
@@ -3001,11 +2834,7 @@ skco_l:
     STA SKC0
     LDA SKC1
     ADC SKCI1,Y
-    STA SKC1
-    LDA SKC2
-    ADC #0
-    STA SKC2
-    DEX
+    JSR s3_skc                ; the cost's carry on
     BNE skco_l
     CLD
 skco_r:
@@ -3193,7 +3022,6 @@ skan_l:
     LDY MT1
     PHA
     LDA MT0
-    CLC
     ADC SQL,Y
     STA MT0
     PLA
@@ -3225,9 +3053,7 @@ skan_r:
 skan_abs:                       ; |A, MT0|: A, carry set if 160 or more
     BPL skan_a
     LDA MT0
-    EOR #$FF
-    CLC
-    ADC #1
+    JSR s3_neg                ; A = -A
     BCS skan_a2                 ; (-256: far)
     PHA
     CMP #160
@@ -3335,14 +3161,7 @@ sk_theft:
     BCC skth_n
     JSR sk_shoproom
     BCC skth_n
-    LDA PYL
-    STA MT2
-    LDA PYH
-    STA MT3
-    LDA PXL
-    LDY PXH
-    JSR sk_roomof
-    CMP SKT2
+    JSR s3_prm                ; the player's room; SKT2's? (Z)
     BEQ skth_n
     LDX HOLD                    ; scrStealItem, then the anger (its message last)
     DEX
@@ -3381,18 +3200,12 @@ sk_goods:
     BCC skgo_f
     LDX EK                      ; (its origin's y: SKGOY, the shotgun's 4 and the damsel's 8
     LDA ETYP,X                  ;   at 37 and 34)
-    SEC
     SBC #ET_BBAG
     TAY
     LDA SKGOY,Y
     CLC
     ADC EYCL
-    STA MT2
-    LDA EYCH
-    ADC #0
-    STA MT3
-    LDA EXCL
-    CLC
+    JSR s3_mt23               ; MT2 = A and EYC's high byte; A = EXCL
     ADC #8
     PHA
     LDA EXCH
@@ -3402,9 +3215,7 @@ sk_goods:
     JSR sk_roomof
     CMP SKT2
     BEQ skgo_r
-    LDX #0                      ; (stolen: COME BACK HERE, THIEF!)
-    LDY EK
-    JSR sk_anger
+    JSR s3_ang                ; (stolen: COME BACK HERE, THIEF!)
 skgo_f:
     LDX EK
     LDA EFACE,X
@@ -3649,15 +3460,8 @@ DCF_ROLL   = 32
 dc_anger:
     JSR sk_shoproom
     BCC dcan_r
-    LDA EYCL
-    CLC
-    ADC #8
-    STA MT2
-    LDA EYCH
-    ADC #0
-    STA MT3
-    LDA EXCL
-    CLC
+    JSR s3_y8                 ; A = EYCL + 8
+    JSR s3_mt23               ; MT2 = A and EYC's high byte; A = EXCL
     ADC #8
     PHA
     LDA EXCH
@@ -3667,9 +3471,7 @@ dc_anger:
     JSR sk_roomof
     CMP SKT2
     BEQ dcan_r
-    LDX #0                      ; (COME BACK HERE, THIEF!)
-    LDY EK
-    JSR sk_anger
+    JSR s3_ang                ; (COME BACK HERE, THIEF!)
 dcan_r:
     LDX EK
     RTS
@@ -3699,9 +3501,7 @@ dc_roll:
     LDA EFACE,X
     AND #DCF_ROLLED
     BEQ dcr_ok
-    LDX #0                      ; (a thief)
-    LDY EK
-    JSR sk_anger
+    JSR s3_ang                ; (a thief)
     LDX EK
 dcr_ok:
     LDA EFACE,X
@@ -3793,11 +3593,7 @@ dcbv_l:
     CLC
     LDA SKC1
     ADC #$05
-    STA SKC1
-    LDA SKC2
-    ADC #0
-    STA SKC2
-    DEX
+    JSR s3_skc                ; the cost's carry on
     BNE dcbv_l
     CLD
 dcbv_r:
@@ -4036,12 +3832,8 @@ id_inv:                         ; carry set: x in (VX - 8, VX + 328), y in (OVY 
     SBC #>336
     BCS idv_no
     LDA EYL,X                   ; y + 8 - OVY (y: the slot + 12): 1 .. 255
-    CLC
     ADC #20
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR s3_mty                ; MT = A and slot X's y's high byte
     LDA MT0
     SEC
     SBC OVYL
@@ -4085,12 +3877,7 @@ id_sale:
     STA PTR
     LDA MGRH,Y
     STA PTR+1
-    LDA EXL,X
-    CLC
-    ADC #8
-    STA MT0
-    LDA EXH,X
-    ADC #0
+    JSR s3_x8                 ; MT0 = slot X's x + 8 (A: the high byte)
     LSR A
     ROR MT0
     LSR A
@@ -4120,12 +3907,7 @@ idsa_k:
 idsa_f:
     LDA ESTAT,Y
     BNE idsa_no
-    LDA EXL,X                   ; x - his x
-    CLC
-    ADC #8
-    STA MT0
-    LDA EXH,X
-    ADC #0
+    JSR s3_x8                 ; x - his x
     STA MT1
     LDA MT0
     SEC
@@ -4137,9 +3919,7 @@ idsa_f:
     EOR #$FF                    ; |.|
     STA MT1
     LDA MT0
-    EOR #$FF
-    CLC
-    ADC #1
+    JSR s3_neg                ; A = -A
     STA MT0
     LDA MT1
     ADC #0
@@ -4216,11 +3996,7 @@ kzv_l:
     CLC
     LDA SKC1
     ADC #$50
-    STA SKC1
-    LDA SKC2
-    ADC #0
-    STA SKC2
-    DEX
+    JSR s3_skc                ; the cost's carry on
     BNE kzv_l
     CLD
 kzv_r:
@@ -4228,23 +4004,9 @@ kzv_r:
 
 ; ---- money - SKC (BCD): carry set, paid; clear, short of it (unchanged) ----
 kz_paid:
-    LDA MONEY0
-    SEC
-    SED
-    SBC SKC0
-    STA MT0
-    LDA MONEY1
-    SBC SKC1
-    STA MT1
-    LDA MONEY2
-    SBC SKC2
-    CLD
+    JSR s3_pay                ; the money less SKC, in MT0, MT1, A (C: enough)
     BCC kzpd_r
-    STA MONEY2
-    LDA MT1
-    STA MONEY1
-    LDA MT0
-    STA MONEY0
+    JSR s3_mon                ; the money = MT0, MT1, A
 kzpd_r:
     RTS
 
@@ -4303,13 +4065,12 @@ kz_near:
     BNE kzn_p                   ;   shopkeeper, Craps)
     LDA HOLD
     BNE kzh_n
-    JMP kzn_rm
+    BEQ kzn_rm
 kzn_p:
     JSR kz_dfind
     BCC kzn_r
     LDA HOLD
     BEQ kzn_f
-    SEC
     SBC #1
     CMP KZD
     BNE kzh_n
@@ -4320,14 +4081,7 @@ kzn_f:
 kzn_rm:
     JSR sk_shoproom
     BCC kzn_r
-    LDA PYL
-    STA MT2
-    LDA PYH
-    STA MT3
-    LDA PXL
-    LDY PXH
-    JSR sk_roomof
-    CMP SKT2
+    JSR s3_prm                ; the player's room; SKT2's? (Z)
     BNE kzh_n
     LDA SKSTY                   ; (the shop's type: a kissing parlour, or a dice house)
     CMP #5
@@ -4362,7 +4116,6 @@ kz_dist16:
     STA MT2
     LDX KZD
     LDA EXL,X                   ; the player's left - her right (slot + 13)
-    CLC
     ADC #13
     STA MT3
     LDA EXH,X
@@ -4392,12 +4145,8 @@ kz_dist16:
     STA MT3
     LDX KZD
     LDA EYL,X                   ; the player's top - her bottom (slot + 15)
-    CLC
     ADC #15
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR s3_mty                ; MT = A and slot X's y's high byte
     LDA CPTL
     SEC
     SBC MT0
@@ -4411,7 +4160,6 @@ kz_dist16:
     TAY
     LDA KZSQ,Y
     LDY MT2
-    CLC
     ADC KZSQ,Y
     BCS kzd_far                 ; (256 or more)
     SEC
@@ -4544,14 +4292,7 @@ kz_step:
 kzs_x:
     CLC
     ADC EXL,X
-    STA DZSXL
-    LDA EXH,X
-    ADC #0
-    STA DZSXH
-    LDA EYL,X
-    STA DZSYL
-    LDA EYH,X
-    STA DZSYH
+    JSR s3_dzs                ; the particles' place: x A and slot X's, y slot X's
     LDA #DZ_HEART
     STA DZSK
     LDA #1
@@ -4932,7 +4673,7 @@ msh_2:
     STA PTR3+1
     LDA #0
     STA MSGC
-    JMP msh_l
+    BEQ msh_l
 msh_e:
     JSR msh_line
     PLA
@@ -5223,3 +4964,167 @@ mss_f:
     LSR A
     TAY
     RTS
+
+; ---- R7: runs of instructions that stood in several places (build/harness/patch_r7.py). Each
+; leaves A, X, Y and the flags as the run did ----
+s3_x8:                        ; MT0 = slot X's x + 8 (A: the high byte)
+    LDA EXL,X
+    CLC
+    ADC #8
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    RTS
+s3_pay:                       ; the money less SKC, in MT0, MT1, A (C: enough)
+    LDA MONEY0
+    SEC
+    SED
+    SBC SKC0
+    STA MT0
+    LDA MONEY1
+    SBC SKC1
+    STA MT1
+    LDA MONEY2
+    SBC SKC2
+    CLD
+    RTS
+s3_blh:                       ; slot X's art from BLH, its state $80
+    LDA #$80
+    STA ESTAT,X
+    LDA BLH
+    STA EN0GLO,X
+    LDA BLH+1
+    STA EN0PW,X
+    LDA BLH+2
+    STA EN0PG,X
+    RTS
+s3_dzs:                       ; the particles' place: x A and slot X's, y slot X's
+    STA DZSXL
+    LDA EXH,X
+    ADC #0
+    STA DZSXH
+    LDA EYL,X
+    STA DZSYL
+    LDA EYH,X
+    STA DZSYH
+    RTS
+s3_mt23:                      ; MT2 = A and EYC's high byte; A = EXCL
+    STA MT2
+    LDA EYCH
+    ADC #0
+    STA MT3
+    LDA EXCL
+    CLC
+    RTS
+s3_colx:                      ; in the player's column of cells? (Z)
+    LDA PXL
+    LDY PXH
+    JSR sk_cellx
+    STA SKT0
+    LDA EXCL
+    LDY EXCH
+    JSR sk_cellx
+    CMP SKT0
+    RTS
+s3_rowy:                      ; in the player's row of cells? (Z)
+    LDA PYL
+    LDY PYH
+    JSR sk_celly
+    STA SKT0
+    LDA EYCL
+    LDY EYCH
+    JSR sk_celly
+    CMP SKT0
+    RTS
+s3_skc:                       ; the cost's carry on
+    STA SKC1
+    LDA SKC2
+    ADC #0
+    STA SKC2
+    DEX
+    RTS
+s3_bul:                       ; slot X a shot: its yVel, active
+    LDA SKT1
+    STA EVYL,X
+    LDA SKDL
+    STA EVYH,X
+    LDA #1
+    STA EACT,X
+    STA SKBUL
+    RTS
+s3_neg:                       ; A = -A
+    EOR #$FF
+    CLC
+    ADC #1
+    RTS
+s3_prm:                       ; the player's room; SKT2's? (Z)
+    LDA PYL
+    STA MT2
+    LDA PYH
+    STA MT3
+    LDA PXL
+    LDY PXH
+    JSR sk_roomof
+    CMP SKT2
+    RTS
+s3_m16:                       ; MT0 = A - 16 (A: Y less the borrow)
+    SEC
+    SBC #16
+    STA MT0
+    TYA
+    SBC #0
+    RTS
+s3_vyst:                      ; slot X's yVel's high byte; its ground looked for again
+    STA EVYH,X
+    LDA #$FF
+    STA ESTRT,X
+    RTS
+s3_y8:                        ; A = EYCL + 8
+    LDA EYCL
+    CLC
+    ADC #8
+    RTS
+s3_ypy:                       ; A and EYC's high byte against the player's y
+    STA MT0
+    LDA EYCH
+    ADC #0
+    STA MT1
+    LDA MT0
+    CMP PYL
+    LDA MT1
+    SBC PYH
+    RTS
+s3_xc8:                       ; A = EXCL + 8
+    LDA EXCL
+    CLC
+    ADC #8
+    RTS
+s3_dzx:                       ; the particles' x = EXC + A
+    CLC
+    ADC EXCL
+    STA DZSXL
+    LDA EXCH
+    ADC #0
+    STA DZSXH
+    RTS
+s3_mty:                       ; MT = A and slot X's y's high byte
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    RTS
+s3_blood:                     ; one drop of blood
+    LDA #1
+    LDY #8
+    JMP dm_bloodx
+s3_mon:                       ; the money = MT0, MT1, A
+    STA MONEY2
+    LDA MT1
+    STA MONEY1
+    LDA MT0
+    STA MONEY0
+    RTS
+s3_ang:                       ; angered
+    LDX #0
+    LDY EK
+    JMP sk_anger

@@ -245,7 +245,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | W7 the player's exit sprite (sPExit) | built 2026-12-23 (G6-1) | 0: most of 283 with W8 | 24 cols of window $80 | looptest snapshots of the 32 exit steps |
 | W14 climbing sound (climb1/climb2 every 8 steps) | built 2026-12-23 (G6-1) | fixed, 0 | climb2 | cl_lad, cl_tap |
 | W10 a push block carrying treasure or items away | built 2026-12-23 (G6-1) | 2: 145 with the sounds' data | - | seed 102 L1 --start 516,168 '10:-;80:l;60:-'; seeds 99 and 85 |
-| W13 16 ropes | open | 0 code; 80 bytes of RAM, unlocated | - | SPL_ROPES; today the 9th throw is refused |
+| W13 16 ropes | built 2026-12-23 (FINDINGS "Room, time, 16 ropes") | 0: 2 (the test's); 80 bytes of RAM: $4E50, $69F0, $7320 | - | rope16, rope_walk, rope_dark (SPL_ROPES) |
 | W8 bloodied spikes drawn | built 2026-12-23 (G6-1), as a sprite | 0; 1: -18; 3: 11 | 2 cols of window $80 | seed 3 L1 --start 584,440; lbcmp for v=$26 |
 | W9 the web ball and the web it leaves (+the web cannon, merged with items' web-ball) | built 2026-12-23 (G6-3) | 0: 1,562; 1: 135; 4: 17; fixed: 14 | 10 cols of window $80 | wf_* in fullreg.sh |
 | W6 game over and the high scores. In the original the scores are a room to walk in (rHighscores): trophies, and doors to three challenge rooms and the changing room. A table, the user's decision (2026-12-23) | built 2026-12-23 (GAME.md, "W6"); the room and its trophies not | 0: 836; 3: 167; 2: 15; fixed: 1 | - | scorecases.sh, scorerun.sh, gorun.sh |
@@ -254,6 +254,9 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 
 - **shop-comparisons:** test work only. Take it with G4. The stomp's 1 px x lead is twin 626 against cart 625 from step 12.
 - **shop-stats:** was to go with saving; not built: the records are saved, the extended stats are not counted yet.
+- **The tunnel man** (oTunnelMan; not in this plan before 2026-12-23). In the original he stands in the room after level 4 (from the second time on), 8 and 12, asks
+  for money for a shortcut ($100,000, $200,000, $300,000, paid over many games: up and down set the gift) and keeps what is paid. His shortcuts lead to the other areas, so in this
+  cart he could only take the money and save it for a later one: the room's text and keys, his picture, 3-6 of the save's 11 kept bytes.
 - **shop-wanted-posters:** banks 5 and 6, about 175 bytes.
 - **Smaller items:** kapala, mitt, bow (bomb arrows are your decision), teleporter.
 - **flares:** come with darkness and must share W1's alarm.
@@ -303,6 +306,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | **Measured after R5, R6** (2026-12-23; bank 5 280; GAME.md "Room work before the high scores and saving") | 163 | 2,835 | 743 | 318 | 1,036 | 356 | 391 |
 | **Measured after W6** (2026-12-23; bank 5 280) | 162 | 1,999 | 743 | 303 | 869 | 356 | 391 |
 | **Measured after saving** (2026-12-23; bank 5 280) | 162 | 1,061 | 743 | 298 | 869 | 356 | 391 |
+| **Measured after R7, R8, W13, the clearing** (2026-12-23; bank 5 681) | 297 | 1,047 | 791 | 560 | 1,150 | 497 | 395 |
 | after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.

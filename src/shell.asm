@@ -61,6 +61,10 @@ sb_z:                         ;   sh_clear leaves it to keep across a load, so z
     JSR sc_pages              ;   the foot's re-check, ENVG, the builder's STK, the view's
     LDA #SHELL                ;   key were read before written); CURBANK ($4DDB) again
     STA CURBANK
+    LDA #$80                  ; the banked calls' jumps: their high bytes, for good
+    STA A2V+1
+    LDA #$9C
+    STA A2W+1
     LDA #0
     STA SWCHB                 ; the two buttons: port B bit 2 an output, low (port 1)
     LDA #$04
@@ -202,10 +206,7 @@ sh_unpb:                        ; (bank BCB)
     PHA
     TYA
     PHA
-    LDA #0
-    STA PTR
-    LDA #$60
-    STA PTR+1
+    JSR s2_p60                ; PTR = $6000
     JSR bank_copy
     LDA #0
     STA PKSRC
@@ -254,16 +255,10 @@ shc_pre:
     STA PTR2                  ;   filled again below), then a row a page to MARIA's
     LDA #>MAPSRC              ;   $50D6
     STA PTR2+1
-    LDA #0
-    STA PTR
-    LDA #$60
-    STA PTR+1
+    JSR s2_p60                ; PTR = $6000
     LDX #6
     JSR bank_copy
-    LDA #0
-    STA PTR
-    LDA #$60
-    STA PTR+1
+    JSR s2_p60                ; PTR = $6000
     LDA #$D6
     STA PTR2
     LDA #$D0

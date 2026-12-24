@@ -372,6 +372,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         # a new game's crime (tests: SPL_CRIME: a thief level, "m" first a murderer)
         "GSCRIME    = $%02X" % ((0x80 if os.environ.get("SPL_CRIME", "").startswith("m") else 0)
                              | int(os.environ.get("SPL_CRIME", "").lstrip("m") or 0)),
+        "GSROPE     = %d" % int(os.environ.get("SPL_ROPES", "4")),   # its ropes (tests: SPL_ROPES)
         # a new game's money (tests: SPL_MONEY, decimal; BCD, low byte first)
         *["GSM%d       = $%s" % (k, ("%06d" % int(os.environ.get("SPL_MONEY", "0")))[4 - 2 * k:6 - 2 * k])
           for k in range(3)],
@@ -716,7 +717,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             # the ghost's frames, in RAM in play (R5): 15 at $65B8, the others at $7200
             GHR = [0x65B8 + 72 * i if i < 15 else 0x7200 + 72 * (i - 15)
                    for i in range(len(A.sprites.gh_data))]
-            assert GHR[14] + 72 <= 0x6A00 and GHR[-1] + 72 <= 0x7340 and len(GHR) > 15
+            assert GHR[14] + 72 <= 0x69F0 and GHR[-1] + 72 <= 0x7320 and len(GHR) > 15   # (the ropes' tables after each)
             assert W * H <= 0x5B8, "the generator's grid reaches the ghost's frames"
             gha = pack.pack_lz(b"".join(bytes(d) for d in A.sprites.gh_data[:15]))
             OB_GHK = gha + pack.pack_lz(b"".join(bytes(d) for d in A.sprites.gh_data[15:]))
@@ -1444,15 +1445,17 @@ TITLE_LINES = [(3, 1, "SPELUNKY 7800"),
 # The high scores (src/scores.asm sc_run; the original's oHighscores): row (2-21), x (320A
 # pixels), palette (0 white, 1 gold, 2 green), its text and numbers (records).
 # NEW: drawn if that record is (in RNEW's order)
-SCORE_LINES = [(3, 112, 1, "TOP DEFILERS"),
-               (5, 104, 0, "MONEY:  ", ("RMON0",)), (5, 232, 2, "NEW"),
-               (7, 104, 0, "KILLS:  ", ("RKIL0",)), (7, 232, 2, "NEW"),
-               (9, 104, 0, "SAVES:  ", ("RSAV",)), (9, 232, 2, "NEW"),
-               (12, 120, 1, "STATISTICS"),
-               (14, 104, 0, "PLAYS:  ", ("RPLY0",)),
-               (16, 104, 0, "DEATHS: ", ("RDTH0",)),
-               (18, 104, 0, "WINS:   ", ("RWIN0",)),
-               (21, 96, 1, "PRESS THE BUTTON")]
+SCORE_LINES = [(2, 112, 1, "TOP DEFILERS"),
+               (4, 104, 0, "MONEY:  ", ("RMON0",)), (4, 232, 2, "NEW"),
+               (6, 104, 0, "KILLS:  ", ("RKIL0",)), (6, 232, 2, "NEW"),
+               (8, 104, 0, "SAVES:  ", ("RSAV",)), (8, 232, 2, "NEW"),
+               (11, 120, 1, "STATISTICS"),
+               (13, 104, 0, "PLAYS:  ", ("RPLY0",)),
+               (15, 104, 0, "DEATHS: ", ("RDTH0",)),
+               (17, 104, 0, "WINS:   ", ("RWIN0",)),
+               (20, 52, 1, "THIS WILL CLEAR EVERYTHING!"),        # (shown on row 21 at a RESET)
+               (19, 96, 1, "PRESS THE BUTTON"),
+               (21, 84, 0, "RESET: CLEAR SCORES")]
 
 
 def score_table(sym):

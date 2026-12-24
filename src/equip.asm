@@ -182,18 +182,11 @@ eqd_wh:
     BNE eqd_side
     JSR spr_emit
     LDX #2                      ; sJetpackBack
-    JMP eqd_set
+    BNE eqd_set
 eqd_pl:
     JMP spr_emit
 eqd_side:
-    LDX PFACE                   ; 0 left: x + 4; 1 right: x - 4 (halved)
-    LDA SXL
-    CLC
-    ADC EQDXL,X
-    STA SXL
-    LDA SXH
-    ADC EQDXH,X
-    STA SXH
+    JSR s0_eqx                ; 0 left: x + 4; 1 right: x - 4 (halved)
     LDA SYL
     BNE eqd_d
     DEC SYH
@@ -256,7 +249,7 @@ eqc_wh:
     INC SYH
 eqc_b:
     LDX #16                     ; sCapeBack
-    JMP eqc_set
+    BNE eqc_set
 eqc_side:
     LDA SXL
     PHA
@@ -266,14 +259,7 @@ eqc_side:
     PHA
     LDA SYH
     PHA
-    LDX PFACE
-    LDA SXL
-    CLC
-    ADC EQDXL,X
-    STA SXL
-    LDA SXH
-    ADC EQDXH,X
-    STA SXH
+    JSR s0_eqx                ; SX and the worn thing's side
     LDA CAPEO
     BEQ eqc_nop
     TXA                         ; open: 2, 3 left, 4, 5 right
