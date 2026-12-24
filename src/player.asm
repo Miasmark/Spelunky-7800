@@ -206,6 +206,14 @@ pa_nowh:
     LDA #75                    ;@PROF
     STA MARK                  ;@PROF
     JSR pl_attack               ; line 1450: the attack; its Animation End
+    LDX HOLD                    ; lines 1736-1752: a bow held (bank 3's bow_step)
+    BEQ pa_nobow
+    LDA ETYP-1,X
+    CMP #ET_BOW
+    BNE pa_nobow
+    LDA #129
+    JSR dm_call
+pa_nobow:
     JSR pl_gib                  ; lines 1757-1763: life under -99 hides the player;
     BNE pa_nohaz                ;   the hazards only while shown
     JSR pl_crush                ; line 1765: crushed

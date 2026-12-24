@@ -41,15 +41,15 @@ CLOCK = 63921.0                    # POKEY's 64 kHz clock (NTSC)
 # the Mines' effects by voice, each voice's in priority order (a later one cuts an
 # earlier one on its voice): POKEY channel 4 the pitched sweeps, TIA 0 the short
 # impacts, TIA 1 the big ones. Ids: 1-15 POKEY, 16-31 TIA 0, 32-47 TIA 1.
-VOICES = {"p": ["climb1", "climb2", "throw", "pickup", "coin", "gem", "jump", "chestopen", "die",
-               "damsel", "kiss"],
+VOICES = {"p": ["bowpull", "climb1", "climb2", "throw", "pickup", "coin", "gem", "jump", "chestopen", "die",
+               "damsel", "kiss", "teleport"],
           "t0": ["steps", "jetpack", "whip", "break", "arrowtrap", "hit", "hurt", "crunch",
                  "mattockbreak"],
           "t1": ["hat", "ohat", "snare", "kick", "kicksnare", "thump", "cavemandie",
                  "explosion", "shotgun", "smallexplode", "ghost"]}
 # effects added after the first set (the shopkeeper's, 2026-12-03): left out of the
 # loudness reference
-LATE = {"shotgun", "kiss", "crunch", "smallexplode", "ghost",   # (G3: the boulder's, the
+LATE = {"bowpull", "teleport", "shotgun", "kiss", "crunch", "smallexplode", "ghost",   # (G3: the boulder's, the
         "jetpack", "mattockbreak", "climb2"}                    #   sacrifice's, the ghost's;
                                                                 #   G5: the jetpack's, the mattock's)
 # the drums: made for the TIA, not measured (AUDC, AUDF, AUDV a frame); the music's drum
@@ -64,6 +64,8 @@ DRUMS = {
     "kicksnare": [(6, 6, 14), (6, 8, 12), (8, 6, 11), (8, 7, 9), (8, 8, 7), (8, 9, 5),
                   (8, 10, 3), (8, 11, 1)],
 }
+# stored a pair for every two frames (src/sound.asm sfx_play)
+HALF = {"bowpull"}
 BASE = {"p": 1, "t0": 16, "t1": 32}
 MINES = [n for v in ("p", "t0", "t1") for n in VOICES[v]]
 
@@ -294,7 +296,11 @@ def asm_lines(effects):
         tia = voice_of(n) != "p"
         L.append(f"SFX_{n}:                ; {len(rows)} frames: AUDF, "
                  + ("AUDC << 4 | AUDV (TIA)" if tia else "AUDC (POKEY)"))
+        if n in HALF:
+            rows = rows[:len(rows) // 2 * 2]
         bts = [len(rows)]
+        if n in HALF:
+            rows = rows[::2]
         for d, a, v in rows:
             bts += [a, (d << 4) | v] if tia else [a, (d << 5) | v]
         for i in range(0, len(bts), 16):

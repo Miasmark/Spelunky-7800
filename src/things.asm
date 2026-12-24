@@ -190,7 +190,7 @@ tp_end:
     LDA LSTEPH                ; (the big gems: from their 20th step)
     BNE tr_take
     LDA LSTEPL
-    CMP #20
+    CMP #19
     BCC tr_r
 tr_take:
     JMP tr_collect

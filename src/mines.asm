@@ -2620,6 +2620,8 @@ pla_end:
     LDA ARQ
     BEQ pla_r
     LDX ARN
+    JSR pla_bow
+    BCS pla_r
     LDA ESTAT,X                 ; safe: no
     AND #1
     BNE pla_r
@@ -4909,10 +4911,11 @@ jrg_l:
     BEQ jrg_t
     DEX
     BPL jrg_l
-    LDX EK
+    JSR jrg_a
+    TAY
     LDA EVYL,X
     CLC
-    ADC #154
+    ADC JRGF,Y
     STA EVYL,X
     LDA EVYH,X
     ADC #0
@@ -4921,8 +4924,22 @@ jrg_l:
     STA ESTRT,X
     RTS
 jrg_t:
-    LDA #6
+    JSR jrg_a
+    TAY
+    LDA JRGT,Y
     JMP en_grav
+jrg_a:                          ; 0; 1 thrown with the mitt (0.1 while it flies); X the slot
+    LDX EK
+    LDA ESTAT,X
+    AND #$20
+    BEQ jrg_0
+    LDA #1
+jrg_0:
+    RTS
+JRGF:
+    .byte 154,26
+JRGT:
+    .byte 6,1
 
 ; ---- the whip's box (CPL .. CPB, set by en_whip) against each jar's (still or moved):
 ; oJar's collision with oWhip: 3 rubble pieces (xVel rand(1,3) - rand(1,3): 6 numbers),
@@ -7584,11 +7601,75 @@ sb_stun:                      ; slot X stunned, 200 steps
     LDA #200
     STA ECNT,X
     RTS
-sb_grav:                      ; BGRT 6, BGRF 154
+sb_grav:                      ; BGRT 6, BGRF 154; thrown with the mitt (ESTAT bit 5; not an
+    LDX EK                    ;   arrow, a bow): 0.1 for its first step, a die for good
+    LDA ESTAT,X
+    AND #$20
+    BNE sbg_m
+sbg_6:
     LDA #6
     STA BGRT
     LDA #154
     STA BGRF
+    RTS
+sbg_m:
+    LDA ETYP,X
+    CMP #ET_DAMSEL
+    BEQ sbg_6
+    CMP #ET_ARROW
+    BEQ sbg_6
+    CMP #ET_BOW
+    BEQ sbg_6
+    CMP #ET_DICE
+    BEQ sbg_1
+    LDA ESTAT,X
+    AND #$DF
+    STA ESTAT,X
+sbg_1:
+    LDA #1
+    STA BGRT
+    LDA #26
+    STA BGRF
+    RTS
+pla_bow:                      ; (pl_arrows: X the nearest arrow) carry: picked up
+    LDY HOLD                    ; line 2244: a bow held: a resting arrow (each speed under
+    BEQ plb_n                   ;   1, not stuck) is his
+    LDA ETYP-1,Y
+    CMP #ET_BOW
+    BNE plb_n
+    LDA DEAD
+    ORA STUNNED
+    BNE plb_n
+    LDA ESTAT,X
+    AND #$20
+    BNE plb_n
+    LDA EVXH,X
+    LDY EVXL,X
+    JSR pla_u1
+    BCC plb_n
+    LDA EVYH,X
+    LDY EVYL,X
+    JSR pla_u1
+    BCC plb_n
+    INC ARROWS
+    JSR sb_gone
+    LDA #SN_PICKUP
+    JSR sfx_req
+    SEC
+    RTS
+plb_n:
+    CLC
+    RTS
+pla_u1:                         ; |A:Y| under 1: carry set
+    CMP #0
+    BEQ plu_y
+    CMP #$FF
+    BNE plu_n
+    CPY #1                      ; (-1 itself: no)
+    RTS
+plu_n:
+    CLC
+plu_y:
     RTS
 sb_diceq:                     ; slot EK dice? (Z)
     LDX EK

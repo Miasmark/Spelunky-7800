@@ -272,6 +272,8 @@ W80_KEYS = W80_KEYS + [(k, "sCape") for k in CAPE_KEYS]
 # (0 is never drawn; 4 is sParachute's picture too), then used
 PARA_KEYS = [("sParaOpen", f) for f in range(1, 5)] + [("sParaUsed", 0)]
 W80_KEYS = W80_KEYS + [(k, "sParaPickup") for k in PARA_KEYS]
+# the bow drawn (oBow's frames 1-3 by bowStrength; bank 3's bow_look): in the fixed blocks
+BOW_KEYS = [((n, f), "sBowRight") for n in ("sBowLeft", "sBowRight") for f in range(1, 4)]
 # the compass's arrows (scrDrawHUD; src/shopkeeper.asm's CMGLO), then the small ones, cut to
 # the 8 pixels (a byte) that hold them
 COMPASS_KEYS = [(f"sCompass{s}{d}", 0) for s in ("", "Small")
@@ -502,7 +504,7 @@ class Sprites:
             img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
             self.frames[key] = halve(img)
             self.kin_keys[key] = "sScarab"
-        for key, kin in ANIM_KEYS:              # the snake's walk and the bat's flight
+        for key, kin in ANIM_KEYS + BOW_KEYS:   # the snake's walk and the bat's flight
             img = Image.open(DUMP / "sprites" / f"{key[0]}_{key[1]}.png").convert("RGBA")
             if len(key) > 2:
                 img = img.transpose(Image.FLIP_LEFT_RIGHT)
@@ -688,7 +690,14 @@ class Sprites:
                 pal = 5
             if "sMattockRight" in (key[0], self.kin_keys.get(key)):  # (its blade grey and white)
                 pal = int(os.environ.get("SPL_MTPAL", 5))
+            bow = "sBowRight" in (key[0], self.kin_keys.get(key))
+            if bow:                             # (the arrow's palette: red-brown, grey, white)
+                pal = 5
             idx, _ = quantize(px, NTSC[self.pals[pal - 2] if pal else pal0], bg_rgb)
+            if bow:                             # (its string white, its grip grey, its limbs and
+                hi, lo = px[..., :3].max(axis=2), px[..., :3].min(axis=2)   #   their edge red-
+                idx = np.where(px[..., 3] == 0, 0, np.where((hi - lo > 4) | (hi < 60), 1,  # brown)
+                                                            np.where((hi > 180) | (hi == 96), 3, 2)))
             if key[0] == "sSpikesBlood":        # (the dark reds of its tips red too: the
                 idx = np.where((px[..., 3] > 0) & (px[..., 0] > px[..., 1] + 40), 1, idx)
             if key[0] == "sFlare" and pal == 5: #   level's grey ones showed over them)

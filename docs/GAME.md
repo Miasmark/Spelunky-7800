@@ -3055,6 +3055,22 @@ Source: src/tunnelman.asm (bank 0), hooks in src/transition.asm; his picture and
   The full regression (fullreg_tm.txt): 401 results, none changed; late steps 31,059 -> 31,041 of 56,543. Ten kinds of cart; the loop test on three seeds, no warnings.
 - **Room after it** (free): fixed 291, bank 0 163, bank 1 791, bank 2 560, bank 3 1,150, bank 4 497, bank 5 421, bank 6 395. RAM: $4E74-$4E77 and $5FC8.
 
+### The teleporter, the bow, the pitcher's mitt (2026-12-24)
+
+Source: src/shopkeeper.asm (bank 3: `im_tele`, `bow_use`, `bow_step`, `bow_fire`, `bow_look`), src/items.asm (bank 2: letting go, the mitt's throw), src/mines.asm (bank 1: arrows
+picked up, the lighter fall). Patches: build/harness/patch_g7t.py, patch_bow.py, patch_bow2.py, patch_bowart.py, patch_bowart2.py.
+
+- **The teleporter:** button 2 with it held moves the player 64-128 pixels the way he faces, with up held that far up, inside the room; up to three rows higher when that is in a wall, and
+  still in one he is crushed. The first enemy he lands on is gone. Three sparks are left where he was.
+- **The bow:** button 2 held draws it (61 steps to the full 12.2), let go it shoots; hurt, dead or with the bow put down it shoots too. A new bow brings six arrows; with a bow in hand,
+  arrows at rest are picked up. No arrows: "I'M OUT OF ARROWS!". Its three pictures by strength, its pull's sound at half speed. ARROWS $5FC8, BOWN $4E74 (the steps drawn).
+- **The mitt:** a thrown thing flies 6 faster, flatter (6 down with down held), and falls lighter: for its first step, a jar, a skull or a die for good.
+- **The bow's picture** has the arrow's palette (red-brown limbs, grey grip, white string). The nearest colours of its first palette were dark grey and orange; brown and tan were lost against the player.
+- **Not built:** arrows with bombs (the original's sticky or bomb arrows: up to the user), the arrows shown in the status row (bank 0 has 156 bytes), a rock caught with the mitt (nothing in the Mines throws one).
+- **Checked:** 23 bow scenes, 7 mitt scenes and 17 teleporter scenes. What is left is a pixel or a step's rounding: an arrow's rest 1 pixel off in two scenes, a dead player's clock and thing a step on.
+  Full regression: 401 results before, 439 now, 3 changed: two scenes take a big gem on the original's step now, and one compares a step less (91 to 90, cause not looked into; no frame differs either time). Late steps 31,041 -> 31,112 of 56,543.
+- **Room after it** (free): fixed 274, bank 0 156, bank 1 637, bank 2 225, bank 3 168, bank 4 497, bank 5 421, bank 6 395; MARIA's $E0 5 columns. RAM: $4E75-$4E77.
+
 ## G4: the shop, priority 2 (started 2026-12-22)
 
 The step plan: build/team/g4/plan.md. Patches: build/harness/patch_g4_*.py.

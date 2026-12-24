@@ -412,7 +412,16 @@ imic_g:
     DEX
     JMP im_gone
 
-im_release:                   ; slot X no longer held
+im_release:                   ; slot X no longer held (A 0)
+    LDA BOWN                  ; (the bow drawn: it shoots, scrFireBow: bank 3)
+    BEQ imr_0
+    TXA
+    PHA
+    LDA #132
+    JSR dm_call
+    PLA
+    TAX
+imr_0:
     LDA #0
     STA HOLD
     RTS
@@ -492,6 +501,54 @@ imwp_s:
 ; player faces (+ its xVel), -3; up -9; down on the ground put down (y - 2, xVel * 0.6,
 ; yVel 0.5), in the air 3; a wall at head height by the throw: flat, 1 more along ----
 im_throw:
+    JSR imt_all
+    LDA EQF                   ; the pitcher's mitt, not ducking: xVel 6 more; yVel -0.4,
+    AND #4                    ;   down 6 (up: as it was); myGrav 0.1 (ESTAT bit 5: for its
+    BEQ immt_r                 ;   first step, a jar, skull or die for good; an arrow's bit
+    LDA PSPR                  ;   is "stuck", so not an arrow)
+    CMP #SP_DUCK
+    BEQ immt_r
+    CMP #SP_CRAWL
+    BEQ immt_r
+    LDX IMI
+    LDA #6
+    LDY EVXH,X
+    BPL immt_x
+    LDA #$FA
+immt_x:
+    CLC
+    ADC EVXH,X
+    STA EVXH,X
+    LDA ETYP,X
+    CMP #ET_BOMB
+    BCC immt_y
+    CMP #ET_DAMSEL
+    BEQ immt_y
+    CMP #ET_ARROW
+    BEQ immt_y
+    LDA ESTAT,X
+    ORA #$20
+    STA ESTAT,X
+immt_y:
+    LDA KRAW
+    AND #K_U
+    BNE immt_r
+    LDA KRAW
+    AND #K_D
+    BEQ immt_f
+    LDA #0
+    STA EVYL,X
+    LDA #6
+    BNE immt_s
+immt_f:
+    LDA #154
+    STA EVYL,X
+    LDA #$FF
+immt_s:
+    STA EVYH,X
+immt_r:
+    RTS
+imt_all:
     JSR s2_rel                ; heavy: 4 along, yVel -2, up -4; else 8, -3, -9
     LDA ETYP,X                ; (the damsel: THROWN, stunned 120, y - 4)
     CMP #ET_DAMSEL
@@ -617,6 +674,9 @@ imt_air:
     STA EVYH,X
     RTS
 imt_head:
+    LDA EQF                   ; (not with the mitt)
+    AND #4
+    BNE imt_hx
     LDA PFACE                 ; a wall at (x -+ 8, y - 10): yVel 0, xVel 1 further
     BNE imt_hr
     LDA #$F8
@@ -670,7 +730,14 @@ im_enlift:
     STA CPTH
     ADC #0
     STA CPBH
-    LDX #0
+    JSR iel_find
+    BCS iel_near
+iel_no:
+    CLC
+    RTS
+
+iel_find:                    ; the first active enemy whose box meets CPL .. CPB: X, carry
+    LDX #0                    ;   set
 iel_l:
     CPX NEN
     BCS iel_no
@@ -684,12 +751,11 @@ iel_l:
     ADC ESPR,X
     TAY
     JSR ecl_box
-    BCS iel_near
+    BCS iel_r
 iel_n:
     INX
     JMP iel_l
-iel_no:
-    CLC
+iel_r:
     RTS
 iel_near:
     LDA #$FF
@@ -795,6 +861,11 @@ im_carry:
     CMP IMT0
     BEQ imy_r                 ; (no slot left)
     LDA #0
+    LDY CARRY                 ; (a bow: its arrows had already, ESTAT bit 5)
+    CPY #KI_BOW+1
+    BNE imy_n
+    LDA #$20
+imy_n:
     STA ESTAT,X
     INX
     STX HOLD
@@ -963,6 +1034,11 @@ imh_gl:
     LDA GNHB+2,Y
     STA EN0PG,X
 imh_g:
+    LDA BOWN                  ; the bow drawn: its look (bank 3)
+    BEQ imh_g1
+    LDA #135
+    JSR dm_call
+imh_g1:
     LDA PXL
     LDY PFACE
     BNE imh_r

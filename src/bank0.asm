@@ -531,6 +531,9 @@ gn_init:
     STA COLL2
     STA CCNT
     STA CARRY                 ; (global.pickupItem "")
+    LDA #GSARR                ; (global.arrows 0; a test's: SPL_ARROWS)
+    STA ARROWS
+    LDA #0
     STA DMSAVED
     STA SHTOG                 ; (global.shakeToggle false)
     LDA #GSCARRY              ; (a test's carried item: SPL_CARRY, the kind + 1)

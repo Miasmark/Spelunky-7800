@@ -267,6 +267,13 @@ sfx_play:
     STA PTR2
     LDA SFXPH,X
     STA PTR2+1
+    LDA SFXID,X                 ; (the bow's pull: each pair for two frames)
+    CMP #SN_BOWPULL
+    BNE sp_a
+    LDA SFXFN,X
+    LSR A
+    BCS sp_p
+sp_a:
     LDA SFXPL,X
     CLC
     ADC #2

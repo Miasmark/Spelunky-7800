@@ -379,6 +379,9 @@ BHQ        = $7E70            ; the player's bullets' hits this step: slot, xVel
                               ;   only (the generator's stage marks, GSTG, at a level's start)
 BHQN       = $7EA2            ; ... their bytes (3 a hit)
 BHQI       = $7EA3            ; (bul_hits' place)
+BOWN       = $4E74            ; the bow drawn (oPlayer1: bowArmed, bowStrength): 0 not, else
+                              ;   the steps it has been + 1 (0.2 a step, 61 at most)
+ARROWS     = $5FC8            ; global.arrows (kept across levels)
 PFIRE      = $7EA1            ; the player's firing (oPlayer1: firing; 0 at a level's start)
 PBET       = $7EA4            ; (2) the dice house's bet (oPlayer1.bet): four BCD digits, low
                               ;   byte first, as the money; 0 at a level's start (G2-7)

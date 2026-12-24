@@ -3585,3 +3585,15 @@ what differs is listed below.
 - **The regression's report has a list of its own:** the tm_* runs ran, but fullreg.sh's last loop didn't name them, so "none changed" said nothing about them until their files were read. Add a run in both places.
 - **The save in the model** (save_sim.py): 39 checks with the 16 record bytes, an old 13-byte save read with him unmet among them.
 - **In MAME** (savemame.sh, TUN=): 234,501 on a SaveKey and 300,777 in an HSC read back at the next boot; a game with less doesn't lower it; the clearing zeroes it in the HSC.
+
+## The teleporter, the bow, the mitt (2026-12-24)
+
+- **Two names for one byte.** bow_fire kept the arrow's x in TLXL and its speed in SKT0: both are $4F0C. Every arrow left with the low byte of its x as its speed ($9B at x 411: 100 pixels a step).
+  bw_solid and en_new, which I suspected first, don't touch it. Bank 3's temporaries are named by each routine's file; look at the address, not the name, before using two sets together.
+- **"States differ on 0" is only the player.** I counted seven bow scenes as the same in every field while their reports said "bombs differ" (that field has the arrows too): I had read the last line alone.
+  build/harness/difflines.sh lists every line of a scene's report that tells of a difference. fullreg.sh has always shown those lines.
+- **A big gem could be had one step late at a level's start** (the 21st step, not the 20th): src/things.asm compares with 19 now. It came up in a teleporter scene; the off-screen rule, my first guess, had no part in it (the same with SPL_VIEWOFF=1).
+- **Bad test starts look like bugs.** A start inside a solid kills the original's player at step 0 (440,248; 360,200; 72,184): read "life and hurt" at step 0 first.
+- **A script that goes on after the player is dead never ends:** the button leaves the level. It looked like a hung cart.
+- **A level's crate by its seed:** build/harness/crateseed.py oBow gives the SPL_LRSEED values whose first crate holds a bow (0B1D); it gives the eight known seeds' kinds right.
+- **The nearest colour is not the best one.** The bow's own group of colours turned its wood into dark grey and orange. Tan and brown looked right alone and vanished in the hand, being the player's own. Look at a held thing in the hand.

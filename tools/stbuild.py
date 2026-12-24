@@ -372,6 +372,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         # a new game's crime (tests: SPL_CRIME: a thief level, "m" first a murderer)
         "GSCRIME    = $%02X" % ((0x80 if os.environ.get("SPL_CRIME", "").startswith("m") else 0)
                              | int(os.environ.get("SPL_CRIME", "").lstrip("m") or 0)),
+        "GSARR      = %d" % int(os.environ.get("SPL_ARROWS", "0")),  # its arrows (tests)
         "GSROPE     = %d" % int(os.environ.get("SPL_ROPES", "4")),   # its ropes (tests: SPL_ROPES)
         # a new game's money (tests: SPL_MONEY, decimal; BCD, low byte first)
         *["GSM%d       = $%s" % (k, ("%06d" % int(os.environ.get("SPL_MONEY", "0")))[4 - 2 * k:6 - 2 * k])
@@ -956,6 +957,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                           for _o, _l, _r in gnl), []))
         SH.append(f"GNKN       = {len(gnl) - 1}")
         SH.append(f"IGOKN      = {len(_lb.THINGS)}")
+        SH.append(f"KI_BOW     = {_kn.index('oBow')}")
         oh = A.sprites.header(("sChestOpen", 0))             # an open chest's look
         stab("CHOPEN", list(oh))
         # a crate's roll (oPlayer1 line 885): rand(1,N) == 1 in turn: s <= 65535 // N
@@ -1041,6 +1043,13 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             msg.append(mnum[got[o]] if ac else 0)
             fm.append(1 << g1kinds.EQUIP[eqf][1] if eqf else 0)
         dtab("SKACT", act)
+        bh = [A.sprites.header(k) for k, _ in _ar.BOW_KEYS]     # the bow drawn, its arrow
+        assert len({(h[1], h[2]) for h in bh}) == 1, bh
+        dtab("BWGLO", [h[0] for h in bh])
+        ah = [A.sprites.header(("sArrowRot", k)) for k in (4, 0)]
+        dtab("BWAR", [h[0] for h in ah])
+        DQ += [f"BWPW = ${bh[0][1] & 0xFF:02X}", f"BWPG = ${bh[0][2] & 0xFF:02X}",
+               f"BWAPW = ${ah[0][1] & 0xFF:02X}", f"BWAPG = ${ah[0][2] & 0xFF:02X}"]
         # the goods (G1-9): SKGN by type 31-55 (the goods number, $FF none); each goods' base
         # (BCD; its low byte always $00) and its tenth (the rise per level past 2), BCD
         gnum = {o: k for k, (o, c, a, b) in enumerate(GOODS)}
@@ -1732,6 +1741,7 @@ MESSAGES = [  # (name, timer, line 1, line 2)
     ("GOTSPRING", 120, ["YOU GOT SPRING SHOES!"], ["YOU FEEL BOUNCY."]),
     ("GOTSPIKE", 120, ["YOU GOT SPIKE SHOES!"], []),
     ("GOTMACH", 120, ["YOU GOT A MACHETE!"], []),
+    ("NOARR", 80, ["I'M OUT OF ARROWS!"], []),
     ("GOTBOW", 120, ["YOU GOT THE BOW AND ARROWS!"], []),
     ("GOTCOMP", 120, ["YOU GOT A COMPASS!"], []),
     ("GOTPARA", 120, ["YOU GOT A PARACHUTE!"], ["IT WILL DEPLOY AUTOMATICALLY."]),

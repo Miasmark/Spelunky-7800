@@ -1627,6 +1627,14 @@ skfi_e:
 ; pistol: 20) ----
 pl_fire:
     LDA ETYP,X
+    CMP #ET_BOW
+    BNE plf_t
+    JMP bow_use
+plf_t:
+    CMP #ET_TELE
+    BNE plf_g
+    JMP im_tele
+plf_g:
     LDY #1
     CMP #ET_PISTOL
     BEQ plf_k
@@ -5128,3 +5136,507 @@ s3_ang:                       ; angered
     LDX #0
     LDY EK
     JMP sk_anger
+
+; ==========================================================================
+; The bow (G7; oPlayer1 lines 1736-1752, scrUseItem line 517, scrFireBow). Button 2 held
+; draws it: 0.2 a step, 12.2 at most (61 steps); let go it shoots: an arrow 14 before him
+; (at him, with a wall there), xVel his, + 1 + the strength (1 at least), yVel 0, safe 10
+; steps; firing 10. Let go hurt or dead, or dropped, it shoots too. A bow not had before has
+; 6 arrows; with a bow held, resting arrows are picked up (bank 1's pl_arrows).
+; ==========================================================================
+bow_use:                      ; (pl_fire: button 2 pressed; X the held bow)
+    LDA ARROWS
+    BNE bwu_a
+    LDX #M_NOARR
+    JMP msg_show
+bwu_a:
+    LDA BOWN
+    ORA PFIRE
+    BNE bwu_r
+    LDA PSPR
+    CMP #SP_DUCK
+    BEQ bwu_r
+    CMP #SP_CRAWL
+    BEQ bwu_r
+    LDA #1
+    STA BOWN
+    LDA #SN_BOWPULL
+    JMP sfx_req
+bwu_r:
+    RTS
+
+bow_step:                     ; X HOLD
+    LDA ESTAT-1,X             ; a new bow: 6 arrows
+    AND #$20
+    BNE bws_1
+    LDA ESTAT-1,X
+    ORA #$20
+    STA ESTAT-1,X
+    LDA ARROWS
+    CLC
+    ADC #6
+    STA ARROWS
+bws_1:
+    LDA BOWN
+    BEQ bwu_r
+    LDA KRAW
+    AND #K_A
+    BEQ bow_fire
+    LDA BOWN
+    CMP #62
+    BCS bwu_r
+    INC BOWN
+    RTS
+
+bow_fire:
+    LDA #0                    ; the strength: BOWN - 1 times 0.2 (8.16, rounded: SKT0, SKDH,
+    STA SKT0                  ;   SKT1)
+    STA SKDH
+    LDA #$80
+    STA SKT1
+    LDX BOWN
+bwf_l:
+    DEX
+    BEQ bwf_d
+    LDA SKT1
+    CLC
+    ADC #$33
+    STA SKT1
+    LDA SKDH
+    ADC #$33
+    STA SKDH
+    BCC bwf_l
+    INC SKT0
+    BNE bwf_l
+bwf_d:
+    STX BOWN                  ; (0: not drawn)
+    INC SKT0                  ; + 1
+    LDA PFACE
+    BNE bwf_r
+    LDA XVL                   ; left: his xVel less it; over -1: -1
+    SEC
+    SBC SKDH
+    STA SKDH
+    LDA XVH
+    SBC SKT0
+    CMP #$80
+    BCC bwf_lm
+    CMP #$FF
+    BCC bwf_v
+bwf_lm:
+    LDA #$FF
+    BNE bwf_c
+bwf_r:
+    LDA XVL                   ; right: + it; under 1: 1
+    CLC
+    ADC SKDH
+    STA SKDH
+    LDA XVH
+    ADC SKT0
+    BMI bwf_rm
+    BNE bwf_v
+bwf_rm:
+    LDA #1
+bwf_c:
+    LDX #0
+    STX SKDH
+bwf_v:
+    STA SKT0
+    LDX #14                   ; its x: 14 before him, unless in a solid there
+    LDY #0
+    LDA PFACE
+    BNE bwf_x
+    LDX #$F2
+    DEY
+bwf_x:
+    TXA
+    CLC
+    ADC PXL
+    STA SKT2
+    STA MT0
+    TYA
+    ADC PXH
+    STA SKT3
+    STA MT1
+    LDA PYL
+    STA MT2
+    LDA PYH
+    STA MT3
+    JSR bw_solid
+    BCC bwf_n
+    LDA PXL
+    STA SKT2
+    LDA PXH
+    STA SKT3
+bwf_n:
+    JSR en_new
+    BCS bwf_s
+    LDA #ET_ARROW
+    STA ETYP,X
+    LDA SKT2                  ; the slot: x - 4, y - 4 (ducking: y)
+    SEC
+    SBC #4
+    STA EXL,X
+    LDA SKT3
+    SBC #0
+    STA EXH,X
+    LDY #4
+    LDA PSPR
+    CMP #SP_DUCK
+    BNE bwf_y
+    LDY #0
+bwf_y:
+    STY MT0
+    LDA PYL
+    SEC
+    SBC MT0
+    STA EYL,X
+    LDA PYH
+    SBC #0
+    STA EYH,X
+    LDA SKDH
+    STA EVXL,X
+    LDA SKT0
+    STA EVXH,X
+    LDA #$FF
+    STA ESTRT,X
+    LDA #1
+    STA EACT,X
+    INC NITEM
+    LDY PFACE
+    LDA BWAR,Y
+    STA EN0GLO,X
+    LDA #BWAPW
+    STA EN0PW,X
+    LDA #BWAPG
+    STA EN0PG,X
+    LDA #$95                  ; (made among the steps: its own from the next; safe, 10)
+    STA ESTAT,X
+bwf_s:
+    DEC ARROWS
+    LDA #10
+    STA PFIRE
+    LDA #0                    ; the pull's sound stopped
+    LDX SFXID
+    CPX #SN_BOWPULL
+    BNE bwf_q
+    STA SFXFN
+bwf_q:
+    LDX SFXRQ
+    CPX #SN_BOWPULL
+    BNE bwf_a
+    STA SFXRQ
+bwf_a:
+    LDA #SN_ARROWTRAP
+    JMP sfx_req
+
+bow_look:                     ; its frame: over 2, over 6, 10 on
+    LDX EK
+    LDY #3
+    LDA BOWN
+    CMP #52
+    BCS bwl_1
+    DEY
+    CMP #31
+    BCS bwl_1
+    DEY
+    CMP #12
+    BCC bwl_r
+bwl_1:
+    LDA PFACE
+    BEQ bwl_2
+    INY
+    INY
+    INY
+bwl_2:
+    LDA BWGLO-1,Y
+    STA EN0GLO,X
+    LDA #BWPW
+    STA EN0PW,X
+    LDA #BWPG
+    STA EN0PG,X
+bwl_r:
+    RTS
+
+bw_solid:                     ; (MT0/MT1, MT2/MT3) in a solid: carry (ept_solid about EXC,
+    LDA MT0                   ;   EYC; the push blocks near the player)
+    STA EXCL
+    LDA MT1
+    STA EXCH
+    LDA MT2
+    STA EYCL
+    LDA MT3
+    STA EYCH
+    JSR en_near
+    LDA #0
+    TAY
+    JSR ept_solid
+    BEQ bwo_n
+    SEC
+    RTS
+bwo_n:
+    CLC
+    RTS
+
+bw_enemy:                     ; the first active enemy whose box meets CPL .. CPB: X, carry
+    LDX #0                    ;   set (bank 2's iel_find)
+bwe_l:
+    CPX NEN
+    BCS bwo_n
+    LDA EACT,X
+    BEQ bwe_n
+    LDY ETYP,X
+    BEQ bwe_n
+    CPY #ET_BOMB
+    BCS bwe_n
+    LDA EBOXB,Y
+    ADC ESPR,X
+    TAY
+    JSR ecl_box
+    BCS bwe_r
+bwe_n:
+    INX
+    JMP bwe_l
+bwe_r:
+    RTS
+
+TLXL       = $4F0C            ; (src/items.asm's IMQXL .. IMQYH, IMN, IMI) a place, counts
+TLXH       = $4F0D
+TLYL       = $4F0E
+TLYH       = $4F0F
+TLN        = $4E29
+TLI        = $4E2A
+SFXFN      = $27EC            ; (src/sound.asm's: the effects' frames left)
+
+; ---- the teleporter (scrUseItem line 398): with up 16 * rand(4,8) up (from y 16), else as
+; far the way he faces, inside the room; up to 3 rows higher while in a solid. Three sparks
+; where he was; the first enemy his box meets there is gone (not counted: its instance only
+; destroyed), with 3 drops of his blood; falling ----
+TELXR      = $0298            ; (the room's width less 8)
+im_tele:
+    LDA PXL                   ; (IMQ: the place)
+    STA TLXL
+    LDA PXH
+    STA TLXH
+    LDA PYL
+    STA TLYL
+    LDA PYH
+    STA TLYH
+    LDA KRAW
+    AND #K_U
+    BEQ tlp_h
+    JSR tlp_rand
+    LDA TLYL
+    SEC
+    SBC MT0
+    STA TLYL
+    BCS tlp_u
+    DEC TLYH
+tlp_u:
+    LDA TLYH                 ; (above 16: 16 more, again)
+    BMI tlp_u2
+    BNE tlp_s
+    LDA TLYL
+    CMP #16
+    BCS tlp_s
+tlp_u2:
+    LDA TLYL
+    CLC
+    ADC #16
+    STA TLYL
+    BCC tlp_u
+    INC TLYH
+    JMP tlp_u
+tlp_x:
+    RTS
+tlp_h:
+    LDA PFIRE                 ; (firing, or ducking without down: tx, ty as they were)
+    BNE tlp_x
+    LDA PSPR
+    CMP #SP_DUCK
+    BEQ tlp_x
+    CMP #SP_CRAWL
+    BEQ tlp_x
+    JSR tlp_rand
+    LDA PFACE
+    BNE tlp_hr
+    LDA TLXL
+    SEC
+    SBC MT0
+    STA TLXL
+    BCS tlp_hl
+    DEC TLXH
+    BMI tlp_h8
+tlp_hl:
+    LDA TLXH
+    BNE tlp_s
+    LDA TLXL
+    CMP #8
+    BCS tlp_s
+tlp_h8:
+    LDA #8
+    LDX #0
+    BEQ tlp_hs
+tlp_hr:
+    LDA TLXL
+    CLC
+    ADC MT0
+    STA TLXL
+    BCC tlp_hc
+    INC TLXH
+tlp_hc:
+    LDA #<TELXR
+    CMP TLXL
+    LDA #>TELXR
+    SBC TLXH
+    BCS tlp_s
+    LDA #<TELXR
+    LDX #>TELXR
+tlp_hs:
+    STA TLXL
+    STX TLXH
+tlp_s:                        ; in a solid (its 9 x 9 around the place): up a row, 3 at most
+    LDA #3
+    STA TLN
+tlp_sl:
+    LDA TLYH
+    BNE tlp_sc
+    LDA TLYL
+    CMP #17
+    BCC tlp_go
+tlp_sc:
+    LDY #3
+tlp_c:                        ; (its corners)
+    STY TLI
+    TYA
+    LSR A
+    LDX #TLYL-TLXL          ; (y by bit 1, x by bit 0)
+    PHP
+    JSR tlp_o
+    STA MT2
+    STX MT3
+    PLP
+    LDA #0
+    ROL A
+    LDX #0
+    JSR tlp_o
+    STA MT0
+    STX MT1
+    JSR bw_solid
+    BCS tlp_up
+    LDY TLI
+    DEY
+    BPL tlp_c
+    BMI tlp_go
+tlp_up:
+    LDA TLYL
+    SEC
+    SBC #16
+    STA TLYL
+    BCS tlp_n
+    DEC TLYH
+tlp_n:
+    DEC TLN
+    BNE tlp_sl
+tlp_go:
+    LDA #3                    ; the sparks: x - 4 + rand(0,8), y - 4 + rand(0,8)
+    STA TLN
+    LDA #1
+    STA DZSN
+    LDA #DZ_SPARK
+    STA DZSK
+tlp_k:
+    LDX #0
+    JSR tlp_p
+    LDX #2
+    JSR tlp_p
+    LDA #DZ_SPAWN
+    JSR area2
+    DEC TLN
+    BNE tlp_k
+    LDX #3                    ; there
+tlp_m:
+    LDA TLXL,X
+    STA PXL,X
+    DEX
+    BPL tlp_m
+    LDA #ST_FALL
+    STA PST
+    LDA #1                    ; (in a wall: crushed, tested this step)
+    STA PCRCK
+    LDA #SN_TELEPORT
+    JSR sfx_req
+    JSR ecl_pbox
+    JSR bw_enemy
+    BCC tlp_r
+    LDA #ET_NONE
+    STA ETYP,X
+    LDX #3
+tlp_b:
+    LDA PXL,X
+    STA DZSXL,X
+    DEX
+    BPL tlp_b
+    LDA #3
+    STA DZSN
+    LDA #DZ_BLOOD
+    STA DZSK
+    LDA #DZ_SPAWN
+    JMP area2
+tlp_p:                        ; the player's x or y (X 0, 2) - 4 + rand(0,8) to the spark's
+    TXA
+    PHA
+    LDA #9
+    JSR lr_rand
+    STA MT0
+    PLA
+    TAX
+    LDA PXL,X
+    SEC
+    SBC #4
+    PHP
+    CLC
+    ADC MT0
+    STA DZSXL,X
+    LDA PXH,X
+    ADC #0
+    PLP
+    SBC #0
+    STA DZSXH,X
+tlp_r:
+    RTS
+tlp_rand:                     ; MT0 = 16 * rand(4,8)
+    LDA #5
+    JSR lr_rand
+    CLC
+    ADC #4
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    STA MT0
+    RTS
+tlp_o:                        ; TLXL,X - 4, or + 4 (A 1): A, X its high byte
+    TAY
+    LDA TLXL+1,X
+    PHA
+    LDA TLXL,X
+    CPY #0
+    BEQ tlp_ol
+    CLC
+    ADC #4
+    TAY
+    PLA
+    ADC #0
+    TAX
+    TYA
+    RTS
+tlp_ol:
+    SEC
+    SBC #4
+    TAY
+    PLA
+    SBC #0
+    TAX
+    TYA
+    RTS

@@ -491,6 +491,7 @@ ss_ent:
     STA STUNNED
     STA DEAD
     STA PFIRE                 ; (firing 0)
+    STA BOWN                  ; (the bow not drawn)
     STA WALLH                 ; (wallHurt 0)
     STA PBET                  ; (no bet: oPlayer1's, made again each level)
     STA PBET+1

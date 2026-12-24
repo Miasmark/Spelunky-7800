@@ -99,6 +99,9 @@ DMCY       = $4F0F
     JMP id_step                 ; 120: the idol's own step (bank 1's mn_step: slot EK)
     JMP spk_draw                ; 123: the goods' sparkle (the fixed bank's en_draw)
     JMP cp_draw                 ; 126: the compass's arrow (the fixed bank's build_spr, last)
+    JMP bow_step                ; 129: a held bow's step (the player's step)
+    JMP bow_fire                ; 132: a drawn bow shoots (bank 2's im_release)
+    JMP bow_look                ; 135: a drawn bow's look (bank 2's im_hold: slot EK)
 ; (let go by a dead or stunned player: at the step's start only no longer held, oPlayer1 line
 ; 606; hurt by the hazards later in the same step, line 1987: THROWN, yVel -6, im_hurt)
 
