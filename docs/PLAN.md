@@ -265,7 +265,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 - **W12** a rope in a blast: built 2026-12-24 (13 bytes, bank 1).
 - **W15** the trap's sound: was already in (src/mines.asm plays SN_ARROWTRAP); this row was out of date.
 - **W16** the ladder outline: art only, a matter of taste.
-- **W18** rubble and bones: use the level-stream speeds the cart already draws.
+- **W18** rubble: use the level-stream speeds the cart already draws (`jb_piece` leaves them in JBVX, JBVY). The bones: built 2026-12-29 (GAME.md, "The bones and the ghost's music").
 
 ### 2.3 Running room ledger (code bytes free; est.)
 
@@ -311,6 +311,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | **Measured after the teleporter, bow, mitt** (2026-12-24; bank 5 421; $E0 5 columns) | 274 | 156 | 637 | 225 | 168 | 497 | 395 |
 | **Measured after the Kapala, posters, W12** (2026-12-24; bank 5 437) | 274 | 153 | 624 | 225 | 168 | 334 | 139 |
 | **Measured after the extended stats** (2026-12-24; bank 5 437; MARIA's $D900-$DFFF now taken) | 181 | 111 | 619 | 133 | 106 | 331 | 139 |
+| **Measured after the bones and the music's fade** (2026-12-29; block $E0 1 column free) | 181 | 82 | 473 | 92 | 106 | 168 | 139 |
 | after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.
@@ -505,7 +506,7 @@ After section 2 and saving, this cart keeps about 14K in seven pieces. **No othe
 
 **A. Serve the Mines now and every later area (already in section 2, or free):**
 - The boulder as the first moving solid. The Temple's smash and ceiling traps, the alien craft's fall and Olmec reuse its player-side collisions.
-- The ghost's music slow-down (S3 is W5's fade).
+- The ghost's music slow-down (S3 is W5's fade): built 2026-12-29; it works on whatever song plays, but its tempo step is the cave's.
 - Darkness (D7 is W2).
 - The transition room and saving. Every cart break sits at the tunnel man's room.
 - D1: area sprites may use the terrain palettes P0/P1. Build-only, 0 bytes. Measured colour error: Ice Caves 78.9 -> 61.1.

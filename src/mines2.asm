@@ -36,6 +36,7 @@
     JMP bl_col                  ; 87: the boulder's collision with solids (the main loop;
                                 ;   its other parts: bank 0, src/boulder.asm)
     JMP mt_dig                  ; 90: the mattock digs (bank 0's mt_end)
+    JMP fd_scale                ; 93: the music's fade (bank 2's fd_tick: FD_SCALE)
 
 ; ==========================================================================
 ; The giant spider: hanging (oGiantSpiderHang, type 6: hp 10), loose (oGiantSpider,
@@ -2740,7 +2741,7 @@ bn_done:
     RTS
 
 ; ==========================================================================
-; The particles (oBlood, oFlame, oSmokePuff, oBurn): cosmetic, a pool of 8 outside the
+; The particles (oBlood, oFlame, oBone, oSmokePuff, oBurn): cosmetic, a pool of 8 outside the
 ; slots (src/enemies.asm's DZ*). Nothing reads them back and they draw only from their
 ; own random numbers, so the comparisons can't see them. Simplified from oDetritus:
 ; - blood, flames: life 60; x, y by xVel, yVel, stopped at a map cell's edge (one point
@@ -2749,6 +2750,8 @@ bn_done:
 ;   a wall's * -0.5, a floor's -0.5 over 1 (else 0) and life 20 at most; yVel past 6:
 ;   gone. A flame gone is a smoke puff. No trails (oBloodTrail, oFlameTrail), no view
 ;   test (the draw leaves out what's off screen), no lava or water.
+; - a bone: as they fly; its first floor turns it into a smoke puff, from the frame its
+;   turning had reached (the original's: sprite_index changed, image_index not).
 ; - smoke puffs, burning's flames: up 0.1 a step, image_speed 0.4 (6/16 here), gone at
 ;   their animation's end; a burning flame inside a solid is gone too.
 ; ==========================================================================
@@ -2873,7 +2876,7 @@ dzs_got:
     LDA DZSK
     CMP #DZ_SMOKE
     BCS dzs_next                ; smoke, burning's flames, the heart: nothing more
-    LDA #60                     ; blood, flames: life 60
+    LDA #60                     ; blood, flames, bones: life 60
     STA DZLF,X
     JSR dz_rand                 ; xVel = random(4) - random(4): (r1 - r2) * 4 / 256
     STA DZT0
@@ -3064,7 +3067,7 @@ dz_kapala:
     LDA #SN_KISS
     JMP sfx_req
 
-; ---- blood, flames (oDetritus, oBlood, oFlame) ----
+; ---- blood, flames, bones (oDetritus, oBlood, oFlame, oBone) ----
 dz_det:
     LDA DZLF,X                  ; life
     BNE dzd_live
@@ -3073,7 +3076,7 @@ dzd_live:
     DEC DZLF,X
     LDA DZK,X                   ; blood's image_index: 0.3 a step (5/16), 3 frames
     CMP #DZ_BLOOD
-    BNE dzd_mx
+    BNE dzd_bn
     LDA DZAN,X
     CLC
     ADC #5
@@ -3125,6 +3128,14 @@ dzd_an:
     CMP #20
     BCS dzd_mx
     JMP dz_kapala
+dzd_bn:
+    CMP #DZ_BONE                ; a bone's: 0.3 a step (5/16), 8 frames
+    BNE dzd_mx
+    LDA DZAN,X
+    CLC
+    ADC #5
+    AND #127
+    STA DZAN,X
 dzd_mx:
     LDA #0                      ; DZU0: what the moves met (1 a wall, 2 the floor, 4 a
     STA DZU0                    ;   ceiling)
@@ -3301,6 +3312,13 @@ dzd_bot:
     LDA DZU0                    ; the floor (met): life 20 at most; yVel over 1: -yVel *
     AND #2                      ;   0.5, else 0
     BEQ dzd_fast
+    LDA DZK,X                   ; (a bone: a smoke puff)
+    CMP #DZ_BONE
+    BNE dzd_fl
+    LDA #DZ_SMOKE
+    STA DZK,X
+    RTS
+dzd_fl:
     LDA DZLF,X
     CMP #21
     BCC dzd_l20
@@ -3486,11 +3504,77 @@ dzw_n:
     RTS
 
 DZBASE:                         ; by kind: the first frame (DZGLO's), the frames, the
-    .byte 0,0,3,4,12,21,31,46,41 ;  origin (the shotgun's flash, left and right: 5, 6;
-DZNF:                           ;   the heart 7; the jetpack's spark 8)
-    .byte 0,3,1,8,9,10,10,2,5
+    .byte 0,0,3,46,4,12,21,31,54,41 ; origin (the kinds: src/enemies.asm)
+DZNF:
+    .byte 0,3,1,8,8,9,10,10,2,5
 DZORG:
-    .byte 4,4,4,4,4,8,8,8,2
+    .byte 4,4,4,4,4,4,8,8,8,2
+
+; ==========================================================================
+; The music's fade (src/sound.asm has the rule): the player's three dividers scaled in its
+; shadow, X the voice's place in it. After the slide a note is worked once and kept (FDC):
+; the ghost's scenes are the slowest there are.
+; ==========================================================================
+MU_AUDF    = $2132            ; (src/music.asm's)
+fd_scale:
+    LDX #4
+fd_l:
+    LDA MU_AUDF,X
+    LDY MUFD
+    CPY #100
+    BCC fd_new
+    CMP FDC,X                   ; (its last step's m is the end's: 75)
+    BEQ fd_kept
+fd_new:
+    STA FDC,X
+    STA PTR2
+    INC PTR2                    ; (its period: AUDF + 1)
+    TYA                         ; m = n - n / 4 (2 .. 75), bit 7 to end on
+    LSR A
+    LSR A
+    EOR #$FF
+    SEC
+    ADC MUFD
+    ORA #$80
+    STA PTR2+1
+    LDA #0                      ; (AUDF + 1) * m / 128 ...
+    BEQ fd_s
+fd_m:
+    BCC fd_n
+    CLC
+    ADC PTR2
+fd_n:
+    ROR A
+fd_s:
+    LSR PTR2+1
+    BNE fd_m
+    LSR A                       ; ... / 256, rounded, on to AUDF
+    DEC PTR2
+    ADC PTR2
+    BCC fd_k
+    ROR A                       ; (past 255: an octave up)
+fd_k:
+    CPX #4                      ; the bass: AUDF + 1 prime to 15
+    BNE fd_o
+    STA PTR2
+    SEC
+fd_15:
+    SBC #15
+    BCS fd_15
+    TAY                         ; ($F1 .. $FF: AUDF mod 15)
+    LDA PTR2
+    ADC FDSNAP-$F1,Y
+fd_o:
+    STA FDC+1,X
+fd_kept:
+    LDA FDC+1,X
+    STA MU_AUDF,X
+    DEX
+    DEX
+    BPL fd_l
+    RTS
+FDSNAP:                         ; (AUDF mod 15: what makes AUDF + 1 prime to 15)
+    .byte 0,0,$FF,0,$FF,1,0,0,$FF,1,0,$FF,0,0,$FF
 
 ; ==========================================================================
 ; oLevel's step, its shake (en_step: before the activation, so it moves the view the

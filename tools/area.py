@@ -346,6 +346,12 @@ PART_KEYS = ([("sBlood", k) for k in range(3)] + [("sFlame", 0)]
              + [("sShotgunBlastLeft", k) for k in range(10)]       # the shotgun's flash,
              + [("sShotgunBlastRight", k) for k in range(10)]      #   21-30 and 31-40
              + [("sFlareSpark", k) for k in range(5)])             # the jetpack's spark 41-45
+# the bones (oBone: a skeleton's, a skull's, the ghost's kill): the frames placed, and the
+# one drawn for each of the original's eight (46-53). Every other frame, a quarter turn
+# apart: they lie in the fixed half's sprite blocks (4 of their last 5 columns), the window
+# block $A0 being full
+BONE_KEYS = [("sBone", k) for k in range(0, 8, 2)]
+BONE_SHOWN = [("sBone", k & 6) for k in range(8)]
 # the shopkeeper's bullet (src/shopkeeper.asm): in the window block, its closest palette
 SHOT_KEYS = [("sBullet", 0)]
 # the kissing parlour (src/mines2.asm's kz_*): her kiss (sDamselKissL), each facing, in
@@ -563,7 +569,7 @@ class Sprites:
         self.late_keys = [("sBombArmed", 0), ("sBombArmed", 1)] + [
             ("sExplosion", k) for k in range(10)] + [
             ("sRopeEnd", 0), ("sRopeTop", 0), ("sRope", 0), ("sRope2", 0)] + [
-            ("sArrowRot", k) for k in range(8)] + PART_KEYS + SHOT_KEYS + [
+            ("sArrowRot", k) for k in range(8)] + PART_KEYS + BONE_KEYS + SHOT_KEYS + [
             ("sUdjatEye", 0),                  # (G1: the Udjat eye, made in play)
             ("sFlare", 0), ("sFlare", 1)]      # (W2: a flare, its frames side by side)
         self.win_keys += PART_KEYS + SHOT_KEYS

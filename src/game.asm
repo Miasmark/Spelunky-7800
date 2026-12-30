@@ -383,6 +383,10 @@ BOWN       = $4E74            ; the bow drawn (oPlayer1: bowArmed, bowStrength):
                               ;   the steps it has been + 1 (0.2 a step, 61 at most)
 ARROWS     = $5FC8            ; global.arrows (kept across levels)
 HUKEY      = $4E76            ; what else it shows: bits 5-7 the Kapala's blood, 0-4 the arrows (31: no bow)
+MUFD       = $4E77            ; the music's fade (src/sound.asm): 0 none, 2 .. 100 its steps
+FDC        = $7E69            ; (6) ... each voice's last divider and what it became, by twos
+                              ;   (the generator's GPKIL .. GSX1, its own alone)
+FD_SCALE   = 93               ; ... area2's entry: the dividers scaled
 BLOODL     = $4E75            ; global.bloodLevel (the Kapala's; kept across levels)
 PFIRE      = $7EA1            ; the player's firing (oPlayer1: firing; 0 at a level's start)
 PBET       = $7EA4            ; (2) the dice house's bet (oPlayer1.bet): four BCD digits, low

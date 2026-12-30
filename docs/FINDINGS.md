@@ -2747,8 +2747,9 @@ its y a pixel off (steps 33-37): the user's choice of an angle table and 8.8.
 - **Room** (KEEP_g3ghost8): window block $80 202 of 214 (the ghost 114: 12 left), bank 0
   7,641, bank 1 15,434, bank 2 13,531, bank 3 15,283, fixed $C000-$F9C9. The full
   regression: identical apart from the ghost's run.
-- **Not built**: the music's fade (oLevel.musicFade: the cave song's pitch lowered over
-  100 steps), the bones the kill scatters (cosmetic), the ghost from a third defile or a
+- **Not built** (the first two since: "The bones and the ghost's music"): the music's fade
+  (oLevel.musicFade: the cave song's pitch lowered over 100 steps), the bones the kill
+  scatters (cosmetic), the ghost from a third defile or a
   dark level's punishment; the HUD hidden at the kill (global.drawHUD).
 
 ## G3-7: the skeleton (2026-12-21)
@@ -2790,7 +2791,7 @@ trap's arrow ('60:-;6:d;1:da;5:-;30:l;150:-': at step 106).
 - **The full regression**: identical apart from the three skeleton runs, except dmexa
   (diverging from step 42 already) comparing a step fewer at its end.
 - **Not built**: the bones' fall (they lie on the floor they were made on), more than
-  one rising at once, the bones' pieces (cosmetic).
+  one rising at once, the bones' pieces (cosmetic; built 2026-12-29).
 
 ## G3-6: the altar defiled (2026-12-20)
 
@@ -3628,3 +3629,15 @@ what differs is listed below.
 - **Lua can fake a rules warning.** mem:read_u8 of cart RAM from a frame's end can fall inside an instruction's fetch: MAME then prints "the CPU fetched an instruction from bankset cart RAM", and the read gives $FF. Read the
   cart's RAM item (`dev.items["0/m_ram"]`) there, or read in a write tap.
 - **`--dmat` in a level without a damsel makes one with a price** (15,000): the original counts her as stolen in step 0. The test's doing, not the game's.
+
+## The bones and the ghost's music (2026-12-29)
+
+- **scrMusicFade changes the frequency, not the volume:** 44,100 down 100 a step to 34,100, so the song ends lower and slower and never goes quiet. startMusic sets 44,100 again at the next level.
+- **A fade on a chip is a multiply a note.** The player is generated, so the scaling is done after its tick, on the shadow it wrote: nothing in pokeymusic.py had to change. The octave for a divider past 255 is one ROR: the carry is the ninth bit.
+- **The first version was sharp by up to 41 cents:** it scaled AUDF, and the period is AUDF + 1. Right by one INC and one DEC: the melody is within 30 cents of the original's pitch at the end (its high notes' steps are that wide), the bass within 34 (its timbre rule).
+- **Checked on the cart** (fadelog.lua, fadecheck.py): every divider the player wrote and what the fade made of it, 2,000 music frames (292 in the slide, 1,041 after it), against pokeymusic's model of the song slowed the same way: no difference.
+- **Work a note once.** Scaled again every music frame, the ghost's scene cost 2,600 cycles a step more; with each voice's last note kept, 750. The code and the six bytes went to bank 4 and to RAM only the generator uses (ramfree.lua on three scenes, then the source).
+- **A test can put two things together that play keeps apart:** SPL_LTIME=4990 has the chill and the ghost 11 steps apart, not 1,000, so the slide runs in the ghost's chase: 45 steps of 297 take four frames there (6 before). From 3930 (the slide without the ghost) 2 of 247 do, as before.
+- **headroom.py's last column is the worst step's number,** not a count of late ones; I read it as a count at first. framehist.py counts the frames a step.
+- **The bones:** the skeleton killed by the whip and by an arrow, and the ghost's kill, still match the original in every step; the bones looked at in snapshots (bonestrip.py).
+- **An empty variable is not an unset one:** `export SPL_ROPES=` fails the build (int('')).

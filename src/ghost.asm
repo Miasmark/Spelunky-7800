@@ -1,7 +1,7 @@
 ; ==========================================================================
 ; The ghost (G3-8; bank 0, after src/skeleton.asm). oGame's step counts global.xtime (30 a
 ; step while the player lives: GXT counts the steps); from level 2, past 120000 (step
-; 4001) "A CHILL RUNS UP YOUR SPINE..." (once; the music's fade not built), past 150000
+; 4001) "A CHILL RUNS UP YOUR SPINE..." (once; the music's fade: src/sound.asm), past 150000
 ; (5001) the ghost, once a level (GHE), 8 past the view's right edge (the player in the
 ; room's right half) or 32 before its left, at the view's middle (y + 120). Its step (the
 ; newest instance: after the enemies'): toward the player by a unit vector from the
@@ -86,6 +86,7 @@ ghg_m:
     LDA GHE
     ORA #2
     STA GHE
+    STA MUFD                    ; (the music's fade: from 2)
     LDX #M_CHILL
     LDA #81
     JSR dm_call
@@ -475,17 +476,27 @@ gh_col:
 ghc_r:
     RTS
 gh_kill:
-    LDA PXL                     ; the skull at (px, py - 2) (the bones: cosmetic, not made)
+    LDA #3                      ; 3 bones at (px, py) (the particles)
+    STA DZSN
+    LDA #DZ_BONE
+    STA DZSK
+    LDA PXL                     ; the skull at (px, py - 2)
+    STA DZSXL
     STA GQ0
     LDA PXH
+    STA DZSXH
     STA GQ1
     LDA PYL
+    STA DZSYL
     SEC
     SBC #2
     STA GQ2
     LDA PYH
+    STA DZSYH
     SBC #0
     STA GQ3
+    LDA #DZ_SPAWN
+    JSR area2
     LDA #1
     STA GQ4                     ; (IMQK: the skull)
     LDA #SH_IMMAKE

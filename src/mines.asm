@@ -141,8 +141,8 @@ mn_none:
 ; The skeleton (oSkeleton, after oEnemy's step: its view test, spikes; G3-7). IDLE (0)
 ; counts ECNT down from 20, then WALK (1) at xVel +-1, turning at a wall (not when walled
 ; both sides within 4); ESPR 0 standing, 1 walking (its boxes); EANL/EANH the walk's
-; image_index (speed 0.5, 5 frames, each drawn). Dead: 3 oBones (cosmetic: not
-; made) and an oSkull at (x + 8, y + 8), yVel -rand(1,3), xVel rand(0,3) - rand(0,3) (its
+; image_index (speed 0.5, 5 frames, each drawn). Dead: 3 oBones (particles:
+; DZ_BONE) and an oSkull at (x + 8, y + 8), yVel -rand(1,3), xVel rand(0,3) - rand(0,3) (its
 ; own stream), and gone.
 ; ==========================================================================
 SKL_WALK   = 1
@@ -286,6 +286,13 @@ skl_lg:
     STA EN0PG,X
     RTS
 skl_dead:
+    LDA #3                      ; 3 bones at (x + 8, y + 8) (the particles)
+    STA DZSN
+    LDA #DZ_BONE
+    STA DZSK
+    LDA #8
+    TAY
+    JSR dz_exc
     LDA EXCL                    ; the skull at (x + 8, y + 8)
     CLC
     ADC #8
@@ -4292,7 +4299,7 @@ cva_lf:
 ; ==========================================================================
 ; Rocks, skulls and jars (slots 24-26, made by src/items.asm when they move; held ones
 ; placed there too). The rock flies as oItem; the skull and the jar have their own step
-; (no view test) and break: the jar's contents, the skull's bones (numbers only).
+; (no view test) and break: the jar's contents, the skull's bones (particles).
 ; ECNT the GOFF entry, EAL1 the last step's collisions (bit 0 left, 1 right, 2 top: the
 ; destroy event's pieces read them).
 ; ==========================================================================
@@ -4305,6 +4312,8 @@ JBF        = $4F10
 JBT        = $4F11
 JBNEW      = $4F12
 JBK        = $4F13
+JBVX       = $4F14            ; (a treasure's TRMXL, TRMXH: made after) a piece's speeds
+JBVY       = $4F15
 
 it_org:                         ; slot EK's origin: A its x, Y its y
     LDX EK
@@ -5233,7 +5242,8 @@ it_goff:                        ; GOFF entry A: PTR3
     RTS
 
 ; ---- broken (oJar's, oSkull's destroy event) at JBX, JBY with collisions JBF, type
-; JBT: the pieces' numbers (the jar 3 rubble, the skull rand(1,2) bones); the jar's
+; JBT: the pieces' numbers (the jar 3 rubble, not drawn; the skull rand(1,2) bones, particles
+; at those speeds); the jar's
 ; contents: rand(1,3) a gold chunk, rand(1,6) a nugget, rand(1,12) each big gem,
 ; rand(1,6) a spider (x - 8, y - 8), rand(1,12) a snake ----
 jar_break:
@@ -5271,13 +5281,13 @@ jb_c4:
     JSR lr_rand
     BNE jb_c5
     LDA #3                      ; (a big sapphire)
-    BNE jb_tr
+    JMP jb_tr
 jb_c5:
     LDA #12
     JSR lr_rand
     BNE jb_c6
     LDA #2                      ; (a big ruby)
-    BNE jb_tr
+    JMP jb_tr
 jb_c6:
     LDA #6
     JSR lr_rand
@@ -5316,21 +5326,78 @@ jbs_l:
     BEQ jbs_r
     BCC jbs_r
     JSR jb_piece
+    LDA JBXL                    ; at (x - 2, y - 2), its speeds the numbers drawn
+    SEC
+    SBC #2
+    STA DZSXL
+    LDA JBXH
+    SBC #0
+    STA DZSXH
+    LDA JBYL
+    SEC
+    SBC #2
+    STA DZSYL
+    LDA JBYH
+    SBC #0
+    STA DZSYH
+    LDA #1
+    STA DZSN
+    LDA #DZ_BONE
+    STA DZSK
+    LDA #DZ_SPAWN
+    JSR area2
+    LDX DZNX                    ; (the one made: before the next in turn)
+    DEX
+    TXA
+    AND #7
+    TAX
+    LDA JBVX
+    STA DZVXH,X
+    LDA JBVY
+    STA DZVYH,X
+    LDA #0
+    STA DZVXL,X
+    STA DZVYL,X
     INC JBK
     JMP jbs_l
 jbs_r:
     RTS
-jb_piece:                       ; a piece's numbers: xVel (a wall: 1, else 2), yVel (1)
-    LDA JBF
-    AND #3
+jb_piece:                       ; a piece's numbers: JBVX a wall left: rand(1,3), right:
+    LDA JBF                     ;   -rand(1,3), none: rand(1,3) - rand(1,3); JBVY
+    AND #3                      ;   -rand(0,3), a ceiling: rand(0,3)
+    TAX
+    LDA #$FF
+    CPX #0
     BNE jbp_1
     LDA #3
     JSR lr_rand
 jbp_1:
+    STA JBVX
     LDA #3
     JSR lr_rand
+    EOR #$FF                    ; (the first less the second; a wall: -1 less it, so
+    SEC                         ;   -rand(1,3))
+    ADC JBVX
+    STA JBVX
+    LDA JBF                     ; (left: the other sign)
+    LSR A
+    BCC jbp_2
+    LDA #0
+    SBC JBVX
+    STA JBVX
+jbp_2:
     LDA #4
-    JMP lr_rand
+    JSR lr_rand
+    STA JBVY
+    LDA JBF
+    AND #4
+    BNE jbp_r
+    LDA #0
+    SEC
+    SBC JBVY
+    STA JBVY
+jbp_r:
+    RTS
 
 jb_tr:                          ; a treasure of kind A at (x, y), still
     STA TRMK

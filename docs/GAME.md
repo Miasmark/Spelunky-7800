@@ -3235,3 +3235,22 @@ Source: src/scores.asm (`kl_add`, `sc_run`), src/save.asm, `st_inc` and `pl_off`
 - **Also:** the DMA goes on at the vertical blank's start on this screen and in the room (`tn_vb`). It came on 50 lines into the picture, and MARIA walked a stale list once ($DE21, MAME's warning).
 - **The full regression** (fullreg_stats.txt, the next baseline): 443 results, none of the old comparisons changed; late steps 32,307 -> 32,312 of 61,170. Then the theft rule, checked on the shop and crime scenes alone (shopreg.sh). Ten kinds of cart; the loop test on three seeds, no warnings.
 - **Room after it** (free): fixed 181, bank 0 111, bank 1 619, bank 2 133, bank 3 106, bank 4 331, bank 5 437, bank 6 139. The ghost's step tables (KTC, KTS) give bank 0 384 bytes back: every eighth value and a bit a step.
+
+### The bones and the ghost's music (2026-12-29)
+
+Source: `dz_*` in src/mines2.asm (bank 4) with hooks in src/mines.asm (`skl_dead`, `jb_skull`) and src/ghost.asm (`gh_kill`); `fd_tick` in src/sound.asm (bank 2) and `fd_scale` in src/mines2.asm (bank 4).
+Patches: build/harness/patch_bones.py, patch_fade.py, patch_fade2.py.
+
+- **The bones** (oBone) are a kind of particle (`DZ_BONE`), so nothing in play sees them. They fly as blood does (the same speeds, weight and bounces) and turn as they go.
+  The first floor makes one a smoke puff, starting from the frame its turning had reached: the original changes the sprite and not the frame.
+  - **Three** at a skeleton's death and at the ghost's kill. **One or two** when a skull breaks, at the speeds of the numbers the cart already drew for them and threw away.
+  - **Four frames of the original's eight**, a quarter turn apart, each for two of its frames: columns 251-254 of block $E0. The window block $A0 has 3 free, and $80's 8 are left for the item pop-ups.
+  - **As the other particles:** a pool of 8 (a full one drops the oldest), no push blocks, not taken away when off the screen. The smoke puff rises, where the original's stays.
+- **The music's fade** (oLevel.musicFade): at "A CHILL RUNS UP YOUR SPINE...", the cave's song slides to 0.773 of its pitch (4.5 semitones down) and its tempo over 100 steps, and stays there until the next level.
+  - `MUFD` ($4E77) counts it, 2 to 100. The tempo goes down 21 a step from 9,102, to 7,044 (0.774). Each divider becomes AUDF + (AUDF + 1) * m / 256, m = MUFD * 3 / 4.
+  - **A divider past 255** goes an octave up: two low notes of the melody ($CC, $E6).
+  - **The bass** is distortion 6, whose timbre hangs on AUDF + 1 modulo 15, so it takes the nearest divider prime to 15 (one away at most).
+  - **Different here:** the drums and effects keep their pitch (the original slows the whole recording, drums included). On the way down the pitch follows a straight line, up to 74 cents off the original's curve.
+  - **Cost:** nothing before the chill. In the slide's 100 steps about 4,800 cycles a step more (measured, DMA included, on 81,000: a level at three frames a step, so three music frames); after it 700-1,000, since each voice's last note and its result are kept (`FDC`, $7E69-$7E6E, the generator's bytes).
+- **Checked:** FINDINGS "The bones and the ghost's music". The full regression (fullreg_bones2.txt, the next baseline): 443 results, none of the comparisons changed; late steps 32,312 -> 32,347 of 61,170. Ten kinds of cart; the loop test on three seeds, no warnings. Not yet tried on the Pocket.
+- **Room after it** (free): fixed 181, bank 0 82, bank 1 473, bank 2 92, bank 3 106, bank 4 168, bank 5 437, bank 6 139; block $E0 1 column.

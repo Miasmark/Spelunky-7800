@@ -34,11 +34,21 @@ DACCL      = $7FF9            ; ... the rows' clock (the player's tempo, as MU_A
 DACCH      = $7FFA
 DRSONG     = $27FC            ; ... its song
 
+; The fade (oLevel.musicFade, at the ghost's chill): scrMusicFade takes 100 off the song's
+; 44100 a step for 100 steps, so it ends at 0.773 of its pitch and its tempo until the next
+; level. Here MUFD goes up a step from 2 (gh_game) to 100: the tempo 21 less a step (of the
+; cave's 9102; the original's 20.6), and each divider AUDF + (AUDF + 1) * m / 256 with m = MUFD * 3
+; / 4 (at 100: 0.293, as 1 / 0.773; on the way up to 30 cents under the original's curve).
+; Past 255: an octave up. The bass (distortion 6) keeps the timbre its AUDF + 1 prime to 15
+; gives: the nearest such, one away at most.
+
 ; ---- a level's start (SH_SNDSTART): the rings empty and the chips quiet (snd_quiet did
 ; it as the load began), the Mines' song from the top. snd_song: song A from the top ----
 snd_start:
     LDA #0
 snd_song:
+    LDX #0                      ; (no fade)
+    STX MUFD
     PHA
     JSR MU_START
     PLA                         ; the song's drums from the top
@@ -52,7 +62,15 @@ dr_start:
     LDA #$FF                    ; (as MU_START: the first frame falls on a row)
     STA DACCL
     STA DACCH
-    BNE dr_pair
+    JMP dr_pair
+
+; ---- the fade, a frame: the music's three dividers scaled (bank 4's fd_scale: the rule
+; above); then the drums ----
+fd_tick:
+    LDA MUFD
+    BEQ dr_tick
+    LDA #FD_SCALE               ; (bank 4)
+    JSR area2
 
 ; ---- the drums, a frame: a row of the music's, then the hits due on it ----
 dr_tick:
@@ -118,6 +136,17 @@ drp_r:
 ; ---- each step's end (SH_SNDFILL): new effects into the frames queued, then the rings
 ; up to seven frames (of eight) ----
 snd_fill:
+    LDA MUFD                    ; (the fade: a step on, the tempo 21 less)
+    BEQ sf_0
+    CMP #100
+    BCS sf_0
+    INC MUFD
+    LDA MU_TPL
+    SBC #20                     ; (carry clear)
+    STA MU_TPL
+    BCS sf_0
+    DEC MU_TPH
+sf_0:
     LDX #2
 sf_n:
     STX SFXV
@@ -130,7 +159,7 @@ sf_l:
     CMP #7
     BCS sf_r
     JSR MU_TICK
-    JSR dr_tick
+    JSR fd_tick                 ; (the fade, then the drums)
     LDX #2
 sf_v:
     STX SFXV
