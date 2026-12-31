@@ -2913,6 +2913,15 @@ a2_out:
 a2_go:
     JMP (A2V)
 
+; ---- the area's first bank (1) from another: A = an entry's offset in its header at
+; $8000 (AREA_RUB on); that bank in, the caller's back after (area2's tail) ----
+b1_call:
+    STA A2V
+    LDA CURBANK
+    PHA
+    LDA #AREA_BANK
+    BNE a2_in
+
 ; ---- bank 2's play-time things (src/things.asm): A = an entry's offset in the shell's
 ; header at $8000; that bank in, the caller's back after (area2's tail) ----
 th_call:

@@ -26,6 +26,9 @@
     JMP pl_blif                 ; AREA_PBLIF
     JMP pl_burnf                ; AREA_PBURN
     JMP pl_wallh                ; AREA_WALLH
+    JMP rub_solid               ; AREA_RUB (b1_call: bank 4's ex_rub)
+    JMP rub_big                 ; AREA_RUBB (bank 0's bl_blast)
+    JMP rub_small               ; AREA_RUBS
 
 mn_step:
     CMP #ET_SNAKE
@@ -4826,20 +4829,6 @@ jr_er:
     RTS
 jr_brk:
     JSR jr_mid                  ; broken: its smoke puff, its pieces, its contents, gone
-    LDA JBXL
-    STA DZSXL
-    LDA JBXH
-    STA DZSXH
-    LDA JBYL
-    STA DZSYL
-    LDA JBYH
-    STA DZSYH
-    LDA #DZ_SMOKE
-    STA DZSK
-    LDA #1
-    STA DZSN
-    LDA #DZ_SPAWN
-    JSR area2
     LDX EK
     LDA EAL1,X
     STA JBF
@@ -5024,11 +5013,14 @@ jw_brk:                         ; the whip's event, then the destroy event
     STA JBT
     LDA #0
     STA JBNEW
-    LDA #6
-    STA JBK
-jwb_l:
     LDA #3
-    JSR lr_rand
+    STA JBK
+jwb_l:                          ; (three pieces: xVel rand(1,3) - rand(1,3), yVel 0)
+    JSR jb_pvx
+    LDA #0
+    STA JBVY
+    LDA #DZ_RUBBLE
+    JSR jb_fly
     DEC JBK
     BNE jwb_l
     JSR jb_cont
@@ -5242,13 +5234,16 @@ it_goff:                        ; GOFF entry A: PTR3
     RTS
 
 ; ---- broken (oJar's, oSkull's destroy event) at JBX, JBY with collisions JBF, type
-; JBT: the pieces' numbers (the jar 3 rubble, not drawn; the skull rand(1,2) bones, particles
-; at those speeds); the jar's
+; JBT: its smoke puff; the jar 3 pieces of rubble, the skull rand(1,2) bones (particles, at
+; the speeds of the numbers drawn); the jar's
 ; contents: rand(1,3) a gold chunk, rand(1,6) a nugget, rand(1,12) each big gem,
 ; rand(1,6) a spider (x - 8, y - 8), rand(1,12) a snake ----
 jar_break:
     LDA #SN_BREAK               ; (sound)
     JSR sfx_req
+    LDX #0
+    LDA #DZ_SMOKE
+    JSR jb_one
     LDA JBT
     CMP #ET_SKULL
     BEQ jb_skull
@@ -5256,6 +5251,8 @@ jar_break:
     STA JBK
 jb_rub:
     JSR jb_piece
+    LDA #DZ_RUBBLE
+    JSR jb_fly
     DEC JBK
     BNE jb_rub
 jb_cont:                        ; (the contents alone: the whip's event)
@@ -5326,26 +5323,36 @@ jbs_l:
     BEQ jbs_r
     BCC jbs_r
     JSR jb_piece
-    LDA JBXL                    ; at (x - 2, y - 2), its speeds the numbers drawn
+    LDA #DZ_BONE
+    JSR jb_fly
+    INC JBK
+    JMP jbs_l
+jbs_r:
+    RTS
+jb_one:                         ; a particle of kind A at (x - X, y - X)
+    STA DZSK
+    STX DZT0
+    LDA JBXL
     SEC
-    SBC #2
+    SBC DZT0
     STA DZSXL
     LDA JBXH
     SBC #0
     STA DZSXH
     LDA JBYL
     SEC
-    SBC #2
+    SBC DZT0
     STA DZSYL
     LDA JBYH
     SBC #0
     STA DZSYH
     LDA #1
     STA DZSN
-    LDA #DZ_BONE
-    STA DZSK
     LDA #DZ_SPAWN
-    JSR area2
+    JMP area2
+jb_fly:                         ; a piece (kind A) at (x - 2, y - 2), its speeds JBVX, JBVY
+    LDX #2
+    JSR jb_one
     LDX DZNX                    ; (the one made: before the next in turn)
     DEX
     TXA
@@ -5358,20 +5365,18 @@ jbs_l:
     LDA #0
     STA DZVXL,X
     STA DZVYL,X
-    INC JBK
-    JMP jbs_l
-jbs_r:
     RTS
 jb_piece:                       ; a piece's numbers: JBVX a wall left: rand(1,3), right:
     LDA JBF                     ;   -rand(1,3), none: rand(1,3) - rand(1,3); JBVY
     AND #3                      ;   -rand(0,3), a ceiling: rand(0,3)
-    TAX
+    BEQ jbp_0
     LDA #$FF
-    CPX #0
-    BNE jbp_1
+    JSR jbp_v
+    JMP jbp_1
+jb_pvx:                         ; JBVX = rand(1,3) - rand(1,3)
     LDA #3
     JSR lr_rand
-jbp_1:
+jbp_v:
     STA JBVX
     LDA #3
     JSR lr_rand
@@ -5379,6 +5384,10 @@ jbp_1:
     SEC                         ;   -rand(1,3))
     ADC JBVX
     STA JBVX
+    RTS
+jbp_0:
+    JSR jb_pvx
+jbp_1:
     LDA JBF                     ; (left: the other sign)
     LSR A
     BCC jbp_2
@@ -5397,6 +5406,185 @@ jbp_2:
     SBC JBVY
     STA JBVY
 jbp_r:
+    RTS
+
+; ==========================================================================
+; Rubble (oRubble, oRubbleSmall: particles, DZ_RUBBLE): each at the place its four numbers of
+; the level's stream give, as the original's, while a particle is free (a blast's flames and
+; what flies already stay). Its picture (DZAN): $00 small, $10 big; brown, + $20 grey.
+; ==========================================================================
+; ---- a destroyed solid's: at (x + 8, y + 8), + rand(0,8) - rand(0,8) each way: the big
+; one, then two small ones; a blast's solids the big one only (8 particles, up to 25
+; solids). The solid: the cell EXQ, EXR, its kind EXT (GK_PUSH: push block EXI). EXN: the
+; numbers left of its 12, for the caller to step over (bank 4's ex_rub) ----
+rub_solid:
+    LDA #12
+    STA EXN
+    LDX #7                      ; (none free: at once)
+rbs_f:
+    LDA DZK,X
+    BEQ rbs_go
+    DEX
+    BPL rbs_f
+rbs_r:
+    RTS
+rbs_go:
+    LDA EXT
+    AND #31
+    CMP #GK_PUSH
+    BEQ rbs_push
+    LDX #0
+    CMP #GK_BRICK+1             ; brown (brick), or grey (the rest)
+    BCC rbs_c
+    CMP #GK_SMOOTH
+    BEQ rbs_c
+    LDX #$20
+rbs_c:
+    STX DZSK
+    LDA EXQ
+    LDX #0
+    JSR rbs_16
+    LDA EXR
+    LDX #2
+    JSR rbs_16
+    JMP rbs_n
+rbs_push:
+    LDA #$20
+    STA DZSK
+    LDX EXI
+    LDA BKXL,X
+    CLC
+    ADC #8
+    STA DZSXL
+    LDA BKXH,X
+    ADC #0
+    STA DZSXH
+    LDA BKYL,X
+    CLC
+    ADC #8
+    STA DZSYL
+    LDA BKYH,X
+    ADC #0
+    STA DZSYH
+rbs_n:
+    LDA #9
+    STA DZT1
+    LDX #1
+    LDA BLCOL                   ; (0: a blast's)
+    BEQ rbs_1
+    LDX #3
+rbs_1:
+    STX DZSN
+    LDA #$10
+    JSR rub_one
+    JMP rbs_e
+rbs_l:
+    LDA #0
+    JSR rub_one
+rbs_e:
+    BCS rbs_r
+    LDA EXN
+    SBC #3                      ; (carry clear: less 4)
+    STA EXN
+    DEC DZSN
+    BNE rbs_l
+    RTS
+rbs_16:                         ; DZSX or DZSY (X 0, 2) = A * 16 + 8
+    STA DZSXL,X
+    LDA #0
+    STA DZSXH,X
+    LDY #4
+rbs_16l:
+    ASL DZSXL,X
+    ROL DZSXH,X
+    DEY
+    BNE rbs_16l
+    LDA DZSXL,X
+    ORA #8
+    STA DZSXL,X
+    RTS
+
+; ---- the boulder's: a big or a small one at DZSX, DZSY + rand(0,15) - rand(0,15); its four
+; numbers drawn in any case ----
+rub_big:
+    LDA #$10
+    BNE rbb_1
+rub_small:
+    LDA #0
+rbb_1:
+    LDX #$20
+    STX DZSK
+    LDX #16
+    STX DZT1
+    JSR rub_one
+    BCC rbb_r
+    LDA #4
+    STA DZSN
+rbb_l:
+    LDA #16
+    JSR lr_rand
+    DEC DZSN
+    BNE rbb_l
+rbb_r:
+    RTS
+
+; ---- one piece, picture A + DZSK, at DZSX, DZSY + r - r (r: rand of DZT1 numbers), still:
+; carry set, nothing drawn: no free particle ----
+rub_one:
+    LDX #7
+rbo_f:
+    LDY DZK,X
+    BEQ rbo_got
+    DEX
+    BPL rbo_f
+    SEC
+    RTS
+rbo_got:
+    ORA DZSK
+    STA DZAN,X
+    LDA #DZ_RUBBLE
+    STA DZK,X
+    STA DZN                     ; (in use)
+    LDA #0
+    STA DZXF,X
+    STA DZYF,X
+    STA DZVXL,X
+    STA DZVXH,X
+    STA DZVYL,X
+    STA DZVYH,X
+    STX DZI
+    JSR rub_rr
+    LDX DZI
+    CLC
+    ADC DZSXL
+    STA DZXL,X
+    TYA
+    ADC DZSXH
+    STA DZXH,X
+    JSR rub_rr
+    LDX DZI
+    CLC
+    ADC DZSYL
+    STA DZYL,X
+    TYA
+    ADC DZSYH
+    STA DZYH,X
+    CLC
+    RTS
+rub_rr:                         ; A = r - r, Y its sign
+    LDA DZT1
+    JSR lr_rand
+    STA DZT0
+    LDA DZT1
+    JSR lr_rand
+    STA DZU1
+    LDY #0
+    LDA DZT0
+    SEC
+    SBC DZU1
+    BCS rrr_r
+    DEY
+rrr_r:
     RTS
 
 jb_tr:                          ; a treasure of kind A at (x, y), still
@@ -6729,6 +6917,32 @@ ex_boulder:
     JSR it_box
     JSR ex_meet
     BCC exbl_r
+    LDX #7                      ; (its nine pieces: room made, all but the flames gone)
+exbl_c:
+    LDA DZK,X
+    CMP #DZ_FLAME
+    BEQ exbl_k
+    LDA #0
+    STA DZK,X
+exbl_k:
+    DEX
+    BPL exbl_c
+    LDX BLS                     ; its x, y (the slot + 16): the rubble's
+    DEX
+    LDA EXL,X
+    CLC
+    ADC #16
+    STA DZSXL
+    LDA EXH,X
+    ADC #0
+    STA DZSXH
+    LDA EYL,X
+    CLC
+    ADC #16
+    STA DZSYL
+    LDA EYH,X
+    ADC #0
+    STA DZSYH
     LDA #45
     JSR b0_call
     LDA #1                      ; (a solid gone: what rests on it steps again)

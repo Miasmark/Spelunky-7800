@@ -352,6 +352,12 @@ PART_KEYS = ([("sBlood", k) for k in range(3)] + [("sFlame", 0)]
 # block $A0 being full
 BONE_KEYS = [("sBone", k) for k in range(0, 8, 2)]
 BONE_SHOWN = [("sBone", k & 6) for k in range(8)]
+# the rubble (oRubbleSmall, oRubble: src/mines.asm's rub_*, 56-59): hand-drawn at 160A's width
+# (halved, the original's 2- and 4-pixel cores lose their light side), 2 light, 1 dark; drawn
+# in the terrain's two palettes: P0 brown (brick, a jar), P1 grey (blocks, traps, altars)
+RUBBLE_KEYS = [("rubble", 0), ("rubble", 1)]
+RUBBLE_ART = [["....", "....", ".22.", ".21.", ".11."],
+              ["....", "....", ".22.", "2212", "1211", ".11."]]
 # the shopkeeper's bullet (src/shopkeeper.asm): in the window block, its closest palette
 SHOT_KEYS = [("sBullet", 0)]
 # the kissing parlour (src/mines2.asm's kz_*): her kiss (sDamselKissL), each facing, in
@@ -772,6 +778,14 @@ class Sprites:
             self.placed[key] = (pal, wb, parts)
             if key in self.win_keys:
                 win_seen[sig] = self.placed[key]
+        for key, art in zip(RUBBLE_KEYS, RUBBLE_ART):   # the rubble: the window block
+            c0 = self.col[WIN_BLOCK]
+            assert c0 < 256, "the window block is full"
+            self.col[WIN_BLOCK] += 1
+            for r, row in enumerate(art):
+                self.win[((WIN_BLOCK + 15 - r) << 8) + c0 - 0x8000] = bytes(
+                    pack160a([int(v) if v != "." else 0 for v in row]))[0]
+            self.placed[key] = (0, 1, [(WIN_BLOCK, c0)])
         # the parlour's frames: the top columns of MARIA's RAM block $40 (kz_rows: page p's
         # bytes from column kz_c0, for bank 4's KZART)
         kz, kz_seen = [], {}

@@ -1697,6 +1697,8 @@ def mines2_tables(A, R):
     # the particles' frames (dz_draw: DZBASE's order) and the map's size (dz_pt)
     import levelbuild
     zh = [A.sprites.header(k) for k in area.PART_KEYS + area.BONE_SHOWN + area.HEART_KEYS]
+    zh += [(g, p << 5 | w, pg) for p in (0, 1)       # (brown, grey)
+           for g, w, pg in map(A.sprites.header, area.RUBBLE_KEYS)]
     tab("DZGLO", [v[0] for v in zh])
     tab("DZPW", [v[1] for v in zh])
     tab("DZPG", [v[2] for v in zh])

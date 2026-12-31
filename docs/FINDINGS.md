@@ -3641,3 +3641,16 @@ what differs is listed below.
 - **headroom.py's last column is the worst step's number,** not a count of late ones; I read it as a count at first. framehist.py counts the frames a step.
 - **The bones:** the skeleton killed by the whip and by an arrow, and the ghost's kill, still match the original in every step; the bones looked at in snapshots (bonestrip.py).
 - **An empty variable is not an unset one:** `export SPL_ROPES=` fails the build (int('')).
+
+## The rubble (2026-12-30)
+
+- **The thrown-away numbers were worth keeping.** Every destroyed solid already cost 12 numbers of the level's stream, only to keep it in step. Four of them place a piece exactly where the original has it, so the rubble can be compared, not just looked at.
+- **Checked against the original, piece by piece** (rubrun.sh; rubtwin.py and rublog.lua log each step's pieces, rubcmp.py compares): 13 scenes (blasts, the mattock, jars thrown, whipped and blasted, the altar, the boulder rolling and blown up). In 7 of the 12 that make rubble every piece matches on every step. What differs in the other 5:
+  - a jar's pieces outside the original's view (gone there, still falling here), and one caught by a web;
+  - the boulder's scenes: a piece goes a step or two later here (the order of the boulder's move and the particles' step).
+- **My first cause for the boulder's scenes was wrong.** I put the pieces left falling behind it down to blocks the same blast broke a step later. The scene with no blast had them too: the boulder is an oSolid, and takes them.
+  A test of its box in `dz_rub` brought that scene from 72 piece-steps apart to 8.
+- **Pair the nearest first:** the first comparison took any piece within a pixel, and called a whipped jar's scene different that wasn't.
+- **A full pool hid a whole event.** With 3 drops of blood, 3 flames and 2 pieces flying, the boulder blown up showed no rubble. Seen only because the original's log had 9 pieces that step and the cart's none.
+- **DZLOG's $FF rows** are Lua's reads from a frame's end again (see "The extended stats"); rublog.lua reads in a write tap on DONEF ($78). DONEF is written with 0 at a step's end: a test for non-zero there logged nothing.
+- **sed on a CRLF file** turned all of src/mines.asm to LF (put back before anything was committed). Patch scripts only.

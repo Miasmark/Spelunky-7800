@@ -107,6 +107,9 @@ AREA_PGIB  = $8036            ; ... life under -99: hidden, blood (Z clear after
 AREA_PBLIF = $8039            ; ... blood if life is under 1 (the long drop)
 AREA_PBURN = $803C            ; ... burning's flame (its two numbers from the level stream)
 AREA_WALLH = $803F            ; ... thrown by the shopkeeper: a wall or floor hurts him (WALLH)
+AREA_RUB   = $42              ; (through b1_call) a broken solid's rubble
+AREA_RUBB  = $45              ; ... the boulder's: a big piece, a small one
+AREA_RUBS  = $48
 
 ; the particles (src/mines2.asm, bank 4 through area2): blood, flames, smoke puffs and
 ; burning's flames, a pool of 8 outside the slots, cosmetic only (their own random
@@ -125,6 +128,7 @@ DZ_BLASTL  = 6                ;   the shotgun's flash, left and right (oShotgunB
 DZ_BLASTR  = 7
 DZ_HEART   = 8                ;   the kissing parlour's heart (oHeart)
 DZ_SPARK   = 9                ;   the jetpack's spark (oFlareSpark)
+DZ_RUBBLE  = 10               ;   a piece of rubble (oRubble, oRubbleSmall): the last
 DZK        = $7F00            ; each: its kind (0: none)
 DZXL       = $7F08            ;   x, its fraction
 DZXH       = $7F10

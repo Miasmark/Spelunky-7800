@@ -2741,7 +2741,7 @@ bn_done:
     RTS
 
 ; ==========================================================================
-; The particles (oBlood, oFlame, oBone, oSmokePuff, oBurn): cosmetic, a pool of 8 outside the
+; The particles (oBlood, oFlame, oBone, oSmokePuff, oBurn, oRubble): cosmetic, a pool of 8 outside the
 ; slots (src/enemies.asm's DZ*). Nothing reads them back and they draw only from their
 ; own random numbers, so the comparisons can't see them. Simplified from oDetritus:
 ; - blood, flames: life 60; x, y by xVel, yVel, stopped at a map cell's edge (one point
@@ -2752,6 +2752,7 @@ bn_done:
 ;   test (the draw leaves out what's off screen), no lava or water.
 ; - a bone: as they fly; its first floor turns it into a smoke puff, from the frame its
 ;   turning had reached (the original's: sprite_index changed, image_index not).
+; - rubble: falls, 0.6 a step more each step; gone when its point is in a solid.
 ; - smoke puffs, burning's flames: up 0.1 a step, image_speed 0.4 (6/16 here), gone at
 ;   their animation's end; a burning flame inside a solid is gone too.
 ; ==========================================================================
@@ -2953,6 +2954,45 @@ dzp_n:
     STA MARK                  ;@PROF
     RTS
 
+; ---- rubble (oRubblePiece): x + xVel, y + yVel, yVel + 0.6; gone in a solid ----
+dz_rub:
+    JSR dz_mvx
+    JSR dz_mvy
+    LDA DZVYL,X
+    CLC
+    ADC #154
+    STA DZVYL,X
+    BCC dzu_1
+    INC DZVYH,X
+dzu_1:
+    LDA #0
+    TAY
+    JSR dz_pt
+    BNE dz_kill
+    LDY BLS                     ; the boulder (a solid: its slot .. + 31) takes it too
+    BEQ dzu_r
+    DEY
+    LDA DZTXL
+    SEC
+    SBC EXL,Y
+    STA DZT0
+    LDA DZTXH
+    SBC EXH,Y
+    BNE dzu_r
+    LDA DZTYL
+    SEC
+    SBC EYL,Y
+    STA DZT1
+    LDA DZTYH
+    SBC EYH,Y
+    BNE dzu_r
+    LDA DZT0
+    ORA DZT1
+    CMP #32
+    BCC dz_kill
+dzu_r:
+    RTS
+
 dz_kill:                        ; gone (X: DZI)
     LDX DZI
     LDA #0
@@ -2965,6 +3005,7 @@ dz_rise:
     LDA DZK,X                   ; (the shotgun's flash: still, 0.8 a step)
     CMP #DZ_SPARK
     BEQ dz_spark
+    BCS dz_rub
     CMP #DZ_HEART
     BEQ dz_heart
     CMP #DZ_BLASTL
@@ -3139,22 +3180,7 @@ dzd_bn:
 dzd_mx:
     LDA #0                      ; DZU0: what the moves met (1 a wall, 2 the floor, 4 a
     STA DZU0                    ;   ceiling)
-    LDY #0                      ; x += xVel
-    LDA DZVXH,X
-    BPL dzd_x0
-    DEY
-dzd_x0:
-    STY DZT0
-    LDA DZXF,X
-    CLC
-    ADC DZVXL,X
-    STA DZXF,X
-    LDA DZXL,X
-    ADC DZVXH,X
-    STA DZXL,X
-    LDA DZXH,X
-    ADC DZT0
-    STA DZXH,X
+    JSR dz_mvx
     LDA DZVXH,X                 ; the side it moves to: in a solid, back to where moveTo
     BMI dzd_xl                  ;   stops (that side's point just inside the wall)
     LDA #4
@@ -3188,22 +3214,7 @@ dzd_xs:
     LDA #1
     STA DZU0
 dzd_my:
-    LDY #0                      ; y += yVel
-    LDA DZVYH,X
-    BPL dzd_y0
-    DEY
-dzd_y0:
-    STY DZT0
-    LDA DZYF,X
-    CLC
-    ADC DZVYL,X
-    STA DZYF,X
-    LDA DZYL,X
-    ADC DZVYH,X
-    STA DZYL,X
-    LDA DZYH,X
-    ADC DZT0
-    STA DZYH,X
+    JSR dz_mvy
     LDA DZVYH,X
     BMI dzd_yu
     LDA #0
@@ -3378,6 +3389,44 @@ dzd_gone:
     STA DZK,X
     RTS
 
+; ---- the moves (dz_det's, dz_rub's) ----
+dz_mvx:                         ; x += xVel (X kept)
+    LDY #0
+    LDA DZVXH,X
+    BPL dzd_x0
+    DEY
+dzd_x0:
+    STY DZT0
+    LDA DZXF,X
+    CLC
+    ADC DZVXL,X
+    STA DZXF,X
+    LDA DZXL,X
+    ADC DZVXH,X
+    STA DZXL,X
+    LDA DZXH,X
+    ADC DZT0
+    STA DZXH,X
+    RTS
+dz_mvy:                         ; y += yVel
+    LDY #0
+    LDA DZVYH,X
+    BPL dzd_y0
+    DEY
+dzd_y0:
+    STY DZT0
+    LDA DZYF,X
+    CLC
+    ADC DZVYL,X
+    STA DZYF,X
+    LDA DZYL,X
+    ADC DZVYH,X
+    STA DZYL,X
+    LDA DZYH,X
+    ADC DZT0
+    STA DZYH,X
+    RTS
+
 ; ---- the point (x + A, y + Y) of particle DZI (A, Y signed) into DZTX, DZTY: in a solid
 ; map cell, or off the map? (Z clear: yes). X: DZI after ----
 dz_pt:
@@ -3504,11 +3553,11 @@ dzw_n:
     RTS
 
 DZBASE:                         ; by kind: the first frame (DZGLO's), the frames, the
-    .byte 0,0,3,46,4,12,21,31,54,41 ; origin (the kinds: src/enemies.asm)
+    .byte 0,0,3,46,4,12,21,31,54,41,56 ; origin (the kinds: src/enemies.asm)
 DZNF:
     .byte 0,3,1,8,8,9,10,10,2,5
 DZORG:
-    .byte 4,4,4,4,4,4,8,8,8,2
+    .byte 4,4,4,4,4,4,8,8,8,2,4
 
 ; ==========================================================================
 ; The music's fade (src/sound.asm has the rule): the player's three dividers scaled in its
@@ -6064,8 +6113,7 @@ exs_nw:
     STA (PTR),Y
     LDA #91                    ;@PROF
     STA MARK                  ;@PROF
-    LDA #12                     ; its rubble: 12 numbers (3 pieces, 4 rand(0,8) each)
-    JSR ex_burn
+    JSR ex_rub                  ; its rubble: 12 numbers (3 pieces, 4 rand(0,8) each)
     LDA #92                    ;@PROF
     STA MARK                  ;@PROF
     LDA EXT                     ; an arrow trap: its arrow, if not fired
@@ -6491,6 +6539,15 @@ exg_d4:                         ; rand(0,4) - rand(0,4): A low, Y its sign ($00/
 exg_p:
     RTS
 
+ex_rubp:                        ; a push block's (EXI) rubble
+    LDA #GK_PUSH
+    STA EXT
+ex_rub:                         ; a solid's (EXQ, EXR, its kind EXT): 12 numbers, some of its
+    LDA #AREA_RUB               ;   pieces made with theirs (bank 1's rub_solid), the rest
+    JSR b1_call                 ;   (EXN) stepped over
+    LDA EXN
+    BNE ex_burn
+    RTS
 ex_burn:                        ; A numbers from the level stream (what the cart doesn't make):
     STA EXN                     ;   the stream stepped for all but the last (lr_rand's
     DEC EXN                     ;   range only for the last, as before)
@@ -6543,8 +6600,7 @@ epb_one:
     LDA BLCOL                   ; (the mattock's point: only whether one is there: carry set)
     CMP #5
     BEQ epb_r
-    LDA #12
-    JSR ex_burn
+    JSR ex_rubp
     LDX EXI                     ; gone: the ones after it down a place
 epb_sh:
     INX
@@ -7383,8 +7439,7 @@ blph_b:
     LDY MT2
     JSR ex_spk
 blph_ns:
-    LDA #12                     ; its rubble (12 numbers)
-    JSR ex_burn
+    JSR ex_rubp                 ; its rubble (12 numbers)
     LDX EXI                     ; gone: the ones after it down a place
 blph_sh:
     INX

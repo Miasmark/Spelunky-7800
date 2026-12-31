@@ -169,13 +169,14 @@ bla2_p:
 
 ; ---- oExplosion's collision with oBoulder: 3 times rubble (4 numbers) and on rand(1,3)
 ; == 1 a rock at other.x + rand(0,15) - rand(0,15), y alike; 6 small rubble (24 numbers);
-; the boulder gone (BLS 0). The rubble isn't made: its numbers only ----
+; the boulder gone (BLS 0). The rubble: bank 1's rub_big, rub_small, at DZSX, DZSY (its
+; ex_boulder); what finds no free particle, its numbers only ----
 bl_blast:
     LDA #3
 bbl_l:
     PHA
-    LDA #4
-    JSR bbl_burn
+    LDA #AREA_RUBB
+    JSR b1_call
     LDA #3                      ; rand(1,3) == 1
     JSR lr_rand
     CMP #0
@@ -186,8 +187,15 @@ bbl_n:
     SEC
     SBC #1
     BNE bbl_l
-    LDA #24
-    JSR bbl_burn
+    LDA #6
+bbl_s:
+    PHA
+    LDA #AREA_RUBS
+    JSR b1_call
+    PLA
+    SEC
+    SBC #1
+    BNE bbl_s
     LDX BLS
     DEX
     LDA #ET_NONE
@@ -195,15 +203,6 @@ bbl_n:
     LDA #0
     STA EACT,X
     STA BLS
-    RTS
-bbl_burn:                       ; A numbers rand(0,15) (Y lost)
-    PHA
-    LDA #16
-    JSR lr_rand
-    PLA
-    SEC
-    SBC #1
-    BNE bbl_burn
     RTS
 bbl_rock:                       ; a rock (kind 0) at x + r - r, y + r - r
     LDX BLS

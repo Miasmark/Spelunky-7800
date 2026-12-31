@@ -3254,3 +3254,21 @@ Patches: build/harness/patch_bones.py, patch_fade.py, patch_fade2.py.
   - **Cost:** nothing before the chill. In the slide's 100 steps about 4,800 cycles a step more (measured, DMA included, on 81,000: a level at three frames a step, so three music frames); after it 700-1,000, since each voice's last note and its result are kept (`FDC`, $7E69-$7E6E, the generator's bytes).
 - **Checked:** FINDINGS "The bones and the ghost's music". The full regression (fullreg_bones2.txt, the next baseline): 443 results, none of the comparisons changed; late steps 32,312 -> 32,347 of 61,170. Ten kinds of cart; the loop test on three seeds, no warnings. Not yet tried on the Pocket.
 - **Room after it** (free): fixed 181, bank 0 82, bank 1 473, bank 2 92, bank 3 106, bank 4 168, bank 5 437, bank 6 139; block $E0 1 column.
+
+### The rubble (2026-12-30)
+
+Source: `rub_*` and `jb_*` in src/mines.asm (bank 1), `dz_rub`, `ex_rub` in src/mines2.asm (bank 4), `bl_blast` in src/boulder.asm (bank 0), `b1_call` in src/game.asm.
+Patch: build/harness/patch_rubble.py (then edited by hand: the sources are the reference).
+
+- **What it is:** oRubble and oRubbleSmall, a kind of particle (`DZ_RUBBLE`). A piece falls, 0.6 a step faster each step, and is gone when its point is in a solid. No bounce.
+- **Where the pieces come from,** each at the place (or speed) the original's random numbers give, which the cart already drew and threw away:
+  - **A solid or a push block:** one big piece and two small, within 8 pixels of its middle. Broken by the mattock or the boulder: all three. By a blast: the big one only, since a blast can break some 20 solids at once and there are 8 particles.
+  - **The boulder in a blast:** three big and six small, as many as fit. The other particles make room, except the blast's flames.
+  - **A jar:** three small ones at the drawn speeds. Whipped: three more that only drift sideways, as the original's whip event makes its own.
+- **A full pool:** a solid's rubble takes only free places. A jar's replaces the oldest, as the bones do.
+- **The smoke puff** of a broken jar or skull now comes at every break. Before, only a thrown one that landed had it, not one broken by a whip, a bullet or a blast.
+- **Pictures:** two, drawn by hand (`RUBBLE_ART` in tools/area.py), 2 columns of window block $A0. Drawn in the terrain's own palettes: brown for bricks and jars, grey for blocks, traps, altars and the boulder. The original has three tints.
+- **The boulder takes pieces too:** it is a solid, so the rubble of what it rolls through is mostly gone at once, as in the original.
+- **Different here:** a piece off the screen falls on until it lands (the original's goes 32 pixels outside the view); webs don't catch pieces, nor do push blocks; the pieces of the blocks changed while a level is made aren't there.
+- **Checked:** FINDINGS "The rubble". The full regression (fullreg_rub.txt, the next baseline): 443 results, none of the comparisons changed; late steps 32,347 -> 32,409 of 61,170. Ten kinds of cart; the loop test on three seeds, no warnings. Not yet tried on the Pocket.
+- **Room after it** (free): fixed 170, bank 0 86, bank 1 73, bank 2 92, bank 3 106, bank 4 53, bank 5 437, bank 6 139; block $A0 1 column, $E0 1, $80 8 of its safe 214.
