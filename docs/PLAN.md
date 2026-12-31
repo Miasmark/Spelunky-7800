@@ -430,6 +430,26 @@ in all). Two frame slots, written alternately so MARIA never reads a half-writte
 take 24 columns at full quality. The cost moves to CPU ROM (5,184 bytes raw for all 36
 frames; less if cut) and a copy each frame change (est. 2-3K cycles).
 
+**What else could load by level (measured 2026-12-31, build/harness/lvart_opts.py; nothing built).** Over
+2,600 cached levels, block $60's spare art room (the giant spider's 112 columns if there is none, the
+caveman's 68 likewise, less 68 for a tiki head or fake bones): median 112, none in about 8%. Room there
+isn't the limit; the packed copy is, since the CPU can't read MARIA's half and the CPU's banks have
+about 1,300 bytes free in all, the most in one place bank 5's 437.
+
+| Art | Columns | Packed bytes | Levels that need it | No room in $60 |
+|---|---|---|---|---|
+| dice (roll, faces, the bet's arrow) | 26 of $80 | 237 | 5.3% | 0.6% of all levels |
+| shopkeeper | 84, 82 of them in $A0 | 816 | 45% (and any level after a crime) | 10% |
+| shotgun blast | 38 of $A0 | 338 | wherever the shotgun goes: it is carried from level to level | - |
+| flares | 9 in three blocks | 75 | dark levels | not counted |
+| goods' sparkle | 7 of $80 | 19 | shops | not counted |
+
+- The dice are the one that pays: a die can't leave its level (scrHoldItem has none), and $80 would
+  have 34 safe columns free, against about 20 for the item pop-ups. The levels without room would be
+  made again (gen_cap, over_cap). The bytes don't fit bank 2 (92 free) beside `lv_art`'s others.
+- Not by level: equipment and the player's frames (what he owns changes in the level), the
+  explosion (180 columns, any level).
+
 **Hole pages** (read only in zones without holey DMA, so only by things that never
 straddle):
 - Fixed MARIA $F000-$FFFF: empty, 256 columns x 16 pages.
