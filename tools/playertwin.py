@@ -381,6 +381,8 @@ def main():
             near = R.inst.get(R.b_instance_nearest(pl, pl, pl.x, pl.y, R.res["oEnemy"]))
             reach = near is not None and getattr(near, "status", 0) >= 98   # (a body to lift)
         for f in held - prev:
+            if f == "down" and getattr(pl, "bowArmed", 0) and not getattr(pl, "dead", 0):
+                pad.bombPressed = 1               # down with the bow drawn: the bomb key
             if f == "jump" and "down" in held and getattr(pl, "state", 0) == 12 and \
                     (holding or reach):
                 pad.attackPressed = 1             # ducking + button 1: pick up, put down

@@ -289,14 +289,7 @@ skcx_l:
     TYA
     SBC #0
     BCC skcx_r
-    LDA MT0
-    SBC #160
-    STA MT0
-    TYA
-    SBC #0
-    TAY
-    INX
-    CPX #3
+    JSR s3_m160               ; MT0:Y less 160, X the next; the third? (C)
     BCC skcx_l
 skcx_r:
     TXA
@@ -308,12 +301,7 @@ skcx_0:
 sk_celly:                       ; (A, Y: y) its room row: y < 144: 0, else (y - 16) / 128,
     JSR s3_m16                ; at most 4
     BCC skcx_0
-    STA MT1
-    LDA MT0
-    ASL A
-    ROL MT1
-    LDA MT1
-    CMP #4
+    JSR s3_x4                 ; MT1 = the high byte of A:MT0 x 2; 4 or more? (C)
     BCC skcy_r
     LDA #4
 skcy_r:
@@ -354,11 +342,7 @@ skt_r:
 ; y) not solid): patrolling for rand(20,50) (xVel set again just after: +-1.5 all the
 ; same); rand(1,100) == 1: patrolling, still ----
 sk_walk:
-    LDX EK
-    LDA ECFL,X
-    AND #$FF-SKF_FAST
-    STA ECFL,X
-    JSR sk_wturn
+    JSR s3_slow               ; slot EK not fast; its wall turn
     LDA EFACE,X
     BNE skw_r
     LDA #$FF                    ; facing left: (x - 1, y)
@@ -702,9 +686,7 @@ sk_gun:
 skg_r:
     RTS
 skg_s:
-    LDA #0
-    STA EVXL,X
-    STA EVYL,X
+    JSR s3_vl0                ; slot X's speeds' low bytes and xVel's high byte 0
     PLA                         ; xVel: rand(4,6), - with his xVel below 0
     CLC
     ADC #4
@@ -968,9 +950,7 @@ skl_ts:
     BCS skl_di
     DEC EYH,X
 skl_di:
-    LDA #0
-    STA EVXL,X
-    STA EVYL,X
+    JSR s3_vl0                ; slot X's speeds' low bytes and xVel's high byte 0
     LDA XVH
     STA EVXH,X
     LDA #$FA
@@ -1139,9 +1119,7 @@ skk_s:
 ; ---- a drop of blood at the player (X kept) ----
 sk_pblood:
     LDA #1
-    STA DZSN
-    LDA #DZ_BLOOD
-    STA DZSK
+    JSR s3_dzb                ; A drops of blood
     LDA PXL
     STA DZSXL
     LDA PXH
@@ -1156,12 +1134,7 @@ sk_pblood:
 ; origin 4; mirrored at x + 16) from x - 4 in both facings ----
 sk_draw:
     LDX EK
-    LDA EXH,X
-    LSR A
-    STA SXH
-    LDA EXL,X
-    ROR A
-    STA SXL
+    JSR s3_sx                 ; SX = slot X's x / 2
     LDA ESPR,X
     CMP #SKS_THROW
     BNE skdr_y
@@ -1298,11 +1271,7 @@ sky_s:
     RTS
 
 sk_face8:                       ; facing: px < x + 8 left, else right (the step: EXC)
-    JSR s3_xc8                ; A = EXCL + 8
-    STA MT0
-    LDA EXCH
-    ADC #0
-    STA MT1
+    JSR s3_xc8m               ; A = EXCL + 8
     JMP skf_c
 sk_face0:                       ; facing: px < x left, else right
     LDA EXCL
@@ -1321,11 +1290,7 @@ skf_c:
     RTS
 
 sk_pdx8:                        ; MT0/MT1 = |px - (x + 8)| (the step: EXC), MT2 its sign
-    JSR s3_xc8                ; A = EXCL + 8
-    STA MT0
-    LDA EXCH
-    ADC #0
-    STA MT1
+    JSR s3_xc8m               ; A = EXCL + 8
     JMP skp_s
 sk_pdx8c:                       ; (the collision phase: the slot's x)
     LDX EK
@@ -1766,10 +1731,7 @@ plf_sy:
     LDA PYL
     SEC
     SBC #2
-    STA EYL,X
-    LDA PYH
-    SBC #0
-    STA EYH,X
+    JSR s3_pyh                ; slot X's y = A and the player's high byte
     LDA SKT0
     STA EVXH,X
     LDA SKDH
@@ -2328,14 +2290,8 @@ sgw_pix:                        ; 16 (PTR2),Y + (PTR2),A (signed): A low, Y high
     STA SKT0
     LDA #0
     STA SKT1
-    ASL SKT0
-    ROL SKT1
-    ASL SKT0
-    ROL SKT1
-    ASL SKT0
-    ROL SKT1
-    ASL SKT0
-    ROL SKT1
+    JSR s3_sk4                ; SKT0:1 x 4
+    JSR s3_sk4                ; SKT0:1 x 4
     PLA
     TAY
     LDA (PTR2),Y
@@ -2555,11 +2511,7 @@ SQR1       = $4F19
 SQR2       = $4F1A
 SQT2       = $4F1B            ; (T's top byte; TRQXL's byte)
 sk_follow:
-    LDX EK
-    LDA ECFL,X
-    AND #$FF-SKF_FAST
-    STA ECFL,X
-    JSR sk_wturn
+    JSR s3_slow               ; slot EK not fast; its wall turn
     LDA SKTURN,X
     BEQ skfo_t
     DEC SKTURN,X
@@ -2615,12 +2567,7 @@ skfo_s:
     LDA #$81                    ; (cv_fric: none this step)
     BNE skfo_st
 skfo_c:
-    LDA SKT0                    ; else * 3 / 32
-    ASL A
-    STA SKT2
-    LDA SKT1
-    ROL A
-    STA SKT3
+    JSR s3_sk2                ; else * 3 / 32
     LDA SKT2
     CLC
     ADC SKT0
@@ -2700,14 +2647,7 @@ lvrx_l:
     TYA
     SBC #0
     BCC lvrx_r
-    LDA MT0
-    SBC #160
-    STA MT0
-    TYA
-    SBC #0
-    TAY
-    INX
-    CPX #3
+    JSR s3_m160               ; MT0:Y less 160, X the next; the third? (C)
     BCC lvrx_l
 lvrx_r:
     TXA
@@ -2718,12 +2658,7 @@ lvrx_0:
 lv_rcy:                         ; (A, Y: y) its room row: y < 144: 0, else (y - 16) / 128,
     JSR s3_m16                ; at most 4 (scrGetRoomY)
     BCC lvrx_0
-    STA MT1
-    LDA MT0
-    ASL A
-    ROL MT1
-    LDA MT1
-    CMP #4
+    JSR s3_x4                 ; MT1 = the high byte of A:MT0 x 2; 4 or more? (C)
     BCC lvry_r
     LDA #4
 lvry_r:
@@ -2780,12 +2715,9 @@ skpy_g:
     BMI skpy_r
     BPL skpy_c
 sk_gnum:                        ; the held goods' number in Y (SKGN by type 31-55, from
-    LDX HOLD                    ;   tools/stbuild.py GOODS: 0 bag, 1 pile, 2 box, 3 shotgun,
-    DEX                         ;   4-19 G1's kinds); $FF none (N set)
-    LDA ETYP,X
-    SEC
-    SBC #ET_BBAG
-    CMP #25
+    JSR s3_hbag
+                              ; tools/stbuild.py GOODS: 0 bag, 1 pile, 2 box, 3 shotgun, 4-19 G1's
+                              ;   kinds); $FF none (N set)
     BCS skgn_n
     TAY
     LDA SKGN,Y
@@ -2849,12 +2781,7 @@ sk_stealit:                     ; (pay, theft: the held goods)
 ; weapon, no longer for sale) or nothing (a weapon at cost 0; the damsel, HELP, a bullet).
 ; The swap's item is made last: IMQ shares bytes with SKT0-SKT3 ----
 sk_got:
-    LDX HOLD
-    DEX
-    LDA ETYP,X
-    SEC
-    SBC #ET_BBAG
-    CMP #25
+    JSR s3_hbag               ; the held thing a shop's? (C clear)
     BCS skgt_no
     TAY
     LDA SKACT,Y
@@ -3659,12 +3586,7 @@ dc_draw:
     LDA EFACE,X
     AND #DCF_ROLLED
     BNE dcd_r
-    LDA EXH,X
-    LSR A
-    STA SXH
-    LDA EXL,X
-    ROR A
-    STA SXL
+    JSR s3_sx                 ; SX = slot X's x / 2
     LDA EYL,X
     SEC
     SBC #12
@@ -3830,12 +3752,7 @@ id_inv:                         ; carry set: x in (VX - 8, VX + 328), y in (OVY 
     LDA EXL,X                   ; x + 8 - VX (x: the slot + 8): 1 .. 335
     CLC
     ADC #16
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
-    LDA MT0
-    SEC
+    JSR s3_mtx                ; MT = A and slot X's x's high byte; A = MT0
     SBC VXL
     STA MT0
     LDA MT1
@@ -3880,14 +3797,8 @@ id_sale:
     STA MT0
     LDA EYH,X
     ADC #0
-    LSR A
-    ROR MT0
-    LSR A
-    ROR MT0
-    LSR A
-    ROR MT0
-    LSR A
-    ROR MT0
+    JSR s3_dv4                ; A:MT0 / 4
+    JSR s3_dv4                ; A:MT0 / 4
     LDY MT0                     ; (its row)
     CPY #LH
     BCS idsa_no
@@ -3896,14 +3807,8 @@ id_sale:
     LDA MGRH,Y
     STA PTR+1
     JSR s3_x8                 ; MT0 = slot X's x + 8 (A: the high byte)
-    LSR A
-    ROR MT0
-    LSR A
-    ROR MT0
-    LSR A
-    ROR MT0
-    LSR A
-    ROR MT0
+    JSR s3_dv4                ; A:MT0 / 4
+    JSR s3_dv4                ; A:MT0 / 4
     LDY MT0                     ; (its column)
     LDA (PTR),Y
     AND #31
@@ -4118,12 +4023,7 @@ kz_dist16:
     LDA EXL,X                   ; her left (slot + 2) - the player's right
     CLC
     ADC #2
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
-    LDA MT0
-    SEC
+    JSR s3_mtx                ; MT = A and slot X's x's high byte; A = MT0
     SBC CPRL
     STA MT0
     LDA MT1
@@ -4371,12 +4271,7 @@ sqt_s:
     BNE sqt_s
     ASL SKT0                    ; Q * 2; T = Q * 2 + 1 (in SKT2, SKT3, SQT2)
     ROL SKT1
-    LDA SKT0
-    ASL A
-    STA SKT2
-    LDA SKT1
-    ROL A
-    STA SKT3
+    JSR s3_sk2                ; SKT2:3 = SKT0:1 x 2
     LDA #0
     ROL A
     STA SQT2
@@ -5195,16 +5090,55 @@ bow_step:                     ; X HOLD
 bws_1:
     LDA BOWN
     BEQ bwu_r
+    CMP #62                   ; fully drawn: a bomb arrow at down's press (line 1405; while it
+    BNE bws_2                 ;   is drawn further line 1746 makes it a plain one again)
+    JSR ba_press
+    BCC bws_2
+    LDA #144
+    STA BOWN
+bws_2:
     LDA KRAW
     AND #K_A
-    BEQ bow_fire
+    BNE bws_3
+    LDX #81                   ; let go in the step of the press: a bomb arrow too
+    JSR ba_press
+    BCS bwf_0
+    BCC bow_fire
+bws_3:
     LDA BOWN
     CMP #62
     BCS bwu_r
     INC BOWN
     RTS
 
+ba_press:                     ; down pressed, with bombs (none is used up; life above 0): C
+    LDA KPRS
+    AND #K_D
+    BEQ bap_n
+    LDA BOMBS
+    BEQ bap_n
+    LDA PLIFE
+    BEQ bap_n
+    ASL A
+    BCS bap_n
+    SEC
+    RTS
+bap_n:
+    CLC
+    RTS
+
 bow_fire:
+    LDX #0
+bwf_0:                        ; (X: the bomb arrow's fuse + 1, 0 a plain one)
+    LDA BOWN
+    CMP #64
+    BCC bwf_1
+    SBC #63
+    TAX
+    LDA #62
+    STA BOWN
+bwf_1:
+    STX SKWHY
     LDA #0                    ; the strength: BOWN - 1 times 0.2 (8.16, rounded: SKT0, SKDH,
     STA SKT0                  ;   SKT1)
     STA SKDH
@@ -5306,10 +5240,7 @@ bwf_y:
     LDA PYL
     SEC
     SBC MT0
-    STA EYL,X
-    LDA PYH
-    SBC #0
-    STA EYH,X
+    JSR s3_pyh                ; slot X's y = A and the player's high byte
     LDA SKDH
     STA EVXL,X
     LDA SKT0
@@ -5328,6 +5259,14 @@ bwf_y:
     STA EN0PG,X
     LDA #$95                  ; (made among the steps: its own from the next; safe, 10)
     STA ESTAT,X
+    LDY SKWHY                 ; a bomb arrow: its alarm 1, its eighth (left 4, right 0) + 1
+    BEQ bwf_s
+    DEY
+    TYA
+    STA EAL1,X
+    LDY PFACE
+    LDA BAF,Y
+    STA ESPR,X
 bwf_s:
     DEC ARROWS
     LDA #10
@@ -5345,6 +5284,48 @@ bwf_q:
 bwf_a:
     LDA #SN_ARROWTRAP
     JMP sfx_req
+
+; ---- a bomb arrow in the bow (oPlayer1 lines 302-319): its counter; at 0 it goes off at the
+; player, the bow still drawn; held in a shop: scrShopkeeperAnger(2) ----
+ba_hand:
+    LDA BOWN
+    CMP #64
+    BEQ bah_x
+    DEC BOWN
+    JMP bah_s
+bah_x:
+    LDA #62
+    STA BOWN
+    JSR en_new
+    BCS bah_s
+    LDA PXL                   ; (a slot at him, as a bomb's: bank 4's bomb_blow)
+    SEC
+    SBC #4
+    STA EXL,X
+    LDA PXH
+    SBC #0
+    STA EXH,X
+    LDA PYL
+    SEC
+    SBC #4
+    JSR s3_pyh
+    INC NITEM
+    LDA #81
+    JSR area2
+bah_s:
+    JSR sk_shoproom
+    BCC bah_r
+    JSR s3_prm
+    BNE bah_r
+    LDX #2
+    LDY HOLD
+    DEY
+    JMP sk_anger
+bah_r:
+    RTS
+
+BAF:
+    .byte 5,1
 
 bow_look:                     ; its frame: over 2, over 6, 10 on
     LDX EK
@@ -5594,9 +5575,7 @@ tlp_b:
     DEX
     BPL tlp_b
     LDA #3
-    STA DZSN
-    LDA #DZ_BLOOD
-    STA DZSK
+    JSR s3_dzb                ; A drops of blood
     LDA #DZ_SPAWN
     JMP area2
 tlp_p:                        ; the player's x or y (X 0, 2) - 4 + rand(0,8) to the spark's
@@ -5655,4 +5634,98 @@ tlp_ol:
     SBC #0
     TAX
     TYA
+    RTS
+
+; ---- R9: more runs that stood in several places (build/harness/patch_r9.py). Each leaves A, X, Y
+; and the flags as the run did ----
+s3_dzb:                       ; A drops of blood
+    STA DZSN
+    LDA #DZ_BLOOD
+    STA DZSK
+    RTS
+s3_pyh:                       ; slot X's y = A and the player's high byte
+    STA EYL,X
+    LDA PYH
+    SBC #0
+    STA EYH,X
+    RTS
+s3_sk2:                       ; SKT2:3 = SKT0:1 x 2
+    LDA SKT0
+    ASL A
+    STA SKT2
+    LDA SKT1
+    ROL A
+    STA SKT3
+    RTS
+s3_slow:                      ; slot EK not fast; its wall turn
+    LDX EK
+    LDA ECFL,X
+    AND #$FF-SKF_FAST
+    STA ECFL,X
+    JMP sk_wturn
+s3_m160:                      ; MT0:Y less 160, X the next; the third? (C)
+    LDA MT0
+    SBC #160
+    STA MT0
+    TYA
+    SBC #0
+    TAY
+    INX
+    CPX #3
+    RTS
+s3_vl0:                       ; slot X's speeds' low bytes and xVel's high byte 0
+    LDA #0
+    STA EVXL,X
+    STA EVYL,X
+    RTS
+s3_sk4:                       ; SKT0:1 x 4
+    ASL SKT0
+    ROL SKT1
+    ASL SKT0
+    ROL SKT1
+    RTS
+s3_dv4:                       ; A:MT0 / 4
+    LSR A
+    ROR MT0
+    LSR A
+    ROR MT0
+    RTS
+s3_sx:                        ; SX = slot X's x / 2
+    LDA EXH,X
+    LSR A
+    STA SXH
+    LDA EXL,X
+    ROR A
+    STA SXL
+    RTS
+s3_hbag:                      ; the held thing a shop's? (C clear)
+    LDX HOLD
+    DEX
+    LDA ETYP,X
+    SEC
+    SBC #ET_BBAG
+    CMP #25
+    RTS
+s3_mtx:                       ; MT = A and slot X's x's high byte; A = MT0
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    LDA MT0
+    SEC
+    RTS
+s3_xc8m:                      ; MT = EXC + 8
+    JSR s3_xc8
+    STA MT0
+    LDA EXCH
+    ADC #0
+    STA MT1
+    RTS
+s3_x4:                        ; MT1 = the high byte of A:MT0 x 2; 4 or more? (C)
+    STA MT1
+    LDA MT0
+    ASL A
+    ROL MT1
+    LDA MT1
+    CMP #4
     RTS

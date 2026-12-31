@@ -510,17 +510,13 @@ gtw_2:
     RTS
 
 gs_pmid:                        ; GSPX = |px - (x + 16)| (to 255), GSPL = 1 if px < x + 16
-    LDX EK
-    LDA EXL,X
-    CLC
+    JSR s4_exl                ; A = slot EK's x (low), C clear
     ADC #16
     JSR s4_mtx                ; MT = A and slot X's x's high byte
     LDA #0
     STA GSPL
     LDA PXL
-    SEC
-    SBC MT0
-    STA MT0
+    JSR s4_mtm                ; MT0 = A - MT0
     LDA PXH
     SBC MT1
     STA MT1
@@ -538,9 +534,7 @@ gpm_s:
     RTS
 
 gs_inview:                      ; its view test: x - (VX - 32) in 1 .. 351, y - (OVY - 32)
-    LDX EK                      ;   in 1 .. 271: carry set
-    LDA EXL,X
-    CLC
+    JSR s4_exl                ; in 1 .. 271: carry set
     ADC #32
     JSR s4_mtx                ; MT = A and slot X's x's high byte
     LDA MT0
@@ -1106,9 +1100,7 @@ scd_t:
     BEQ scd_r
 scd_0:
     LDA #0
-    STA SCVH
-    STA SCVM
-    STA SCVL
+    JSR s4_scv                ; SCV = A
 scd_r:
     RTS
 
@@ -1193,9 +1185,7 @@ scr_steps:
     STA MT2
     BPL scs_p
     LDA #0
-    SEC
-    SBC MT0
-    STA MT0
+    JSR s4_mtm                ; MT0 = A - MT0
     LDA #0
     SBC MT1
     STA MT1
@@ -1431,9 +1421,7 @@ scr_fmag:
     STA MT3                     ; (a, for its sign)
     CMP #0
     BNE scf_nz
-    STA SCVH
-    STA SCVM
-    STA SCVL
+    JSR s4_scv                ; SCV = A
     RTS
 scf_nz:
     JSR scr_abs
@@ -1478,19 +1466,13 @@ scf_dl:
     SEC
 scf_dn:
     ROL SCQ0
-    ROL SCQ1
-    ROL SCQ2
-    ROL SCQ3
-    ROL SCQ4
+    JSR s4_scq                ; SCQ x 2 and the carry
     DEY
     BNE scf_dl
     LDY #4                      ; isqrt(Q), Q < 2^36: its top bits to bit 39 first
 scf_al:
     ASL SCQ0
-    ROL SCQ1
-    ROL SCQ2
-    ROL SCQ3
-    ROL SCQ4
+    JSR s4_scq                ; SCQ x 2 and the carry
     DEY
     BNE scf_al
     LDA #0
@@ -1505,10 +1487,7 @@ scf_sl:
     LDX #2                      ; two bits of Q into the remainder
 scf_s2:
     ASL SCQ0
-    ROL SCQ1
-    ROL SCQ2
-    ROL SCQ3
-    ROL SCQ4
+    JSR s4_scq                ; SCQ x 2 and the carry
     ROL SCR0
     ROL SCR1
     ROL SCR2
@@ -1984,9 +1963,7 @@ ex_near:
     LDA #0
 xnr_x0:
     STA XCOL
-    LDX EK
-    LDA EXL,X
-    CLC
+    JSR s4_exl                ; A = slot EK's x (low), C clear
     ADC #47
     PHA
     LDA EXH,X
@@ -2402,10 +2379,7 @@ bat_h1:
     LDA EYCL                    ; player y > y + 16
     CLC
     ADC #16
-    STA MT0
-    LDA EYCH
-    ADC #0
-    STA MT1
+    JSR s4_myc                ; MT = A and EYC's high byte
     LDA MT0
     CMP PYL
     LDA MT1
@@ -2571,10 +2545,7 @@ bat_delta:
     LDA EYCL
     CLC
     ADC #8
-    STA MT0
-    LDA EYCH
-    ADC #0
-    STA MT1
+    JSR s4_myc                ; MT = A and EYC's high byte
     LDA PYL
     SEC
     SBC MT0
@@ -2645,12 +2616,12 @@ bdq_go:
     STA BRMH
     LDX #9
 bdq_l:
-    ASL BV0                     ; REM = REM << 2 | V's top pair
+    ASL BV0                   ; REM = REM << 2 | V's top pair
     ROL BV1
     ROL BV2
     ROL BRML
     ROL BRMH
-    ASL BV0
+    ASL BV0                   ; BV, BRM x 2
     ROL BV1
     ROL BV2
     ROL BRML
@@ -4069,24 +4040,14 @@ lva_bl:
     ADC #48
     STA BLQ1
     LDA EXH,X
-    ADC #0
-    STA BLQ2
-    LDA MT0
-    CMP BLQ1
-    LDA MT1
-    SBC BLQ2
+    JSR s4_blm                ; MT against BLQ
     BPL lvb_no
     LDA EXL,X                   ; its x - 16 < right
     SEC
     SBC #16
     STA BLQ1
     LDA EXH,X
-    SBC #0
-    STA BLQ2
-    LDA BLQ1
-    CMP MT2
-    LDA BLQ2
-    SBC ET1
+    JSR s4_blq                ; BLQ against MT2, ET1
     BMI lvb_y
 lvb_no:                         ; (here: the branches before and after reach it)
     LDX MT3
@@ -4113,24 +4074,14 @@ lvb_y:
     ADC #48
     STA BLQ1
     LDA EYH,X
-    ADC #0
-    STA BLQ2
-    LDA MT0
-    CMP BLQ1
-    LDA MT1
-    SBC BLQ2
+    JSR s4_blm                ; MT against BLQ
     BPL lvb_no
     LDA EYL,X
     SEC
     SBC #16
     STA BLQ1
     LDA EYH,X
-    SBC #0
-    STA BLQ2
-    LDA BLQ1
-    CMP MT2
-    LDA BLQ2
-    SBC ET1
+    JSR s4_blq                ; BLQ against MT2, ET1
     BPL lvb_no
     LDX MT3
     LDY BLQ
@@ -4587,24 +4538,14 @@ lvb_g:
     LDA BKXH,X                  ; its cell: column ET0, row ET1
     STA ET1
     LDA BKXL,X
-    LSR ET1
-    ROR A
-    LSR ET1
-    ROR A
-    LSR ET1
-    ROR A
+    JSR s4_et8                ; A:ET1 / 8
     LSR ET1
     ROR A
     STA ET0
     LDA BKYH,X
     STA ET1
     LDA BKYL,X
-    LSR ET1
-    ROR A
-    LSR ET1
-    ROR A
-    LSR ET1
-    ROR A
+    JSR s4_et8                ; A:ET1 / 8
     LSR ET1
     ROR A
     STA ET1
@@ -4927,10 +4868,9 @@ lvt_y:
     LDA ET1
     SBC AYBH
     BMI lvt_o
-    LDA TTYL,X                  ; y + 1 - (OVY - 96) < 432 ($1B0)
-    CLC
-    ADC #1
-    JSR s4_ttyh               ; ET = A and the trigger's y's high byte
+    JSR s4_tty1
+                              ; y + 1 - (OVY - 96) < 432 ($1B0) ET = A and the trigger's y's high
+                              ;   byte
     LDA ET0
     SEC
     SBC AYBL
@@ -4986,10 +4926,7 @@ lvt_pb:                         ; the box (x0 .. x1 inclusive, rows y+1 .. y+14)
     LDA TTX1H,X
     SBC PX0H
     BCC lvtp_n
-    LDA TTYL,X
-    CLC
-    ADC #1
-    JSR s4_ttyh               ; ET = A and the trigger's y's high byte
+    JSR s4_tty1               ; ET = A and the trigger's y's high byte
     LDA ET0
     CMP PY1L
     LDA ET1
@@ -5034,10 +4971,7 @@ lvt_bb:                         ; trap X's box (x0 .. x1, rows y+1 .. y+14) meet
     LDY #0
     JSR lvb_sp
     BCC lvbc_r
-    LDA TTYL,X
-    CLC
-    ADC #1
-    JSR s4_ttyh               ; ET = A and the trigger's y's high byte
+    JSR s4_tty1               ; ET = A and the trigger's y's high byte
     LDA TTYL,X
     CLC
     ADC #14
@@ -5051,14 +4985,8 @@ lvb_cell:                       ; cell A's pixels 16A .. 16A + 15 on axis Y (0 x
     STA ET0
     LDA #0
     STA ET1
-    ASL ET0
-    ROL ET1
-    ASL ET0
-    ROL ET1
-    ASL ET0
-    ROL ET1
-    ASL ET0
-    ROL ET1
+    JSR s4_et4                ; ET x 4
+    JSR s4_et4                ; ET x 4
     LDA ET0
     ORA #15
     STA BLQ1
@@ -5484,16 +5412,12 @@ edd_x:
     LDA BXR
     JSR x_plus                  ; pR
     LDA EXCL                    ; ex - pR
-    SEC
-    SBC MT0
-    STA MT0
+    JSR s4_mtm                ; MT0 = A - MT0
     LDA EXCH
     SBC MT1
     STA MT1
     BMI edd_x2
-    JSR edd_small               ; (90 or more: returns from en_dist90, carry clear)
-    STA QY1L                    ; dx
-    JMP edd_y
+    JMP s4_edx                ; (90 or more: returns from en_dist90, carry clear) dx
 edd_x2:
     LDA EXCL                    ; pL - (ex + 15)
     CLC
@@ -5510,9 +5434,7 @@ edd_x2:
     SBC MP0
     STA MT1
     BMI edd_x0
-    JSR edd_small               ; (90 or more: returns from en_dist90, carry clear)
-    STA QY1L
-    JMP edd_y
+    JMP s4_edx                ; (90 or more: returns from en_dist90, carry clear)
 edd_x0:
     LDA #0
     STA QY1L
@@ -5544,10 +5466,7 @@ edd_yc:
     LDA EYCL
     CLC
     ADC ET0
-    STA MT0
-    LDA EYCH
-    ADC #0
-    STA MT1
+    JSR s4_myc                ; MT = A and EYC's high byte
     LDA MT0
     SEC
     SBC MP0
@@ -5577,14 +5496,9 @@ edd_yd:
     LDA EYCL
     CLC
     ADC ET1
-    STA MT0
-    LDA EYCH
-    ADC #0
-    STA MT1
+    JSR s4_myc                ; MT = A and EYC's high byte
     LDA MP0
-    SEC
-    SBC MT0
-    STA MT0
+    JSR s4_mtm                ; MT0 = A - MT0
     LDA MP1
     SBC MT1
     STA MT1
@@ -6002,11 +5916,7 @@ exg_l:
     BNE exg_one
     RTS
 exg_one:
-    LDA EXSL
-    STA PTR2
-    LDA EXSH
-    STA PTR2+1
-    LDY #0
+    JSR s4_exs                ; PTR2 = EXS (Y 0)
     LDA (PTR2),Y
     CMP #$FF
     BEQ exg_n
@@ -6077,10 +5987,7 @@ exs_nab:
     BCS exs_nbl
     JSR ex_ovh
 exs_nbl:
-    LDX EXR                     ; invincible: stays
-    JSR s4_mgrl               ; PTR = row X of the solids' grid (A: its high byte)
-    CLC
-    ADC #$0A
+    JSR s4_mgr2               ; invincible: stays PTR = row X of the solids' grid (A: its high byte)
     JSR s4_cell               ; the grid's cell at column EXQ
     AND #1
     BEQ mfb_007
@@ -6098,11 +6005,7 @@ mfb_007:
     LDA #1
     JSR ex_anger
 exs_nw:
-    LDA EXSL                    ; destroyed: GSOL's x $FF
-    STA PTR2
-    LDA EXSH
-    STA PTR2+1
-    LDY #0
+    JSR s4_exs                ; destroyed: GSOL's x $FF
     LDA #$FF
     STA (PTR2),Y
     LDX EXR                     ; its kind, then the grid's cell empty
@@ -7063,15 +6966,11 @@ mfb_010:
     STA EXQ
     INC EXQ
 exl_d:
-    LDX EK                      ; its distance: dx, dy from its middle (to 159 each)
-    LDA EXL,X
-    CLC
+    JSR s4_exl                ; its distance: dx, dy from its middle (to 159 each)
     ADC #24
     JSR s4_mtx                ; MT = A and slot X's x's high byte
     LDA PXL
-    SEC
-    SBC MT0
-    STA MT0
+    JSR s4_mtm                ; MT0 = A - MT0
     LDA PXH
     SBC MT1
     JSR exl_abs
@@ -7086,9 +6985,7 @@ exl_d:
     ADC #24
     JSR s4_mty                ; MT = A and slot X's y's high byte
     LDA PYL
-    SEC
-    SBC MT0
-    STA MT0
+    JSR s4_mtm                ; MT0 = A - MT0
     LDA PYH
     SBC MT1
     JSR exl_abs
@@ -7178,9 +7075,7 @@ exl_abs:                        ; |A:MT0| to 159 (N: A's; MT1 lost)
     BPL exla_p
     STA MT1
     LDA #0
-    SEC
-    SBC MT0
-    STA MT0
+    JSR s4_mtm                ; MT0 = A - MT0
     LDA #0
     SBC MT1
 exla_p:
@@ -7327,9 +7222,7 @@ blp_one:
     ADC #31
     STA MT0
     LDA EXCH
-    ADC #0
-    STA MT1
-    LDA MT0
+    JSR s4_mt1c               ; MT1 = A and the carry; A = MT0
     CMP BKXL,X
     LDA MT1
     SBC BKXH,X
@@ -7339,9 +7232,7 @@ blp_one:
     ADC #15
     STA MT0
     LDA BKXH,X
-    ADC #0
-    STA MT1
-    LDA MT0
+    JSR s4_mt1c               ; MT1 = A and the carry; A = MT0
     CMP EXCL
     LDA MT1
     SBC EXCH
@@ -7352,9 +7243,7 @@ blp_one:
     ADC #31
     STA MT0
     LDA EAL1,Y
-    ADC #0
-    STA MT1
-    LDA MT0
+    JSR s4_mt1c               ; MT1 = A and the carry; A = MT0
     CMP BKYL,X
     LDA MT1
     SBC BKYH,X
@@ -7364,9 +7253,7 @@ blp_one:
     ADC #15
     STA MT0
     LDA BKYH,X
-    ADC #0
-    STA MT1
-    LDA MT0
+    JSR s4_mt1c               ; MT1 = A and the carry; A = MT0
     CMP EAL0,Y
     LDA MT1
     SBC EAL1,Y
@@ -7397,10 +7284,7 @@ blph_f:
     LDA EYCL                    ;   y - 1
     CLC
     ADC #29
-    STA MT0
-    LDA EYCH
-    ADC #0
-    STA MT1
+    JSR s4_myc                ; MT = A and EYC's high byte
     LDA MT0
     CMP BKYL,X
     LDA MT1
@@ -7548,10 +7432,7 @@ mtd_e:
 mt_one:                         ; the solid at (EXQ, EXR): the first only
     CMP #2
     BNE mto_r
-    LDX EXR
-    JSR s4_mgrl               ; PTR = row X of the solids' grid (A: its high byte)
-    CLC
-    ADC #$0A
+    JSR s4_mgr2               ; PTR = row X of the solids' grid (A: its high byte)
     STA PTR+1
     LDA #4
     STA BLCOL
@@ -7603,10 +7484,9 @@ bl_one2:
     LDA BLCOL
     CMP #1
     BNE mt_one
-    LDX EXR                     ; invincible, or |xVel| < 1: xVel * -0.5
-    JSR s4_mgrl               ; PTR = row X of the solids' grid (A: its high byte)
-    CLC
-    ADC #$0A
+    JSR s4_mgr2
+                              ; invincible, or |xVel| < 1: xVel * -0.5 PTR = row X of the solids'
+                              ;   grid (A: its high byte)
     JSR s4_cell               ; the grid's cell at column EXQ
     AND #1
     BNE blo_half
@@ -7705,9 +7585,7 @@ blo_sz:
     BEQ blo_st
 blo_z:
     LDA #0
-    STA SCVH
-    STA SCVM
-    STA SCVL
+    JSR s4_scv                ; SCV = A
 blo_st:
     JMP scr_stx
 
@@ -7831,4 +7709,91 @@ s4_bk15:                      ; push block X on a cell? (Z)
     LDA BKXL,X
     ORA BKYL,X
     AND #15
+    RTS
+
+; ---- R9: more runs that stood in several places (build/harness/patch_r9.py). Each leaves A, X, Y
+; and the flags as the run did ----
+s4_myc:                       ; MT = A and EYC's high byte
+    STA MT0
+    LDA EYCH
+    ADC #0
+    STA MT1
+    RTS
+s4_scq:                       ; SCQ x 2 and the carry
+    ROL SCQ1
+    ROL SCQ2
+    ROL SCQ3
+    ROL SCQ4
+    RTS
+s4_blq:                       ; BLQ against MT2, ET1
+    SBC #0
+    STA BLQ2
+    LDA BLQ1
+    CMP MT2
+    LDA BLQ2
+    SBC ET1
+    RTS
+s4_blm:                       ; MT against BLQ
+    ADC #0
+    STA BLQ2
+    LDA MT0
+    CMP BLQ1
+    LDA MT1
+    SBC BLQ2
+    RTS
+s4_tty1:                      ; ET = the trigger's y + 1
+    LDA TTYL,X
+    CLC
+    ADC #1
+    JMP s4_ttyh
+s4_mgr2:                      ; the solids' grid's row EXR, its second plane
+    LDX EXR
+    JSR s4_mgrl
+    CLC
+    ADC #$0A
+    RTS
+s4_exl:                       ; A = slot EK's x (low), C clear
+    LDX EK
+    LDA EXL,X
+    CLC
+    RTS
+s4_mtm:                       ; MT0 = A - MT0
+    SEC
+    SBC MT0
+    STA MT0
+    RTS
+s4_scv:                       ; SCV = A
+    STA SCVH
+    STA SCVM
+    STA SCVL
+    RTS
+s4_edx:                       ; the small box's side
+    JSR edd_small
+    STA QY1L
+    JMP edd_y
+s4_et8:                       ; A:ET1 / 8
+    LSR ET1
+    ROR A
+    LSR ET1
+    ROR A
+    LSR ET1
+    ROR A
+    RTS
+s4_et4:                       ; ET x 4
+    ASL ET0
+    ROL ET1
+    ASL ET0
+    ROL ET1
+    RTS
+s4_mt1c:                      ; MT1 = A and the carry; A = MT0
+    ADC #0
+    STA MT1
+    LDA MT0
+    RTS
+s4_exs:                       ; PTR2 = EXS (Y 0)
+    LDA EXSL
+    STA PTR2
+    LDA EXSH
+    STA PTR2+1
+    LDY #0
     RTS

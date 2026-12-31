@@ -103,6 +103,7 @@ DMCY       = $4F0F
     JMP bow_step                ; 129: a held bow's step (the player's step)
     JMP bow_fire                ; 132: a drawn bow shoots (bank 2's im_release)
     JMP bow_look                ; 135: a drawn bow's look (bank 2's im_hold: slot EK)
+    JMP ba_hand                 ; 138: a bomb arrow in the bow (the player's step)
 ; (let go by a dead or stunned player: at the step's start only no longer held, oPlayer1 line
 ; 606; hurt by the hazards later in the same step, line 1987: THROWN, yVel -6, im_hurt)
 
@@ -680,9 +681,7 @@ dm_scream:
 ; slot's + 8), from EXC/EYC (her own step: dm_blood) or slot X's (dm_bloodx); DZSN of
 ; kind DZSK at her slot + (A, Y) (dm_dz, dm_dzx). X kept ----
 dm_blood:
-    STA DZSN
-    LDA #DZ_BLOOD
-    STA DZSK
+    JSR s3_dzb                ; A drops of blood
     TYA
 dm_dz:
     JSR s3_dzx                ; the particles' x = EXC + A
@@ -695,9 +694,7 @@ dm_dz:
     STA DZSYH
     JMP dmz_go
 dm_bloodx:
-    STA DZSN
-    LDA #DZ_BLOOD
-    STA DZSK
+    JSR s3_dzb                ; A drops of blood
     TYA
     CLC
     ADC EXL,X
@@ -860,9 +857,7 @@ dbl_hp:
     JSR s3_neg                ; A = -A
 dbl_x:
     STA EVXH,X
-    LDA #0
-    STA EVXL,X
-    STA EVYL,X
+    JSR s3_vl0                ; slot X's speeds' low bytes and xVel's high byte 0
     LDA #$FA                    ; yVel -6
     JSR s3_vyst               ; slot X's yVel's high byte; its ground looked for again
     LDA #50                     ; burning 50
@@ -1014,10 +1009,7 @@ dm_pexit:
     LDA PYL
     SEC
     SBC #8
-    STA EYL,X
-    LDA PYH
-    SBC #0
-    STA EYH,X
+    JSR s3_pyh                ; slot X's y = A and the player's high byte
     LDA #DS_EXIT
     STA EAL1,X
     STX EK

@@ -29,6 +29,7 @@
     JMP rub_solid               ; AREA_RUB (b1_call: bank 4's ex_rub)
     JMP rub_big                 ; AREA_RUBB (bank 0's bl_blast)
     JMP rub_small               ; AREA_RUBS
+    JMP ba_draw                 ; AREA_BADRAW
 
 mn_step:
     CMP #ET_SNAKE
@@ -169,9 +170,7 @@ skl_go:
     LDY #8
     JSR ept_solid
     BEQ skl_hp
-    LDX EK
-    LDA #0
-    STA EHP,X
+    JSR sb_hp0                ; slot EK's life 0 (A 0)
 skl_hp:
     LDX EK
     LDA EHP,X
@@ -182,9 +181,7 @@ skl_die:
 skl_alive:
     JSR ecol_bot                ; on the ground: yVel 0
     BEQ skl_st
-    LDX EK
-    LDA #0
-    JSR sb_vyst               ; slot X's yVel = A (both bytes), its ground looked for again
+    JSR sb_vy0                ; slot X's yVel = A (both bytes), its ground looked for again
 skl_st:
     LDX EK
     LDA ESTAT,X
@@ -220,14 +217,9 @@ skl_w1:
     JSR ecol_right
     BEQ skl_w3
 skl_turn:
-    LDX EK
-    LDA EFACE,X
-    EOR #1
-    STA EFACE,X
+    JSR sb_turn               ; slot EK turned round
 skl_w3:
-    LDX EK                      ; xVel: -1 facing left, 1 right
-    LDA #0
-    STA EVXL,X
+    JSR sb_vxl0               ; xVel: -1 facing left, 1 right
     LDA EFACE,X
     BNE skl_x1
     LDA #$FF
@@ -375,9 +367,7 @@ snk_go:
     LDY #8
     JSR ept_solid
     BEQ snk_hp
-    LDX EK                      ; inside a solid: hp 0
-    LDA #0
-    STA EHP,X
+    JSR sb_hp0                ; inside a solid: hp 0
 snk_hp:
     LDX EK                      ; hp < 1: dead (a stomp too)
     LDA EHP,X
@@ -391,9 +381,7 @@ snk_alive:
     LDX EK
     LDA #0
     STA EVYL,X
-    STA EVYH,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR sb_vyst2              ; slot X's yVel's high byte; its ground looked for again
 snk_st:
     LDX EK
     LDA ESTAT,X
@@ -421,10 +409,7 @@ snk_w0:
     JSR ecol_right
     BEQ snk_w1
 snk_turn:
-    LDX EK
-    LDA EFACE,X
-    EOR #1
-    STA EFACE,X
+    JSR sb_turn               ; slot EK turned round
 snk_w1:
     LDX EK                      ; no floor ahead: turn
     LDA EFACE,X
@@ -480,9 +465,7 @@ snk_b2:
     JSR sb_vx0                ; slot X's xVel 0 (A 0)
     JMP snk_rnd
 snk_move:
-    LDX EK                      ; walk: 1 a step
-    LDA #0
-    STA EVXL,X
+    JSR sb_vxl0               ; walk: 1 a step
     LDA EFACE,X
     BNE snk_mr
     LDA #$FF
@@ -496,12 +479,7 @@ snk_rnd:
     LDY #>656
     JSR en_chance
     BCS snk_after
-    LDA #31                     ; rand(20,50)
-    JSR en_rand
-    CLC
-    ADC #20
-    LDX EK
-    STA ECNT,X
+    JSR sb_cnt                ; rand(20,50)
     LDA #SN_IDLE
     STA ESTAT,X
     JSR sb_vx0                ; slot X's xVel 0 (A 0)
@@ -520,9 +498,7 @@ snk_after:
 snk_anim:
     LDA #46                    ;@PROF
     STA MARK                  ;@PROF
-    LDX EK                      ; image_speed 0.2 still, 0.4 walking
-    LDA EVXL,X
-    ORA EVXH,X
+    JSR sb_vxq                ; image_speed 0.2 still, 0.4 walking
     BEQ snk_a2
     LDA #102
     BNE snk_a3
@@ -559,9 +535,7 @@ sph_go:
     LDY #4
     JSR ept_solid
     BEQ sph_hp
-    LDX EK                      ; inside a solid: hp 0
-    LDA #0
-    STA EHP,X
+    JSR sb_hp0                ; inside a solid: hp 0
 sph_hp:
     LDX EK                      ; hp < 1: dead (a stomp too)
     LDA EHP,X
@@ -638,9 +612,7 @@ spd_go:
     LDY #8
     JSR ept_solid
     BEQ spd_hp
-    LDX EK                      ; inside a solid: hp 0
-    LDA #0
-    STA EHP,X
+    JSR sb_hp0                ; inside a solid: hp 0
 spd_hp:
     LDX EK                      ; hp < 1: dead (a stomp too)
     LDA EHP,X
@@ -651,17 +623,13 @@ spd_die:
 spd_alive:
     JSR ecol_right              ; walls: xVel 1 off the right one, -1 off the left
     BEQ spd_w1
-    LDX EK
-    LDA #0
-    STA EVXL,X
+    JSR sb_vxl0               ; slot EK's xVel's low byte 0 (A 0)
     LDA #1
     STA EVXH,X
 spd_w1:
     JSR ecol_left
     BEQ spd_w2
-    LDX EK
-    LDA #0
-    STA EVXL,X
+    JSR sb_vxl0               ; slot EK's xVel's low byte 0 (A 0)
     LDA #$FF
     STA EVXH,X
 spd_w2:
@@ -720,9 +688,7 @@ spd_top:
     LDA #0
     STA EVYL,X
     LDA #1
-    STA EVYH,X
-    LDA #$FF                    ; (a new run for en_grav)
-    STA ESTRT,X
+    JSR sb_vyst2              ; (a new run for en_grav)
 spd_done:
     RTS
 
@@ -748,11 +714,7 @@ spd_hop:
     CLC
     ADC #1
     LDX EK
-    STA EVYH,X
-    LDA #0
-    STA EVYL,X
-    LDA #$FF                    ; (a new run for en_grav)
-    STA ESTRT,X
+    JSR sb_vyh0               ; (a new run for en_grav)
     PLA                         ; player x < x + offset?
     CLC
     ADC EXCL
@@ -858,7 +820,12 @@ eal_a0:
     STA EAL0,X
     JSR eal_spk
     JMP eal_next
+eal_ba:                         ; an arrow: a bomb arrow's alarm 1 (EAL1; 0 in the others)
+    JSR ba_1
+    JMP eal_next
 eal_b:
+    CMP #ET_ARROW
+    BEQ eal_ba
     CMP #ET_BOMB
     BNE eal_sp
     JSR bomb_alarms
@@ -916,9 +883,7 @@ plb_f:
 pl_bleed3:                      ; 3 drops at the player's (x, y)
     LDA #3
 pl_bleedn:                      ; A drops ...
-    STA DZSN
-    LDA #DZ_BLOOD
-    STA DZSK
+    JSR sb_dzb                ; A drops of blood
     LDA PXL
     STA DZSXL
     LDA PXH
@@ -1016,9 +981,7 @@ enb_g:
     LDA #ET_NONE
     STA ETYP,X
     LDA #3
-    STA DZSN
-    LDA #DZ_BLOOD
-    STA DZSK
+    JSR sb_dzb                ; A drops of blood
     LDA #8
     TAY
 dz_exc:                         ; DZSN of kind DZSK at (x + A, y + Y) of the one being run
@@ -1042,18 +1005,11 @@ dz_exc:                         ; DZSN of kind DZSK at (x + A, y + Y) of the one
 
 cv_bld1:                        ; a drop of blood at slot X's (x + 8, y + 8) (X kept)
     LDA #1
-    STA DZSN
-    LDA #DZ_BLOOD
-    STA DZSK
+    JSR sb_dzb                ; A drops of blood
     LDA EXL,X
     CLC
     ADC #8
-    STA DZSXL
-    LDA EXH,X
-    ADC #0
-    STA DZSXH
-    LDA EYL,X
-    CLC
+    JSR sb_dzx                ; the particles' x: A and slot X's; A = its y, C clear
     ADC #8
     STA DZSYL
     LDA EYH,X
@@ -1195,9 +1151,7 @@ bomb_step:
     LDX EK
     LDA ESTAT,X
     BPL bm_old
-    AND #$7F
-    STA ESTAT,X
-    RTS
+    JMP sb_es7                ; slot X's state = A less bit 7
 bm_old:
     JSR bm_core                 ; oItem's step, then oBomb's: in a shop, near its
     LDA #63                     ;   keeper: his anger (bank 3)
@@ -1251,9 +1205,7 @@ bmf_g:
     CMP #6
     BCS bm_cap
 bmf_g2:
-    LDX EK
-    JSR sb_vymt               ; slot X's yVel to MT
-    JSR abs_mt
+    JSR sb_vyam               ; slot X's yVel to MT
     LDA MT0
     CMP #101
     BEQ bm_gt
@@ -1267,12 +1219,7 @@ bm_gl:
     LDA EVYL,X
     CLC
     ADC BGRF
-    STA EVYL,X
-    LDA EVYH,X
-    ADC #0
-    STA EVYH,X
-    LDA #$FE                    ; (not a run of tenths)
-    STA ESTRT,X
+    JSR sb_vadd               ; (not a run of tenths)
     BNE bm_cap
 bm_gt:
     LDA BGRT
@@ -1289,11 +1236,7 @@ bm_cap:
     BEQ bm_wall
 bm_c8:
     LDA #8
-    STA EVYH,X
-    LDA #0
-    STA EVYL,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR sb_vyh0               ; slot X's yVel = A:00, its ground looked for again
 bm_wall:
     LDA BFL                     ; a wall: xVel = -xVel * 0.5
     ORA BFR
@@ -1342,11 +1285,7 @@ bm_ys:
     JMP bm_f9
 bm_f3:
     JSR bm_vx
-    LDA #3
-    LDY #10
-    JSR vscale_mt
-    LDX EK
-    JSR sb_vxmp               ; slot X's xVel = MP
+    JSR sb_v03                ; slot X's xVel = MP
 bm_f9:
     LDX EK                      ; |yVel| under 1: a pixel up if it can't stay a pixel
     LDA EVYH,X                  ;   lower; yVel 0
@@ -1367,9 +1306,7 @@ bm_u1:
     BNE bm_u2
     INC EYCH
 bm_u2:
-    LDX EK
-    LDA #0
-    JSR sb_vyst               ; slot X's yVel = A (both bytes), its ground looked for again
+    JSR sb_vy0                ; slot X's yVel = A (both bytes), its ground looked for again
 bm_side:                        ; an arrow over 6 (after a wall's halving): at a wall,
     LDX EK                      ;   2 pixels out of it and still; stuck. Stuck: no
     LDA ETYP,X                  ;   pixel off a wall
@@ -1459,9 +1396,7 @@ bm_top:
     LDA #4
     LDY #5
     JSR sb_vyneg              ; yVel = -(MT scaled: vscale_mt)
-    STA EVYH,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR sb_vyst2              ; slot X's yVel's high byte; its ground looked for again
     RTS
 bm_t1:
     INC EYCL
@@ -1537,14 +1472,9 @@ bomb_hits:
     BCS bh_go
     RTS
 bmh_2:
-    LDY EVXL,X
-    LDA EVXH,X
-    JSR bh_fast
+    JSR sb_vxf                ; slot X's xVel fast? (bh_fast)
     BCS bh_go
-    LDX EK
-    LDY EVYL,X
-    LDA EVYH,X
-    JSR bh_fast
+    JSR sb_vyf                ; slot EK's yVel fast? (bh_fast)
     BCS bh_go
     RTS
 bh_go:
@@ -1720,12 +1650,7 @@ bh_d:
     STA MT0
     LDA MT1
     SBC EXH,X
-    JSR exl_abs
-    TAY
-    LDA SQL,Y
-    STA TRDX
-    LDA SQH,Y
-    STA TRDY
+    JSR sb_sq0                ; TRD = A squared (exl_abs)
     LDA EYCL
     CLC
     ADC #4
@@ -1797,9 +1722,7 @@ bh_x03:                         ; slot X's xVel = the thrown thing's (slot EK) *
     STA MT1
     STA ET0                     ; (its sign)
     BPL bx3_p
-    LDA #0
-    SEC
-    SBC MT0
+    JSR sb_nmt                ; A = -MT0 (C: the borrow, for MT1)
     STA MT0
     LDA #0
     SBC MT1
@@ -1887,9 +1810,7 @@ rope_step:
     LDX EK
     LDA ESTAT,X                 ; new this step: from the next
     BPL rp_old
-    AND #$7F
-    STA ESTAT,X
-    RTS
+    JMP sb_es7                ; slot X's state = A less bit 7
 rp_old:
                                 ; the item's step: its flight, its hits (a rope's out of
                                 ;   the view too: `or type == "Rope"`)
@@ -2076,14 +1997,8 @@ TMY1H      = $4F10
 
 ; (tt_build, the boxes made on the level's first step: src/mines2.asm, entry 60)
 tt_x16:                         ; MT *= 16
-    ASL MT0
-    ROL MT1
-    ASL MT0
-    ROL MT1
-    ASL MT0
-    ROL MT1
-    ASL MT0
-    ROL MT1
+    JSR sb_mt4                ; MT x 4
+    JSR sb_mt4                ; MT x 4
     RTS
 
 ; ---- the collision phase: each box still there, against a moving thing ----
@@ -2381,11 +2296,7 @@ ar_new:                        ; slot X: a new arrow (its speeds set): new this 
     LDA #1
     STA EACT,X
     LDA ARGLO
-    STA EN0GLO,X
-    LDA #ARPW0
-    STA EN0PW,X
-    LDA #ARPG0
-    STA EN0PG,X
+    JSR sb_arrow              ; slot X's art: A and the arrow's page
     INC NITEM
     RTS
 
@@ -2396,9 +2307,7 @@ arrow_step:
     LDX EK
     LDA ESTAT,X
     BPL ar_old
-    AND #$7F
-    STA ESTAT,X
-    RTS
+    JMP sb_es7                ; slot X's state = A less bit 7
 ar_old:
     JSR it_inview
     BCC ar_dir
@@ -2423,9 +2332,7 @@ ar_fly:
     JSR ept_solid
     BNE ar_body
     LDX EK
-    LDA ESTAT,X
-    ORA #$40
-    STA ESTAT,X
+    JSR sb_es40               ; slot X's state's bit 6 set
     INC ARFF
     JMP ar_body
 ar_g6:
@@ -2445,7 +2352,15 @@ ar_body:
 ar_hit:
     JSR bomb_hits
     BCC ar_dir
-    LDX EK                      ; it hit one: gone
+    LDX EK                      ; it hit one: gone; a bomb arrow (ESPR) on an enemy: its
+    LDA ESPR,X                  ;   explosion (oItem line 407; not on the damsel)
+    BEQ arh_g
+    LDA EXQ
+    BEQ arh_g
+    JSR en_store
+    JSR bomb_blow
+    JMP en_load                 ; (the explosion may have its slot: ens_st)
+arh_g:
     JMP sb_gone               ; slot X empty, a thing less
 ar_dir:
     JSR sb_vxmt               ; |x|, |y| (8.8): MT, MP
@@ -2454,9 +2369,7 @@ ar_dir:
     STA MP0
     LDA MT1
     STA MP1
-    LDX EK
-    JSR sb_vymt               ; slot X's yVel to MT
-    JSR abs_mt
+    JSR sb_vyam               ; slot X's yVel to MT
     LDY #0                      ; the angle's eighth from the axis: 0 (|y| * 2 < |x|),
     LDA MT0                     ;   2 (|x| * 2 < |y|), else 1
     ASL A
@@ -2484,9 +2397,7 @@ ar_dir:
     LDY #1
 ard_q:
     STY TBN
-    LDX EK                      ; the quarter: xVel, yVel's signs
-    LDA EVXL,X
-    ORA EVXH,X
+    JSR sb_vxq                ; the quarter: xVel, yVel's signs
     BEQ ard_x0
     LDA EVYL,X
     ORA EVYH,X
@@ -2517,12 +2428,15 @@ ard_x0:
 ard_set:
     AND #7
     TAY
+    LDA ESPR,X                  ; a bomb arrow's: 1 + the eighth (bank 3's ba_draw)
+    BEQ ard_n
+    INY
+    TYA
+    STA ESPR,X
+    DEY
+ard_n:
     LDA ARGLO,Y
-    STA EN0GLO,X
-    LDA #ARPW0
-    STA EN0PW,X
-    LDA #ARPG0
-    STA EN0PG,X
+    JSR sb_arrow              ; slot X's art: A and the arrow's page
     RTS
 
 ; ---- oPlayer1 line 1786 (the hazards): the box x - 8 .. x + 8 by y - 8 .. y + 8 meets
@@ -2589,30 +2503,19 @@ pla_d:
     LDA EXL,X
     CLC
     ADC #4
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
+    JSR sb_mtx                ; MT = A and slot X's x's high byte
     LDA PXL
     SEC
     SBC MT0
     STA MT0
     LDA PXH
     SBC MT1
-    JSR exl_abs
-    TAY
-    LDA SQL,Y
-    STA TRDX
-    LDA SQH,Y
-    STA TRDY
+    JSR sb_sq0                ; TRD = A squared (exl_abs)
     LDX ARI
     LDA EYL,X
     CLC
     ADC #4
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR sb_mty                ; MT = A and slot X's y's high byte
     LDA PYL
     SEC
     SBC MT0
@@ -2813,9 +2716,7 @@ cv_in:
     LDA #8
     JSR ept_solid
     BEQ cv_alive
-    LDX EK
-    LDA ETYP,X
-    CMP #ET_SHOP
+    JSR sb_shpq               ; slot EK the shopkeeper? (Z)
     BNE cv_cry
     LDA #45                     ; (the shopkeeper's: a murderer, his gun)
     JSR dm_call
@@ -2853,9 +2754,7 @@ cv_s1:
     BEQ cv_s2
     JSR cv_yv0
 cv_s2:
-    LDX EK
-    LDA ETYP,X                  ; the shopkeeper: his states (bank 3)
-    CMP #ET_SHOP
+    JSR sb_shpq               ; the shopkeeper: his states (bank 3)
     BNE cv_s2c
     LDA #36
     JSR dm_call
@@ -2976,10 +2875,7 @@ cv_yfromu:                      ; slot EK's yVel (8.8) from its units: round(u *
     STA MT1
     STA CVS
     JSR abs_mt
-    ASL MT0                     ; |u| * 4 + 2
-    ROL MT1
-    ASL MT0
-    ROL MT1
+    JSR sb_mt4                ; |u| * 4 + 2
     LDA MT0
     CLC
     ADC #2
@@ -3003,9 +2899,7 @@ cvu_n:
     LDX EK
     LDA CVS
     BPL cvu_p
-    LDA #0
-    SEC
-    SBC MT0
+    JSR sb_nmt                ; A = -MT0 (C: the borrow, for MT1)
     STA EVYL,X
     LDA #0
     SBC MT1
@@ -3102,10 +2996,7 @@ cv_walk:
     LDA BFL                     ; a wall: turn
     ORA BFR
     BEQ cw_1
-    LDX EK
-    LDA EFACE,X
-    EOR #1
-    STA EFACE,X
+    JSR sb_turn               ; slot EK turned round
 cw_1:
     LDX EK
     LDA EFACE,X
@@ -3151,12 +3042,7 @@ cv_toidle:                      ; idle: counter rand(20,50), xVel 0
     LDX EK
     LDA #0
     STA ESTAT,X
-    LDA #31
-    JSR en_rand
-    CLC
-    ADC #20
-    LDX EK
-    STA ECNT,X
+    JSR sb_cnt                ; slot EK's count 20 .. 50
     LDA #0
     JMP cv_xv
 
@@ -3181,9 +3067,9 @@ ca_r:
     JMP cv_xv
 
 cv_stun:
-    LDX EK                      ; its sprite: still with hp left: StunL; bounced:
-    LDA EVXL,X                  ;   BounceL rising, FallL; else DieLL moving, DieLR
-    ORA EVXH,X
+    JSR sb_vxq
+                              ; its sprite: still with hp left: StunL; bounced: BounceL rising,
+                              ;   FallL; else DieLL moving, DieLR
     BNE cs_1
     LDA EHP,X
     BEQ cs_1
@@ -3217,9 +3103,7 @@ cs_spr:
     AND #1
     BNE cs_b1
     LDA #1
-    STA DZSN
-    LDA #DZ_BLOOD
-    STA DZSK
+    JSR sb_dzb                ; A drops of blood
     LDA #8
     TAY
     JSR dz_exc
@@ -3342,9 +3226,7 @@ cck_yb:
     LDA ECYL,X
     ROR A
     STA MT0
-    LDA #0
-    SEC
-    SBC MT0
+    JSR sb_nmt                ; A = -MT0 (C: the borrow, for MT1)
     STA ECYL,X
     LDA #0
     SBC MT1
@@ -3362,9 +3244,7 @@ cck_y8:
     LDA #1
     LDY #2
     JSR sb_vyneg              ; yVel = -(MT scaled: vscale_mt)
-    STA EVYH,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR sb_vyst2              ; slot X's yVel's high byte; its ground looked for again
     BNE cck_fr
 cck_yn:
     CMP #$FF                    ; |yVel| < 1: 0
@@ -3374,9 +3254,7 @@ cck_yn:
 cck_y0:
     JSR cv_yv0
 cck_fr:
-    JSR sb_vxmt               ; friction: under 0.1 stops, else * 0.3
-    JSR abs_mt
-    LDA MT1
+    JSR sb_vxam               ; friction: under 0.1 stops, else * 0.3
     BNE cck_f3
     LDA MT0
     CMP #26
@@ -3406,9 +3284,7 @@ cv_xneg:                        ; xVel = -MP
 ; the run's start (ECXS, tenths): CXT says at k.4 whether moveTo takes 3 steps (the
 ; fraction kept as 101) and whether 0.5 came out just under (stopped) ----
 cv_fric:
-    LDX EK
-    LDA EVXL,X
-    ORA EVXH,X
+    JSR sb_vxq                ; slot EK moving across? (Z)
     BNE cf_go
     RTS
 cf_go:
@@ -3487,9 +3363,7 @@ cf_sgn:
     LDX EK
     LDA CVS
     BPL cf_pos
-    LDA #0
-    SEC
-    SBC MT0
+    JSR sb_nmt                ; A = -MT0 (C: the borrow, for MT1)
     STA EVXL,X
     LDA #0
     SBC MT1
@@ -3540,14 +3414,9 @@ cv_proj:
 cp_r:
     RTS
 cp_go:
-    LDY EVXL,X
-    LDA EVXH,X
-    JSR bh_fast
+    JSR sb_vxf                ; slot X's xVel fast? (bh_fast)
     BCS cp_box
-    LDX EK
-    LDY EVYL,X
-    LDA EVYH,X
-    JSR bh_fast
+    JSR sb_vyf                ; slot EK's yVel fast? (bh_fast)
     BCC cp_r
 cp_box:
     LDA EXCL
@@ -3786,10 +3655,7 @@ sgo_r:
     LDX SPR0
     CPX #LH
     BCS sgo_no
-    LDA LMROWLO,X
-    STA PTR3
-    LDA LMROWHI,X
-    STA PTR3+1
+    JSR sb_lmr                ; PTR3 = the map's row X
     LDY SPC0
 sgo_c:
     CPY #LW
@@ -3841,10 +3707,7 @@ mfb_020:
     LDA EXL,X                   ; dx = max(pL - cR, cL - pR, 0)
     CLC
     ADC EBX1,Y
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
+    JSR sb_mtx                ; MT = A and slot X's x's high byte
     LDA CPLL
     SEC
     SBC MT0
@@ -3855,10 +3718,7 @@ mfb_020:
     LDA EXL,X
     CLC
     ADC EBX0,Y
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
+    JSR sb_mtx                ; MT = A and slot X's x's high byte
     LDA MT0
     SEC
     SBC CPRL
@@ -3878,10 +3738,7 @@ mfb_021:
     STA CVS
     LDA EYL,X                   ; dy the same way
     ADC EBY1,Y
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR sb_mty                ; MT = A and slot X's y's high byte
     LDA CPTL
     SEC
     SBC MT0
@@ -3892,10 +3749,7 @@ mfb_021:
     LDA EYL,X
     CLC
     ADC EBY0,Y
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR sb_mty                ; MT = A and slot X's y's high byte
     LDA MT0
     SEC
     SBC CPBL
@@ -3941,9 +3795,7 @@ cva_n:
 ; xVel 1 away; else, the player not invincible and it not stunned: the hurt (above
 ; it: yVel -6) ----
 cv_col:
-    LDX EK
-    LDA ETYP,X                  ; (the shopkeeper's: bank 3)
-    CMP #ET_SHOP
+    JSR sb_shpq               ; (the shopkeeper's: bank 3)
     BNE cvc_cv
     LDA #48
     JMP dm_call
@@ -3951,10 +3803,7 @@ cvc_cv:
     LDA EXL,X
     CLC
     ADC #8
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
+    JSR sb_mtx                ; MT = A and slot X's x's high byte
     LDA PXL
     SEC
     SBC MT0
@@ -3987,10 +3836,7 @@ cvc_j:
     LDA EYL,X
     CLC
     ADC #5
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR sb_mty                ; MT = A and slot X's y's high byte
     LDA PYL
     CMP MT0
     LDA PYH
@@ -4038,10 +3884,7 @@ mfb_024:
     LDA EXL,X                   ; the player left of its middle: xVel + 1, else - 1
     CLC
     ADC #8
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
+    JSR sb_mtx                ; MT = A and slot X's x's high byte
     LDA PXL
     CMP MT0
     LDA PXH
@@ -4103,9 +3946,7 @@ cvc_h2:
 ; up: any, hp - 2; hp stops at -100: a body can be struck without end): hp - 1, stunned
 ; for 200, yVel -3, xVel 2 away from the whip's x (the player's + WOFF) ----
 cv_whip:
-    LDX EK
-    LDA ETYP,X                  ; (the shopkeeper's: bank 3)
-    CMP #ET_SHOP
+    JSR sb_shpq               ; (the shopkeeper's: bank 3)
     BNE cwh_cv
     LDA #51
     JMP dm_call
@@ -4336,9 +4177,7 @@ hv_step:
     LDX EK
     LDA ESTAT,X
     BPL hv_old
-    AND #$7F
-    STA ESTAT,X
-    RTS
+    JMP sb_es7                ; slot X's state = A less bit 7
 hv_old:
     AND #$40                    ; at rest (ESTAT bit 6; not the damsel: hers is a status),
     BEQ hv_full                 ;   nothing about it changed (EANL = ENVG, speeds 0, not
@@ -4358,9 +4197,7 @@ hv_old:
     RTS
 hv_unr:
     LDX EK
-    LDA ESTAT,X
-    AND #$BF
-    STA ESTAT,X
+    JSR sb_esbf               ; slot X's state's bit 6 clear
 hv_full:
     LDA #1
     JSR hv_shift
@@ -4440,9 +4277,7 @@ hvf_g:
     LDA ESTRT,X
     CMP #$FF
     BNE hvf_nr
-    LDA ESTAT,X
-    ORA #$40
-    STA ESTAT,X
+    JSR sb_es40               ; slot X's state's bit 6 set
     LDA ENVG
     STA EANL,X
 hvf_nr:
@@ -4534,16 +4369,12 @@ jar_step:
     LDX EK                      ; new this step (made among the steps): from the next
     LDA ESTAT,X
     BPL jr_old
-    AND #$7F
-    STA ESTAT,X
-    RTS
+    JMP sb_es7                ; slot X's state = A less bit 7
 jr_old:
     JSR it_held
     BCC jr_free
     LDX EK                      ; (held: no longer at rest)
-    LDA ESTAT,X
-    AND #$BF
-    STA ESTAT,X
+    JSR sb_esbf               ; slot X's state's bit 6 clear
     LDA #SH_IMHOLD
     JMP th_call
 jr_free:
@@ -4560,9 +4391,7 @@ jr_free:
     BNE jr_unr
     RTS
 jr_unr:
-    LDA ESTAT,X
-    AND #$BF
-    STA ESTAT,X
+    JSR sb_esbf               ; slot X's state's bit 6 clear
 jr_go:
     JSR sb_vany               ; (JRS: began moving; HVS0-3: its place as it began)
     STA JRS
@@ -4680,13 +4509,9 @@ jr_bbn:
     JSR jr_negscale_y
     JMP jr_fr
 jr_b0y:
-    LDX EK
-    LDA #0
-    JSR sb_vyst               ; slot X's yVel = A (both bytes), its ground looked for again
+    JSR sb_vy0                ; slot X's yVel = A (both bytes), its ground looked for again
 jr_fr:
-    JSR sb_vxmt               ; slot EK's xVel to MT
-    JSR abs_mt
-    LDA MT1
+    JSR sb_vxam               ; slot EK's xVel to MT
     BNE jr_f03
     LDA MT0
     CMP #26
@@ -4696,11 +4521,7 @@ jr_fr:
     JMP jr_side
 jr_f03:
     JSR sb_vxmt               ; slot EK's xVel to MT
-    LDA #3
-    LDY #10
-    JSR vscale_mt
-    LDX EK
-    JSR sb_vxmp               ; slot X's xVel = MP
+    JSR sb_v03                ; slot X's xVel = MP
 jr_side:
     LDA BFL                     ; a wall on the left: right a pixel (not both), yVel 0; on
     BEQ jr_sr                   ;   the right: left a pixel, yVel 0
@@ -4719,9 +4540,7 @@ jr_sr:
 jr_s1:
     DEC EXCL
 jr_sy:
-    LDX EK
-    LDA #0
-    JSR sb_vyst               ; slot X's yVel = A (both bytes), its ground looked for again
+    JSR sb_vy0                ; slot X's yVel = A (both bytes), its ground looked for again
 jr_up:
     LDA EBB                     ; isCollisionBottom(0) and |yVel| under 1: up a pixel, 0
     SEC
@@ -4741,19 +4560,12 @@ jr_u1:
     DEC EYCH
 jr_u2:
     DEC EYCL
-    LDX EK
-    LDA #0
-    JSR sb_vyst               ; slot X's yVel = A (both bytes), its ground looked for again
+    JSR sb_vy0                ; slot X's yVel = A (both bytes), its ground looked for again
 jr_hit:
     LDX EK                      ; fast, its box (x - 3 .. x + 3) meeting an enemy: that
-    LDY EVXL,X                  ;   enemy hit, it breaks
-    LDA EVXH,X
-    JSR bh_fast
+    JSR sb_vxf                ; enemy hit, it breaks
     BCS jr_hgo
-    LDX EK
-    LDY EVYL,X
-    LDA EVYH,X
-    JSR bh_fast
+    JSR sb_vyf                ; slot EK's yVel fast? (bh_fast)
     BCC jr_end
 jr_hgo:
     JSR jr_mid                  ; (x, y)
@@ -4818,9 +4630,7 @@ jr_end:
     LDA ESTRT,X
     CMP #$FF
     BNE jr_er
-    LDA ESTAT,X
-    ORA #$40
-    STA ESTAT,X
+    JSR sb_es40               ; slot X's state's bit 6 set
     LDA ENVG
     CLC
     ADC RGV
@@ -4867,9 +4677,7 @@ jrm_o:
 
 jr_xover:                       ; |xVel| of slot EK over A (whole): carry set
     STA MT2
-    JSR sb_vxmt               ; slot EK's xVel to MT
-    JSR abs_mt
-    LDA MT1
+    JSR sb_vxam               ; slot EK's xVel to MT
     CMP MT2
     BCC jrx_no
     BNE jrx_y
@@ -4890,15 +4698,11 @@ jr_negscale_y:                  ; yVel = -yVel * A / Y (a new run)
     LDA MT2
     LDY MT3
     JSR sb_vyneg              ; yVel = -(MT scaled: vscale_mt)
-    STA EVYH,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR sb_vyst2              ; slot X's yVel's high byte; its ground looked for again
     RTS
 
 jr_grav:                        ; yVel + 0.6: exact tenths (en_grav) if a sum of tenths
-    LDX EK
-    JSR sb_vymt               ; slot X's yVel to MT
-    JSR abs_mt
+    JSR sb_vyam               ; slot X's yVel to MT
     LDA MT0
     CMP #101
     BEQ jrg_t
@@ -4913,12 +4717,7 @@ jrg_l:
     LDA EVYL,X
     CLC
     ADC JRGF,Y
-    STA EVYL,X
-    LDA EVYH,X
-    ADC #0
-    STA EVYH,X
-    LDA #$FE
-    STA ESTRT,X
+    JSR sb_vadd               ; slot X's yVel's carry; its ground not looked for
     RTS
 jrg_t:
     JSR jrg_a
@@ -5711,10 +5510,7 @@ wbs_r:
     RTS
 wb_clear:                       ; the web at (CFX, CFY) gone: its bit
     LDX CFY
-    LDA LMROWLO,X
-    STA PTR3
-    LDA LMROWHI,X
-    STA PTR3+1
+    JSR sb_lmr                ; PTR3 = the map's row X
     LDY CFX
     LDA (PTR3),Y
     AND #$BF
@@ -5799,16 +5595,7 @@ pwj_go:
     RTS
 
 wb_gone:                        ; the web (PTR2) gone: the thing, its overlay, its bit,
-    LDY #0                      ;   its cell drawn again
-    LDA #0
-    STA (PTR2),Y
-    LDY #2
-    LDA (PTR2),Y
-    STA CFX
-    LDY #3
-    LDA (PTR2),Y
-    STA CFY
-    LDX NOV
+    JSR sb_cfxy               ; its cell drawn again
 wbg_o:
     DEX
     CPX #$FF
@@ -5973,7 +5760,7 @@ wbb_r:
     LDX WBR0
     CPX #LH
     BCS wbb_no
-    LDA LMROWLO,X
+    LDA LMROWLO,X             ; PTR3 = the map's row X
     STA PTR3
     LDA LMROWHI,X
     STA PTR3+1
@@ -6074,10 +5861,7 @@ spk_at:                         ; (SPX, SPY) in a spike's box: carry set, SPHR/S
     TAX
     CPX #LH
     BCS ska_no
-    LDA LMROWLO,X
-    STA PTR3
-    LDA LMROWHI,X
-    STA PTR3+1
+    JSR sb_lmr                ; PTR3 = the map's row X
     LDY SPHC
     CPY #LW
     BCS ska_no
@@ -6159,7 +5943,7 @@ psk_r:
     LDX SPRR
     CPX #LH
     BCS psk_end
-    LDA LMROWLO,X
+    LDA LMROWLO,X             ; PTR3 = the map's row X
     STA PTR3
     LDA LMROWHI,X
     STA PTR3+1
@@ -6831,16 +6615,7 @@ exw_l:
     JSR ex_thing_box
     JSR ex_meet
     BCC exw_n
-    LDY #0                      ; gone: the thing, its overlay, its cell drawn again
-    LDA #0
-    STA (PTR2),Y
-    LDY #2
-    LDA (PTR2),Y
-    STA CFX
-    LDY #3
-    LDA (PTR2),Y
-    STA CFY
-    LDX NOV
+    JSR sb_cfxy               ; gone: the thing, its overlay, its cell drawn again
 exw_o:
     DEX
     CPX #$FF
@@ -6932,12 +6707,7 @@ exbl_k:
     LDA EXL,X
     CLC
     ADC #16
-    STA DZSXL
-    LDA EXH,X
-    ADC #0
-    STA DZSXH
-    LDA EYL,X
-    CLC
+    JSR sb_dzx                ; the particles' x: A and slot X's; A = its y, C clear
     ADC #16
     STA DZSYL
     LDA EYH,X
@@ -7009,12 +6779,7 @@ exi_brk:
     BEQ exi_b1
     LDY #ET_SKULL
 exi_b1:
-    STY JBT
-    LDA #0
-    STA JBF
-    STA JBNEW
-    JSR jar_break
-    JSR ex_hide_thing
+    JSR sb_jbt                ; the thing's jar broken (its place in Y), the thing hidden
     JMP exi_n
 exi_mv:
     JSR sb_itbox              ; a moved one: its slot
@@ -7029,13 +6794,9 @@ exi_mv:
     JSR ex_throw
     JMP exi_n
 exi_mb:
-    STA JBT                     ; a jar or a skull: broken
-    LDA EAL1,X
-    STA JBF
-    LDA #0
-    STA JBNEW
-    JSR sb_xyc                ; slot X's x, y to EXCL .. EYCH
-    LDA EK                      ; (EK is the blast's: kept)
+    JSR sb_jbs
+                              ; a jar or a skull: broken slot X's x, y to EXCL .. EYCH (EK is the
+                              ;   blast's: kept)
     PHA
     STX EK
     JSR jr_mid
@@ -7085,12 +6846,7 @@ jbl_st:
     BEQ jbl_s1
     LDY #ET_SKULL
 jbl_s1:
-    STY JBT
-    LDA #0
-    STA JBF
-    STA JBNEW
-    JSR jar_break
-    JSR ex_hide_thing
+    JSR sb_jbt                ; the thing's jar broken (its place in Y), the thing hidden
     JMP jbl_n
 jbl_mv:
     JSR sb_itbox              ; moved: its slot
@@ -7098,13 +6854,7 @@ jbl_mv:
     BCC jbl_n
     LDX ARI
     LDA ETYP,X
-    STA JBT
-    LDA EAL1,X
-    STA JBF
-    LDA #0
-    STA JBNEW
-    JSR sb_xyc                ; slot X's x, y to EXCL .. EYCH
-    LDA EK
+    JSR sb_jbs                ; slot X's x, y to EXCL .. EYCH
     PHA
     STX EK
     JSR jr_mid
@@ -7233,10 +6983,7 @@ ex_throw:
     LDA EYL,X
     CLC
     ADC #24
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR sb_mty                ; MT = A and slot X's y's high byte
     LDX ARI
     LDA EYL,X
     CLC
@@ -7260,9 +7007,7 @@ ext_up:
     SEC
     SBC #6
 ext_ys:
-    STA EVYH,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR sb_vyst2              ; slot X's yVel's high byte; its ground looked for again
     LDA #3                      ; rand(4,6)
     JSR lr_rand
     CLC
@@ -7272,10 +7017,7 @@ ext_ys:
     LDA EXL,X
     CLC
     ADC #24
-    STA MT0
-    LDA EXH,X
-    ADC #0
-    STA MT1
+    JSR sb_mtx                ; MT = A and slot X's x's high byte
     LDX ARI
     LDA ETYP,X
     SEC
@@ -7443,27 +7185,11 @@ mfb_003:
     LDA EYH,X
     SBC MT2
     BPL exb_xs
-    LDA #3
-    JSR lr_rand
-    LDX EXI
-    CLC
-    ADC #2
-    STA MT0
-    LDA #0
-    SEC
-    SBC MT0
-    STA EVYH,X
-    LDA #0
-    STA EVYL,X
-    LDA #$FF
-    STA ESTRT,X
+    JSR sb_r24                ; MT0 = 2 .. 4 at random; X = EXI
+    JSR sb_nmt                ; A = -MT0 (C: the borrow, for MT1)
+    JSR sb_vyh0               ; slot X's yVel = A:00, its ground looked for again
 exb_xs:
-    LDA #3                      ; xVel: -rand(2,4) left of it (slot x + 4 < EXA0 + 24),
-    JSR lr_rand                 ;   else rand(2,4)
-    LDX EXI
-    CLC
-    ADC #2
-    STA MT0
+    JSR sb_r24                ; xVel: -rand(2,4) left of it (slot x + 4 < EXA0 + 24), else rand(2,4)
     LDA #0
     STA EVXL,X
     LDA EXA0L
@@ -7478,9 +7204,7 @@ exb_xs:
     LDA EXH,X
     SBC MT2
     BPL exb_right
-    LDA #0
-    SEC
-    SBC MT0
+    JSR sb_nmt                ; A = -MT0 (C: the borrow, for MT1)
     STA EVXH,X
     JMP exb_n
 exb_right:
@@ -7650,9 +7374,7 @@ exe_nb:
     LDA MT2
     SBC EXH,X
     BMI exe_pos
-    LDA #0
-    SEC
-    SBC MT0
+    JSR sb_nmt                ; A = -MT0 (C: the borrow, for MT1)
     STA EVXH,X
     JMP exe_xs
 exe_pos:
@@ -7702,9 +7424,7 @@ expl_r:
 exl_abs:                        ; |A:MT0| to 159 (N: A's; MT1 lost)
     BPL exla_p
     STA MT1
-    LDA #0
-    SEC
-    SBC MT0
+    JSR sb_nmt                ; A = -MT0 (C: the borrow, for MT1)
     STA MT0
     LDA #0
     SBC MT1
@@ -7871,6 +7591,7 @@ sb_vany:                      ; slot X moving at all? (Z)
     RTS
 sb_vyst:                      ; slot X's yVel = A (both bytes), its ground looked for again
     STA EVYL,X
+sb_vyst2:                     ; its high byte only
     STA EVYH,X
     LDA #$FF
     STA ESTRT,X
@@ -7996,4 +7717,278 @@ sb_hvs:                       ; EXCL .. EYCH kept in HVS0-3
     STA HVS2
     LDA EYCH
     STA HVS3
+    RTS
+
+; ---- slot EK a bomb arrow, or the bow with one: the bomb (sBombArmed's two frames in turn)
+; over the arrow's tip, 4 from its middle; in the hand the arrow's at x +- 4, y + 2 ----
+ba_draw:
+    LDA EN0GLO,X                ; (SX, SY set) the slot itself
+    STA SGLO
+    LDA EN0PW,X
+    STA SPW
+    LDA EN0PG,X
+    STA SPG
+    JSR spr_emit
+    LDX EK
+    LDA ETYP,X
+    CMP #ET_BOW
+    BEQ bad_h
+    LDA EXL,X
+    STA MT0
+    LDA EXH,X
+    STA MT1
+    LDA EYL,X
+    STA MT2
+    LDA EYH,X
+    STA MT3
+    LDY ESPR,X
+    LDX BATIP+1,Y             ; (y: a quarter on)
+    LDA BATIP-1,Y
+    JMP bad_x
+bad_h:
+    INX
+    CPX HOLD
+    BNE bad_r
+    LDA PXL
+    STA MT0
+    LDA PXH
+    STA MT1
+    LDA PYL
+    STA MT2
+    LDA PYH
+    STA MT3
+    LDX #$FE
+    LDY PFACE
+    LDA BAHX,Y
+bad_x:
+    JSR bad_sum
+    LSR A
+    STA SXH
+    LDA MT0
+    ROR A
+    STA SXL
+    LDA MT2
+    STA MT0
+    LDA MT3
+    STA MT1
+    TXA
+    JSR bad_sum
+    STA SYH
+    LDA MT0
+    STA SYL
+    LDA LSTEPL
+    AND #1
+    TAX
+    LDA BMGLO,X
+    STA SGLO
+    LDA BMPW,X
+    STA SPW
+    LDA BMPG,X
+    STA SPG
+    JMP spr_emit
+bad_r:
+    RTS
+bad_sum:                      ; MT0/MT1 + A (signed); A the high byte
+    LDY #0
+    CMP #$80
+    BCC bad_p
+    DEY
+bad_p:
+    CLC
+    ADC MT0
+    STA MT0
+    TYA
+    ADC MT1
+    STA MT1
+    RTS
+BATIP:                        ; 4 cos of the eighth, 0-9
+    .byte 4,3,0,$FD,$FC,$FD,0,3,4,3
+BAHX:                         ; the slot's x from his, facing left, right
+    .byte $F4,4
+
+; ---- R9: more runs that stood in several places (build/harness/patch_r9.py). Each leaves A, X, Y
+; and the flags as the run did ----
+sb_cfxy:                      ; the thing at (PTR2) gone; CFX, CFY its cell, X the overlays' count
+    LDY #0
+    LDA #0
+    STA (PTR2),Y
+    LDY #2
+    LDA (PTR2),Y
+    STA CFX
+    LDY #3
+    LDA (PTR2),Y
+    STA CFY
+    LDX NOV
+    RTS
+sb_jbs:                       ; a jar broken by slot X: JBT, JBF, JBNEW; its place; A = EK
+    STA JBT
+    LDA EAL1,X
+    STA JBF
+    LDA #0
+    STA JBNEW
+    JSR sb_xyc
+    LDA EK
+    RTS
+sb_jbt:                       ; the thing's jar broken (its place in Y), the thing hidden
+    STY JBT
+    LDA #0
+    STA JBF
+    STA JBNEW
+    JSR jar_break
+    JMP ex_hide_thing
+sb_vyh0:                      ; slot X's yVel = A:00, its ground looked for again
+    STA EVYH,X
+    LDA #0
+    STA EVYL,X
+    LDA #$FF
+    STA ESTRT,X
+    RTS
+sb_vy0:                       ; slot EK's yVel 0, its ground looked for again
+    LDX EK
+    LDA #0
+    JMP sb_vyst
+sb_lmr:                       ; PTR3 = the map's row X
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    RTS
+sb_mtx:                       ; MT = A and slot X's x's high byte
+    STA MT0
+    LDA EXH,X
+    ADC #0
+    STA MT1
+    RTS
+sb_mty:                       ; MT = A and slot X's y's high byte
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    RTS
+sb_vyf:                       ; slot EK's yVel fast? (bh_fast)
+    LDX EK
+    LDY EVYL,X
+    LDA EVYH,X
+    JMP bh_fast
+sb_vxf:                       ; slot X's xVel fast? (bh_fast)
+    LDY EVXL,X
+    LDA EVXH,X
+    JMP bh_fast
+sb_vxq:                       ; slot EK moving across? (Z)
+    LDX EK
+    LDA EVXL,X
+    ORA EVXH,X
+    RTS
+sb_turn:                      ; slot EK turned round
+    LDX EK
+    LDA EFACE,X
+    EOR #1
+    STA EFACE,X
+    RTS
+sb_es7:                       ; slot X's state = A less bit 7
+    AND #$7F
+    STA ESTAT,X
+    RTS
+sb_hp0:                       ; slot EK's life 0 (A 0)
+    LDX EK
+    LDA #0
+    STA EHP,X
+    RTS
+sb_vxl0:                      ; slot EK's xVel's low byte 0 (A 0)
+    LDX EK
+    LDA #0
+    STA EVXL,X
+    RTS
+sb_dzb:                       ; A drops of blood
+    STA DZSN
+    LDA #DZ_BLOOD
+    STA DZSK
+    RTS
+sb_shpq:                      ; slot EK the shopkeeper? (Z)
+    LDX EK
+    LDA ETYP,X
+    CMP #ET_SHOP
+    RTS
+sb_nmt:                       ; A = -MT0 (C: the borrow, for MT1)
+    LDA #0
+    SEC
+    SBC MT0
+    RTS
+sb_vyam:                      ; slot EK's |yVel| in MT
+    LDX EK
+    JSR sb_vymt
+    JMP abs_mt
+sb_vxam:                      ; slot EK's |xVel| in MT, A its high byte
+    JSR sb_vxmt
+    JSR abs_mt
+    LDA MT1
+    RTS
+sb_vadd:                      ; slot X's yVel's carry; its ground not looked for
+    STA EVYL,X
+    LDA EVYH,X
+    ADC #0
+    STA EVYH,X
+    LDA #$FE
+    STA ESTRT,X
+    RTS
+sb_sq0:                       ; TRD = A squared (exl_abs)
+    JSR exl_abs
+    TAY
+    LDA SQL,Y
+    STA TRDX
+    LDA SQH,Y
+    STA TRDY
+    RTS
+sb_dzx:                       ; the particles' x: A and slot X's; A = its y, C clear
+    STA DZSXL
+    LDA EXH,X
+    ADC #0
+    STA DZSXH
+    LDA EYL,X
+    CLC
+    RTS
+sb_mt4:                       ; MT x 4
+    ASL MT0
+    ROL MT1
+    ASL MT0
+    ROL MT1
+    RTS
+sb_cnt:                       ; slot EK's count 20 .. 50
+    LDA #31
+    JSR en_rand
+    CLC
+    ADC #20
+    LDX EK
+    STA ECNT,X
+    RTS
+sb_arrow:                     ; slot X's art: A and the arrow's page
+    STA EN0GLO,X
+    LDA #ARPW0
+    STA EN0PW,X
+    LDA #ARPG0
+    STA EN0PG,X
+    RTS
+sb_es40:                      ; slot X's state's bit 6 set
+    LDA ESTAT,X
+    ORA #$40
+    STA ESTAT,X
+    RTS
+sb_esbf:                      ; slot X's state's bit 6 clear
+    LDA ESTAT,X
+    AND #$BF
+    STA ESTAT,X
+    RTS
+sb_v03:                       ; slot EK's xVel x 0.3
+    LDA #3
+    LDY #10
+    JSR vscale_mt
+    LDX EK
+    JMP sb_vxmp
+sb_r24:                       ; MT0 = 2 .. 4 at random; X = EXI
+    LDA #3
+    JSR lr_rand
+    LDX EXI
+    CLC
+    ADC #2
+    STA MT0
     RTS

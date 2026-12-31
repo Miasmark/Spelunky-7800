@@ -379,7 +379,8 @@ BHQ        = $7E70            ; the player's bullets' hits this step: slot, xVel
                               ;   only (the generator's stage marks, GSTG, at a level's start)
 BHQN       = $7EA2            ; ... their bytes (3 a hit)
 BHQI       = $7EA3            ; (bul_hits' place)
-BOWN       = $4E74            ; the bow drawn (oPlayer1: bowArmed, bowStrength): 0 not, else
+BOWN       = $4E74            ; (64 + bombArrowCounter with a bomb arrow in it, fully drawn;)
+                              ; the bow drawn (oPlayer1: bowArmed, bowStrength): 0 not, else
                               ;   the steps it has been + 1 (0.2 a step, 61 at most)
 ARROWS     = $5FC8            ; global.arrows (kept across levels)
 HUKEY      = $4E76            ; what else it shows: bits 5-7 the Kapala's blood, 0-4 the arrows (31: no bow)
@@ -2816,9 +2817,7 @@ pl_exit:
     JSR pe_m16
     STA PYL
     STX PYH
-    JSR sf_xv0                ; xVel 0 (A 0)
-    STA YVL
-    STA YVH
+    JSR sf_v0                 ; xVel 0 (A 0)
     JSR pe_len                ; PEXIT: the exit's animation's steps
     LDA SKCRIME               ; (a thief: thiefLevel - 1)
     AND #$7F

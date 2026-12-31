@@ -156,6 +156,12 @@ pl_step:
 ps_t:
     LSR WPRE                    ; oWhipPre's alarm[0] (the alarm phase): gone at 0
     JSR pl_pad                  ; the gamepad (oGamepad, every step): pressed, released
+    LDA BOWN                    ; line 302: a bomb arrow in the bow (bank 3's ba_hand)
+    CMP #64
+    BCC ps_noba
+    LDA #138
+    JSR dm_call
+ps_noba:
     JSR pl_hidden               ; line 337: dead and hidden: still (it sinks a pixel a step)
     JSR pl_burn                 ; line 462: burning (its flames' numbers)
     JSR pl_active               ; oPlayer1's lines 515-571: the stun's timer, the fall's
@@ -170,6 +176,11 @@ ps_t:
     LDA #ST_STAND
     STA PST
 ps_still:
+    LDA BOWN                  ; (line 606) the bow drawn: it shoots, from where he was hit
+    BEQ ps_nobow
+    LDA #132
+    JSR dm_call
+ps_nobow:
     JSR pl_adv                ; (the step's advance: the engine is skipped)
     LDA #0                    ; lines 602-658: the bounces (bank 0's pl_still)
     JSR b0_call
@@ -604,12 +615,7 @@ ps_off:
 ps_off1:
     JSR on_ground
     BCC ps_ceil
-    LDA #ST_FALL
-    STA PST
-    LDA YAH                     ; yAcc += grav
-    CLC
-    ADC GRAVF
-    STA YAH
+    JSR sf_fall               ; yAcc += grav
     LDA #1
     STA KJUMPED
     LDA EQF                     ; gloves: hangCount = 5 (line 263)
@@ -960,12 +966,7 @@ ps_dk2:
     BNE ps_dk3
     INC PYH
 ps_dk3:
-    LDA #ST_FALL
-    STA PST
-    LDA YAH
-    CLC
-    ADC GRAVF
-    STA YAH
+    JSR sf_fall               ; falling, gravity on
     JMP ps_states
 ps_ndk:
     LDA PST
@@ -1061,13 +1062,7 @@ ps_cl4:
     BCC ps_fric
     JSR ladder_close
     BCC ps_fric
-    LDA LADXL                   ; x to its middle
-    CLC
-    ADC #8
-    STA PXL
-    LDA LADXH
-    ADC #0
-    STA PXH
+    JSR sf_ladx               ; x to its middle
     LDA #0                      ; not at a ladder there: y to the ladder's + 14
     LDY #0
     JSR pt_ladder_or_top
@@ -1137,7 +1132,7 @@ ps_f0n:
     LDA MT1
     CMP #2
     BCC ps_fd2
-    LDA XVL                     ; faster: xVel *= 0.8; below 0.5 it stops
+    LDA XVL                   ; faster: xVel *= 0.8; below 0.5 it stops
     STA MT0
     LDA XVH
     STA MT1
@@ -1657,9 +1652,7 @@ ia_no:
     RTS
 
 stop_all:                       ; xVel, yVel, xAcc, yAcc = 0
-    JSR sf_xv0                ; xVel 0 (A 0)
-    STA YVL
-    STA YVH
+    JSR sf_v0                 ; xVel 0 (A 0)
     STA XAL
     STA XAH
     STA YAL
@@ -1711,20 +1704,14 @@ xs_yes:
     RTS
 
 abs_xv:                         ; MT0/MT1 = |xVel| (falls into abs_mt)
-    LDA XVL
+    LDA XVL                   ; MT = xVel
     STA MT0
     LDA XVH
     STA MT1
 abs_mt:                         ; MT0/MT1 = |MT0/MT1|
     LDA MT1
     BPL am_done
-    LDA #0
-    SEC
-    SBC MT0
-    STA MT0
-    LDA #0
-    SBC MT1
-    STA MT1
+    JSR sf_nmt                ; MT = -MT
 am_done:
     RTS
 
@@ -1763,13 +1750,7 @@ mu_n:
     STA MT1
     LDA MSGN
     BPL mu_done
-    LDA #0
-    SEC
-    SBC MT0
-    STA MT0
-    LDA #0
-    SBC MT1
-    STA MT1
+    JSR sf_nmt                ; MT = -MT
 mu_done:
     RTS
 
@@ -1928,7 +1909,7 @@ so_done:
     RTS
 
 move_x:                         ; moveTo's x: the side lines from the bounds' top + 5
-    LDA XVL
+    LDA XVL                   ; MT = xVel
     STA MT0
     LDA XVH
     STA MT1
@@ -2149,14 +2130,10 @@ x_plus:                         ; MT0/MT1 = x + A (A signed)
     LDA MT2
     BMI xp_neg
     LDA PXH
-    ADC #0
-    STA MT1
-    RTS
+    JMP sf_mt1c               ; MT1 = A and the carry
 xp_neg:
     LDA PXH
-    ADC #$FF
-    STA MT1
-    RTS
+    JMP sf_mt1n               ; MT1 = A less the borrow
 y_plus:                         ; MT0/MT1 = y + A (A signed)
     STA MT2
     CLC
@@ -2165,14 +2142,10 @@ y_plus:                         ; MT0/MT1 = y + A (A signed)
     LDA MT2
     BMI yp_neg
     LDA PYH
-    ADC #0
-    STA MT1
-    RTS
+    JMP sf_mt1c               ; MT1 = A and the carry
 yp_neg:
     LDA PYH
-    ADC #$FF
-    STA MT1
-    RTS
+    JMP sf_mt1n               ; MT1 = A less the borrow
 
 col_top:                        ; row y-TBOFF-1, columns x-5 .. x+4, solids
     LDA #1
@@ -2815,13 +2788,7 @@ lc_no:
     RTS
 
 to_ladder:                      ; onto the ladder found: x to its middle, still, climbing
-    LDA LADXL
-    CLC
-    ADC #8
-    STA PXL
-    LDA LADXH
-    ADC #0
-    STA PXH
+    JSR sf_ladx               ; the player's x = the ladder's + 8
     JSR stop_all
     LDA #ST_CLIMB
     STA PST
@@ -2829,7 +2796,7 @@ to_ladder:                      ; onto the ladder found: x to its middle, still,
 
 ; ---- the camera follows: 128 of the 320 pixels at each side, 64 of 176 lines ----
 camera:
-    LDA PXL                     ; x < VX + 128: VX = x - 128
+    LDA PXL                   ; x < VX + 128: VX = x - 128
     SEC
     SBC VXL
     STA MT0
@@ -2850,7 +2817,7 @@ cam_l:
     STA VXH
     JMP cam_xc
 cam_r:
-    LDA PXL                     ; x > VX + 192: VX = x - 192
+    LDA PXL                   ; x > VX + 192: VX = x - 192
     SEC
     SBC VXL
     STA MT0
@@ -2888,7 +2855,7 @@ cam_x2:
     LDA VXL
     ROR A
     STA CX
-    LDA PYL                     ; y < CY + 64: CY = y - 64
+    LDA PYL                   ; y < CY + 64: CY = y - 64
     SEC
     SBC CYL
     STA MT0
@@ -2909,7 +2876,7 @@ cam_u:
     STA CYH
     JMP cam_yc
 cam_d:
-    LDA PYL                     ; y > CY + 112: CY = y - 112
+    LDA PYL                   ; y > CY + 112: CY = y - 112
     SEC
     SBC CYL
     STA MT0
@@ -2942,12 +2909,14 @@ cam_y1:
     LDA #$70
     STA CYL
 cam_y2:
-    LDA PYL                     ; the original's view (320 x 240, border OVB: 96, or 0
-    SEC                         ;   in a shake near the room's top or foot): its y
-    SBC OVYL                    ;   decides which push blocks fall
+    LDA PYL                   ; the original's view (320 x 240, border OVB: 96, or 0 in a shake
+    SEC
+    SBC OVYL
     STA MT0
     LDA PYH
     SBC OVYH
+                              ;   near the room's top or foot): its y decides which push blocks
+                              ;   fall
     BMI ov_u
     BNE ov_d
     LDA MT0
@@ -2963,7 +2932,7 @@ ov_u:
     STA OVYH
     JMP ov_c
 ov_d:
-    LDA PYL                     ; y > OVY + 240 - border: OVY = y - (240 - border)
+    LDA PYL                   ; y > OVY + 240 - border: OVY = y - (240 - border)
     SEC
     SBC OVYL
     STA MT0
@@ -3688,9 +3657,7 @@ pl_hidden:
     BEQ phd_r
     LDA PHIDE
     BEQ phd_r
-    JSR sf_xv0                ; xVel 0 (A 0)
-    STA YVL
-    STA YVH
+    JSR sf_v0                 ; xVel 0 (A 0)
     LDA #1
     STA BOUNCED
     LDA #$FF                    ; (vgrav: no run)
@@ -3908,9 +3875,7 @@ sf_y8:                        ; MT = the player's y + 8
     ADC #8
     STA MT0
     LDA PYH
-    ADC #0
-    STA MT1
-    RTS
+    JMP sf_mt1c               ; MT1 = A and the carry
 sf_dpx:                       ; |the player's x - A:MT0|
     ADC #0
     STA MT1
@@ -3933,4 +3898,61 @@ sf_ims:                       ; the picture's speed = A
     STA IMSL
     LDA #0
     STA IMSH
+    RTS
+
+; ---- R9: more runs that stood in several places (build/harness/patch_r9.py). Each leaves A, X, Y
+; and the flags as the run did ----
+sf_bt1:                       ; BT1 and the carry; A = BT0
+    ADC #0
+    STA BT1
+    LDA BT0
+    SEC
+    RTS
+sf_ladx:                      ; the player's x = the ladder's + 8
+    LDA LADXL
+    CLC
+    ADC #8
+    STA PXL
+    LDA LADXH
+    ADC #0
+    STA PXH
+    RTS
+sf_nmt:                       ; MT = -MT
+    LDA #0
+    SEC
+    SBC MT0
+    STA MT0
+    LDA #0
+    SBC MT1
+    STA MT1
+    RTS
+sf_mty:                       ; MT = A and slot X's y's high byte
+    STA MT0
+    LDA EYH,X
+    ADC #0
+    STA MT1
+    RTS
+sf_mt1c:                      ; MT1 = A and the carry
+    ADC #0
+    STA MT1
+    RTS
+sf_mt1n:                      ; MT1 = A less the borrow
+    ADC #$FF
+    STA MT1
+    RTS
+
+; ---- R9: more runs that stood in several places (build/harness/patch_r9.py). Each leaves A, X, Y
+; and the flags as the run did ----
+sf_fall:                      ; falling, gravity on
+    LDA #ST_FALL
+    STA PST
+    LDA YAH
+    CLC
+    ADC GRAVF
+    STA YAH
+    RTS
+sf_v0:                        ; at rest (A 0)
+    JSR sf_xv0
+    STA YVL
+    STA YVH
     RTS

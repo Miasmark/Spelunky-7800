@@ -258,7 +258,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
   for money for a shortcut ($100,000, $200,000, $300,000, paid over many games: up and down set the gift) and keeps what is paid. His shortcuts lead to the other areas, so in this
   cart he could only take the money and save it for a later one: the room's text and keys, his picture, 3-6 of the save's 11 kept bytes.
 - **shop-wanted-posters:** built 2026-12-24 (bank 6 171 bytes, bank 5 13).
-- **Smaller items:** teleporter, bow and mitt built 2026-12-24 (GAME.md, "G7"). The Kapala built the same day. The arrows and the Kapala's level in the status row too. Left: bomb arrows (your decision).
+- **Smaller items:** teleporter, bow and mitt built 2026-12-24 (GAME.md, "G7"). The Kapala built the same day. The arrows and the Kapala's level in the status row too. Bomb arrows built 2026-12-31 (GAME.md, "Bomb arrows").
 - **flares:** come with darkness and must share W1's alarm.
 - **item-pop-ups**, about 20 cols.
 - **W11** blocks firing traps: no test seed found yet.
@@ -313,6 +313,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | **Measured after the extended stats** (2026-12-24; bank 5 437; MARIA's $D900-$DFFF now taken) | 181 | 111 | 619 | 133 | 106 | 331 | 139 |
 | **Measured after the bones and the music's fade** (2026-12-29; block $E0 1 column free) | 181 | 82 | 473 | 92 | 106 | 168 | 139 |
 | **Measured after the rubble** (2026-12-30; block $A0 1 column free) | 170 | 86 | 73 | 92 | 106 | 53 | 139 |
+| **Measured after R9 and the bomb arrows** (2026-12-31) | 157 | 86 | 214 | 92 | 25 | 168 | 139 |
 | after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.
@@ -581,7 +582,7 @@ After section 2 and saving, this cart keeps about 14K in seven pieces. **No othe
    - D, a row of its own: the picture 160 lines instead of 176, so the camera and every comparison that shows it change.
    All four have the sticky bomb's icon. The full icons need a touch-up by hand: converted, the shoes and the compass are hard to read.
 4. **The compass's bottom row.** The port's view is 176 lines, the original's 240. **Built 2026-12-23 by our view** (G5-6).
-5. **Bomb arrows.** They can't be reached while B2 is held to draw the bow.
+5. **Bomb arrows.** **Built 2026-12-31:** down tapped with the bow fully drawn.
 6. **Things inside bricks.** Hiding them (the original's depth rule) follows the quirks rule, but it changes what the cart shows today. Confirm with one snapshot first.
 7. **Which art to cut** to fit window $80 (2.4). **2026-12-21:** the skeleton whole (36 columns); the ghost's disappear every other frame (19 distinct frames, 114 columns).
 8. **Keep or delete --measure**, the only on-hardware spare readout. O10 keeps it as a build option.

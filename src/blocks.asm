@@ -263,10 +263,7 @@ bl_meets:
     ADC #31
     STA BT0
     LDA EXH,X
-    ADC #0
-    STA BT1
-    LDA BT0
-    SEC
+    JSR sf_bt1                ; BT1 and the carry; A = BT0
     SBC QX1L
     LDA BT1
     SBC QX1H
@@ -282,10 +279,7 @@ bl_meets:
     ADC #31
     STA BT0
     LDA EYH,X
-    ADC #0
-    STA BT1
-    LDA BT0
-    SEC
+    JSR sf_bt1                ; BT1 and the carry; A = BT0
     SBC QY1L
     LDA BT1
     SBC QY1H
@@ -356,7 +350,7 @@ blk_meets:
     ADC #15
     STA BT0
     LDA BKXH,X
-    ADC #0
+    ADC #0                    ; BT1 and the carry; A = BT0
     STA BT1
     LDA BT0
     SEC
@@ -375,7 +369,7 @@ blk_meets:
     ADC #15
     STA BT0
     LDA BKYH,X
-    ADC #0
+    ADC #0                    ; BT1 and the carry; A = BT0
     STA BT1
     LDA BT0
     SEC
@@ -405,7 +399,7 @@ kbn_l:
     STA BT0
     LDA BKXH,X
     SBC PXH
-    STA BT1
+    STA BT1                   ; A:BT0 + 47
     LDA BT0
     CLC
     ADC #47
@@ -422,7 +416,7 @@ kbn_l:
     STA BT0
     LDA BKYH,X
     SBC PYH
-    STA BT1
+    STA BT1                   ; A:BT0 + 47
     LDA BT0
     CLC
     ADC #47

@@ -110,6 +110,7 @@ AREA_WALLH = $803F            ; ... thrown by the shopkeeper: a wall or floor hu
 AREA_RUB   = $42              ; (through b1_call) a broken solid's rubble
 AREA_RUBB  = $45              ; ... the boulder's: a big piece, a small one
 AREA_RUBS  = $48
+AREA_BADRAW = $804B           ; (called straight) a bomb arrow's bomb: slot EK
 
 ; the particles (src/mines2.asm, bank 4 through area2): blood, flames, smoke puffs and
 ; burning's flames, a pool of 8 outside the slots, cosmetic only (their own random
@@ -643,14 +644,10 @@ ex_plus:                        ; MT0/MT1 = EX + A (A signed)
     LDA MT2
     BMI exp_n
     LDA EXCH
-    ADC #0
-    STA MT1
-    RTS
+    JMP sf_mt1c               ; MT1 = A and the carry
 exp_n:
     LDA EXCH
-    ADC #$FF
-    STA MT1
-    RTS
+    JMP sf_mt1n               ; MT1 = A less the borrow
 ey_plus:                        ; MT0/MT1 = EY + A (A signed)
     STA MT2
     CLC
@@ -659,14 +656,10 @@ ey_plus:                        ; MT0/MT1 = EY + A (A signed)
     LDA MT2
     BMI eyp_n
     LDA EYCH
-    ADC #0
-    STA MT1
-    RTS
+    JMP sf_mt1c               ; MT1 = A and the carry
 eyp_n:
     LDA EYCH
-    ADC #$FF
-    STA MT1
-    RTS
+    JMP sf_mt1n               ; MT1 = A less the borrow
 
 ; the slow paths (a push block near): the pixel box, the map and the blocks
 ept_slow:
@@ -1691,7 +1684,7 @@ ecl_one:
     STA MT0
     LDA EXH,X
     SBC PXH
-    STA MT1
+    STA MT1                   ; A:MT0 + 40
     LDA MT0
     CLC
     ADC #40
@@ -1708,7 +1701,7 @@ ecl_one:
     STA MT0
     LDA EYH,X
     SBC PYH
-    STA MT1
+    STA MT1                   ; A:MT0 + 40
     LDA MT0
     CLC
     ADC #40
@@ -2020,10 +2013,7 @@ ecl_box:                        ; slot EK's box (Y) against the player's
     LDA EYL,X                   ; y + EBY0 <= the player's bottom
     CLC
     ADC EBY0,Y
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR sf_mty                ; MT = A and slot X's y's high byte
     LDA CPBL
     SEC
     SBC MT0
@@ -2033,10 +2023,7 @@ ecl_box:                        ; slot EK's box (Y) against the player's
     LDA EYL,X                   ; the player's top <= y + EBY1
     CLC
     ADC EBY1,Y
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR sf_mty                ; MT = A and slot X's y's high byte
     LDA MT0
     SEC
     SBC CPTL
@@ -2076,10 +2063,7 @@ ece_s1:
     LDA EYL,X
     CLC
     ADC #8
-    STA MT0
-    LDA EYH,X
-    ADC #0
-    STA MT1
+    JSR sf_mty                ; MT = A and slot X's y's high byte
     LDA PYL
     CMP MT0
     LDA PYH
@@ -2262,7 +2246,24 @@ end_o3:
     STA SYL
     LDA EYH,X
     STA SYH
-    LDA ETYP,X                  ; (a flare: its two frames in turn, a column apart)
+    LDA ETYP,X
+    CMP #ET_BOMB                ; (an enemy: none of these)
+    BCC end_nfl
+    CMP #ET_ARROW               ; a bomb arrow, the drawn bow with one: with its bomb
+    BNE end_th1
+    LDA ESPR,X
+    BEQ end_nfl
+    BNE end_ba
+end_th1:
+    CMP #ET_BOW
+    BNE end_th2
+    LDA BOWN
+    CMP #64
+    BCC end_nfl
+end_ba:
+    JSR AREA_BADRAW
+    JMP end_next
+end_th2:                        ; (a flare: its two frames in turn, a column apart)
     CMP #ET_FLARE
     BNE end_nfl
     LDA LSTEPL

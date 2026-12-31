@@ -3070,7 +3070,7 @@ picked up, the lighter fall). Patches: build/harness/patch_g7t.py, patch_bow.py,
   arrows at rest are picked up. No arrows: "I'M OUT OF ARROWS!". Its three pictures by strength, its pull's sound at half speed. ARROWS $5FC8, BOWN $4E74 (the steps drawn).
 - **The mitt:** a thrown thing flies 6 faster, flatter (6 down with down held), and falls lighter: for its first step, a jar, a skull or a die for good.
 - **The bow's picture** has the arrow's palette (red-brown limbs, grey grip, white string). The nearest colours of its first palette were dark grey and orange; brown and tan were lost against the player.
-- **Not built:** arrows with bombs (the original's sticky or bomb arrows: up to the user), a rock caught with the mitt (nothing in the Mines throws one).
+- **Bomb arrows** were built 2026-12-31 (below, "Bomb arrows"). **Not built:** a rock caught with the mitt (nothing in the Mines throws one).
 - **Checked:** 23 bow scenes, 7 mitt scenes and 17 teleporter scenes. What is left is a pixel or a step's rounding: an arrow's rest 1 pixel off in two scenes, a dead player's clock and thing a step on.
   Full regression: 401 results before, 439 now, 3 changed: two scenes take a big gem on the original's step now, and one compares a step less (91 to 90, cause not looked into; no frame differs either time). Late steps 31,041 -> 31,112 of 56,543.
 - **Room after it** (free): fixed 274, bank 0 156, bank 1 637, bank 2 225, bank 3 168, bank 4 497, bank 5 421, bank 6 395; MARIA's $E0 5 columns. RAM: $4E75-$4E77.
@@ -3272,3 +3272,25 @@ Patch: build/harness/patch_rubble.py (then edited by hand: the sources are the r
 - **Different here:** a piece off the screen falls on until it lands (the original's goes 32 pixels outside the view); webs don't catch pieces, nor do push blocks; the pieces of the blocks changed while a level is made aren't there.
 - **Checked:** FINDINGS "The rubble". The full regression (fullreg_rub.txt, the next baseline): 443 results, none of the comparisons changed; late steps 32,347 -> 32,409 of 61,170. Ten kinds of cart; the loop test on three seeds, no warnings. Not yet tried on the Pocket.
 - **Room after it** (free): fixed 170, bank 0 86, bank 1 73, bank 2 92, bank 3 106, bank 4 53, bank 5 437, bank 6 139; block $A0 1 column, $E0 1, $80 8 of its safe 214.
+
+### More room (2026-12-31): R9
+
+Repeated code in banks 1, 3, 4 and the fixed bank made subroutines (`sb_`, `s3_`, `s4_`, `sf_`; build/harness/patch_r9.py), as R6 and R7 did. New in the patch: a run can call a routine that is
+there already, and a routine that would end in JSR, RTS ends in JMP. Freed: bank 1 357 bytes, bank 4 115, bank 3 82, the fixed bank a few. The first version cost time (late steps 32,409 -> 32,838), so the busiest calls went back in line (patch_r9b.py, patch_barrow4.py; counted by subsites2.py and subcount2.lua): about 8 calls a step are left. The collisions' cell loops were never touched.
+
+### Bomb arrows (2026-12-31)
+
+Source: `bow_step`, `ba_press`, `bow_fire`, `ba_hand` in src/shopkeeper.asm (bank 3); `arrow_step`, `eal_ba`, `ba_draw` in src/mines.asm (bank 1); hooks in src/player.asm and src/enemies.asm.
+Patches: build/harness/patch_barrow.py, patch_barrow2.py, patch_barrow3.py, patch_barrow4.py (the sources are the reference).
+
+- **The controls:** hold button 2 till the bow is fully drawn (about 2 seconds), tap down: the arrow has a bomb on it. Let go to shoot. In the original it is the bomb key; here the bomb is down + button 2, and button 2 is held already, so down alone does it.
+- **Only fully drawn:** while the bow is still being drawn the original makes the arrow a plain one again every step (oPlayer1 line 1746), so a tap then does nothing. The one exception, a tap in the very step button 2 is let go, works here too.
+- **It needs a bomb but uses none up,** the original's quirk (line 1405 never takes one off). An arrow is used as always.
+- **The fuse:** 80 steps (about 2.7 seconds) from the tap, in the bow and in flight together. It goes off in the hand if held too long, the player in it. A flying one goes off at its fuse's end, or on an enemy; one that hits the damsel is just gone.
+- **Held in a shop** it angers the shopkeeper, as a bomb there does.
+- **The picture:** the bomb's own two frames in turn over the arrow's tip, at any angle and in the bow. No art of its own.
+- **State:** no new RAM. BOWN is 64 + the fuse with a bomb arrow in the bow (62 is fully drawn); in flight EAL1 is the fuse and ESPR 1 + the arrow's eighth (0: a plain arrow).
+- **Different here:** the drawn bow can be put down (down + button 1 with button 2 still held), which the original's one attack key can't do. It shoots then, as a bow let go and put down does.
+- **Also fixed:** stunned or dead with the bow drawn, it now shoots before the body moves (line 606); it shot after, 3 pixels on in the shop scene.
+- **Checked:** FINDINGS "Bomb arrows". The full regression (fullreg_ba2.txt, the next baseline): 443 results as before (one run a step shorter) and 15 new ones results, none of the comparisons changed; late steps 32,409 -> 32,817 of 61,170 (the same 432 runs; the time is R9's calls). Ten kinds of cart; the loop test on three seeds, no warnings. Not yet tried on the Pocket.
+- **Room after it** (free): fixed 157 (the --prof cart has 9), bank 0 86, bank 1 214, bank 2 92, bank 3 25, bank 4 168, bank 5 437, bank 6 139; MARIA's columns as before.

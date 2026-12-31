@@ -3654,3 +3654,16 @@ what differs is listed below.
 - **A full pool hid a whole event.** With 3 drops of blood, 3 flames and 2 pieces flying, the boulder blown up showed no rubble. Seen only because the original's log had 9 pieces that step and the cart's none.
 - **DZLOG's $FF rows** are Lua's reads from a frame's end again (see "The extended stats"); rublog.lua reads in a write tap on DONEF ($78). DONEF is written with 0 at a step's end: a test for non-zero there logged nothing.
 - **sed on a CRLF file** turned all of src/mines.asm to LF (put back before anything was committed). Patch scripts only.
+
+## Bomb arrows (2026-12-31)
+
+- **They can be reached after all.** PLAN.md had them as impossible (the bomb needs button 2, which holds the bow). Down alone is free while the bow is drawn.
+- **Read the whole step, not the line that arms it.** Line 1405 arms a bomb arrow at any time, but line 1746, later in the same step, makes it a plain one while the strength is under 12. Only the fully drawn bow keeps it.
+- **Checked against the original:** 17 scenes (barun.sh, ba_shop, ba_stick): fired both ways, ducking, at a wall, at a snake, running and jumping, armed too early, armed in the step of the shot, let go 2 steps before the fuse's end, 1 before and on it, held till it blows, two in a row, picked up, in a shop, with sticky bombs.
+  The player matches on every step in all but the two where it blows in his hand (his body one pixel lower on one step). Small differences elsewhere: a thing thrown by the blast a pixel off for a step or a few (ba_wall, ba_run), a dead player's fall timer (ba_hand, ba_two). A dead player's clock is a step behind, as before.
+- **The 17th can't happen in the original:** the bow put down while drawn. There the attack key draws the bow and puts it down, so letting go has shot it already. The twin, given both keys, keeps a bow drawn that nobody holds and blows up the player.
+- **The shop scene found an older fault** in plain arrows too: hurt with the bow drawn, the shot came after the body's move, not before it (line 606).
+- **The bomb drawn over the arrow** needs no art: bank 1 is in while things are drawn, and has the bomb's picture tables. Its first place, bank 3, would have needed copies of them, and overflowed.
+- **A comment that says "in place" is a decision.** The repeats' patch folded two runs an earlier pass had kept in line for their time, comments and all. The regression's late steps showed it (+429).
+- **A test in the sprites' loop is paid for every sprite.** The first form asked after each one whether it was a bomb arrow: with R9's calls, about 470 cycles of real time a step. Put where only things reach it (the flare's test), an enemy pays nothing.
+- **The marked carts are the tight ones:** the game's own cart fitted, but --prof, --nodma and --verify put marks in the fixed bank and did not. variants.sh showed it; build them before calling the room enough.
