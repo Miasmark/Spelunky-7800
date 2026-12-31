@@ -261,7 +261,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 - **Smaller items:** teleporter, bow and mitt built 2026-12-24 (GAME.md, "G7"). The Kapala built the same day. The arrows and the Kapala's level in the status row too. Bomb arrows built 2026-12-31 (GAME.md, "Bomb arrows").
 - **flares:** come with darkness and must share W1's alarm.
 - **item-pop-ups**: **built 2026-12-31** in 8 cols (GAME.md, "Pick-up signs").
-- **W11** blocks firing traps: no test seed found yet.
+- **W11** blocks firing traps: **built 2026-12-31** (GAME.md, "Falling push blocks").
 - **W12** a rope in a blast: built 2026-12-24 (13 bytes, bank 1).
 - **W15** the trap's sound: was already in (src/mines.asm plays SN_ARROWTRAP); this row was out of date.
 - **W16** the ladder outline: art only, a matter of taste.
@@ -315,6 +315,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | **Measured after the rubble** (2026-12-30; block $A0 1 column free) | 170 | 86 | 73 | 92 | 106 | 53 | 139 |
 | **Measured after R9 and the bomb arrows** (2026-12-31) | 157 | 86 | 214 | 92 | 25 | 168 | 139 |
 | **Measured after the pick-up signs** (2026-12-31) | 157 | 86 | 214 | 62 | 10 | 58 | 139 |
+| **Measured after W11** (2026-12-31) | 157 | 86 | 144 | 62 | 10 | 58 | 139 |
 | after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.

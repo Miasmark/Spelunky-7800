@@ -3307,3 +3307,10 @@ Source: `dz_got`, `dz_get`, `dzr_gt` in src/mines2.asm (bank 4: particles, kinds
 - **Room made in bank 4:** one maker for a single particle (`dz_one`) and for a slot's place (`dz_at`), used by the burning flames and the bomb's too.
 - **Checked:** FINDINGS "Pick-up signs". The full regression (fullreg_pu.txt, the next baseline): 458 results as before and 6 new ones; late steps 33,693 -> 33,960 of 64,326 on the same 447 runs, nearly all of it in the scenes that pick something up (about 20 of the 40 steps a sign shows, in a scene near the limit: what any particle costs). Ten kinds of cart; the loop test on three seeds, no warnings. Not yet tried on the Pocket.
 - **Room after it** (free): fixed 157 (the --prof cart has 9), bank 0 86, bank 1 214, bank 2 62, bank 3 10, bank 4 58, bank 5 437, bank 6 139; block $A0 1 column, $E0 1, $80 none of its safe 214.
+
+### Falling push blocks fire arrow traps (W11, 2026-12-31)
+
+- **The rule** (oArrowTrapTest's collision with oMoveableSolid): a block with a speed in the trap's line fires it, once. Pushing never gives a block a speed (moveTo sets its x), so only a falling one does.
+- **Here:** `traps_coll` (src/mines.asm, bank 1) looks at each block's falling speed (BKV) before the enemies and things; a block asleep off the screen (bit 7) is left out. Patch: build/harness/patch_w11.py.
+- **Checked:** FINDINGS "Blocks and arrow traps". The full regression (fullreg_w11.txt, the next baseline): 464 results as before (two runs end a step sooner, nothing in them differs) and 6 new ones; late steps 34,202 -> 34,496 of 64,766 on the same 453 runs, the look at the blocks in every level with a trap. Ten kinds of cart; the loop test on three seeds, no warnings. Not yet tried on the Pocket.
+- **Room after it:** bank 1 144 free (70 used); the rest as after the pick-up signs.

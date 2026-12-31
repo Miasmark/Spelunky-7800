@@ -2060,6 +2060,36 @@ tth_pm:
     STA OC1H
     JSR tt_mark
 tth_sl:
+    LDX NBK                     ; the push blocks (oMoveableSolid): only a falling one moves
+tth_bk:                         ;   by a speed (pushed, its x is set); BKV bit 7: asleep
+    DEX
+    BMI tth_th
+    LDA BKV,X
+    BEQ tth_bk
+    BMI tth_bk
+    STX ARI
+    LDA BKXL,X                  ; x .. x + 15, y .. y + 15
+    STA OB0L
+    CLC
+    ADC #15
+    STA OB1L
+    LDA BKXH,X
+    STA OB0H
+    ADC #0
+    STA OB1H
+    LDA BKYL,X
+    STA OC0L
+    CLC
+    ADC #15
+    STA OC1L
+    LDA BKYH,X
+    STA OC0H
+    ADC #0
+    STA OC1H
+    JSR tt_mark
+    LDX ARI
+    BPL tth_bk
+tth_th:
     LDX #0                      ; the slots: enemies and things, active and moving
 tts_l:
     CPX NEN

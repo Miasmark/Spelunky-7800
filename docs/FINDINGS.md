@@ -3676,3 +3676,9 @@ what differs is listed below.
 - **Checked against the original:** six scenes (pu_ in fullreg.sh): a crate's bomb bag, spectacles, a bomb bag and a rope pile bought, the idol sold, the idol carried onto the exit. The player matches on every step in all six; the sign shows for 40 steps.
 - **The idol's sale and its exit were run for the first time** (GAME.md had them as never run). Both work. Each is one step off, before this change too, and left as it is: the sale comes a step late on the cart, and at the exit the money starts to count up a step early.
 - **Bank 4 fitted, the --prof and --nodma carts did not** (18 bytes over: their marks), again found by variants.sh.
+
+## Blocks and arrow traps (2026-12-31)
+
+- **The test levels were there all along.** PLAN.md had W11 as "no test seed found yet". trapblock.py, over the 2,600 cached levels, finds 169 places where a block pushed off its support falls through a trap's line.
+- **The fault first:** six of them on the cart as it was: the original fires, the cart doesn't, all else the same. After the fix all six fire on the same step. The player and the blocks match on every step; in two scenes (tb_152, tb_515) the arrow's y is a pixel off for 7 steps, 8.8's rounding.
+- **A pushed block does not fire a trap,** in the original too: its xVel is always 0.
