@@ -2801,6 +2801,8 @@ skgt_go:
     JSR msg_show
     LDA #SN_PICKUP
     JSR sfx_req
+    LDA #DZ_GOT                 ; (its sign over him: bank 4)
+    JSR area2
     LDY SKGY
     LDA SKGA
     CMP #4
@@ -3874,6 +3876,10 @@ idsa_c:
     JSR sfx_req
     LDX #M_IDSOLD
     JSR msg_show
+    LDX EK
+    LDY #DZ_COIN
+    LDA #DZ_GET
+    JSR area2
     LDX EK
     LDA #SH_IMGONE
     JSR th_call

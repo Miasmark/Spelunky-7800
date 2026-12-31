@@ -260,7 +260,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 - **shop-wanted-posters:** built 2026-12-24 (bank 6 171 bytes, bank 5 13).
 - **Smaller items:** teleporter, bow and mitt built 2026-12-24 (GAME.md, "G7"). The Kapala built the same day. The arrows and the Kapala's level in the status row too. Bomb arrows built 2026-12-31 (GAME.md, "Bomb arrows").
 - **flares:** come with darkness and must share W1's alarm.
-- **item-pop-ups**, about 20 cols.
+- **item-pop-ups**: **built 2026-12-31** in 8 cols (GAME.md, "Pick-up signs").
 - **W11** blocks firing traps: no test seed found yet.
 - **W12** a rope in a blast: built 2026-12-24 (13 bytes, bank 1).
 - **W15** the trap's sound: was already in (src/mines.asm plays SN_ARROWTRAP); this row was out of date.
@@ -314,6 +314,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | **Measured after the bones and the music's fade** (2026-12-29; block $E0 1 column free) | 181 | 82 | 473 | 92 | 106 | 168 | 139 |
 | **Measured after the rubble** (2026-12-30; block $A0 1 column free) | 170 | 86 | 73 | 92 | 106 | 53 | 139 |
 | **Measured after R9 and the bomb arrows** (2026-12-31) | 157 | 86 | 214 | 92 | 25 | 168 | 139 |
+| **Measured after the pick-up signs** (2026-12-31) | 157 | 86 | 214 | 62 | 10 | 58 | 139 |
 | after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.
@@ -430,7 +431,8 @@ in all). Two frame slots, written alternately so MARIA never reads a half-writte
 take 24 columns at full quality. The cost moves to CPU ROM (5,184 bytes raw for all 36
 frames; less if cut) and a copy each frame change (est. 2-3K cycles).
 
-**What else could load by level (measured 2026-12-31, build/harness/lvart_opts.py; nothing built).** Over
+**What else could load by level (measured 2026-12-31, build/harness/lvart_opts.py; nothing built: the
+pop-ups then fitted in $80's last 8 columns, so the dice stay; moving them is the way to more).** Over
 2,600 cached levels, block $60's spare art room (the giant spider's 112 columns if there is none, the
 caveman's 68 likewise, less 68 for a tiki head or fake bones): median 112, none in about 8%. Room there
 isn't the limit; the packed copy is, since the CPU can't read MARIA's half and the CPU's banks have

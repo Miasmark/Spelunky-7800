@@ -37,6 +37,8 @@
                                 ;   its other parts: bank 0, src/boulder.asm)
     JMP mt_dig                  ; 90: the mattock digs (bank 0's mt_end)
     JMP fd_scale                ; 93: the music's fade (bank 2's fd_tick: FD_SCALE)
+    JMP dz_got                  ; 96: what sk_got gives: its sign (DZ_GOT)
+    JMP dz_get                  ; 99: a sign or the coin at slot X (DZ_GET)
 
 ; ==========================================================================
 ; The giant spider: hanging (oGiantSpiderHang, type 6: hp 10), loose (oGiantSpider,
@@ -2843,7 +2845,7 @@ dzs_got:
     STA DZXF,X
     STA DZYF,X
     STA DZAN,X
-    LDA #30                     ; (the heart's alarm 30)
+    LDA #41                     ; (a sign's 40 and this step's own; the heart's ends at 11)
     STA DZLF,X
     LDA DZSK
     CMP #DZ_SMOKE
@@ -2925,6 +2927,25 @@ dzp_n:
     STA MARK                  ;@PROF
     RTS
 
+; ---- a pick-up's sign (oItemsGet: its y - 0.1, then ceil: it stays where it is): its two
+; colours in turn, image_speed 0.8 (13/16), 40 steps; the idol's coin (oBigCollect) moves as
+; the heart does ----
+dzr_gt:
+    CMP #DZ_COIN
+    BNE dzg_0
+    JMP dz_heart
+dzg_0:
+    CMP #DZ_GITEM
+    BCC dz_rub
+    DEC DZLF,X                  ; (alarm[0] 40, and the step it's made in)
+    BEQ dz_kill
+    LDA DZAN,X
+    CLC
+    ADC #13
+    AND #31
+    STA DZAN,X
+    RTS
+
 ; ---- rubble (oRubblePiece): x + xVel, y + yVel, yVel + 0.6; gone in a solid ----
 dz_rub:
     JSR dz_mvx
@@ -2976,7 +2997,7 @@ dz_rise:
     LDA DZK,X                   ; (the shotgun's flash: still, 0.8 a step)
     CMP #DZ_SPARK
     BEQ dz_spark
-    BCS dz_rub
+    BCS dzr_gt
     CMP #DZ_HEART
     BEQ dz_heart
     CMP #DZ_BLASTL
@@ -3038,6 +3059,8 @@ dzk_1:
 ; when its alarm (30) ends ----
 dz_heart:
     DEC DZLF,X
+    LDA DZLF,X
+    CMP #11
     BEQ dzh_k
     LDA DZYL,X
     BNE dzh_d
@@ -3063,7 +3086,7 @@ dz_kapala:
     INC PLIFE
     LDA #DZ_HEART
     STA DZK,X
-    LDA #30
+    LDA #41
     STA DZLF,X
     LDA PXL
     STA DZXL,X
@@ -3473,6 +3496,52 @@ dzt_out:
     LDA #1
     RTS
 
+; ---- one made: bank 3's sk_got's for the held thing (by its action SKGA: 1, 3 bombs, 2
+; ropes, 4 a weapon: none, else an item); kind Y's at slot X (its middle at x + 8, its foot
+; at y - 10: over his head; the original's 24 pixels from x - 4 have their middle there);
+; the coin at (x, y - 8). (An idol's y is 12 past its slot's, the others' mostly 6) ----
+SKGA       = $4F11            ; (src/shopkeeper.asm's)
+dz_got:
+    LDX HOLD
+    DEX
+    LDY #DZ_GROPE
+    LDA SKGA
+    CMP #2
+    BEQ dz_get
+    DEY
+    BCC dz_get
+    CMP #4
+    BEQ dzg_r
+    BCC dz_get
+    DEY
+dz_get:
+    STY DZSK
+    LDA #37                     ; (DZORG 29: x + 8, y - 23 its corner)
+    CPY #DZ_COIN
+    BCC dzg_o
+    LDA #16                     ; (16: x - 8, y - 16)
+dzg_o:
+    LDY #12
+    JSR dz_at
+    JMP dz_one1
+dzg_r:
+    RTS
+dz_at:                          ; DZSX, DZSY = slot X's x + A, y + Y
+    CLC
+    ADC EXL,X
+    STA DZSXL
+    LDA EXH,X
+    ADC #0
+    STA DZSXH
+    TYA
+    CLC
+    ADC EYL,X
+    STA DZSYL
+    LDA EYH,X
+    ADC #0
+    STA DZSYH
+    RTS
+
 ; ---- the draw: each at ((x - 4) / 2, y - 4), its kind's frame ----
 dz_draw:
     LDA #81                    ;@PROF
@@ -3524,11 +3593,11 @@ dzw_n:
     RTS
 
 DZBASE:                         ; by kind: the first frame (DZGLO's), the frames, the
-    .byte 0,0,3,46,4,12,21,31,54,41,56 ; origin (the kinds: src/enemies.asm)
+    .byte 0,0,3,46,4,12,21,31,54,41,56,60,62,64,66 ; origin (the kinds: src/enemies.asm)
 DZNF:
     .byte 0,3,1,8,8,9,10,10,2,5
 DZORG:
-    .byte 4,4,4,4,4,4,8,8,8,2,4
+    .byte 4,4,4,4,4,4,8,8,8,2,4,29,29,29,16
 
 ; ==========================================================================
 ; The music's fade (src/sound.asm has the rule): the player's three dividers scaled in its
@@ -5305,10 +5374,7 @@ en_burn:
     JSR en_rand
     JSR s4_dzy                ; the particle's y = EYC + A
     LDA #DZ_BURN
-    STA DZSK
-    LDA #1
-    STA DZSN
-    JSR dz_spawn
+    JSR dz_one
 enbu_d:
     LDX EK
     DEC EBURN,X
@@ -6828,7 +6894,9 @@ plf_x:
     DEC DZSYH
 plf_y:
     LDA #DZ_BURN
+dz_one:                         ; one particle of kind A (dz_one1: DZSK) at DZSX, DZSY
     STA DZSK
+dz_one1:
     LDA #1
     STA DZSN
     JMP dz_spawn
@@ -6874,20 +6942,9 @@ bb_sk:
     STA EYL,X
     LDA OC0H
     STA EYH,X
-    LDA OB0L                    ; scrCreateFlame(x, y, 3): the bomb's middle, the
-    CLC                         ;   explosion's slot + 24 (particles: bank 4)
-    ADC #24
-    STA DZSXL
-    LDA OB0H
-    ADC #0
-    STA DZSXH
-    LDA OC0L
-    CLC
-    ADC #24
-    STA DZSYL
-    LDA OC0H
-    ADC #0
-    STA DZSYH
+    LDA #24                     ; scrCreateFlame(x, y, 3): the bomb's middle, the
+    TAY                         ;   explosion's slot + 24 (particles: bank 4)
+    JSR dz_at
     LDA #DZ_FLAME
     STA DZSK
     LDA #3

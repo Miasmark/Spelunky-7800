@@ -1699,6 +1699,10 @@ def mines2_tables(A, R):
     zh = [A.sprites.header(k) for k in area.PART_KEYS + area.BONE_SHOWN + area.HEART_KEYS]
     zh += [(g, p << 5 | w, pg) for p in (0, 1)       # (brown, grey)
            for g, w, pg in map(A.sprites.header, area.RUBBLE_KEYS)]
+    zh += [(g, p << 5 | w & 31, pg)                  # (the signs, gold and white; the coin twice)
+           for nm in ("getitem", "getbomb", "getrope", "getcoin")
+           for g, w, pg in [A.sprites.header((nm, 0))]
+           for p in ((0, 0) if nm == "getcoin" else (0, 5))]
     tab("DZGLO", [v[0] for v in zh])
     tab("DZPW", [v[1] for v in zh])
     tab("DZPG", [v[2] for v in zh])

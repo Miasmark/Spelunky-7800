@@ -412,6 +412,11 @@ im_idmon:
 imic_g:
     LDA #SN_COIN
     JSR sfx_req
+    LDX HOLD                  ; (oBigCollect: at the idol, he holds it at his x +- 4, his y)
+    DEX
+    LDY #DZ_COIN
+    LDA #DZ_GET
+    JSR area2
     LDX HOLD
     DEX
     JMP im_gone
@@ -2927,6 +2932,7 @@ imb_rope:
 imb_got:
     LDA #SN_PICKUP               ; (sound)
     JSR sfx_req
+    JSR imb_sign
     LDX #8                    ; YOU GOT ... (oPlayer1 lines 2301-2335; M_GOTPILE 8,
     BIT IMN                   ;   M_GOTBAG 7, M_GOTBOX 9: tools/stbuild.py MESSAGES)
     BMI imb_msg
@@ -2947,6 +2953,16 @@ imb_n:
     JMP imb_l
 imb_r:
     RTS
+
+imb_sign:                     ; what im_bags took (slot IMBI, IMN bit 7 ropes): its sign
+    LDX IMBI
+    LDY #DZ_GBOMB
+    BIT IMN
+    BPL imb_sg
+    INY
+imb_sg:
+    LDA #DZ_GET
+    JMP area2
 
 im_bagrect:                   ; IMQ's box meets x - 8 .. x + 8, y - 8 .. y + 8: carry set
     LDY IMQK

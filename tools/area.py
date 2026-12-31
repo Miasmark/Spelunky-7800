@@ -358,6 +358,34 @@ BONE_SHOWN = [("sBone", k & 6) for k in range(8)]
 RUBBLE_KEYS = [("rubble", 0), ("rubble", 1)]
 RUBBLE_ART = [["....", "....", ".22.", ".21.", ".11."],
               ["....", "....", ".22.", "2212", "1211", ".11."]]
+# the pick-up signs (oItemsGet: sItemGet, sBombsGet, sRopeGet, each yellow then white) and the
+# idol's coin (oBigCollect: src/mines2.asm's dz_got): hand-drawn at 160A's width, the words stacked,
+# without their + (halved they can't be read; the user's choice, 2026-12-31), W the letters, on
+# a box of colour 1; one picture a sign, drawn in P0 (gold) and P5 (white) in turn
+GET_ART = {"getitem": ["WWW.WWW", ".W...W.", ".W...W.", ".W...W.", "WWW..W.", ".......",
+                       "WWW.W.W", "W...WWW", "WW..WWW", "W...W.W", "WWW.W.W"],
+           "getbomb": ["WW..WWW", "W.W.W.W", "WW..W.W", "W.W.W.W", "WW..WWW", ".......",
+                       "W.W.WW.", "WWW.W.W", "WWW.WW.", "W.W.W.W", "W.W.WW."],
+           "getrope": ["WW..WWW", "W.W.W.W", "WW..W.W", "W.W.W.W", "W.W.WWW", ".......",
+                       "WW..WWW", "W.W.W..", "WW..WW.", "W...W..", "W...WWW"],
+           "getcoin": ["..W..", "..W..", ".WWWW", ".WWWW", "W.W..", "W.W..", ".WWW.", ".WWW.",
+                       "..W.W", "..W.W", "WWWW.", "WWWW.", "..W..", "..W.."]}
+
+
+def get_art(name):
+    """a sign as 16 rows of 8 colour numbers: its letters 3 on a box of 1 (8 by 13: ITEM square as
+    the others, the user's wish), the coin with 1 round it."""
+    g = [[0] * 10 for _ in range(18)]
+    for r, row in enumerate(GET_ART[name]):
+        for x, c in enumerate(row):
+            if c == "W":
+                g[r + 2][x + 2] = 3
+    if name != "getcoin":
+        return [[g[r][x] or int(r <= 13) for x in range(1, 9)] for r in range(1, 17)]
+    return [[g[r][x] or int(any(g[r + a][x + b] == 3 for a in (-1, 0, 1) for b in (-1, 0, 1)))
+             for x in range(1, 9)] for r in range(1, 17)]
+
+
 # the shopkeeper's bullet (src/shopkeeper.asm): in the window block, its closest palette
 SHOT_KEYS = [("sBullet", 0)]
 # the kissing parlour (src/mines2.asm's kz_*): her kiss (sDamselKissL), each facing, in
@@ -895,6 +923,10 @@ class Sprites:
                     self.win[off:off + wb] = bytes(pack160a(wide[p0 + r]))
                 parts.append((W80_BLOCK, c0))
             self.placed[key] = (pal, wb, parts)
+
+        # the pick-up signs and the idol's coin: window block $80, 2 columns each
+        for name in GET_ART:
+            self.placed[(name, 0)] = (0, 2, [w80_put(np.array(get_art(name)))])
 
         # the ghost's frames, in the sprite palette nearest its colours (one for all its
         # frames: the first four's), equal ones once: gh_data's, 72 bytes each (3 columns

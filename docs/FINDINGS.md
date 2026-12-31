@@ -3667,3 +3667,12 @@ what differs is listed below.
 - **A comment that says "in place" is a decision.** The repeats' patch folded two runs an earlier pass had kept in line for their time, comments and all. The regression's late steps showed it (+429).
 - **A test in the sprites' loop is paid for every sprite.** The first form asked after each one whether it was a bomb arrow: with R9's calls, about 470 cycles of real time a step. Put where only things reach it (the flare's test), an enemy pays nothing.
 - **The marked carts are the tight ones:** the game's own cart fitted, but --prof, --nodma and --verify put marks in the fixed bank and did not. variants.sh showed it; build them before calling the room enough.
+
+## Pick-up signs (2026-12-31)
+
+- **They don't move.** oItemsGet has yVel 0.1 and yAcc 0.1, but its step only does y -= yVel and then rounds y up: it is back where it was, every step. yAcc is never used.
+- **The two frames are one shape in two colours,** so one picture and two palettes do. That, and the words stacked, brought them from the 20 columns estimated to the 8 there were.
+- **Look before making room.** The room was to come from loading the dice by level (237 bytes packed, and code). Drawing the signs first showed it wasn't needed.
+- **Checked against the original:** six scenes (pu_ in fullreg.sh): a crate's bomb bag, spectacles, a bomb bag and a rope pile bought, the idol sold, the idol carried onto the exit. The player matches on every step in all six; the sign shows for 40 steps.
+- **The idol's sale and its exit were run for the first time** (GAME.md had them as never run). Both work. Each is one step off, before this change too, and left as it is: the sale comes a step late on the cart, and at the exit the money starts to count up a step early.
+- **Bank 4 fitted, the --prof and --nodma carts did not** (18 bytes over: their marks), again found by variants.sh.
