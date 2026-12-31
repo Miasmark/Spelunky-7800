@@ -39,6 +39,8 @@
   player's colours, the damsel and the heart redrawn), after the original's sprites; its
   bricks, wall and doors are converted from the original's by `tools/roomart.py`. The tunnel man
   there is redrawn after `sTunnelManLeft` (`tools/roomart.py`, `TUNNELMAN`); his words are the original's.
+- The rubble's two pieces drawn by hand (`tools/area.py`, `RUBBLE_ART`), after the original's
+  `sRubble` and `sRubbleSmall`.
 - The status row's small equipment icons drawn by hand (`tools/area.py`, `HUD_SMALL`), after the
   original's sprites.
 - The drum sounds (hat, open hat, snare, kick, kick and snare together; the
