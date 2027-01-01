@@ -3721,3 +3721,16 @@ what differs is listed below.
 - **Two steps of difference on the way:** the ball and the ghost moved in the step they were made in. New instances step from the next one.
 - **A wrong guess:** I took Kali's head's cell as its own place, a column right and four rows up. It is the altar's cell, its place is in the offsets, and the first build did nothing.
 - **Left, all known before:** the ghost a pixel off for 21 steps (al_dig2); the player a pixel off after a swing throws him back (al_digr, a third swing: 1.8 then 1.08 in doubles); with the player moved 250 pixels at once, a far snake wakes a step early (the edge timing gap), which walking can't do.
+
+## Test carts for the Pocket (2027-01-01)
+
+docs/POCKETTEST.md is the checklist; the carts are build/pocket/carts (git-ignored).
+
+- **How they are made:** build/harness/ptbuild.sh: the game with `--genseed`, `--genlevel` and the SPL_* starts, then ptfinish.py (titles, signing). No source changed.
+  A set seed skips the title and never loads or saves the records. After a death it goes to a new level: the generator's numbers are stirred.
+- **Finding the levels:** ptscan.py makes levels with the twin of the cart's own generator (1,360 in two scans, about 95 s), ptpick.py ranks them by a rough walk from the entrance to each feature, ptfall.py finds push blocks that fall past a trap.
+- **The tunnel man** is there from the second visit only. Cart 05 starts with the first one counted: ptfinish.py patches 14 bytes of bank 2 in that file (RTUN0 = 1).
+- **Played in MAME** (ptrun.sh, ptplay.lua: a script of keys): the three altars dug out, each with its punishment; the ball in the room (the player put at the exit); a block past a trap; a bomb arrow; a bag bought; the tunnel man; the ghost; the flares. No rules warnings.
+- **Speed at the start, standing still, in frames a step (2 is full speed):** eleven carts 2.00, the kissing parlour's level 2.38. The first level chosen for cart 04 (level 2, seed $E7AE408C: 12 enemies, many push blocks) ran at 3.0 with empty hands, 3.4 with the mattock or the bow, so another was taken.
+  It is a good level for the next speed work: slow from its first step, with nothing done.
+- **The status row with 10 ropes or more:** the number's second digit touches the dollar sign (seen with 16). Readable; the user's call.
