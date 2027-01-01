@@ -6,7 +6,9 @@ roomdata(path) returns the templates (80 characters each, in source order), each
 type's case table (n -> one template, or a rand(1,2) pair of two), the shops' templates
 and the obstacle chunks; asm_tables() writes them as the generator's tables:
 
-  TPLLO/TPLHI   the templates' addresses; TPL0.. the templates (ASCII, 80 bytes)
+  TPLLO/TPLHI   the templates' addresses; TPL0.. the templates, 80 symbols each packed by
+                runs: a byte is the symbol's number in TPSYM * 8 + how many more (0-7)
+  TPSYM         the symbols (ASCII)
   RT_START, RT_END, RT_SIDE, RT_MAIN1, RT_MAIN3, RT_DROP: a byte a case (n = 1 first):
                 the template's number, + $80 for a pair (the second is the next one)
   RT_SHOP4/5    the shop's template, Craps' and Kissing's (3 bytes)
@@ -102,8 +104,18 @@ def asm_tables(d):
         out += [f"OBS{sym}:"] + byte_lines([ord(c) for c in "".join(chunks)])
     n = len(d["templates"])
     out += ["TPLLO:"] + byte_lines([0] * n) + ["TPLHI:"] + byte_lines([0] * n)
+    syms = sorted(set("".join(d["templates"])))
+    assert len(syms) <= 32
+    out += ["TPSYM:"] + byte_lines([ord(c) for c in syms])
     for k, t in enumerate(d["templates"]):
-        out += [f"TPL{k}:"] + byte_lines([ord(c) for c in t])
+        runs = []
+        for c in t:
+            if runs and runs[-1] >> 3 == syms.index(c) and runs[-1] & 7 < 7:
+                runs[-1] += 1
+            else:
+                runs.append(syms.index(c) << 3)
+        assert "".join(syms[r >> 3] * ((r & 7) + 1) for r in runs) == t and len(t) == 80
+        out += [f"TPL{k}:"] + byte_lines(runs)
     # the address tables, filled by name (the assembler takes <label and >label)
     lo = [f"    .byte <TPL{k}" for k in range(n)]
     hi = [f"    .byte >TPL{k}" for k in range(n)]

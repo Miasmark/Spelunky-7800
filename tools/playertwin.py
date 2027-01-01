@@ -166,6 +166,10 @@ def main():
         if it is not None:                                  #   deactivates it at the entrance)
             it.x, it.y = player.x, player.y
             R.reindex(it)
+        for it in list(R.inst.values()) + list(R.inactive.values()):    # (Kali's ball and chain, made with him)
+            if R.objs[it.object_index]["name"] in ("oBall", "oChain"):
+                it.x, it.y = player.x, player.y
+                R.reindex(it)
     steps = parse(a.script)
 
     def follow():
@@ -559,6 +563,12 @@ def main():
                 elif o._alive and n == "oWeb" and getattr(o, "dying", 0):
                     bl.append(f"w{math.floor(o.x)},{math.floor(o.y)}")
             lines[-1] += " V" + ";".join(sorted(bl))
+        if os.environ.get("SPL_BALLLOG"):     # (Kali's ball: x, y, speeds; the links, floored)
+            lines[-1] += " B" + ";".join(
+                (f"{o.x:.3f},{o.y:.3f},{o.xVel:.3f},{o.yVel:.3f}" if n == "oBall" else
+                 f"{o.linkVal:g}:{math.floor(o.x)},{math.floor(o.y)}")
+                for o in every() for n in [R.objs[o.object_index]["name"]]
+                if o._alive and n in ("oBall", "oChain"))
         if os.environ.get("SPL_DARKLOG"):      # (W2, tools/darkcmp.py: oLevel.darkness, dead,
             LR = {"oFlare": (0, 0, 96), "oFlareCrate": (0, 0, 96), "oLamp": (8, 8, 96),   # then
                   "oLampRed": (8, 8, 96), "oLampItem": (0, -4, 96),   # (not oLampRedItem)

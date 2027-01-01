@@ -1287,12 +1287,12 @@ ps_limits:
     LDA #128
     STA YFRIC
 ps_lm1:
-    LDX #0                      ; xAcc within +-9, yAcc within +-6
+    LDX #XAL-XVL                ; xAcc within +-9, yAcc within +-6
     LDA #9
-    JSR clamp_acc
-    LDX #2
+    JSR clamp_vel
+    LDX #YAL-XVL
     LDA #6
-    JSR clamp_acc
+    JSR clamp_vel
     LDA YVL                     ; yVel += yAcc, then yFric
     CLC
     ADC YAL
@@ -1321,6 +1321,7 @@ ps_y1:
     STA XVL
     LDA MT1
     STA XVH
+    JSR kb_hook                 ; (lines 899-926)
     LDA #0
     STA XAL
     STA XAH
@@ -1754,37 +1755,15 @@ mu_n:
 mu_done:
     RTS
 
-clamp_acc:                      ; X = 0 (xAcc) or 2 (yAcc): within +-A (whole pixels)
-    STA MT3
-    LDA XAH,X
-    BMI ca_neg
-    CMP MT3
-    BCC ca_ok
-    BNE ca_hi
-    LDA XAL,X
-    BEQ ca_ok
-ca_hi:
-    LDA MT3
-    STA XAH,X
-    LDA #0
-    STA XAL,X
-ca_ok:
-    RTS
-ca_neg:
-    LDA #0
-    SEC
-    SBC MT3
-    STA MT2                     ; -A
-    LDA XAH,X
-    CMP MT2
-    BCS ca_ok
-    LDA MT2
-    STA XAH,X
-    LDA #0
-    STA XAL,X
+kb_hook:                        ; Kali's ball holds him (bank 5: src/ball.asm)
+    LDA BALLS
+    BEQ kbh_r
+    LDA #9
+    JMP b5_call
+kbh_r:
     RTS
 
-clamp_vel:                      ; X = 0 (xVel) or 2 (yVel): within +-A
+clamp_vel:                      ; X = 0 (xVel), 2 (yVel), 4 (xAcc) or 6 (yAcc): within +-A
     STA MT3
     LDA XVH,X
     BMI cv_neg

@@ -184,6 +184,48 @@ def talk(at):
 SETS = [("sRunLeft", range(6), True), ("sStandLeft", range(1), True), ("sPExit", range(16), True),
         ("sDamselKissL", range(10), False)]
 LISTS, DLL = 0x1A00, 0x1800
+# Kali's ball and its four links in the room, a picture for each distance he can be from it
+# (TNPX units, 2 pixels: 0-17), in MARIA's $5000 from column BALL_C0 (src/ball.asm kb_rst)
+BALL_C0, BALL_N = 16, 18
+
+
+def ball_images(dump):
+    """-> (each picture's first column, its columns, the lines 185-190 of all of them in a
+    row, the lines 183-184 of the ball's three columns). Its left edge: the ball's x - 6."""
+    def art(n):                                    # '.' off, 0 the grey, 1 the light grey; the
+        im = np.asarray(Image.open(dump / "sprites" / f"{n}_0.png").convert("RGBA")).astype(int)
+        v = im[:, :, :3].mean(axis=2)              #   black outline -2: off over the ball too
+        return np.where(im[:, :, 3] < 128, -1, np.where(v < 16, -2, np.where(v < 112, 0, 1)))
+    ball, link = art("sBall"), art("sChain")
+    starts, widths, rows, tops = [], [], [[] for _ in range(6)], None
+    for d in range(BALL_N):
+        w = (2 * d + 9 + 3) // 4                   # (to the last link's right edge, x + 2)
+        cv = np.full((16, 4 * w), -1)              # lines 176-191
+
+        def put(a, x, y):
+            for r, c in zip(*np.nonzero(a != -1)):
+                cv[y + r - 176, x + c + 6] = a[r, c]
+        put(ball, -8, 186 - 10)
+        for k in range(1, 5):                      # (in front of it, the last in front)
+            put(link, d * k // 2 - 8, (186 * 4 - 2 * k) // 4 - 8)
+        for y in range(16):                        # a colour a pair: light if either is
+            for x in range(0, 4 * w, 2):
+                q = cv[y, x:x + 2]
+                cv[y, x:x + 2] = np.where(q >= 0, q.max(), -1)
+        cols = column_bytes(cv)
+        starts.append(BALL_C0 + sum(widths))
+        widths.append(w)
+        for k in range(6):
+            rows[k] += [c[9 + k] for c in cols]
+        top = [[c[k] for c in cols[:3]] for k in range(16)]
+        assert not any(map(any, top[:7])) and not any(top[15]), d
+        assert not any(c[k] for c in cols[3:] for k in (*range(9), 15)), d
+        assert tops in (None, top[7:9]), d
+        tops = top[7:9]
+    assert len(rows[0]) <= 128 and BALL_C0 + len(rows[0]) <= 0xD6
+    return starts, widths, bytes(sum(rows, [])), bytes(sum(tops, []))
+
+
 BLANK = 0x1880
 
 
@@ -216,6 +258,9 @@ def build(dump, ntsc):
 
     def head(col, page, pal, w, x):                    # a 5-byte header, 320C, direct
         return [col, 0xC0, page, pal << 5 | (32 - w) & 31, x // 2]
+
+    def head4(col, page, pal, w, x):                   # a 4-byte one (the mode stays: 320C)
+        return [col, pal << 5 | (32 - w) & 31, page, x // 2]
 
     def art(top, y, h, x0, x1, pal=0, at_x=None):
         """columns x0-x1 of the picture's 16 lines from top, in a zone at y of h lines"""
@@ -267,11 +312,14 @@ def build(dump, ntsc):
     zone(136, 8, wide(128, 136, 8, 64) + heart(0), True)
     zone(144, 16, wide(144, 144, 16, 64) + heart(1))
     zone(160, 16, wide(160, 160, 16, 64) + heart(2))
-    room = wide(176, 176, 16, 128)
-    # (the tunnel man off the screen till he is there: tm_new)
-    a = zone(176, 16, room + head(*tm, 0, 4, 336) + head(*tk, 4, 1, 336) + head(*frames[23], 4, 4, 176)
-             + head(*frames[0], 4, 4, 32) + heart(3)) + len(room)
-    at["TNLTM"], at["TNLDM"], at["TNLPL"] = a, a + 10, a + 15
+    # (this zone is the busy one: three runs across it and 4-byte headers, 416 of MARIA's
+    # 430 cycles a line; 8 a header, 10 a 5-byte one, 3 a byte, 16 the line's)
+    room = sum((art(176, 176, 16, a, b) for a, b in ((0, 128), (128, 256), (256, 320))), [])
+    # (the tunnel man off the screen till he is there: tm_new; the ball: kb_rs)
+    a = zone(176, 16, room + head4(*tm, 0, 4, 336) + head4(*tk, 4, 1, 336) + head4(*frames[23], 4, 4, 176)
+             + head4(*frames[0], 4, 4, 32) + head4(12, 0x50, 4, 4, 168)
+             + head4(BALL_C0, 0x50, 0, 11, 336)) + len(room)
+    at["TNLTM"], at["TNLDM"], at["TNLPL"], at["TNLBL"] = a, a + 8, a + 12, a + 20
     zone(192, 8, wide(192, 192, 8, 64))
     at["TNDLT"] = len(dll)
     zone(200, 8, wide(192, 200, 8, 64), True)

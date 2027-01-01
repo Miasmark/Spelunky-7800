@@ -189,6 +189,7 @@ pst_bnc:
     LDA #1
     STA BOUNCED
 pst_lim:
+    JSR kb_hook                 ; Kali's ball
     LDX #0                      ; within +-10
     LDA #10
     JSR clamp_vel
@@ -611,8 +612,9 @@ gn_init:
     STA FAVORH
     LDA #GSKG
     STA KGIFT
-    LDA #0                    ; (global.kaliPunish 0)
+    LDA #GSKPUN               ; (global.kaliPunish: 0; a test's: SPL_KPUN)
     STA KPUN
+    LDA #0
     LDX #TSAV-CNT             ; (the counters, the times, xmoney, kills, saves: 0)
 gni_c:
     STA CNT,X

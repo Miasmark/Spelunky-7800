@@ -265,6 +265,7 @@ PROB_SNAKE = 8                ; scrClearGlobals' probabilities
 
     .org $8000
     JMP gen_level             ; $8000: a level (the seed in XS0..XS3, GLEVEL)
+    .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 ; $8003: src/ball.asm's eight jumps (tools/stbuild.py)
 
 ; ==========================================================================
 ; A level: scrInitLevel's order
@@ -1439,12 +1440,31 @@ ro_tpl:
     STA GPT2
     LDA TPLHI,X
     STA GPT2+1
-    LDY #79
+    LDY #0                    ; (packed by runs, tools/roomdata.py: bits 3-7 the
+    LDX #0                    ;   symbol's number in TPSYM, 0-2 how many more)
 ro_cp:
     LDA (GPT2),Y
-    STA GTMP,Y
+    INY
+    STY RT0
+    PHA
+    LSR A
+    LSR A
+    LSR A
+    TAY
+    LDA TPSYM,Y
+    STA RT1
+    PLA
+    AND #7
+    TAY
+    LDA RT1
+ro_cr:
+    STA GTMP,X
+    INX
     DEY
-    BPL ro_cp
+    BPL ro_cr
+    LDY RT0
+    CPX #80
+    BCC ro_cp
     JSR room_obstacles
     JMP room_tiles
 

@@ -5563,6 +5563,8 @@ tlp_m:
     STA PXL,X
     DEX
     BPL tlp_m
+    LDA #18                   ; (Kali's ball with him)
+    JSR b5_call
     LDA #ST_FALL
     STA PST
     LDA #1                    ; (in a wall: crushed, tested this step)

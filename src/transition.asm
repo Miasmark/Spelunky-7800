@@ -801,7 +801,7 @@ tnc_d1:
     STA TNLPL
     LDA TNFHI,X
     STA TNLPL+2
-    STY TNLPL+4
+    STY TNLPL+3
     LDY #168                  ; hers: 23 + the kiss's frame (1 + (its step - 1) / 2; 0)
     LDA TNDM
     BEQ tnc_d3
@@ -820,8 +820,9 @@ tnc_d2:
     LDA TNFHI,X
     STA TNLDM+2
 tnc_d3:
-    STY TNLDM+4
-    RTS
+    STY TNLDM+3
+    LDA #24                   ; Kali's ball and chain, if he has one (bank 5: kb_rs)
+    JMP b5_call
 
 ; ---- the heart at its step TNHT: its 16 lines into MARIA's $5000 (line y at page $50 + 15
 ; - (y & 15), column 4 * ((y - 128) >> 4)), from line 169 - TNHT; its own last line is blank,

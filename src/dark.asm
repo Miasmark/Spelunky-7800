@@ -420,7 +420,10 @@ dst_l1:
     BNE dst_l1
 dst_t:
     LDX #0
-    LDA TTINIT                ; the traps: those still in the grid (DKTG)
+    LDA DKLV                  ; the traps: those still in the grid (DKTG; a level made dark
+    CMP #2                    ;   by Kali: they don't glow)
+    BEQ dst_te
+    LDA TTINIT
     BEQ dst_te
     LDX TTN
 dst_te:

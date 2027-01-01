@@ -123,7 +123,7 @@ def main():
     for k in range(min(len(cart), len(tw))):
         a, b = fields("x " + tw[k][1]), fields("x " + cart[k][1])
         a["a"] = re.sub(r"sStandLeft\.\d+", "sStandLeft.0", a["a"])   # (its one frame)
-        diffs = [f for f in "dcmhgna" if a.get(f) != b.get(f)]
+        diffs = [f for f in "dcmhgnab" if a.get(f) != b.get(f)]
         ra, rb = rows(a.get("t", "")), rows(b.get("t", ""))
         if ra != rb:
             diffs.append("t")

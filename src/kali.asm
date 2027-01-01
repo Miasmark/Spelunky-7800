@@ -484,18 +484,22 @@ kdd_f:
     BCS kdd_p
     DEC FAVORH
 kdd_p:
-    LDA KPUN                    ; kaliPunish 0: the Kali head's alarm 0 = 1 (1: the ball
-    BNE kdd_n                   ;   and chain, 2 on: darkness and the ghost: not built)
+    LDA #12                     ; kaliPunish, then + 1 (bank 5's kb_pun): 1 the ball and
+    JSR b5_call                 ;   chain, 2 on darkness; carry: the ghost (X 2), or the Kali
+    BCC kdd_r                   ;   head's alarm 0 = 1 (X 0)
+    TXA
+    BNE kdd_g
     JSR kh_find
-    BCC kdd_n
+    BCC kdd_r
     STA KALIE
     LDA #1
     STA KALIT
-kdd_n:
-    INC KPUN                    ; kaliPunish + 1 (at most 255)
-    BNE kdd_r
-    DEC KPUN
 kdd_r:
+    RTS
+kdd_g:
+    JSR ghg_mk
+    ASL GHE                   ; (this step's ghost step is over: it moves from the next,
+    LSR GHE                   ;   bit 7 off)
     RTS
 
 kh_find:                        ; carry set: the Kali head's GOFF entry in A (the first)

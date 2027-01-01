@@ -41,6 +41,8 @@
   there is redrawn after `sTunnelManLeft` (`tools/roomart.py`, `TUNNELMAN`); his words are the original's.
 - The rubble's two pieces drawn by hand (`tools/area.py`, `RUBBLE_ART`), after the original's
   `sRubble` and `sRubbleSmall`.
+- Kali's ball and the chain's links drawn by hand in the levels (`tools/area.py`, `BALL_ART`), after
+  the original's `sBall` and `sChain`; converted from them in the transition room (`tools/roomart.py`).
 - The status row's small equipment icons drawn by hand (`tools/area.py`, `HUD_SMALL`), after the
   original's sprites.
 - The drum sounds (hat, open hat, snare, kick, kick and snare together; the

@@ -103,9 +103,19 @@ TTAP = mem:install_write_tap(0x216E, 0x216E, "tstep", function(a, d)
   local her = mem:read_u8(0x217A) == 0 and "-"
     or (kt > 0 and "sDamselKissL." .. ((kt + 1) >> 1) or "sDamselLeft.0") .. ".184.184"
   local heart = ht == 0 and "-" or string.format("sSmoochHeart.%d.176.%d", ht & 1, 177 - ht)
-  tout:write(string.format("%d s%d d%d c%s m%d h%d g%d n%s a%s t%s\n", tstep_n, time() - 1, dl,
+  -- (Kali's ball and its four links: the last header of the zone at y 176, TNLBL)
+  local ball, be, by = "-", 0x1800, 7
+  while by < 176 do by = by + (mem:read_u8(be) & 15) + 1; be = be + 3 end
+  local bl = 256 * mem:read_u8(be + 1) + mem:read_u8(be + 2) + 35
+  if mem:read_u8(bl + 3) < 160 then
+    local bx, col, q, c = 2 * (mem:read_u8(bl + 3) + 3), mem:read_u8(bl), 0, 16
+    while c < col do c = c + ((2 * q + 12) >> 2); q = q + 1 end    -- (the picture: how far he is)
+    ball = bx .. ",186"
+    for k = 1, 4 do ball = ball .. string.format(";%d,%d", bx + (q * k >> 1), (744 - 2 * k) >> 2) end
+  end
+  tout:write(string.format("%d s%d d%d c%s m%d h%d g%d n%s a%s b%s t%s\n", tstep_n, time() - 1, dl,
     table.concat(cl, ","), bcd(0x2169), mem:read_u8(0x2168), mem:read_u8(0x216D), n,
-    him .. "/" .. her .. "/" .. heart,
+    him .. "/" .. her .. "/" .. heart, ball,
     table.concat(rows, ";")))
   tout:flush()
   if mem:read_u8(0x216D) ~= 0 then M:exit() end   -- (the next level: the run ends here)
@@ -261,7 +271,7 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
   local hold = mem:read_u8(0x4DFD)
   for s = 0, mem:read_u8(0x1FC0) - 1 do
     local ty = mem:read_u8(0x4B00 + s)
-    local k = ({[24] = "R", [25] = "S", [26] = "J", [27] = "C", [28] = "T", [29] = "L", [30] = "K", [31] = "B", [32] = "P", [33] = "X", [37] = "G", [38] = "N", [39] = "j", [40] = "c", [41] = "Y", [42] = "g", [43] = "s", [44] = "W", [45] = "F", [46] = "m", [47] = "p", [48] = "b", [49] = "k", [50] = "M", [51] = "A", [52] = "o", [53] = "a", [54] = "U", [55] = "Z", [56] = "D", [57] = "I", [59] = "q", [60] = "f", [61] = "l", [62] = "r", [63] = "h"})[ty]   -- (tools/g1kinds.py)
+    local k = ({[24] = "R", [25] = "S", [26] = "J", [27] = "C", [28] = "T", [29] = "L", [30] = "K", [31] = "B", [32] = "P", [33] = "X", [37] = "G", [38] = "N", [39] = "j", [40] = "c", [41] = "Y", [42] = "g", [43] = "s", [44] = "W", [45] = "F", [46] = "m", [47] = "p", [48] = "b", [49] = "k", [50] = "M", [51] = "A", [52] = "o", [53] = "a", [54] = "U", [55] = "Z", [56] = "D", [57] = "I", [59] = "q", [60] = "f", [61] = "l", [62] = "r", [63] = "h", [64] = "O"})[ty]   -- (tools/g1kinds.py)
     if k == "T" and mem:read_u8(0x4C60 + s) == 1 then k = "t" end
     if k == "D" then                       -- (a die, G2: EFACE bits 0-2 value, 3 rolled, 4 rolling)
       local f = mem:read_u8(0x4C60 + s)
@@ -269,7 +279,7 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
     end
     if k then
       local o = (ty >= 26 and ty ~= 60) and 8 or 4
-      local oy = ({[31] = 6, [32] = 5, [37] = 4, [38] = 6, [41] = 12, [43] = 6, [44] = 4, [45] = 4, [47] = 6, [48] = 6, [49] = 6, [50] = 6, [52] = 6, [53] = 6, [54] = 6, [57] = 12, [61] = 12, [62] = 12, [63] = 4})[ty] or o   -- (origin y: g1kinds.py)
+      local oy = ({[31] = 6, [32] = 5, [37] = 4, [38] = 6, [41] = 12, [43] = 6, [44] = 4, [45] = 4, [47] = 6, [48] = 6, [49] = 6, [50] = 6, [52] = 6, [53] = 6, [54] = 6, [57] = 12, [61] = 12, [62] = 12, [63] = 4, [64] = 10})[ty] or o   -- (origin y: g1kinds.py)
       ol[#ol + 1] = string.format("%s%s%d,%d", (hold == s + 1) and "H" or "", k,
         mem:read_u8(0x4B20 + s) + 256 * mem:read_u8(0x4B40 + s) + o,
         mem:read_u8(0x4B60 + s) + 256 * mem:read_u8(0x4B80 + s) + oy)
@@ -498,6 +508,14 @@ TAP = mem:install_write_tap(0x8D, 0x8D, "pdone", function(a, d)
     end
     table.sort(wl)
     pf = pf .. " W" .. table.concat(wl, ";") .. "/" .. nw
+  end
+  if os.getenv("SPL_BALLLOG") then         -- (Kali's ball, BALLS $47D2: x, y, xVel, yVel)
+    local k = mem:read_u8(0x47D2)
+    pf = pf .. " B" .. (k == 0 and "" or string.format("%d,%d,%.3f,%.3f",
+      mem:read_u8(0x4B1F + k) + 256 * mem:read_u8(0x4B3F + k) + 8,
+      mem:read_u8(0x4B5F + k) + 256 * mem:read_u8(0x4B7F + k) + 10,
+      s16(mem:read_u8(0x4B9F + k), mem:read_u8(0x4BBF + k)) / 256,
+      s16(mem:read_u8(0x4BDF + k), mem:read_u8(0x4BFF + k)) / 256))
   end
   if os.getenv("SPL_BLOG") then            -- (the web balls, the webs they left: NWB $5FDA, WBLS
     local bl = {}                          --   $5FDD; ESPR 0 b, 1 c frame, 2 w; ball: x, y + 8)

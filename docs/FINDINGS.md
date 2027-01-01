@@ -2839,8 +2839,8 @@ their whole flight.
 - **With the damsel next to the altar** (--dmat 420,472), one step differs: her fall's
   yVel crosses 2 (0.2 + 3 x 0.6) a step apart, so she turns THROWN again at step 160, not
   159 (double noise).
-- **Not done**: kaliPunish 1 (the ball and chain) and 2 on (darkness and the ghost):
-  the message and favour come, the punishment doesn't. The altar's own step (no solid
+- **Not done here**: kaliPunish 1 (the ball and chain) and 2 on (darkness and the ghost),
+  built 2026-12-31 ("Kali's punishments"). The altar's own step (no solid
   under it, in view: destroyed and defiled a step later) isn't built: a blast under the
   altar that leaves it standing would differ. The head's alarm counts even off the
   activation region.
@@ -3693,3 +3693,18 @@ what differs is listed below.
 - **In MAME:** switched off at GAME OVER, never left, the next boot has the records (a SaveKey, and an HSC); through the score screen as before, and with the button pressed at once.
 - **The room** (86 bytes of bank 0 for about 130) came from one reader for the SaveKey's two loops and the HSC header's 28 zeros, made instead of kept.
 - **A tap on one register never fires;** it has to cover the chip's block ($0280-$029F, $20-$3F). And a Lua read of cart RAM in a frame's end came back $FF again, with the false "fetched an instruction" warning: read the cart's `m_ram` item.
+
+## Kali's punishments (2026-12-31)
+
+- **The ball against the original** (kprun.py: 17 scenes with it, 3 without). The player matches on every step in the defilements (kaliPunish 1, 2, 5, in the light and the dark, with the ghost there already), held, thrown and dragged, and in seven of eight random walks. The ball is exact in d1, tele2 and six of the walks (r4: one step's rounding of its speed); a pixel off on three steps in d2 and d5 (a bounce's -1.05).
+  The exceptions: with the teleporter the player dies in the wall in `tele`, and differs there without the ball too (tele0); r8 is 1-2 pixels off on 2 steps (moveTo's rounding).
+- **Thrown at 3.4 it lands a pixel off** (carry). He slows at -0.6, 4 - 0.6 is 3.4, and that is a hair under 0.4 in doubles: the extra pixel comes every third step, not every second ("x.4 in doubles"). Every heavy thing thrown so has it, before this too. Left.
+  **A dead end:** I marked x.4 as the ball takes his speed instead, without checking where the 3.4 came from. It changed nothing there and broke r3, r4 and r5, where his running sums lie on the other side.
+- **The first step was lost:** the ball's first step has a gravity of 1, and its alarm byte was counted down before it. A flag of its own (KDN).
+- **A dropped spider and the ball** (seed 113): the cart's ball kills it a step sooner. The original's dropped spider is a new object, stepped after the ball; here it keeps its slot. Rare, left.
+- **The darkness made in a level:** lit tiles are wrong on 1 to 5 steps of some 270 in four scenes, a step late while the light's size changes fast; right otherwise, the traps unlit.
+- **distance_to_object is between boxes:** in the level-complete room I read the ball's rule as 36 pixels, which held for two rooms of three. Where he stands for the damsel his box is wider and it is 34. Exact then in all three (614 steps), and on the cart in five rooms (1,191 steps).
+- **A busy line has a price list.** The room's zone was near 406 of MARIA's 430 cycles; the ball and four links as five headers would have been over. One header for all of it, 4-byte headers after the first, and three runs of wall for four came to 416. Counted with the fork's model (maria.cpp) before building; the picture with everyone there is whole.
+- **A picture a distance, not a picture a link:** he can only be 0 to 17 steps of 2 pixels from it, so all 18 pictures of ball and chain fit in 126 columns.
+- **Down and the jump button pick up the ball,** not the damsel beside him, where both lie at his feet: in the original too. My first damsel room had no damsel for that reason.
+- **The test carts were the tight ones again:** the room's pictures fitted the game and not the fixed-level carts (822 bytes over). Their logic map is packed now.

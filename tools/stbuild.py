@@ -36,6 +36,7 @@ import levelgen  # noqa: E402
 import palette  # noqa: E402
 
 CART_TYPE = 0xE002
+BALLJ = 27                          # bank 5's jumps at $8000: the generator's, src/ball.asm's eight
 BANK = 0x4000
 DUMP = ROOT / "build" / "gmk"
 MAP_MARIA = 0x50D6          # MARIA's RAM: the character map, row r at $50D6 + 256 r
@@ -349,10 +350,11 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         run_bytes += [W, 0]
     eq = [
         f"NCHB       = ${nbytes:02X}",
-        f"CHRSRC     = $8000",
+        "CHRSRC     = $%04X" % (0x8000 + BALLJ),     # (after src/ball.asm's jumps)
+        "GSKPUN     = $%02X" % int(os.environ.get("SPL_KPUN") or 0),   # (tests: kaliPunish)
         "PREB       = $05",                 # a test cart's preloaded level: bank 5 (O8)
         "PSTSRC     = $9C00",               #   its play state after the image
-        f"MAPSRC     = ${map_src:04X}",
+        f"MAPSRC     = ${0x9600 if fixed else map_src:04X}",
         f"MAPLEN     = ${W * H:04X}",
         f"MAPCOLS    = ${W:02X}",
         f"MAPROWS    = ${H:02X}",
@@ -364,7 +366,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         f"BGCOL      = ${bg_c:02X}",
         f"CTRLON     = ${0x60 if nodma else 0x50:02X}",
         f"VERIFY     = ${1 if verify else 0:02X}",
-        f"LMSRC      = ${lm_src:04X}",
+        *([] if fixed else [f"LMSRC      = ${lm_src:04X}", "LMPG       = $00"]),
         f"LVGEN      = ${1 if lvgen else 0:02X}",
         f"GSFIX      = ${1 if genseed is not None else 0:02X}",
         f"GSLV       = ${genlevel:02X}",           # a new game's level (tests: --genlevel)
@@ -747,14 +749,21 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             if fixed:                         # a test cart's characters and level block, packed
                 chk = pack.pack_lz(bytes(bank0[:0x1000]))       # in the image's first 16 pages
                 assert len(chk) <= 0x800 and len(OB_LBK) <= 0x800, (len(chk), len(OB_LBK))
-                assert len(chk + OB_LBK + OB_RMK) <= 0x1000
-                bank0[:0x1000] = (chk + OB_LBK + OB_RMK).ljust(0x1000, b"\xFF")
+                lmk = pack.pack_lz(bytes(bank0[0x1600:0x1C00]))   # the logic map, packed too
+                ball_top = 0x9600             # (src/ball.asm's code below the map)
+                front = bytes(BALLJ) + chk + OB_LBK + OB_RMK + lmk
+                ball_low = 0x8000 + len(front)
+                assert ball_low <= ball_top
+                bank0[:0x1C00] = front.ljust(0x1600, b"\xFF") + bank0[0x1000:0x1600]
+                eq += [f"LMSRC      = ${ball_low - len(lmk):04X}",
+                       f"LMPG       = ${(len(lmk) + 255) // 256:02X}"]
                 eq += [f"CHRPG      = ${(len(chk) + 255) // 256:02X}",
-                       f"LBSRC      = ${0x8000 + len(chk):04X}",
+                       f"LBSRC      = ${0x8000 + BALLJ + len(chk):04X}",
                        f"LBPG       = ${(len(OB_LBK) + 255) // 256:02X}",
-                       f"RM5        = ${0x8000 + len(chk) + len(OB_LBK):04X}"]
+                       f"RM5        = ${0x8000 + BALLJ + len(chk) + len(OB_LBK):04X}"]
             else:                             # (the generator's bank: at its top)
                 eq.append(f"RM5        = ${0xC000 - len(OB_RMK):04X}")
+                ball_top = 0xC000 - len(OB_RMK)
             eq.append(f"TABDST     = ${TABRAM + lvl_len:04X}")
             print(f"bank 6's data: the sprite block {len(OB_SPK)} of {len(A.sprites.ram)}, the "
                   f"level block {len(OB_LBK)} of {lvl_len if fixed else 0}")
@@ -892,7 +901,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         fl_extra = {3: 16, 9: 16, 10: 16, 11: 16, 13: 8}       # the bomb, bag, pile, box; the gun
         ik = [(s, t, a, b, c, f | fl_extra.get(k, 0), o) for k, (s, t, a, b, c, f, o) in enumerate(ik)]
         for o, t, l_, ts, oyy, w, eqf in g1kinds.KINDS[g1kinds.NEW_FIRST:]:
-            hv_ = int(o in ("oJetpack", "oDice", "oFlareCrate"))               # (oItem: heavy held lower)
+            hv_ = int(o in ("oJetpack", "oDice", "oFlareCrate", "oBall"))               # (oItem: heavy held lower)
             spr = g1kinds.sprite_of(o)
             hy_, hd_ = (-4, -2) if hv_ else (2, 4)
             if o == "oDice":                  # (oDice's own step: y - 2, ducking y; G2-5)
@@ -903,7 +912,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             ik.append((spr, t, hy_, hd_, hv_, 8 if w else 0 if o in ("oFlare", "oMattockHead") else 16,
                        o if o in A.sprites.thing_key else
                        {"oLampItem": "oLamp", "oLampRedItem": "oLampRed"}.get(o)))   # (the same art)
-        assert len(ik) == 39 and ik[35][0] == "sFlare"
+        assert len(ik) == 40 and ik[39][0] == "sBall" and ik[35][0] == "sFlare"
         f0_, f1_ = (A.sprites.header(("sFlare", k)) for k in (0, 1))
         assert f1_ == (f0_[0] + 1, f0_[1], f0_[2]), (f0_, f1_)     # (en_draw's end_glo)
         rows = []
@@ -926,7 +935,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                + [_lb.THING_CODE["oDamsel"], _lb.THING_CODE["oShotgun"]]
                + [_lb.THING_CODE.get(k[0], 255) for k in g1kinds.KINDS[g1kinds.NEW_FIRST:]])
         # a slot type's kind (16-63; $FF none): im_kind, im_sload
-        tyk = [255] * 48
+        tyk = [255] * 49
         for k, row_ in enumerate(ik):
             tyk[row_[1] - 16] = k
         stab("TYK", tyk)
@@ -1343,8 +1352,45 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         assert len(gen) + len(OB_RMK) <= BANK, (len(gen), len(OB_RMK))
         cpu[5 * BANK:5 * BANK + len(gen)] = gen
         cpu[6 * BANK - len(OB_RMK):6 * BANK] = OB_RMK
-        print(f"bank 5: {BANK - len(gen) - len(OB_RMK)} free between the generator and the "
-              f"level-complete room's tables ({len(OB_RMK)} bytes)")
+        ball_low = 0x8000 + len(gen)
+    if game:
+        # Kali's ball and chain (src/ball.asm), below the level-complete room's tables (a
+        # test cart's: in its image's first 16 pages), its jumps after the first at $8000
+        cg, cw, cp = A.sprites.header(("sChain", 0))
+        ieq = [ln for ln in (ROOT / "src" / "items.asm").read_text().splitlines()
+               if ln.split("=")[0].strip() in ("IMQXL", "IMQK")]
+        bsrc = ieq + [f"KBGLO = ${cg & 0xFF:02X}", f"KBPW = ${cw & 0xFF:02X}", f"KBPG = ${cp & 0xFF:02X}"]
+
+        # the level-complete room's: its names in bank 0, its pictures (tools/roomart.py)
+        rneed = {"TMH", "TNPT", "TNPX"}
+        req = [ln for f in ("transition.asm", "tunnelman.asm")
+               for ln in (ROOT / "src" / f).read_text().splitlines() if ln.split("=")[0].strip() in rneed]
+        assert len(req) == len(rneed), req
+        rc, rw, rl5, rtp = roomart.ball_images(ROOT / "build" / "gmk")
+        bsrc += req + [f"TNLBL = ${ROOM[4]['TNLBL']:04X}", f"KRC0 = {roomart.BALL_C0}", f"KRN = {sum(rw)}"]
+        bdat = [f"{n}:\n    .byte " + ",".join(map(str, v)) for n, v in
+                (("KRCL", rc), ("KRPW", [32 - w for w in rw]), ("KRTP", rtp))]
+        bdat += ["KRLN:"] + ["    .byte " + ",".join(map(str, rl5[k:k + 16])) for k in range(0, len(rl5), 16)]
+        bdat = "\n".join(bdat).split("\n")
+
+        def ball(org):
+            ba = asm.Assembler()
+            ba.sym.update(a.sym)
+            code = bytes(ba.assemble(bsrc + [f"    .org ${org:04X}"]
+                                     + (ROOT / "src" / "ball.asm").read_text().splitlines() + bdat))
+            shadow = [n for n, v in a.sym.items() if ba.sym.get(n) != v]
+            assert not shadow, f"ball.asm redefines fixed-bank names: {shadow[:8]}"
+            return code, ba.sym
+        ball_at = ball_top - len(ball(0x8000)[0])
+        bcode, bsym = ball(ball_at)
+        assert ball_low <= ball_at, f"bank 5: src/ball.asm {ball_low - ball_at} bytes over"
+        at5 = 5 * BANK - 0x8000
+        cpu[at5 + ball_at:at5 + ball_top] = bcode
+        ents = ("kb_start", "kb_step", "kb_player", "kb_pun", "kb_draw", "kb_tele", "kb_rst", "kb_rs")
+        assert BALLJ == 3 + 3 * len(ents)
+        cpu[at5 + 0x8003:at5 + 0x8000 + BALLJ] = b"".join(
+            bytes((0x4C, bsym[n] & 0xFF, bsym[n] >> 8)) for n in ents)
+        print(f"bank 5: src/ball.asm {len(bcode)} bytes; {ball_at - ball_low} free before it")
     if game:                                  # the builder: the loads, and cells in play
         import gencmp
         lbc, _ = levelbuild.assemble_builder(A, gencmp.equates(ROOT / "src" / "gen.asm"))
@@ -1407,7 +1453,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
     if game:                                  # bank 2's own names, "b2." before them
         sym_lines += [f"b2.{k} ${v:04X}" for k, v in sorted(sa.sym.items(), key=lambda kv: kv[1])
                       if k not in a.sym]
-        for pre, bs in (("b1", am.sym), ("b4", am2.sym), ("b3", da.sym), ("b0", b0a.sym)):
+        for pre, bs in (("b5", bsym), ("b1", am.sym), ("b4", am2.sym), ("b3", da.sym), ("b0", b0a.sym)):
             sym_lines += [f"{pre}.{k} ${v:04X}" for k, v in sorted(bs.items(), key=lambda kv: kv[1])
                           if k not in a.sym]
     sym_path.write_text("\n".join(sym_lines))

@@ -1127,7 +1127,7 @@ im_kind:                      ; slot X's item kind: IMQK (0 rock, 1 skull, 2 jar
     LDY #5                    ;   bag, 10 rope pile, 11 bomb box); an enemy: 5 (heavy)
     CMP #ET_BOMB
     BCC imkd_f
-    CMP #ET_BOMB+48           ; (TYK: the type's kind, 16-63; $FF or past it: 0)
+    CMP #ET_BOMB+49           ; (TYK: the type's kind, 16-64; $FF or past it: 0)
     BCS imkd_0
     TAY
     LDA TYK-ET_BOMB,Y
@@ -1553,7 +1553,7 @@ im_sload:                     ; slot X an item (rock, skull, jar, bomb, arrow): 
     LDA ETYP,X                ;   carry set
     CMP #ET_BOMB
     BCC isl_no
-    CMP #ET_BOMB+48
+    CMP #ET_BOMB+49
     BCS isl_no
     TAY                       ; (TYK: the type's kind)
     LDA TYK-ET_BOMB,Y

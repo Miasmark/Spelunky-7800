@@ -421,6 +421,10 @@ KALIT      = $7F90            ; the Kali head's alarm 0 (the altar defiled: 1; 0
 KALIE      = $7F91            ;   the generator's CC0 .. CR1 bytes, free in play), its thing
 KALIH      = $7F92            ;   entry, its hole drawn; the defile under way (ex_altar's
 KBUSY      = $7F93            ;   guard: the other half's destroy has defile off)
+BALLS      = $47D2            ; the ball's slot + 1 (src/ball.asm; 0: none)
+TNBC       = $1D15            ; palette 1's colour 2 on the level-complete room's lines 136-199:
+                              ;   the tunnel man's blue, or
+                              ;   light grey (the ball's: src/ball.asm kb_rs)
 KPUN       = $5FFD            ; global.kaliPunish (kept from level to level, beside FAVOR)
 CNT        = $2140            ; the loot and kill counters (G3-9: 21, $2140-$2154; kept from
                               ;   level to level, at the stack page's bottom: the stack never
@@ -632,8 +636,8 @@ lvn_nd:
     LDA #69                   ; the enemies (bank 4's en_init), then the area's own
     JSR area2
     JSR AREA_EINIT
-    LDA #SH_IMCARRY           ; oLevel's create: the item carried in, held
-    JSR th_call
+    LDA #3                    ; oLevel's create: the item carried in, held; Kali's ball
+    JSR b5_call               ;   (src/ball.asm)
     LDA #SH_SNDSTART          ; the Mines' song from the top
     JSR th_call
     LDA #15
@@ -2658,7 +2662,7 @@ ntn_1:                          ; 1, y 112: the browns again (line 111 has no ic
     BNE ntn_x
 ntn_2:                          ; 2, y 136: the back wall's grey (from y 144); the tunnel
     LDA #TNC_GR                 ;   man's blue for the darkest brown (none on these lines)
-    LDX #TNC_BL
+    LDX TNBC                    ;   (light grey with Kali's ball and no tunnel man)
     BNE ntn_p
 ntn_3:                          ; 3, y 200: white (MY HERO!, his talk), the brown again
     LDA #TNC_W
@@ -2934,6 +2938,15 @@ th_call:
     PHA
     LDA #SHELL
     JMP a2_in
+
+; ---- bank 5's play-time code (src/ball.asm): A = an entry's offset in its header at
+; $8000; that bank in, the caller's back after (area2's tail) ----
+b5_call:
+    STA A2V                   ; (its high byte: $80 from the boot on)
+    LDA CURBANK
+    PHA
+    LDA #5
+    BNE a2_in
 
 ; ---- the damsel's bank (3, src/damsel.asm): A = an entry's offset in its header at
 ; $A400; X kept; that bank in, the caller's back after ----

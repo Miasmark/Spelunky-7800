@@ -388,6 +388,11 @@ def get_art(name):
 
 # the shopkeeper's bullet (src/shopkeeper.asm): in the window block, its closest palette
 SHOT_KEYS = [("sBullet", 0)]
+# Kali's ball and chain (drawn for the port: reduced, the ball's black outline was see-through):
+# each its palette, its first line, its pixels (the ball's from its left edge, x - 8; a link's x - 4)
+BALL_ART = {("sBall", 0): (3, 6, ["...11", "..1221", ".122321", ".123321", ".122321", ".122221",
+                                  ".112211", ".112111", "..1111", "...11"]),
+            ("sChain", 0): (5, 10, [".33.", "3..2", "3..2", ".22."])}
 # the kissing parlour (src/mines2.asm's kz_*): her kiss (sDamselKissL), each facing, in
 # her palette: in MARIA's RAM block $40, above the level's characters and below column $D6
 # (copied there at a load: KZART); equal images placed once. Only what never straddles two
@@ -790,7 +795,9 @@ class Sprites:
                 else:
                     blk = next(b for b in SPR_BLOCKS if self.col[b] + wb <= 256)
                 c0 = self.col[blk]
-                self.col[blk] += wb
+                if key[0] == "sExplosion" and blk in SPR_BLOCKS:    # (each part has its own
+                    c0 -= self.shared(blk, c0, wide[p0:p0 + 16])    #   address: EXGLO)
+                self.col[blk] = c0 + wb
                 for r in range(min(16, h - p0)):
                     row = bytes(pack160a(wide[p0 + r]))
                     if blk == RAM_BLOCK:
@@ -806,6 +813,16 @@ class Sprites:
             self.placed[key] = (pal, wb, parts)
             if key in self.win_keys:
                 win_seen[sig] = self.placed[key]
+        for key, (pal, top, art) in BALL_ART.items():   # the ball and chain: the fixed half
+            blk, wb = SPR_BLOCKS[-1], (max(map(len, art)) + 3) // 4
+            c0 = self.col[blk]
+            assert c0 + wb <= 256, "block $E0 is full"
+            self.col[blk] += wb
+            for r, row in enumerate(art):
+                off = ((blk + 15 - top - r) << 8) + c0 - 0xC000
+                self.maria[off:off + wb] = bytes(pack160a([int(v) if v != "." else 0
+                                                           for v in row.ljust(4 * wb, ".")]))
+            self.placed[key] = (pal, wb, [(blk, c0)])
         for key, art in zip(RUBBLE_KEYS, RUBBLE_ART):   # the rubble: the window block
             c0 = self.col[WIN_BLOCK]
             assert c0 < 256, "the window block is full"
@@ -963,6 +980,16 @@ class Sprites:
         v += [bytes(rows[15 - p][c] for p in range(16)) for c in range(len(rows[0]))]
         assert len(v) <= LV_COLS[kind], f"{kind}: {len(v)} columns"
         return RAM_BLOCK, rel
+
+    def shared(self, blk, c0, wide):
+        """how many of a part's first columns are the last ones placed already (blank ones,
+        mostly): it can start on them."""
+        from stbuild import pack160a
+        rows = [bytes(pack160a(wide[r])) for r in range(16)]
+        new = [bytes(rows[r][c] for r in range(16)) for c in range(len(rows[0]))]
+        at = lambda c: bytes(self.maria[((blk + 15 - r) << 8) + c - 0xC000] for r in range(16))
+        return max(n for n in range(min(len(new), c0) + 1)
+                   if [at(c0 - n + k) for k in range(n)] == new[:n])
 
     def lv_bases(self):
         """the two bases: the caveman's columns, the giant spider's (both whole)."""

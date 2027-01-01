@@ -9,10 +9,13 @@ as its text lines.
 One line a step:
   k d<drawLoot> c<the 20 counters> m<moneyCount> h<hurryup> p<oPDummy's x or -> g<1 once
   room_goto is called> n<the tunnel man's talk,donate or -,the cart's RTUN: how much of the three
-  shortcuts is done> a<oPDummy/oDamselKiss/oHeart: sprite.frame.x.y or -> t<the text: x,y,colour,string;...>
+  shortcuts is done> a<oPDummy/oDamselKiss/oHeart: sprite.frame.x.y or -> b<Kali's ball, its
+  four links: x,y, or -> t<the text: x,y,colour,string;...>
 The counters in tools/playertwin.py's COUNTERS order (the cart's CNT).
 """
 import argparse
+import math
+import os
 import sys
 from pathlib import Path
 
@@ -49,6 +52,7 @@ def main():
     R.script("scrClearGlobals", None, None, [])
     G.currLevel = a.level + 1
     G.firstTime = False
+    G.kaliPunish = int(os.environ.get("SPL_KPUN") or 0)     # (2 on: the ball and chain)
     for n, v in zip(COUNTERS, (int(v) for v in a.counters.split(","))):
         setattr(G, n, v)
     G.xtime, G.time = 30 * a.xtime, 30 * a.time
@@ -84,6 +88,9 @@ def main():
 
     def order():                              # (the pad set by the script: not stepped)
         return [o.id for o in sorted(R.inst.values(), key=lambda o: o.id) if o.id != pad.id]
+
+    def order_objs():
+        return [o for o in sorted(R.inst.values(), key=lambda o: o.id) if o._alive]
 
     has_ev = {}
 
@@ -158,9 +165,11 @@ def main():
         man = next((o for o in R.inst.values()
                     if o._alive and R.objs[o.object_index]["name"] == "oTunnelMan"), None)
         tun = (f"{man.talk:g},{man.donate:g}" if man is not None else "-") + f",{done():g}"
+        ball = ";".join(f"{math.floor(o.x)},{math.floor(o.y)}" for o in order_objs()
+                        if R.objs[o.object_index]["name"] in ("oBall2", "oChain2")) or "-"
         lines.append(f"{k} d{trans.drawLoot:g} c" + ",".join(f"{getattr(G, n, 0):g}" for n in COUNTERS)
                      + f" m{trans.moneyCount:g} h{1 if trans.hurryup else 0} p{px}"
-                     + f" g{1 if went else 0} n{tun} a{acts} t" + ";".join(text))
+                     + f" g{1 if went else 0} n{tun} a{acts} b{ball} t" + ";".join(text))
         if went:
             break
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)

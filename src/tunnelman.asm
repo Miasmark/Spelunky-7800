@@ -31,12 +31,8 @@ TMPX       = 41               ; TNPX where the player meets him (x 90: x + 8 in 
 
 ; ---- the room's start: is he there? ----
 tm_new:
-    LDX #$13
-    LDA #0
-tmn_z:
-    STA TMH,X
-    DEX
-    BPL tmn_z
+    LDA #21                   ; those at 0; Kali's ball's pictures (bank 5: kb_rst)
+    JSR b5_call
     LDA SWCHA                 ; (the stick held from the level: not pressed)
     EOR #$FF
     AND #$30
@@ -89,9 +85,9 @@ tmn_r:
 tmn_i:
     INC TMH
     LDA #48                   ; his place, x 96 (his teeth 100)
-    STA TNLTM+4
+    STA TNLTM+3
     LDA #50
-    STA TNLTM+9
+    STA TNLTM+7
     LDX #2                    ; the most: what is needed, or the money if less
     LDA MONEY0
     CMP TMN0

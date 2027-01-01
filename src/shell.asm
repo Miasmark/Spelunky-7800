@@ -286,12 +286,10 @@ shm_n:
     STA PTR2
     LDA #>LMSRC
     STA PTR2+1
-    LDA #0
-    STA PTR
+    LDX #LMPG                 ; (the logic map, packed too, to $4000)
     LDA #$40
-    STA PTR+1
-    LDX #6
-    JSR bank_copy
+    LDY #0
+    JSR sh_unpb
     LDA #<LBSRC               ; the level's block, packed in bank 5 too, to TABRAM
     STA PTR2
     LDA #>LBSRC

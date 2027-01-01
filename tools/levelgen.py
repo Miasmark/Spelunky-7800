@@ -101,6 +101,8 @@ def _generate(dump, level, seed, quiet, graphics_high, cart_seed, no_dark):
         G.pickupItem = ptype
     for g, v in g1kinds.equip(os.environ.get("SPL_EQUIP", ""))[1].items():
         setattr(G, g, v)
+    if os.environ.get("SPL_KPUN"):       # (tests: global.kaliPunish; 2 on: the ball and chain)
+        G.kaliPunish = int(os.environ["SPL_KPUN"])
     if no_dark is None and os.environ.get("SPL_DARK"):   # (tests: playercmp --dark)
         no_dark = False
     if no_dark is not None:              # noDarkLevel (the last level's time decides it)

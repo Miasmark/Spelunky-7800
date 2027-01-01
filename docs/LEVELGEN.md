@@ -244,7 +244,9 @@ compares seven stages:
 - the solids in creation order;
 - the walls' overhang tiles and the 20 background extras.
 
-**What it does** (`src/gen.asm`, bank 5, 14,159 bytes with the raw templates):
+**What it does** (`src/gen.asm`, bank 5, 14,159 bytes with the raw templates; since
+2026-12-31 they are packed by runs, a byte for a symbol and its length, 5,440 bytes to 1,389,
+and unpacked as a room is built):
 - **The rooms** (`scrRoomGen`): each room's type picks a template from tables that
   `tools/roomdata.py` extracts from the GML: 68 templates, the case tables with their
   `rand(1,2)` pairs, the shops' and the snake pit's. Then the 5 x 3 obstacles, and the
@@ -315,7 +317,7 @@ and the multiply cost about 500 cycles a call. The fixes:
   together);
 - the treasure clean-up's scan of the solids.
 
-The bank's 14K is mostly the raw templates (6K): they go packed into the area's bank.
+The bank's 14K was mostly the raw templates (6K); packed since 2026-12-31.
 
 **The load runs on bare CPU time (the user's rule, 2026-11-30):** MARIA should have
 nothing meaningful to do while a level loads, so the loading frames are as close to
