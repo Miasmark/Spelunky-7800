@@ -221,8 +221,9 @@ en_step:
     JSR area2
     LDA #31                    ;@PROF
     STA MARK                  ;@PROF
-    LDX #0
-ens_l:
+    LDX #$FF
+ens_nx:
+    INX
     CPX NEN
     BCC ens_one
     LDY BLS                     ; the boulder's step, if still held back
@@ -233,10 +234,13 @@ ens_l:
 ens_rt:
     RTS
 ens_one:
-    STX EK
     LDA EACT,X
-    BEQ ens_next
+    BEQ ens_nx
+    STX EK
+    LDY BLS
+    BEQ ens_nbl
     JSR ens_blp
+ens_nbl:
     LDA ESTAT,X                 ; an item at rest (hv_step's test, before the load and the
     AND #$40                    ;   dispatch; not a jar or a skull, the damsel, a die, the
     BEQ ens_run                  ;   idol): nothing to do
@@ -295,8 +299,7 @@ ens_st:
     STA MARK                  ;@PROF
 ens_next:
     LDX EK
-    INX
-    JMP ens_l
+    JMP ens_nx
 
 ens_blp:                        ; the boulder's own step held back (EAL1 of its slot:
     LDY BLS                     ;   its moveTo after the level's treasure, made before
@@ -346,12 +349,12 @@ en_load:                        ; slot EK's x, y to EXC/EYC; its type's bounds
     STA ECKXL
     LDY ETYP,X
     LDA #0                      ; (a giant spider or the boulder: big)
-    CPY #ET_BOULDER
-    BEQ enl_bg
     CPY #ET_GSPH
     BCC enl_b
     CPY #ET_GSP+1
-    BCS enl_b
+    BCC enl_bg
+    CPY #ET_BOULDER
+    BNE enl_b
 enl_bg:
     LDA #1
 enl_b:
@@ -556,26 +559,26 @@ env_go:
     LDA #0
     STA NNEAR
     LDA EXCL
-    SEC
-    SBC #39
+    SEC                         ; (1 more off: the carry is clear in the loop)
+    SBC #40
     STA ERX0
     LDA EXCH
     SBC #0
     STA ERX1
     LDA EYCL
     SEC
-    SBC #39
+    SBC #40
     STA ERY0
     LDA EYCH
     SBC #0
     STA ERY1
-    LDY #0
-env_l:
+    LDY #$FF
+env_n:
+    INY
     CPY NVB
     BCS env_done
     LDX VBL,Y
     LDA BKXL,X
-    SEC
     SBC ERX0
     STA MT2
     LDA BKXH,X
@@ -585,7 +588,6 @@ env_l:
     CMP #79
     BCS env_n
     LDA BKYL,X
-    SEC
     SBC ERY0
     STA MT2
     LDA BKYH,X
@@ -601,9 +603,7 @@ env_l:
     LDX NNEAR
     STA NEARI,X
     INC NNEAR
-env_n:
-    INY
-    JMP env_l
+    BNE env_n
 env_done:
     RTS
 
@@ -651,7 +651,9 @@ ex_plus:                        ; MT0/MT1 = EX + A (A signed)
     LDA MT2
     BMI exp_n
     LDA EXCH
-    JMP sf_mt1c               ; MT1 = A and the carry
+    ADC #0
+    STA MT1
+    RTS
 exp_n:
     LDA EXCH
     JMP sf_mt1n               ; MT1 = A less the borrow
@@ -663,7 +665,9 @@ ey_plus:                        ; MT0/MT1 = EY + A (A signed)
     LDA MT2
     BMI eyp_n
     LDA EYCH
-    JMP sf_mt1c               ; MT1 = A and the carry
+    ADC #0
+    STA MT1
+    RTS
 eyp_n:
     LDA EYCH
     JMP sf_mt1n               ; MT1 = A less the borrow
@@ -945,16 +949,24 @@ eb_nb:
     CMP NBCY
     BNE nb_fill
     RTS
-nb_fill:
+nbf_t:                          ; the row above is over the level (ECY0 0 or $FF; nb_edge
+    LDA NBTL-254,X              ;   empties it): its base as if the map went on, 42 a row
+    STA PTR3
+    LDA #$3F
+    BNE nbf_2
+NBTL:
+    .byte $AC,$D6               ; rows -2, -1
+nb_fill:                        ; (the map's rows are 42 apart: LMROWLO)
     LDA ECX0
     STA NBCX
-    LDA ECY0
-    STA NBCY
     LDX ECY0
+    STX NBCY
     DEX
+    BMI nbf_t
     LDA LMROWLO,X
     STA PTR3
     LDA LMROWHI,X
+nbf_2:
     STA PTR3+1
     LDY ECX0
     DEY
@@ -966,13 +978,10 @@ nb_fill:
     INY
     LDA (PTR3),Y
     STA NB+2
-    INX
-    LDA LMROWLO,X
-    STA PTR3
-    LDA LMROWHI,X
-    STA PTR3+1
-    DEY
-    DEY
+    TYA
+    CLC
+    ADC #40
+    TAY
     LDA (PTR3),Y
     STA NB+3
     INY
@@ -981,13 +990,9 @@ nb_fill:
     INY
     LDA (PTR3),Y
     STA NB+5
-    INX
-    LDA LMROWLO,X
-    STA PTR3
-    LDA LMROWHI,X
-    STA PTR3+1
-    DEY
-    DEY
+    TYA
+    ADC #40
+    TAY
     LDA (PTR3),Y
     STA NB+6
     INY
@@ -1670,55 +1675,52 @@ EBOXB:
 en_collide:
     LDA #0                      ; (the player's box: when an enemy is near)
     STA CPV
-    LDX #0
-ecl_l:
+    LDX #$FF
+ecl_nx:
+    INX
     CPX NEN
     BCC ecl_one
     JMP en_whip
-ecl_skip:
-    JMP ecl_next
 ecl_one:
-    STX EK
     LDA EACT,X
-    BEQ ecl_skip
+    BEQ ecl_nx
     LDY ETYP,X
-    BEQ ecl_skip
+    BEQ ecl_nx
     CPY #ET_BOMB                ; (enemies only)
-    BCS ecl_skip
-    LDA EXL,X                   ; far off (x or y beyond 40 of the player's): no meeting
-    SEC                         ;   (the boxes are 16 across at most)
+    BCS ecl_nx
+    LDA EXL,X                   ; far off (x or y not -40 .. 39 from the player's): no
+    SEC                         ;   meeting (the boxes are 16 across at most)
     SBC PXL
-    STA MT0
+    TAY
     LDA EXH,X
     SBC PXH
-    STA MT1                   ; A:MT0 + 40
-    LDA MT0
-    CLC
-    ADC #40
-    STA MT0
-    LDA MT1
-    ADC #0
-    BNE ecl_skip
-    LDA MT0
-    CMP #80
-    BCS ecl_skip
+    BEQ ecl_xp
+    CMP #$FF
+    BNE ecl_nx
+    CPY #$D8
+    BCC ecl_nx
+    BCS ecl_x
+ecl_xp:
+    CPY #40
+    BCS ecl_nx
+ecl_x:
     LDA EYL,X
     SEC
     SBC PYL
-    STA MT0
+    TAY
     LDA EYH,X
     SBC PYH
-    STA MT1                   ; A:MT0 + 40
-    LDA MT0
-    CLC
-    ADC #40
-    STA MT0
-    LDA MT1
-    ADC #0
-    BNE ecl_skip
-    LDA MT0
-    CMP #80
-    BCS ecl_skip
+    BEQ ecl_yp
+    CMP #$FF
+    BNE ecl_nx
+    CPY #$D8
+    BCC ecl_nx
+    BCS ecl_y
+ecl_yp:
+    CPY #40
+    BCS ecl_nx
+ecl_y:
+    STX EK
     LDA CPV
     BNE ecl_pv
     JSR ecl_pbox
@@ -1757,8 +1759,7 @@ ecl_gen:
     JSR ecl_event
 ecl_next:
     LDX EK
-    INX
-    JMP ecl_l
+    JMP ecl_nx
 
 ; ---- the whips (oEnemy's collision events with oWhip, oWhipPre): each enemy whose box
 ; meets one loses 1 hp. The whip's box (WBX0..WBY1 from the player) in CPL..CPB, as
@@ -2162,8 +2163,9 @@ ECST:                           ; by slot type (0-10): the original's hanging sp
 
 ; ---- the enemies drawn: each slot active and of a ported type, at x / 2 ----
 en_draw:
-    LDX #0
-end_l:
+    LDX #$FF
+end_nx:
+    INX
     CPX NEN
     BCC end_go
     LDA TIKIH                   ; (the tiki head's hole, over its cells: bank 0)
@@ -2193,20 +2195,13 @@ end_gh:
 end_rt:
     RTS
 end_go:
-    STX EK
-    LDA ETYP,X
-    BEQ end_nj
-    CMP #ET_OTHER
-    BEQ end_nj
     LDA EACT,X
-    BEQ end_nj
+    BEQ end_nx
     LDA ETYP,X
-    CMP #ET_EXPL                ; an explosion: its three parts (the area's bank)
-    BNE end_gs
-    JSR AREA_XDRAW
-end_nj:
-    JMP end_next
-end_gs:
+    BEQ end_nx
+    CMP #ET_BOMB
+    BCS end_it
+    STX EK
     CMP #ET_GSP                 ; a giant spider: two parts (bank 4)
     BNE end_sk
     LDA #15
@@ -2214,68 +2209,33 @@ end_gs:
     JMP end_next
 end_sk:
     CMP #ET_SHOP                ; the shopkeeper: his throw's frames from x - 4 (bank 3)
-    BNE end_dc
+    BNE end_one
     LDA #57
     JSR dm_call
     JMP end_next
-end_dc:
-    CMP #ET_BOULDER             ; the boulder: two parts (bank 0)
-    BNE end_dc1
-    LDA #39
-    JSR b0_call
-    JMP end_next
-end_dc1:
-    CMP #ET_DICE                ; a die: its red arrow while a bet is on (bank 3), then
-    BNE end_one                 ;   itself
-    LDA #117
-    JSR dm_call
-    LDX EK
-    LDA ETYP,X
 end_one:
+    LDA EYL,X                   ; spr_emit's y test first (D in T0): not in view, no more
+    SEC
+    SBC CYML
+    STA T0
+    LDA EYH,X
+    SBC CYMH
+    BNE end_nx
+    LDA ETYP,X
     CMP #ET_SPHANG              ; a snake, a bat or a dropped spider: its frame first
-    BEQ end_o2                  ;   (bank 4)
+    BEQ end_o4                  ;   (bank 4; X, T0 kept)
     CMP #ET_SPIDER+1
-    BCS end_o2
+    BCS end_o4
     LDA #42
     JSR area2
-end_o2:
-    LDA WHIP                    ; (the machete swung: not seen in the hand)
-    CMP #2
-    BNE end_o3
-    LDX HOLD
-    DEX
-    CPX EK
-    BEQ end_next
-end_o3:
-    LDX EK
+end_o4:
     LDA EXH,X
     LSR A
     STA SXH
     LDA EXL,X
     ROR A
     STA SXL
-    LDA EYL,X
-    STA SYL
-    LDA EYH,X
-    STA SYH
-    LDA ETYP,X
-    CMP #ET_BOMB                ; (an enemy: none of these)
-    BCC end_nfl
-    CMP #ET_ARROW               ; a bomb arrow, the drawn bow with one: with its bomb
-    BNE end_th1
-    LDA ESPR,X
-    BEQ end_nfl
-    BNE end_ba
-end_th1:
-    CMP #ET_BOW
-    BNE end_th2
-    LDA BOWN
-    CMP #64
-    BCC end_nfl
-end_ba:
-    JSR AREA_BADRAW
-    JMP end_next
-end_th2:                        ; (a flare: its two frames in turn, a column apart)
+    LDA ETYP,X                  ; (a flare: its two frames in turn, a column apart)
     CMP #ET_FLARE
     BNE end_nfl
     LDA LSTEPL
@@ -2292,10 +2252,73 @@ end_glo:
     STA SPW
     LDA EN0PG,X
     STA SPG
-    JSR spr_emit
+    JSR spr_x
+    JMP end_next
+end_it:
+    CMP #ET_OTHER
+    BNE end_ex
+    JMP end_nx
+end_ex:
+    STX EK
+    CMP #ET_EXPL                ; an explosion: its three parts (the area's bank)
+    BNE end_dc
+    JSR AREA_XDRAW
+    JMP end_next
+end_dc:
+    CMP #ET_BOULDER             ; the boulder: two parts (bank 0)
+    BNE end_dc1
+    LDA #39
+    JSR b0_call
+    JMP end_next
+end_dc1:
+    CMP #ET_DICE                ; a die: its red arrow while a bet is on (bank 3), then
+    BNE end_o2                  ;   itself
+    LDA #117
+    JSR dm_call
+end_o2:
+    LDX EK
+    LDA WHIP                    ; (the machete swung: not seen in the hand)
+    CMP #2
+    BNE end_o3
+    INX
+    CPX HOLD
+    BEQ end_next
+    DEX
+end_o3:
+    LDA ETYP,X                  ; a bomb arrow, the drawn bow with one: with its bomb
+    CMP #ET_ARROW
+    BNE end_th1
+    LDA ESPR,X
+    BNE end_ba
+end_y:
+    LDA EYL,X                   ; spr_emit's y test first (D in T0): not in view, no more
+    SEC
+    SBC CYML
+    STA T0
+    LDA EYH,X
+    SBC CYMH
+    BNE end_nj
+    JMP end_o4
+end_nj:
+    JMP end_nx
+end_th1:
+    CMP #ET_BOW
+    BNE end_y
+    LDA BOWN
+    CMP #64
+    BCC end_y
+end_ba:
+    LDA EXH,X
+    LSR A
+    STA SXH
+    LDA EXL,X
+    ROR A
+    STA SXL
+    LDA EYL,X
+    STA SYL
+    LDA EYH,X
+    STA SYH
+    JSR AREA_BADRAW
 end_next:
     LDX EK
-    INX
-    JMP end_l
-end_done:
-    RTS
+    JMP end_nx

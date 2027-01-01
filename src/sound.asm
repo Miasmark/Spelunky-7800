@@ -168,23 +168,35 @@ sf_v:
     DEX
     BPL sf_v
     LDX SNWR                    ; POKEY's shadow into its ring
-    LDY #0
-sf_c:
-    LDA MU_AUDF,Y
-    STA SNBUF,X
-    INX
-    INY
-    CPY #8
-    BNE sf_c
+    LDA MU_AUDF+0
+    STA SNBUF+0,X
+    LDA MU_AUDF+1
+    STA SNBUF+1,X
+    LDA MU_AUDF+2
+    STA SNBUF+2,X
+    LDA MU_AUDF+3
+    STA SNBUF+3,X
+    LDA MU_AUDF+4
+    STA SNBUF+4,X
+    LDA MU_AUDF+5
+    STA SNBUF+5,X
+    LDA MU_AUDF+6
+    STA SNBUF+6,X
+    LDA MU_AUDF+7
+    STA SNBUF+7,X
     JSR snd_tix                 ; the TIA's (its place: 6 / 8 of POKEY's)
-    LDY #0
-sf_t:
-    LDA TSH,Y
-    STA TBUF,X
-    INX
-    INY
-    CPY #6
-    BNE sf_t
+    LDA TSH+0
+    STA TBUF+0,X
+    LDA TSH+1
+    STA TBUF+1,X
+    LDA TSH+2
+    STA TBUF+2,X
+    LDA TSH+3
+    STA TBUF+3,X
+    LDA TSH+4
+    STA TBUF+4,X
+    LDA TSH+5
+    STA TBUF+5,X
     LDA SNWR
     CLC
     ADC #8
@@ -214,9 +226,7 @@ sfx_new:
     RTS
 sn_go:
     CMP SFXID,X
-    BCS sn_st
     BCC sn_drop
-sn_st:
     JSR sfx_start
     LDA SNCNT                   ; the queued frames
     STA SFXQN

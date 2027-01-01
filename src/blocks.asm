@@ -33,7 +33,6 @@ CSL        = $1F84            ; colSolidLeft, colSolidRight: a block a pixel out
 CSR        = $1F85
 BI         = $1F86
 BYPL       = $1F87
-BYPH       = $1F88
 BN         = $1F89
 BT0        = $1F8A
 BT1        = $1F8B
@@ -52,20 +51,52 @@ PCRCK      = $7E3E            ; look if a block crushes the player (pl_crush): b
 
 ; ---- gravity (gameStepEvent, lines 235-258): each block in the original's view ----
 blk_gravity:
-    LDX #0
-kbg_l:
+    LDA VXL                     ; in the original's view: -16 < x - OVX < 320, -16 < y - OVY
+    SEC                         ;   < 240 (1 more off: the carry is clear in the loop)
+    SBC #16
+    STA ERX0
+    LDA VXH
+    SBC #0
+    STA ERX1
+    LDA OVYL
+    SEC
+    SBC #16
+    STA ERY0
+    LDA OVYH
+    SBC #0
+    STA ERY1
+    LDX #$FF
+kbg_nx:
+    INX
     CPX NBK
     BCC kbg_one
     LDA #$FF
     STA BSKIP
     RTS
 kbg_one:
-    STX BI
     LDA BREST,X                 ; resting, and nothing has moved since: the original's
-    BNE kbg_nj                  ;   check would find the same support (yVel 0.6, then 0),
-    JSR blk_inview              ;   in view or not
-    BCC kbg_nj
-    LDX BI
+    BNE kbg_nx                  ;   check would find the same support (yVel 0.6, then 0),
+    LDA BKYL,X                  ;   in view or not
+    SBC ERY0
+    TAY
+    LDA BKYH,X
+    SBC ERY1
+    BNE kbg_nx
+    INY
+    BEQ kbg_nx
+    LDA BKXL,X
+    CLC
+    SBC ERX0
+    TAY
+    LDA BKXH,X
+    SBC ERX1
+    BEQ kbg_in
+    CMP #1
+    BNE kbg_nx
+    CPY #$4F                    ; (335)
+    BCS kbg_nx
+kbg_in:
+    STX BI
     LDA BKV,X                   ; yVel += 0.6, at most 8
     CLC
     ADC #6
@@ -82,12 +113,11 @@ kbg_div:
     BCC kbg_n
     SBC #10
     INY
-    JMP kbg_div
-kbg_nj:
-    JMP kbg_next
+    BNE kbg_div
 kbg_n:
     STY BN
-    BEQ kbg_next
+    TYA
+    BEQ kbg_nx
 kbg_px:
     LDX BI                      ; a solid a pixel below: stop
     STX BSKIP
@@ -131,8 +161,7 @@ kbg_f1:
     BNE kbg_px
 kbg_next:
     LDX BI
-    INX
-    JMP kbg_l
+    JMP kbg_nx
 
 ENVG       = $7FEF            ; what things rest on changed (a block moved, a blast)
 rest_clear:                     ; every block's resting flag cleared
@@ -159,58 +188,6 @@ blk_box_x:                      ; QX = block X's x .. x+15
     STA QX2H
     RTS
 
-; carry set: block BI inside the original's view (x > OVX-16, x < OVX+320,
-; y > OVY-16, y < OVY+240)
-blk_inview:
-    LDX BI
-    LDA BKXL,X                  ; d = x - OVX
-    SEC
-    SBC VXL
-    STA BT0
-    LDA BKXH,X
-    SBC VXH
-    STA BT1
-    JSR in_range                ; -16 < d < 320
-    BCC kbiv_no
-    LDX BI
-    LDA BKYL,X
-    SBC OVYL
-    STA BT0
-    LDA BKYH,X
-    SBC OVYH
-    STA BT1
-    LDA #<240
-    STA BN
-    LDA #>240
-    JMP in_range2
-kbiv_no:
-    RTS
-in_range:                       ; carry set: -16 < BT < 320
-    LDA #<320
-    STA BN
-    LDA #>320
-in_range2:                      ; carry set: -16 < BT < (A:BN)
-    STA BYPH
-    LDA BT1
-    BMI kir_neg
-    CMP BYPH                    ; BT < limit (both positive)
-    BCC kir_yes
-    BNE kir_no
-    LDA BT0
-    CMP BN
-    BCC kir_yes
-kir_no:
-    CLC
-    RTS
-kir_neg:
-    CMP #$FF                    ; -16 < BT: high $FF and low > $F0
-    BNE kir_no
-    LDA BT0
-    CMP #$F1
-    BCC kir_no
-kir_yes:
-    SEC
-    RTS
 
 ; ---- a box against the solids: the map's cells and every block but BSKIP ----
 ; Z clear (A non-zero) if it meets one.
@@ -387,45 +364,42 @@ kbm_out:
 blk_near:
     LDA #0
     STA NNEAR
-    LDX #0
-kbn_l:
+    LDA PXL                     ; |x + 8 - px| < 40: x - (px - 47) in 0..78; the same for y
+    SEC                         ;   (1 more off: the carry is clear in the loop)
+    SBC #48
+    STA ERX0
+    LDA PXH
+    SBC #0
+    STA ERX1
+    LDA PYL
+    SEC
+    SBC #48
+    STA ERY0
+    LDA PYH
+    SBC #0
+    STA ERY1
+    LDX #$FF
+kbn_n:
+    INX
     CPX NBK
     BCS kbn_done
     LDA BKV,X                   ; (bit 7: asleep, outside oLevel's regions: lv_bkact)
     BMI kbn_n
-    LDA BKXL,X                  ; |x + 8 - px| < 40: x - px + 47 in 0..78
-    SEC
-    SBC PXL
-    STA BT0
+    LDA BKXL,X
+    SBC ERX0
+    TAY
     LDA BKXH,X
-    SBC PXH
-    STA BT1                   ; A:BT0 + 47
-    LDA BT0
-    CLC
-    ADC #47
-    STA BT0
-    LDA BT1
-    ADC #0
+    SBC ERX1
     BNE kbn_n
-    LDA BT0
-    CMP #79
+    CPY #79
     BCS kbn_n
-    LDA BKYL,X                  ; the same for y
-    SEC
-    SBC PYL
-    STA BT0
+    LDA BKYL,X
+    SBC ERY0
+    TAY
     LDA BKYH,X
-    SBC PYH
-    STA BT1                   ; A:BT0 + 47
-    LDA BT0
-    CLC
-    ADC #47
-    STA BT0
-    LDA BT1
-    ADC #0
+    SBC ERY1
     BNE kbn_n
-    LDA BT0
-    CMP #79
+    CPY #79
     BCS kbn_n
     LDY NNEAR
     CPY #4
@@ -433,9 +407,7 @@ kbn_l:
     TXA
     STA NEARI,Y
     INC NNEAR
-kbn_n:
-    INX
-    JMP kbn_l
+    BNE kbn_n
 kbn_done:
     RTS
 ; the near blocks against the query box: carry set and BKHIT if one meets it
@@ -458,7 +430,9 @@ kbq_hit:
     SEC
     RTS
 kbq_none:
-    JSR bl_meets                ; (the boulder, while there is one: BKHIT $FF)
+    LDA BLS                     ; (the boulder, while there is one: BKHIT $FF)
+    BEQ kbq_no
+    JSR bl_meets
     BCC kbq_no
     LDA #$FF
     STA BKHIT
@@ -539,10 +513,24 @@ kbp_done:
 
 ; ---- the blocks drawn (build_spr): each a 16-line part, x / 2 ----
 blk_draw:
-    LDX #0
-kbd_l:
+    LDA #PB_GLO                 ; (spr_emit keeps these)
+    STA SGLO
+    LDA #PB_PW
+    STA SPW
+    LDA #PB_PG
+    STA SPG
+    LDX #$FF
+kbd_n:
+    INX
     CPX NBK
     BCS kbd_done
+    LDA BKYL,X                  ; spr_emit's y test first: most aren't in view
+    SEC
+    SBC CYML
+    STA T0
+    LDA BKYH,X
+    SBC CYMH
+    BNE kbd_n
     STX BI
     LDA BKXH,X
     LSR A
@@ -550,19 +538,8 @@ kbd_l:
     LDA BKXL,X
     ROR A
     STA SXL
-    LDA BKYL,X
-    STA SYL
-    LDA BKYH,X
-    STA SYH
-    LDA #PB_GLO
-    STA SGLO
-    LDA #PB_PW
-    STA SPW
-    LDA #PB_PG
-    STA SPG
-    JSR spr_emit
+    JSR spr_x
     LDX BI
-    INX
-    JMP kbd_l
+    BPL kbd_n
 kbd_done:
     RTS

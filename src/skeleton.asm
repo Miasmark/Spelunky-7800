@@ -25,22 +25,30 @@ sk_step:
     LDA #>GOFF
     STA MT3
     LDX #0
-sks_l:
+    LDY #0
     CPX GNOFF
     BCC sks_one
-    LDA FBQ                     ; none in the level: not looked for again (FBF 1)
-    BNE sks_some
-    LDA #1
-    STA FBF
+sks_e:
+    INY                         ; none in the level: not looked for again (FBF 1; some: 2)
+    LDA FBQ
+    BEQ sks_e1
+    INY
+sks_e1:
+    STY FBF
     RTS
-sks_some:
-    LDA #2
-    STA FBF
-    RTS
+sks_n:
+    LDA MT2
+    ADC #6                      ; (carry clear: EOR keeps it)
+    STA MT2
+    BCC sks_n2
+    INC MT3
+sks_n2:
+    INX
+    CPX GNOFF
+    BCS sks_e
 sks_one:
-    LDY #0
     LDA (MT2),Y
-    CMP #GO_FAKEBONES
+    EOR #GO_FAKEBONES
     BNE sks_n
     INC FBQ
     LDA FBE                     ; (one rising at a time)
@@ -61,16 +69,9 @@ sks_one:
 sks_np:
     PLA
     TAX
-sks_n:
-    LDA MT2
+    LDY #0
     CLC
-    ADC #6
-    STA MT2
-    BCC sks_n2
-    INC MT3
-sks_n2:
-    INX
-    JMP sks_l
+    BCC sks_n
 
 sk_xy:                          ; the entry at MT2/MT3: its x, y (16 c + d, d signed)
     LDY #2

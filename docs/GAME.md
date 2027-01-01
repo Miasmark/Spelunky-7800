@@ -3363,3 +3363,22 @@ Source: `ka_find` and `ka_step` in src/ball.asm (bank 5), the hook in `lv_step` 
 - **Checked:** FINDINGS "The altar that loses its floor". The full regression (fullreg_altar2.txt, the next baseline): the 485 results as before and 14 new ones; late steps 37,990 -> 38,098 of 69,455 on the same 474 runs. Ten kinds of cart; the loop test on three seeds, no warnings. Not yet tried on the Pocket.
 - **The test carts** pack the characters' map too now (MAPSRC, MAPPG): three of the regression's 71 levels had gone over in bank 5; the tightest measured has 472 bytes free.
 - **Room** (free): bank 2 46, bank 4 40, bank 5 2,205; the others as after the punishments.
+
+### The speed run (2027-01-01)
+
+No change in behaviour: the same steps in fewer cycles, in the room the banks had. Files: every src/*.asm of the play loop (game, blocks, enemies, player, mines, mines2, skeleton, items, things, sound).
+
+- **Result:** on 160 generated levels (1 to 4, 150 steps each, the same random keys; bench cart against bench cart) a step takes 8,755 cycles less: mean 49,244 -> 40,720, median 45,090 -> 35,457. Late steps 14.8% -> 5.9% (level 3, the worst, 21.2% -> 9.7%). With many bombs and ropes thrown, 37.7% -> 25.0% on 64 levels. A very crowded level stays slow (FINDINGS).
+- **Loops over the slots, blocks and treasures:** the count comes first (`INX / CPX / BCS`), the cheapest and likeliest rejects branch straight back to it, and the slot's number is stored only for those that pass.
+- **The cell of a 16-bit place** (`cell_of`, `col_h`, `tr_check` ..): the two nibbles are swapped in with `LDA lo / EOR hi / AND #$F0 / EOR hi`, then four rotates (`ASL / ADC #$80 / ROL`, twice).
+- **Drawing** (`spr_emit`, `en_draw`, `blk_draw`): y is tested before x and before the picture is chosen. (R - 1) * 16 is worked out once a step (CYML, CYMH) and not for each sprite. `spr_x` is a second entry for a caller that has D already.
+- **The view and reach tests** are in place of calls: `blk_near`, `blk_gravity`, `en_nearv`, `im_check` (`im_next`'s step in place too), `tr_check`.
+- **`nb_fill`** (the nine cells about a thing) sets one row pointer and steps on by 42. The row above the level has a base of its own (NBTL), since the row table has none before row 0.
+- **The player** (`pl_cells`, `pl_flags`): the cells come from the nibbles, and the flags are read row by row. `mul88` shifts right.
+- **The explosions' tests** run only when there may be one: EXPF is set where a slot becomes an explosion and by `lv_step`'s loop, which also clears it.
+- **Boxes:** the enemies' box tests are unsigned, so EBX0..EBY1 must be 0 to 127; the build asserts it.
+- **`snd_fill`'s** two copies are unrolled.
+- **RAM:** $47DA, $47DB (CYML, CYMH), $47DC (EXPF). NEN's scratch ERX0..ERY1 ($1FCC-$1FCF) is used by `blk_near` and `blk_gravity` too.
+- **Checked:** no level of the 160 differs in state or picture at any step; FINDINGS "The speed run" has the edge tests. The full regression (fullreg_opt3.txt, the next baseline): 499 results, 415 the same and 84 that only run a step longer (the cart is faster); late steps 39,550 -> 23,750 of 71,826 on the same 488 runs. Ten kinds of cart, four tight fixed levels; the loop test on three seeds, no warnings. Not yet tried on the Pocket.
+- **Room** (free): the fixed bank 236 (158 before), bank 0 7, bank 1 65 (112), bank 2 19 (46), bank 3 5, bank 4 41 (40), bank 5 2,205.
+- **Measuring again:** FINDINGS "The speed run".

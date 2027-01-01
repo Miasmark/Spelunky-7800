@@ -155,8 +155,9 @@ tp_n:
     CPX TREND
     BNE tr_l
 tp_sl:
-    LDX #0                    ; the moving ones (active)
-tp_sll:
+    LDX #$FF                  ; the moving ones (active)
+tp_sn:
+    INX
     CPX NEN
     BCS tp_end
     LDA ETYP,X
@@ -174,9 +175,7 @@ tp_sll:
     LDA TRI
     AND #$7F
     TAX
-tp_sn:
-    INX
-    JMP tp_sll
+    BPL tp_sn
 tp_end:
     LDA TRHIT                 ; a box met: collect the nearest, if it can be
     BEQ tr_r
@@ -465,8 +464,9 @@ tlo_b:
 tlo_c:
     LDA TRNL
     BEQ tlo_r
-    LDX #0
-tlo_l:
+    LDX #$FF
+tlo_n:
+    INX
     CPX LVNTR
     BCS tlo_r
     LDA TRK,X
@@ -480,9 +480,7 @@ tlo_l:
     JSR tr_conv
 tlo_n1:
     LDX TRI
-tlo_n:
-    INX
-    JMP tlo_l
+    BPL tlo_n
 tlo_r:
     RTS
 
@@ -527,7 +525,7 @@ tbk_4:
     STA TRCHK
 tbk_n:
     INX
-    JMP tbk_l
+    BNE tbk_l
 tbk_r:
     LDA #$FF
     STA BPSH
@@ -546,19 +544,51 @@ tbk_cell:                     ; Y:A >> 4, less 1 (X kept)
     ORA XMT
     SEC
     SBC #1
+tck_r:
     RTS
 
 tr_check:                     ; each level treasure not taken: loose (bit 6) if nothing
     LDA #0                    ;   is under it, or a wall on one side only (it would
     STA TRNL                  ;   move: oTreasure's step)
-    LDX #0
-tck_l:
+    LDX #$FF
+tck_n:
+    INX
     CPX LVNTR
     BCS tck_r
     LDA TRK,X
     BMI tck_n
-    JSR tr_inbr               ; outside the blast's cells: as it was
-    BCS tck_in
+    LDA TRXL,X
+    EOR TRXH,X
+    AND #$F0
+    EOR TRXH,X
+    ASL A
+    ADC #$80
+    ROL A
+    ASL A
+    ADC #$80
+    ROL A
+    CMP BRX0                  ; outside the blast's cells: as it was
+    BCC tck_o
+    CMP BRX1
+    BEQ tck_y
+    BCS tck_o
+tck_y:
+    LDA TRYL,X
+    EOR TRYH,X
+    AND #$F0
+    EOR TRYH,X
+    ASL A
+    ADC #$80
+    ROL A
+    ASL A
+    ADC #$80
+    ROL A
+    CMP BRY0
+    BCC tck_o
+    CMP BRY1
+    BEQ tck_in
+    BCC tck_in
+tck_o:
     LDA TRK,X
     AND #$40
     BEQ tck_n
@@ -587,54 +617,7 @@ tck_lo:
     INC TRNL
 tck_n1:
     LDX TRI
-tck_n:
-    INX
-    JMP tck_l
-tck_r:
-    RTS
-
-tr_inbr:                      ; level treasure X's cell in BRX0..BRX1, BRY0..BRY1: carry
-    LDA TRXH,X                ;   set (X kept)
-    ASL A
-    ASL A
-    ASL A
-    ASL A
-    STA XMT
-    LDA TRXL,X
-    LSR A
-    LSR A
-    LSR A
-    LSR A
-    ORA XMT
-    CMP BRX0
-    BCC tib_no
-    CMP BRX1
-    BEQ tib_y
-    BCS tib_no
-tib_y:
-    LDA TRYH,X
-    ASL A
-    ASL A
-    ASL A
-    ASL A
-    STA XMT
-    LDA TRYL,X
-    LSR A
-    LSR A
-    LSR A
-    LSR A
-    ORA XMT
-    CMP BRY0
-    BCC tib_no
-    CMP BRY1
-    BEQ tib_in
-    BCS tib_no
-tib_in:
-    SEC
-    RTS
-tib_no:
-    CLC
-    RTS
+    JMP tck_n
 
 tr_setcol:                    ; TRQ as a slot for the collision tests: EXC, EYC (x, y
     LDY TRQK                  ;   less the origin), its type's bounds

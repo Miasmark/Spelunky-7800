@@ -1816,17 +1816,7 @@ an_look:
 anl_sp:
     CLC
     ADC #14
-    TAY
-    JMP anl_set
-anl_snk:
-    LDA EANH,X
-    AND #3
-    LDY EFACE,X
-    BEQ anl_s
-    ORA #4
-anl_s:
-    TAY
-    JMP anl_set
+    BNE anl_t
 anl_bat:
     LDY #27
     LDA ESPR,X
@@ -1839,6 +1829,14 @@ anl_bat:
 anl_bl:
     CLC
     ADC #8
+    BNE anl_t
+anl_snk:
+    LDA EANH,X
+    AND #3
+    LDY EFACE,X
+    BEQ anl_t
+    ORA #4
+anl_t:
     TAY
 anl_set:
     LDA ANGLO,Y
@@ -3912,6 +3910,7 @@ lvs_act0:
     JSR lv_pfoot
     JSR fl_act
     LDX #0
+    STX EXPF
     BEQ lva_l
 lva_skip:
     INX
@@ -3946,20 +3945,26 @@ lva_one:
     STA EACT,X
     LDY ETYP,X
     BEQ lva_skip
+    CPY #ET_EXPL
+    BCC lva_reg                 ; (an enemy, a bomb)
+    CPY #ET_TRS
+    BCC lva_t17
+    CPY #ET_SKULL
+    BCC lva_reg                 ; (treasure, a rock)
+    CPY #ET_JAR+1               ; a skull, a jar or the damsel on the level's first step:
+    BCC lva_s0                  ;   active wherever it is
+    CPY #ET_DAMSEL
+    BEQ lva_s0
     CPY #ET_FWEB                ; (and ET_OTHER)
     BCS lva_skip
-    CPY #ET_EXPL                ; an explosion, a thrown rope: always (oLevel activates
-    BEQ lva_ex                  ;   oExplosion and the ropes every step)
-    CPY #ET_ROPE
-    BEQ lva_ex
     CPY #ET_BOULDER             ; (oLevel activates the boulder every step)
+    BNE lva_reg
     BEQ lva_ex
-    CPY #ET_DAMSEL              ; a skull, a jar or the damsel on the level's first step:
-    BEQ lva_s0                  ;   active wherever it is
-    CPY #ET_SKULL
-    BCC lva_reg
-    CPY #ET_JAR+1
-    BCS lva_reg
+lva_t17:                        ; an explosion, a thrown rope: always (oLevel activates
+    CPY #ET_ARROW               ;   oExplosion and the ropes every step)
+    BEQ lva_reg
+    STY EXPF                    ; (a rope too: looked for in vain, while it flies)
+    BNE lva_ex
 lva_s0:
     LDA LVF1
     BEQ lva_reg
@@ -3980,12 +3985,10 @@ lva_reg:
     ADC ETAX,Y
     BCC lva_y
     BCS lva_pl
-lva_xn:
-    CMP #$FF                    ; (left of the view's region: not in the player's either;
-    BEQ lva_xm                  ;   right of it: maybe)
-    CMP #$80
-    BCS lva_sk
-    BCC lva_pl
+lva_xn:                         ; (left of the view's region: not in the player's either;
+    BPL lva_pl                  ;   right of it: maybe)
+    CMP #$FF
+    BNE lva_sk
 lva_xm:
     LDA ET0
     CLC
@@ -4009,12 +4012,10 @@ lva_y:
     CMP #$B0
     BCS lva_yo
     BCC lva_on
-lva_yn:
-    CMP #$FF                    ; (above: not in the player's either; below: maybe)
-    BEQ lva_ym
-    CMP #$80
-    BCS lva_sk
-    BCC lva_yo
+lva_yn:                         ; (above: not in the player's either; below: maybe)
+    BPL lva_yo
+    CMP #$FF
+    BNE lva_sk
 lva_ym:
     LDA ET0
     CLC
@@ -4027,7 +4028,6 @@ lva_on:
 lva_sk:
     JMP lva_skip                ; (on: the next slot; lva_on fell into lva_yo before)
 lva_yo:
-    JMP lva_pl
 lva_pl:                         ; outside the view's region: the player's (LVPF: past it)
     LDA LVPF
     BEQ lva_pn
@@ -4088,8 +4088,7 @@ lva_pn:
     LDA BLS                     ; outside both: the boulder's region (x - 32, y - 32, 64,
     BEQ lva_pn0                 ;   64), if there is one
     JSR lva_bl
-    BCC lva_pn0
-    JMP lva_on
+    BCS lva_p4
 lva_pn0:
     JMP lva_skip
 
@@ -6941,6 +6940,7 @@ bomb_blow:
 bb_sk:
     LDA #ET_EXPL
     STA ETYP,X
+    STA EXPF
     LDA #1                      ; active at once (a new instance is: the player's step
     STA EACT,X                  ;   meets it before this step's activation pass)
     LDA OB0L

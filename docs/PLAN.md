@@ -321,6 +321,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | **Measured after saving at the death** (2026-12-31; the --prof cart: fixed 3) | 151 | 18 | 144 | 62 | 10 | 58 | 139 |
 | **Measured after Kali's punishments** (2026-12-31; **bank 5 2,579**: the room templates packed; $E0 7 columns) | 158 | 7 | 112 | 51 | 5 | 54 | 132 |
 | **Measured after the altar's own step** (2027-01-01; **bank 5 2,205**) | 158 | 7 | 112 | 46 | 5 | 40 | 132 |
+| **Measured after the speed run** (2027-01-01; bank 5 2,205; GAME.md "The speed run") | 236 | 7 | 65 | 19 | 5 | 41 | 132 |
 | after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.

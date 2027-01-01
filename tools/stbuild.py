@@ -521,6 +521,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
             px0, py0 = start
         eq.append(f"PX0        = ${px0:04X}")
         eq.append(f"PY0        = ${py0:04X}")
+        assert W == 42                                # (nb_fill steps from row to row)
         tab("LMROWLO", [(0x4000 + y * W) & 0xFF for y in range(H)])
         tab("LMROWHI", [(0x4000 + y * W) >> 8 for y in range(H)])
         # moveTo's round(1 / frac) for an 8.8 fraction f/256 (GM8's round: to even);
@@ -628,6 +629,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         for n in ["sSkeletonLeft", "sSkeletonWalkLeft"]:
             (ox, oy), (l, r, b, tp) = sinfo[n]["origin"], sinfo[n]["bbox_lrbt"]
             eb.append((l - ox, r - ox, tp - oy, b - oy))   # 35, 36: the skeleton's
+        assert all(0 <= c < 128 for v in eb for c in v), eb    # exe_bx, ecl_box add them unsigned
         tab("EBX0", [v[0] & 0xFF for v in eb])
         tab("EBX1", [v[1] & 0xFF for v in eb])
         tab("EBY0", [v[2] & 0xFF for v in eb])

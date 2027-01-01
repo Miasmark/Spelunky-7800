@@ -763,7 +763,7 @@ iel_l:
     BCS iel_r
 iel_n:
     INX
-    JMP iel_l
+    BNE iel_l
 iel_r:
     RTS
 iel_near:
@@ -796,7 +796,7 @@ ien_l:
     TAX
 ien_n:
     INX
-    JMP ien_l
+    BNE ien_l
 ien_d:
     LDX IMBI
     BMI iel_no
@@ -1165,7 +1165,7 @@ imr_sl:
 imr_sn:
     LDX IMI
     INX
-    JMP imr_sl
+    BNE imr_sl
 imr_no:
     CLC
     RTS
@@ -1293,7 +1293,7 @@ imnr_sl:
 imnr_sn:
     LDX IMI
     INX
-    JMP imnr_sl
+    BNE imnr_sl
 imnr_e:
     LDA IMBI
     CMP #$FF
@@ -1970,42 +1970,49 @@ imcp_no:
 im_check:
     JSR im_first
     BNE imck_l
+imck_r:
     RTS
+imck_n:                       ; (im_next, in place; IMI when one is loaded)
+    LDA PTR2
+    CLC
+    ADC #6
+    STA PTR2
+    BCC imck_nc
+    INC PTR2+1
+imck_nc:
+    DEC IMN
+    BEQ imck_r
 imck_l:
     LDY #2                    ; outside the blast's cells: as it was
     LDA (PTR2),Y
     CMP BRX0
-    BCC imck_out
+    BCC imck_n
     CMP BRX1
     BEQ imck_y
-    BCS imck_out
+    BCS imck_n
 imck_y:
     INY
     LDA (PTR2),Y
     CMP BRY0
-    BCC imck_out
+    BCC imck_n
     CMP BRY1
     BEQ imck_ld
-    BCC imck_ld
-imck_out:
-    JMP imck_n
+    BCS imck_n
 imck_ld:
     LDY #2                    ; (past the level's right edge, as a jar can be: still for
     LDA (PTR2),Y              ;   good, as the original never activates it)
     CMP #LW
-    BCS imck_out
+    BCS imck_n
     JSR im_load
-    BCS imck_go
-    JMP imck_n
-imck_go:
+    BCC imck_n
+    LDA GNOFF                 ; its number (carry set)
+    SBC IMN
+    STA IMI
     LDY IMQK                  ; (the damsel: always a slot)
     LDA IKFL,Y
     AND #4
-    BEQ imck_g1
-    JMP imck_cv
-imck_g1:
-    LDY IMQK                  ; its bounds at x, y less the origin: isCollisionBottom(1)
-    LDA IMQXL
+    BNE imck_cv
+    LDA IMQXL                 ; its bounds at x, y less the origin: isCollisionBottom(1)
     SEC
     SBC IKOX,Y
     STA EXCL
@@ -2047,22 +2054,17 @@ imck_r0:
     LDY IMQK                  ; (oItem's: a rock, a crate ..; the jar's) its place in a
     LDA IKFL,Y                ;   solid
     AND #2
-    BEQ imck_n
+    BEQ imck_nj
+    LDX IKOX,Y
     LDA IKOY,Y
-    PHA
-    LDA IKOX,Y
-    TAX
-    PLA
     TAY
     TXA
     JSR ept_solid
-    BEQ imck_n
+    BEQ imck_nj
 imck_cv:
     LDA PTR2                  ; (im_conv keeps neither PTR2 nor IMI)
     PHA
     LDA PTR2+1
-    PHA
-    LDA IMI
     PHA
     JSR im_conv
     BCS imck_pl
@@ -2079,18 +2081,11 @@ imck_cv:
     JSR dm_call
 imck_pl:
     PLA
-    STA IMI
-    PLA
     STA PTR2+1
     PLA
     STA PTR2
-imck_n:
-    JSR im_next
-    BEQ imck_e
-    JMP imck_l
-imck_e:
-imck_r:
-    RTS
+imck_nj:
+    JMP imck_n
 
 ; ---- the damsel slot X a shop's (the Kissing shop's: a shopkeeper in her room; shop
 ; rooms hold nothing else): status SLAVE (5), as the room's maker sets it. X kept ----
@@ -2294,7 +2289,7 @@ im_ptbox:                     ; the player's point in the box of the thing (code
     STA MT3
     LDA #FLY0
     LDY #FLY1
-    JMP imp_b
+    BNE imp_b
 imp_k:
     LDA IKX0,X
     STA MT2
@@ -2595,7 +2590,7 @@ imz_l:
     BNE imz_won
 imz_n:
     INX
-    JMP imz_l
+    BNE imz_l
 imz_r:
     RTS
 imz_won:
@@ -2816,7 +2811,7 @@ imrs_l:
     RTS
 imrs_n:
     INX
-    JMP imrs_l
+    BNE imrs_l
 imrs_r:
     RTS
 
@@ -3167,7 +3162,7 @@ isok_l:
     CMP #ET_SHOP
     BEQ isok_y
     INY
-    JMP isok_l
+    BNE isok_l
 isok_y:
     SEC
     RTS

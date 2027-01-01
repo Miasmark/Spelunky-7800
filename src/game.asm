@@ -127,6 +127,9 @@ COLE       = $61          ; COL + 21
 COL1       = $62          ; COL + 1
 CYTL       = $63          ; R * 16
 CYTH       = $64
+CYML       = $47DA        ; (R - 1) * 16: a sprite's D = y - that (spr_emit, blk_draw)
+CYMH       = $47DB
+EXPF       = $47DC        ; an explosion may have a slot (0: none has)
 LBH        = $65          ; the set's page offset: 0 or 9
 MAPL       = $66
 MAPH       = $67
@@ -905,8 +908,13 @@ dv_c:
     LDA CYL
     AND #$F0
     STA CYTL
+    SEC
+    SBC #16
+    STA CYML
     LDA CYH
     STA CYTH
+    SBC #0
+    STA CYMH
     LDA CYL
     LSR A
     LSR A
@@ -946,13 +954,13 @@ frame_build:
 fb_a:
     STA LBH
     LDX #12                   ; each zone's list page in this set, once a frame
+    LDY #0
+    CLC
 fb_zp:
     LDA ZHI,X
-    CLC
     ADC LBH
     STA ZPH,X
-    LDA #0
-    STA ZFILL,X
+    STY ZFILL,X
     DEX
     BPL fb_zp
     LDA #0
@@ -1122,42 +1130,48 @@ bg_patch:
     STA T0
     LDA FX
     STA BFX,X
-    LDA #1
-    STA Z
-bp_z:
-    LDX Z
+    LDX KMAX                  ; zones KMAX + 1 .. 1: their runs' lengths
+    INX
     LDA BUILD
     BNE bp_b
+bp_a:
     LDA ZRUNA,X
-    JMP bp_f
+    STA ZFILL,X
+    DEX
+    BNE bp_a
+    BEQ bp_f
 bp_b:
     LDA ZRUNB,X
-bp_f:
     STA ZFILL,X
-    STA E
+    DEX
+    BNE bp_b
+bp_f:
     LDA T0
+    BEQ bp_r
+    LDX KMAX
+    INX
+bp_z:
+    LDY ZFILL,X
     BEQ bp_next
-    JSR zptr
-    LDY #4
+    LDA ZLO,X
+    STA PTR
+    LDA ZPH,X
+    STA PTR+1
+    DEY                       ; each header's last byte (5 a header), from the last one
 bp_h:
-    CPY E
-    BCS bp_next
     LDA (PTR),Y
+    CLC
     ADC T0
     STA (PTR),Y
     TYA
-    CLC
-    ADC #5
-    TAY
-    JMP bp_h
-bp_next:
-    INC Z
-    LDA Z
     SEC
-    SBC #1
-    CMP KMAX
-    BCC bp_z
-    BEQ bp_z
+    SBC #5
+    TAY
+    BCS bp_h
+bp_next:
+    DEX
+    BNE bp_z
+bp_r:
     RTS
 
 ; ---- the kept runs stepped a column or two: every zone of the set, in one pass ----
@@ -1711,14 +1725,14 @@ rs_copy:
     STA FRN
     LDA LRT,X
     STA LRN
-    LDY #0
+    LDY N5
+    DEY
+    BMI rs_cd
 rs_c:
-    CPY N5
-    BCS rs_cd
     LDA (PTR2),Y
     STA (PTR),Y
-    INY
-    BCC rs_c
+    DEY
+    BPL rs_c
 rs_cd:
     LDA Z
     CLC
@@ -1947,11 +1961,15 @@ dzn_none:
     LDA YEND,X
     STA JEND
     LDA YSTART,X
-    STA JX
-bs_loop:
-    LDX JX
+    TAX
+    CPX JEND
+    BCC bs_loop
+    BCS bs_done
+bs_next:
+    INX
     CPX JEND
     BCS bs_done
+bs_loop:
     LDA OXL,X                 ; x on screen: -32..159
     SEC
     SBC CX
@@ -1970,39 +1988,23 @@ bs_x0:
     CMP #160
     BCS bs_next
 bs_xok:
-    LDA OYL,X                 ; D = y - R*16 + 16: 1..255 can be in view
+    LDA OYL,X                 ; D = y - R*16 + 16: 0..255 can be in view
     SEC
-    SBC CYTL
+    SBC CYML
     STA T0
     LDA OYH,X
-    SBC CYTH
-    BMI bs_neg
+    SBC CYMH
     BNE bs_next
-    LDA T0
-    CMP #$F0
-    BCS bs_next
-    ADC #16
-    STA T0
-    JMP bs_in
-bs_neg:
-    CMP #$FF
-    BNE bs_next
-    LDA T0
-    CLC
-    ADC #16
-    BCC bs_next               ; y - R*16 below -16: above the view
-    STA T0
-bs_in:
     LDA OGLO,X
     STA SGLO
     LDA OPW,X
     STA SPW
     LDA OPG,X
     STA SPG
+    STX JX
     JSR se_place
-bs_next:
-    INC JX
-    JMP bs_loop
+    LDX JX
+    BPL bs_next               ; (always: under 128 objects)
 bs_done:
     BIT EQF                   ; the compass's arrow, over them all (bank 3's cp_draw)
     BPL se_out
@@ -2014,6 +2016,14 @@ se_out:
 
 ; one 16-line part at (SX, SY): a header in each zone it touches
 spr_emit:
+    LDA SYL                   ; D = SY - R*16 + 16: 0..255 can be in view
+    SEC
+    SBC CYML
+    STA T0
+    LDA SYH
+    SBC CYMH
+    BNE se_out
+spr_x:                        ; (D in T0 already: blk_draw)
     LDA SXL
     SEC
     SBC CX
@@ -2026,26 +2036,11 @@ spr_emit:
     LDA HPOS
     CMP #$E0
     BCC se_out
-    BCS se_xok
+    BCS se_place
 se_x0:
     LDA HPOS
     CMP #160
     BCS se_out
-se_xok:
-    LDA SYL                   ; D = SY - R*16 + 16
-    SEC
-    SBC CYTL
-    STA T0
-    LDA SYH
-    SBC CYTH
-    STA TMP
-    LDA T0
-    CLC
-    ADC #16
-    STA T0
-    LDA TMP
-    ADC #0
-    BNE se_out
 ; from D in T0, HPOS, SGLO/SPW/SPG: a header in zone D>>4 (pages from SPG + D&15) and,
 ; if the part straddles, one in the next zone (16 pages lower). Zone 0 is the HUD's;
 ; Z11 (zone 12) reads its pages 16 - FINE higher.
@@ -2098,7 +2093,7 @@ sp_h1:
     STA (PTR),Y
     INY
     STY ZFILL,X
-    INC NHDR
+    INC NHDR ;@MEASURE
     JMP sp_two
 sp_drop1:
     INC DROPS
@@ -2137,7 +2132,7 @@ sp_h2:
     STA (PTR),Y
     INY
     STY ZFILL,X
-    INC NHDR
+    INC NHDR ;@MEASURE
 sp_out:
     RTS
 sp_drop2:
@@ -2236,7 +2231,7 @@ dp_h:
     STA (PTR),Y
     INY
     STY ZFILL,X
-    INC NHDR
+    INC NHDR ;@MEASURE
     RTS
 dp_dr:
     INC DROPS

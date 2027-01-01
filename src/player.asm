@@ -1722,33 +1722,27 @@ mul88:
     LDA MT1
     STA MSGN
     JSR abs_mt
-    LDA #0                      ; 16 x 8 -> 24 bits: P2 P1 P0
-    STA MP0
+    LDA #0                      ; 16 x 8 -> 24 bits, the low 8 shifted out: A:MP1
     STA MP1
-    STA MP2
     LDX #8
 mu_l:
-    ASL MP0
-    ROL MP1
-    ROL MP2
-    ASL MT3
+    LSR MT3
     BCC mu_n
-    LDA MP0
     CLC
-    ADC MT0
-    STA MP0
+    STA MP2
     LDA MP1
-    ADC MT1
+    ADC MT0
     STA MP1
-    BCC mu_n
-    INC MP2
+    LDA MP2
+    ADC MT1
 mu_n:
+    ROR A
+    ROR MP1
     DEX
     BNE mu_l
-    LDA MP1                     ; / 256
-    STA MT0
-    LDA MP2
     STA MT1
+    LDA MP1
+    STA MT0
     LDA MSGN
     BPL mu_done
     JSR sf_nmt                ; MT = -MT
@@ -2109,10 +2103,14 @@ x_plus:                         ; MT0/MT1 = x + A (A signed)
     LDA MT2
     BMI xp_neg
     LDA PXH
-    JMP sf_mt1c               ; MT1 = A and the carry
+    ADC #0
+    STA MT1
+    RTS
 xp_neg:
     LDA PXH
-    JMP sf_mt1n               ; MT1 = A less the borrow
+    ADC #$FF
+    STA MT1
+    RTS
 y_plus:                         ; MT0/MT1 = y + A (A signed)
     STA MT2
     CLC
@@ -2139,49 +2137,23 @@ col_bot:                        ; row y+8, solids
 col_bot_m:                      ; ... with CMASK's bit
     JSR sf_y8                 ; MT = the player's y + 8
 col_h:
-    LDA MT0
-    STA QY1L
-    STA QY2L
-    LDA MT1
-    STA QY1H
-    STA QY2H
     JSR cell_of
     STA CROW
-    LDA #$FB                    ; x - 5
-    JSR x_plus
-    LDA MT0
-    STA QX1L
-    LDA MT1
-    STA QX1H
-    JSR cell_of
-    STA CCOL
-    JSR cell_at
+    JSR col_h2
     BNE ch_ret
-    LDA #4                      ; x + 4
-    JSR x_plus
-    LDA MT0
-    STA QX2L
-    LDA MT1
-    STA QX2H
-    JSR cell_of
-    CMP CCOL
-    BEQ ch_blk
-    STA CCOL
-    JSR cell_at
-    BNE ch_ret
-ch_blk:
     LDA CMASK
     CMP #1
     BNE ch_no
-    JSR blk_query
-    BCC ch_no
-    LDA #2
+    LDA NNEAR                   ; (no push block near, no boulder: none to meet)
+    ORA BLS
+    BEQ ch_ret
+    JSR blk_hline               ; (x - 5 .. x + 4 on the row: 1)
+    ASL A
     RTS
 ch_no:
     LDA #0
 ch_ret:
     RTS
-
 col_plat:                       ; isCollisionPlatform: the bounds overlap a ledge
     LDA #4
     STA CMASK
@@ -2208,25 +2180,46 @@ cp_no:
     LDA #0
 cp_ret:
     RTS
-col_h2:                         ; row CROW, columns (x-5)>>4 and (x+4)>>4
-    LDA #$FB
-    JSR x_plus
-    JSR cell_of
+col_h2:                         ; row CROW, columns (x-5)>>4 and (x+4)>>4 (CCOL the last
+    LDA PXL                     ;   looked at); MT0/MT1 kept
+    EOR PXH
+    AND #$F0
+    EOR PXH
+    ASL A
+    ADC #$80
+    ROL A
+    ASL A
+    ADC #$80
+    ROL A
+    TAX                         ; x's column, by where x is in it
     STA CCOL
-    JSR cell_at
+    LDA PXL
+    AND #15
+    CMP #12
+    BCC c2_l
+    INX
+    BCS c2_s
+c2_l:
+    CMP #5
+    BCS c2_s
+    DEC CCOL
+c2_s:
+    STX MT2
+    LDX CROW
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDY CCOL
+    LDA (PTR3),Y
+    AND CMASK
     BNE c2_ret
-    LDA #4
-    JSR x_plus
-    JSR cell_of
-    CMP CCOL
-    BEQ c2_no
-    STA CCOL
-    JMP cell_at
-c2_no:
-    LDA #0
+    LDY MT2
+    STY CCOL
+    LDA (PTR3),Y
+    AND CMASK
 c2_ret:
     RTS
-
 col_ladder:                     ; isCollisionLadder: the cells, then the ropes
     JSR col_lcell
     BNE clr_r
@@ -2307,46 +2300,60 @@ cc_no:
     RTS
 
 pl_cells:                       ; the collision flags' columns and rows (CXM6 .. RYB8)
-    LDA #$FA
-    JSR x_plus
+    LDA PXL                     ; columns x-6, x-5, x+4, x+5: x's, and where x is in it
+    STA MT0
+    LDA PXH
+    STA MT1
     JSR cell_of
     STA CXM6
-    LDA #$FB
-    JSR x_plus
-    JSR cell_of
     STA CXM5
-    LDA #4
-    JSR x_plus
-    JSR cell_of
     STA CXP4
-    LDA #5
-    JSR x_plus
-    JSR cell_of
     STA CXP5
-    LDA PYL
+    LDA PXL
+    AND #15
+    CMP #11
+    BCC plc_1
+    INC CXP5
+    CMP #12
+    BCC plc_3
+    INC CXP4
+    BCS plc_3
+plc_1:
+    CMP #6
+    BCS plc_3
+    DEC CXM6
+    CMP #5
+    BCS plc_3
+    DEC CXM5
+plc_3:
+    LDA PYL                     ; rows y-TBOFF and the pixel above
     SEC
     JSR sf_top                ; MT = PY's A - TBOFF
     JSR cell_of
     STA RYT
-    LDA PYL
-    CLC
-    JSR sf_top                ; MT = PY's A - TBOFF
-    JSR cell_of
     STA RYT1
-    LDA PYL
-    CLC
-    ADC #7
+    LDA MT0
+    AND #15
+    BNE plc_4
+    DEC RYT1
+plc_4:
+    LDA PYL                     ; y+7, y+8
     STA MT0
     LDA PYH
-    ADC #0
     STA MT1
     JSR cell_of
     STA RYB7
-    JSR sf_y8                 ; MT = the player's y + 8
-    JSR cell_of
     STA RYB8
+    LDA PYL
+    AND #15
+    CMP #8
+    BCC plc_5
+    INC RYB8
+    CMP #9
+    BCC plc_5
+    INC RYB7
+plc_5:
     RTS
-
 ctest:                          ; X = row, Y = column -> A = the logic map's byte
     LDA LMROWLO,X
     STA PTR3
@@ -2379,21 +2386,18 @@ blk_hline:                      ; MT0/MT1 = a row's y: A = 1 if a near push bloc
     ROL A
     RTS
 
-cell_of:                        ; MT0/MT1 (pixels) -> A = MT >> 4 (a cell)
+cell_of:                        ; MT0/MT1 (pixels) -> A = MT >> 4 (a cell); MT, X, Y kept
     LDA MT0
-    LSR A
-    LSR A
-    LSR A
-    LSR A
-    STA MT2
-    LDA MT1
+    EOR MT1
+    AND #$F0
+    EOR MT1                     ; MT0's high nibble, MT1's low one: swapped
     ASL A
+    ADC #$80
+    ROL A
     ASL A
-    ASL A
-    ASL A
-    ORA MT2
+    ADC #$80
+    ROL A
     RTS
-
 cell_at:                        ; CROW, CCOL -> A = the cell's CMASK bit (Z clear if set)
     LDX CROW
     LDA LMROWLO,X
@@ -3740,70 +3744,70 @@ pc_b0:
 ; ---- the collision flags (lines 91-116), from this step's cells ----
 pl_flags:
     JSR pl_cells                ; the lines' cells, once: each flag is two lookups
-    LDX RYT                     ; colLeft: column x-6, rows y-TBOFF .. y+7
-    LDY CXM6
-    JSR ctest
+    LDX RYT                     ; row y-TBOFF: columns x-6 (colLeft), x+5 (colRight),
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDY CXM6                    ;   x-5 .. x+4 (colPlat: a ledge in the bounds' cells)
+    LDA (PTR3),Y
+    STA CL
+    LDY CXP5
+    LDA (PTR3),Y
+    STA CR
+    LDY CXM5
+    LDA (PTR3),Y
+    LDY CXP4
+    ORA (PTR3),Y
     STA T1
-    LDX RYB7
+    LDX RYB7                    ; row y+7: the same
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
     LDY CXM6
-    JSR ctest
-    ORA T1
+    LDA (PTR3),Y
+    ORA CL
     AND #1
     STA CL
-    LDX RYT                     ; colRight: column x+5
     LDY CXP5
-    JSR ctest
-    STA T1
-    LDX RYB7
-    LDY CXP5
-    JSR ctest
-    ORA T1
+    LDA (PTR3),Y
+    ORA CR
     AND #1
     STA CR
-    LDX RYT1                    ; colTop: row y-TBOFF-1, columns x-5 .. x+4
     LDY CXM5
-    JSR ctest
-    STA T1
-    LDX RYT1
+    LDA (PTR3),Y
     LDY CXP4
-    JSR ctest
-    ORA T1
-    AND #1
-    STA CT
-    LDX RYB8                    ; colBot: row y+8; colPlatBot: a ledge there
-    LDY CXM5
-    JSR ctest
-    STA T1
-    LDX RYB8
-    LDY CXP4
-    JSR ctest
-    ORA T1
-    STA T1
-    AND #1
-    STA CB
-    LDA T1
-    AND #4
-    STA CPB
-    LDX RYT                     ; colPlat: a ledge in the bounds' cells
-    LDY CXM5
-    JSR ctest
-    STA T1
-    LDX RYT
-    LDY CXP4
-    JSR ctest
-    ORA T1
-    STA T1
-    LDX RYB7
-    LDY CXM5
-    JSR ctest
-    ORA T1
-    STA T1
-    LDX RYB7
-    LDY CXP4
-    JSR ctest
+    ORA (PTR3),Y
     ORA T1
     AND #4
     STA CPL
+    LDX RYT1                    ; colTop: row y-TBOFF-1, columns x-5 .. x+4
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDY CXM5
+    LDA (PTR3),Y
+    LDY CXP4
+    ORA (PTR3),Y
+    AND #1
+    STA CT
+    LDX RYB8                    ; colBot: row y+8; colPlatBot: a ledge there
+    LDA LMROWLO,X
+    STA PTR3
+    LDA LMROWHI,X
+    STA PTR3+1
+    LDY CXM5
+    LDA (PTR3),Y
+    LDY CXP4
+    ORA (PTR3),Y
+    TAX
+    AND #1
+    STA CB
+    TXA
+    AND #4
+    STA CPB
     JSR col_ladder
     STA CLAD
     LDA #0                      ; the push blocks near: colSolidLeft/Right (the side lines'

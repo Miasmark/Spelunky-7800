@@ -805,15 +805,16 @@ eal_f:
     BNE eal_go
     RTS
 eal_go:
-    LDX #0
-eal_l:
+    LDX #$FF
+eal_nx:
+    INX
     CPX NEN
     BCC eal_one
     RTS
 eal_one:
-    STX EK
     LDA EACT,X
-    BEQ eal_next
+    BEQ eal_nx
+    STX EK
     LDA ETYP,X
     CMP #ET_TRS                 ; moving treasure: alarm[0] (canCollect at 0)
     BCS eal_a0
@@ -821,9 +822,9 @@ eal_one:
     BNE eal_b
 eal_a0:
     LDA EAL0,X
-    BEQ eal_next
+    BEQ eal_nx
     DEC EAL0,X
-    BNE eal_next
+    BNE eal_nx
     LDA ETYP,X                  ; a flare's (oFlare's): a spark every 2nd step
     CMP #ET_FLARE
     BNE eal_next
@@ -856,7 +857,7 @@ eal_sp:
     JMP eal_next
 eal_sp2:
     CMP #ET_SPIDER
-    BNE eal_next
+    BNE eal_nx
     LDA EAL0,X
     BEQ eal_next
     DEC EAL0,X
@@ -867,8 +868,7 @@ eal_sp2:
     JSR en_store
 eal_next:
     LDX EK
-    INX
-    JMP eal_l
+    JMP eal_nx
 
 ; ---- the animation phase (after every step): a spider's flip ends after 9 frames ----
 ; ---- the player's blood (the particles: bank 4) ----
@@ -1043,16 +1043,15 @@ en_anim:
     BNE ean_go
     RTS
 ean_go:
-    LDX #0
-ean_l:
+    LDX #$FF
+ean_next:
+    INX
     CPX NEN
     BCC ean_one
     RTS
 ean_one:
     LDA EACT,X
-    BNE ean_act
-    JMP ean_next
-ean_act:
+    BEQ ean_next
     LDA ETYP,X                  ; a thrown thing's alarm[2] (src/items.asm im_throw: ESTAT
     CMP #ET_BOMB                ;   bits 1-4): at 0, no longer safe (bit 0). Not the
     BCC ean_t                   ;   damsel or HELP: their ESTAT is a status
@@ -1074,8 +1073,14 @@ ean_act:
     STA ESTAT,X
 ean_t:
     LDA ETYP,X
+    CMP #ET_TRS                 ; (of the things from there on the damsel only)
+    BCC ean_lo
     CMP #ET_DAMSEL              ; the damsel, the shopkeeper (bank 3)
+    BNE ean_next
     BEQ ean_dm
+ean_lo:
+    CMP #ET_SPHANG              ; (a snake, a bat: nothing)
+    BCC ean_next
     CMP #ET_SHOP
     BNE ean_bm
     LDA #39
@@ -1118,7 +1123,7 @@ ean_a2:
     JMP ean_next
 ean_sp:
     CMP #ET_SPIDER
-    BNE ean_next
+    BNE ean_nj
     LDA EANL,X                  ; 0.4 a step
     CLC
     ADC #102
@@ -1136,9 +1141,8 @@ ean_spw:
     AND #3                      ; sSpider's 4 frames, looping
 ean_sps:
     STA EANH,X
-ean_next:
-    INX
-    JMP ean_l
+ean_nj:
+    JMP ean_next
 
 ; ==========================================================================
 ; The bomb (oBomb, an oItem): thrown or dropped by the player (pl_bomb). The slot
@@ -2101,23 +2105,24 @@ tth_bk:                         ;   by a speed (pushed, its x is set); BKV bit 7
     LDX ARI
     BPL tth_bk
 tth_th:
-    LDX #0                      ; the slots: enemies and things, active and moving
-tts_l:
+    LDX #$FF                    ; the slots: enemies and things, active and moving
+tts_nx:
+    INX
     CPX NEN
     BCS ttc_fire
-    STX ARI
     LDA EACT,X
-    BEQ tts_n
+    BEQ tts_nx
     LDA EVXL,X                ; (in place, not sb_vany: most calls of it are here)
     ORA EVXH,X
     ORA EVYL,X
     ORA EVYH,X
-    BEQ tts_n
+    BEQ tts_nx
     JSR rp_flags                ; no trap box in its rows
     AND #2
-    BEQ tts_n
+    BEQ tts_nx
     LDY ETYP,X
-    BEQ tts_n
+    BEQ tts_nx
+    STX ARI
     CPY #ET_BOMB
     BCS tts_th
     LDA EBOXB,Y                 ; an enemy: its sprite's box
@@ -2137,8 +2142,7 @@ tts_t:
     JSR tt_mark
 tts_n:
     LDX ARI
-    INX
-    JMP tts_l
+    JMP tts_nx
 ttc_fire:                       ; the boxes met go, in their order; each trap fires if it
     LDX #0                      ;   hasn't
 ttc_l:
@@ -2494,18 +2498,17 @@ pla_go:
     STA ARN
     STA TRDL
     STA TRDH
-    LDX #0
-pla_l:
+    LDX #$FF
+pla_nx:
+    INX
     CPX NEN
     BCC pla_one
     JMP pla_end
 pla_one:
-    STX ARI
     LDA ETYP,X
     CMP #ET_ARROW
-    BEQ pla_a
-    JMP pla_n
-pla_a:
+    BNE pla_nx
+    STX ARI
     JSR ar_box                  ; its box into OB, OC; the player's into EXA, EYA
     LDA PXL
     SEC
@@ -2573,8 +2576,7 @@ pla_d:
     STA ARN
 pla_n:
     LDX ARI
-    INX
-    JMP pla_l
+    JMP pla_nx
 pla_end:
     LDA ARQ
     BEQ pla_r
@@ -4794,6 +4796,17 @@ jw_nw:
     LDA EXN
     BNE jw_l
     RTS
+jw_n:
+    LDA PTR2                    ; (wb_next, in place)
+    CLC
+    ADC #6
+    STA PTR2
+    BCC jw_nc
+    INC PTR2+1
+jw_nc:
+    DEC EXN
+    BNE jw_l
+    RTS
 jw_l:
     LDY #0
     LDA (PTR2),Y
@@ -4802,7 +4815,7 @@ jw_l:
     CMP #GO_JAR+$80
     BEQ jw_mv
     CMP #GO_WEB                 ; a web: the machete's slash cuts it (oWeb's oSlash event)
-    BNE jw_n1
+    BNE jw_n
     LDA EWK
     AND #4
     BEQ jw_n1
@@ -4842,12 +4855,7 @@ jw_mv:
     JSR jw_brk
     LDX ARI
     JSR it_gone
-jw_n:
-    JSR wb_next
-    BEQ jw_r
-    BNE jw_l
-jw_r:
-    RTS
+    JMP jw_n
 jw_brk:                         ; the whip's event, then the destroy event
     LDA #ET_JAR
     STA JBT
@@ -5665,25 +5673,37 @@ wb_coll:
     BNE wbc_go
     RTS
 wbc_go:
-    LDX #0
-wbc_l:
+    LDX #$FF
+wbc_nx:
+    INX
     CPX NEN
     BCC wbc_one
     RTS
 wbc_one:
-    STX WBR
     LDA EACT,X
-    BEQ wbc_n1
+    BEQ wbc_nx
     JSR rp_flags                ; no web in its rows (a free one: anywhere)
     AND #1
     ORA NWBW
-    BEQ wbc_n1
+    BEQ wbc_nx
     LDY ETYP,X
-    BEQ wbc_n1
+    BEQ wbc_nx
+    STX WBR
+    CPY #ET_BOMB
+    BCS wbc_th
     CPY #ET_SPIDER
-    BEQ wbc_n1
+    BEQ wbc_nx
     CPY #ET_GSP
-    BEQ wbc_n1
+    BEQ wbc_nx
+    LDA EBOXB,Y                 ; an enemy's box
+    CLC
+    ADC ESPR,X
+    TAY
+    JSR exe_bx
+    JMP wbc_t
+wbc_n1:
+    JMP wbc_n
+wbc_th:
     CPY #ET_ROPE
     BEQ wbc_n1
     CPY #ET_EXPL
@@ -5696,16 +5716,6 @@ wbc_one:
     BEQ wbc_n1
     CPY #ET_BOULDER
     BEQ wbc_n1
-    CPY #ET_BOMB
-    BCS wbc_th
-    LDA EBOXB,Y                 ; an enemy's box
-    ADC ESPR,X
-    TAY
-    JSR exe_bx
-    JMP wbc_t
-wbc_n1:
-    JMP wbc_n
-wbc_th:
     CPY #ET_TRS                 ; (a thing lying still: nothing to stop)
     BCC wbc_th1
     JSR sb_vany               ; slot X moving at all? (Z)
@@ -5740,23 +5750,20 @@ wbc_it:                         ; (treasure, items: 8.8 only; ECFL is the damsel
     JSR sb_vyst               ; slot X's yVel = A (both bytes), its ground looked for again
 wbc_n:
     LDX WBR
-    INX
-    JMP wbc_l
+    JMP wbc_nx
 
 rp_flags:                       ; slot X's rows (y / 16 - 1 .. + 2): their pairs' WRP
     LDA EYH,X                   ;   bits (above the level: all); X kept, Y lost
     BMI rpf_all
+    EOR EYL,X                   ; (y / 16: cell_of's way)
+    AND #$0F
+    EOR EYL,X
     ASL A
+    ADC #$80
+    ROL A
     ASL A
-    ASL A
-    ASL A
-    STA XNX
-    LDA EYL,X
-    LSR A
-    LSR A
-    LSR A
-    LSR A
-    ORA XNX
+    ADC #$80
+    ROL A
     SEC
     SBC #1
     BCS rpf_1
@@ -5773,29 +5780,49 @@ rpf_all:
     RTS
 
 wb_box:                         ; a web's bit in a cell the box OB .. OC meets: Z clear
-    LDA OB0L
-    STA MT0
-    LDA OB0H
-    STA MT1
-    JSR cell_of
+    LDA OB0L                   ; (WBC0 = OB0 >> 4: cell_of, in place)
+    EOR OB0H
+    AND #$F0
+    EOR OB0H
+    ASL A
+    ADC #$80
+    ROL A
+    ASL A
+    ADC #$80
+    ROL A
     STA WBC0
-    LDA OB1L
-    STA MT0
-    LDA OB1H
-    STA MT1
-    JSR cell_of
+    LDA OB1L                   ; (WBC1 = OB1 >> 4: cell_of, in place)
+    EOR OB1H
+    AND #$F0
+    EOR OB1H
+    ASL A
+    ADC #$80
+    ROL A
+    ASL A
+    ADC #$80
+    ROL A
     STA WBC1
-    LDA OC0L
-    STA MT0
-    LDA OC0H
-    STA MT1
-    JSR cell_of
+    LDA OC0L                   ; (WBR0 = OC0 >> 4: cell_of, in place)
+    EOR OC0H
+    AND #$F0
+    EOR OC0H
+    ASL A
+    ADC #$80
+    ROL A
+    ASL A
+    ADC #$80
+    ROL A
     STA WBR0
-    LDA OC1L
-    STA MT0
-    LDA OC1H
-    STA MT1
-    JSR cell_of
+    LDA OC1L                   ; (WBR1 = OC1 >> 4: cell_of, in place)
+    EOR OC1H
+    AND #$F0
+    EOR OC1H
+    ASL A
+    ADC #$80
+    ROL A
+    ASL A
+    ADC #$80
+    ROL A
     STA WBR1
 wbb_r:
     LDX WBR0
@@ -5940,42 +5967,40 @@ spk_blood:                      ; the cell found bloodied (sSpikesBlood: bank 0'
 ; life - 99 and still; the spikes bloodied (the first met: the original takes
 ; instance_place with the sprite's box) ----
 pl_spikes:
-    LDA PYL                     ; rows (y - 4) >> 4 .. (y + 8) >> 4
-    SEC
-    SBC #4
-    STA MT0
+    LDA PYL                     ; rows (y - 4) >> 4 .. (y + 8) >> 4: y's, by where y is in
+    STA MT0                     ;   it
     LDA PYH
-    SBC #0
     STA MT1
     JSR cell_of
     STA SPR0
-    LDA PYL
-    CLC
-    ADC #8
-    STA MT0
-    LDA PYH
-    ADC #0
-    STA MT1
-    JSR cell_of
     STA SPR1
+    LDA PYL
+    AND #15
+    CMP #8
+    BCC psk_y
+    INC SPR1
+psk_y:
+    CMP #4
+    BCS psk_y1
+    DEC SPR0
+psk_y1:
     LDA PXL                     ; columns (x - 4) >> 4 .. (x + 4) >> 4
-    SEC
-    SBC #4
     STA MT0
     LDA PXH
-    SBC #0
     STA MT1
     JSR cell_of
     STA SPC0
-    LDA PXL
-    CLC
-    ADC #4
-    STA MT0
-    LDA PXH
-    ADC #0
-    STA MT1
-    JSR cell_of
     STA SPC1
+    LDA PXL
+    AND #15
+    CMP #12
+    BCC psk_x
+    INC SPC1
+psk_x:
+    CMP #4
+    BCS psk_x1
+    DEC SPC0
+psk_x1:
     LDA #0
     STA SPHIT
     LDA SPR0
@@ -6382,7 +6407,7 @@ ex_all:
     JSR dm_call
     JSR bul_hits                ; (the player's bullets' hits, queued there)
 exa_0:
-    LDA NITEM
+    LDA EXPF
     BNE exa_go
     RTS
 exa_go:
@@ -7343,27 +7368,37 @@ exe_bx16:
     LDA #15
     JSR ex_oc1
     JMP exe_meet
-exe_bx:                         ; the box from the slot: EBX0..EBX1, EBY0..EBY1 (Y)
-    LDA EXL,X                 ; (in place, not sb_obxy: most calls of it are here)
+exe_bx:                         ; the box from the slot: EBX0..EBX1, EBY0..EBY1 (Y; none is
+                                ;   negative: stbuild.py)
+    LDA EXL,X
+    CLC
+    ADC EBX0,Y
     STA OB0L
+    LDA EXH,X
+    ADC #0
+    STA OB0H
+    LDA EXL,X
+    CLC
+    ADC EBX1,Y
     STA OB1L
     LDA EXH,X
-    STA OB0H
+    ADC #0
     STA OB1H
     LDA EYL,X
+    CLC
+    ADC EBY0,Y
     STA OC0L
+    LDA EYH,X
+    ADC #0
+    STA OC0H
+    LDA EYL,X
+    CLC
+    ADC EBY1,Y
     STA OC1L
     LDA EYH,X
-    STA OC0H
+    ADC #0
     STA OC1H
-    LDA EBX0,Y
-    JSR ex_ob0
-    LDA EBX1,Y
-    JSR ex_ob1
-    LDA EBY0,Y
-    JSR ex_oc0
-    LDA EBY1,Y
-    JMP ex_oc1
+    RTS
 exe_test:
 exe_meet:
     JSR ex_meet
@@ -7443,7 +7478,7 @@ exe_n:
     JMP exe_l
 
 ex_player:                      ; (bank 4's, only with an explosion active)
-    LDA NITEM
+    LDA EXPF
     BEQ expl_r
     LDX #0
 expl_l:
