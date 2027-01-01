@@ -12,7 +12,12 @@
 ; - The SaveKey: 32-byte records in its 7800basic area (our ID, the part, the 25 bytes, 4
 ;   zeros).
 ; Saving goes to the HSC while it has our slot or a free one, else to the SaveKey. Reading
-; takes the HSC's if it is good, else the SaveKey's. Always with DMA off (the RIOT's port).
+; takes the HSC's if it is good, else the SaveKey's. Always with DMA off (the RIOT's port),
+; but for the death's save:
+; - The death (rc_die) saves part 0, the records, at once, as the original does, while the
+;   game goes on: a second program with its own stack (sv_tick, after each flip), which stops
+;   after SKWN bytes on the wire (sk_win), so the port is used in the vertical blank only. An
+;   HSC needs no port: done in one go.
 ; What is read never lowers a record (sv_merge), at the boot or before a save: a device
 ; missed at the boot, or plugged in since, does not lose its records.
 ; ==========================================================================
@@ -24,18 +29,24 @@ SWACNT     = $0281                ; (the RIOT's port A: 1 = an output, a bit)
 SVREC      = 16                   ; part 0, the records' bytes: RMON0 .. RTUN2
 SVSTN      = 24                   ; parts 1-4, the extended stats': 12 counters each
 SVPARTS    = 4                    ; (the last)
-SVBUF      = $1B00                ; the save's bytes; the routines' own (list RAM, free with
-SKB        = $1B20                ;   DMA off: the boot, before the score screen)
-SKA        = $1B21
-SKAH       = $1B22
-SKAL       = $1B23
-SKT        = $1B24                ; (2)
-SKM        = $1B26
-SKC        = $1B27
-SKK        = $1B28
-SKH        = $1B29                ; (3)
-HSNEW      = $1B2C
-SVP        = $1B2D                ; the part
+SVBUF      = $47A0                ; the save's bytes; the routines' own (past the overlays'
+SKB        = $47C0                ;   160 at most, src/levelbuild.asm)
+SKA        = $47C1
+SKAH       = $47C2
+SKAL       = $47C3
+SKT        = $47C4                ; (2)
+SKM        = $47C6
+SKC        = $47C7
+SKK        = $47C8
+SKH        = $47C9                ; (3)
+HSNEW      = $47CC
+SVP        = $47CD                ; the part
+SKMS       = $47CF                ; (SKSP $47CE) the main program's stack pointer
+SKW        = $47D0                ; the bytes left this blank (0: no limit, DMA is off)
+SKN        = $47D1                ; (the last place read to)
+SKWN       = 5                    ; the bytes a blank
+SVSTK      = $BA                  ; the death's save's own stack: $01BA down (the game's comes
+                              ;   down to $01D4; above DKFH, $019F)
 
 ; ---- the boot (the shell's sh_boot, a real game): the saved records ----
 sv_load:
@@ -117,8 +128,64 @@ svo_l:
     JSR snd_quiet
     LDA #$60                  ; DMA off
     STA CTRL
+svo_f:                        ; (the death's save, if not done yet)
+    LDA SKSP
+    BEQ svo_s
+    JSR svk_g
+    JMP svo_f
+svo_s:
     JSR sv_save
     JMP sc_run
+
+; ---- the death's save: after a flip, with SKSP not 0 ----
+sv_tick:
+    LDA SHHI                  ; (no idle loops: the step ended inside the blank, too little of
+    BNE svk_g                 ;   it may be left)
+    LDA SHLO
+    CMP #3
+    BCC svk_r
+svk_g:
+    LDA #SKWN
+    STA SKW
+    TSX
+    STX SKMS
+    LDX SKSP
+    DEX
+    BEQ svk_s
+    INX                       ; on from where it stopped
+    TXS
+    PLP
+svk_r:
+    RTS
+svk_s:                        ; its start
+    LDX #SVSTK
+    TXS
+    LDA #0
+    STA SVP
+    JSR svs_p
+    LDA #0
+    STA SKSP
+    STA SKW
+    LDX SKMS
+    TXS
+    RTS
+sk_yd:                        ; the rest in the next blank, if in the death's save
+    LDA SKW
+    BNE svw_y
+svw_r:
+    RTS
+sk_win:                       ; a byte is through (the clock low: the bus can wait): the last
+    LDA SKW                   ;   of this blank's? Carry kept
+    BEQ svw_r
+    DEC SKW
+    BNE svw_r
+svw_y:
+    PHP
+    TSX
+    STX SKSP
+    LDX SKMS
+    TXS
+    RTS
 sv_save:                      ; every part
     LDA #SVPARTS
     STA SVP
@@ -347,9 +414,15 @@ hsi_o:
     BEQ hsi_go
     RTS
 hsi_go:
-    LDY #HSHEADN-1
+    LDA #$03
+    STA $1028
+    LDY #$27
 hsi_h:
+    LDA #$00
+    CPY #HSHEADN
+    BCS hsi_z
     LDA HSHEAD,Y
+hsi_z:
     STA $1000,Y
     DEY
     BPL hsi_h
@@ -361,11 +434,9 @@ hsi_s:
     CPY #$FF
     BNE hsi_s
     RTS
-HSHEAD:                       ; (7800basic's hscheader)
-    .byte $00,$00,$68,$83,$AA,$55,$9C,$FF,$07,$12,$02,$1F,$00,$00,$00,$00
-    .byte $00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00,$00
-    .byte $00,$00,$00,$00,$00,$00,$00,$00,$03
-HSHEADN    = 41
+HSHEAD:                       ; (7800basic's hscheader: then 28 zeros and a 3)
+    .byte $00,$00,$68,$83,$AA,$55,$9C,$FF,$07,$12,$02,$1F
+HSHEADN    = 12
 
 ; ---- the SaveKey: a 24LC256 on I2C, SDA on port 2's pin 3 (SWCHA bit 2), its clock on pin
 ; 4 (bit 3): an output drives the bit written, an input lets the line go (pulled up: high).
@@ -426,7 +497,7 @@ skw_0:
     LSR A
     LDA #$00
     STA SWCHA
-    RTS
+    JMP sk_win
 
 sk_rbyte:                     ; A = a byte read, high bit first; then SKA sent after it ($00
     LDA #SK_SCL               ;   ACK: more to read; SK_SDA none: the last)
@@ -453,10 +524,12 @@ skr_l:
     STA SWCHA
     LDA SKA
     STA SWCHA
+    JSR sk_win
     LDA SKB
     RTS
 
 sk_free:                      ; the bus freed: nine clocks with SDA let go (a SaveKey left
+    JSR sk_yd
     LDA #SK_SCL               ;   mid-byte lets go of it by the ninth), then a stop
     STA SWACNT
     LDX #9
@@ -557,17 +630,21 @@ sk_load:                      ; our record's 25 bytes into SVBUF: carry clear; s
     LDA SKAL                  ; (past the ID and the part)
     ADC #3
     STA SKAL
+    LDX #0
+    LDA #SVLEN-1
+sk_rn:                        ; the bytes at SKAH, SKAL into SVBUF+X .. SVBUF+A: carry clear;
+    STX SKC                   ;   set if the SaveKey does not answer. The bus stopped
+    STA SKN
     JSR sk_addr
     BCS sksv_f
     JSR sk_start
     LDA #SK_DEV+1
     JSR sk_wbyte
     BCS sksv_f
-    LDX #$00
 skld_l:
-    STX SKC
+    LDX SKC
     LDA #$00                  ; (an ACK after each but the last)
-    CPX #SVLEN-1
+    CPX SKN
     BNE skld_a
     LDA #SK_SDA
 skld_a:
@@ -575,8 +652,8 @@ skld_a:
     JSR sk_rbyte
     LDX SKC
     STA SVBUF,X
-    INX
-    CPX #SVLEN
+    INC SKC
+    CPX SKN
     BNE skld_l
     JSR sk_stop
     CLC
@@ -590,28 +667,10 @@ sv_find:                      ; our record at SKAH, SKAL (carry clear), from $60
     LDA #255
     STA SKK
 svf_l:
-    JSR sk_addr               ; (its first three bytes)
-    BCS svf_f
-    JSR sk_start
-    LDA #SK_DEV+1
-    JSR sk_wbyte
-    BCS svf_f
-    LDX #$00
-svf_b:
-    STX SKC
-    LDA #$00
-    CPX #2
-    BNE svf_a
-    LDA #SK_SDA
-svf_a:
-    STA SKA
-    JSR sk_rbyte
-    LDX SKC
-    STA SKH,X
-    INX
-    CPX #3
-    BNE svf_b
-    JSR sk_stop
+    LDX #SKH-SVBUF            ; (its first three bytes)
+    LDA #SKH-SVBUF+2
+    JSR sk_rn
+    BCS svf_r
     LDA SKH                   ; unused: the save's, if saving
     CMP #$FF
     BEQ svf_free
@@ -640,8 +699,5 @@ svf_c:
     DEC SKK
     BNE svf_l
     SEC                       ; (the area full)
-    RTS
-svf_f:
-    JSR sk_stop
-    SEC
+svf_r:
     RTS

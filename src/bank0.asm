@@ -62,6 +62,7 @@
     JMP sc_run                ; 159: the high scores (the title's SELECT)
     JMP sv_load               ; 162: the boot: the saved records (the shell; src/save.asm)
     JMP sv_over               ; 165: the game over's end: saved, then 159
+    JMP sv_tick               ; 168: the death's save: its next bytes (after the flip)
 
 ; ---- lines 602-658: stunned or dead, the player bounces (from the fixed bank) ----
 pl_still:

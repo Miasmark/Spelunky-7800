@@ -2573,8 +2573,8 @@ The ghost's 114 columns left window $80. Patch: build/harness/patch_gs1.py.
   **The SaveKey or AtariVox:** one 32-byte record (ID, part 0, the 25 bytes, 4 zeros) in $6000-$7FDF.
 - **Which one:** the HSC while it has our table or a free slot, else the SaveKey. Reading takes the HSC's if its sum is right, else
   the SaveKey's. So records on a SaveKey move to an HSC at the first save with one plugged in.
-- **When:** read at the boot, before the title (entry 162). Saved when a press leaves GAME OVER for the high scores (entry 165), with DMA
-  off. **Switched off at GAME OVER, before that press, the game's records are lost;** the original keeps them at the death.
+- **When:** read at the boot, before the title (entry 162). The records are saved at the death, as the original does (since 2026-12-31: "Saving at the
+  death", below); all of it, the stats too, when a press leaves GAME OVER for the high scores (entry 165), with DMA off.
 - **A record is never lowered by what is read** (`sv_merge`): the higher of the two, each record on its own. A save reads the device again
   first, so one missed at the boot or plugged in later keeps its records. (NEW may then show beside a score that the device's own record beats.)
 - **Only the real game saves.** Its header says so (byte 58 $03, port 2's type 10). Test carts (a preloaded level, `--genseed`) never touch a device.
@@ -3314,3 +3314,19 @@ Source: `dz_got`, `dz_get`, `dzr_gt` in src/mines2.asm (bank 4: particles, kinds
 - **Here:** `traps_coll` (src/mines.asm, bank 1) looks at each block's falling speed (BKV) before the enemies and things; a block asleep off the screen (bit 7) is left out. Patch: build/harness/patch_w11.py.
 - **Checked:** FINDINGS "Blocks and arrow traps". The full regression (fullreg_w11.txt, the next baseline): 464 results as before (two runs end a step sooner, nothing in them differs) and 6 new ones; late steps 34,202 -> 34,496 of 64,766 on the same 453 runs, the look at the blocks in every level with a trap. Ten kinds of cart; the loop test on three seeds, no warnings. Not yet tried on the Pocket.
 - **Room after it:** bank 1 144 free (70 used); the rest as after the pick-up signs.
+
+### Saving at the death (2026-12-31)
+
+Source: `sv_tick`, `sk_win` in src/save.asm (bank 0), started by `rc_die` (src/scores.asm), called after the flip (src/game.asm). Patch: build/harness/patch_svd.py.
+
+- **What:** the records (part 0: money, kills, saves, plays, deaths, the tunnel man's) go to the HSC or the SaveKey as soon as the player dies. Switched off at GAME OVER, they are kept.
+  The extended stats are still saved when GAME OVER is left: the original writes those only when the game is closed.
+- **How:** the SaveKey hangs on the RIOT's port, which should be used only while MARIA is idle, and a save takes some 20 ms of it. So it is a second program with a stack of its own ($01BA down):
+  after each flip it goes on for 5 bytes on the wire (`SKWN`), then stops till the next one. Nothing shows: the picture, the sound and the falling body go on. An HSC is plain memory, done in one go.
+- **How long:** 12 steps (0.4 s) on an empty SaveKey, 18 (0.6 s) with our records there, about 30 (1 s) if an older build made them (the statistics' four records first; now the first death puts this one first); about 3 more for each record of another game before ours. Left sooner, GAME OVER's end finishes it first, the screen off.
+- **Switched off while it runs,** the SaveKey keeps its old records: it writes the whole record at the end, or nothing.
+- **A step that ends inside the blank** gives it no turn (too little of the blank may be left).
+- **RAM:** the save's bytes are at $47A0-$47D1 now, past the overlays' 160 at most (they were in the lists' RAM, which needs the screen off).
+- **Cost:** 7 cycles a step in play. Only the real game saves, as before.
+- **Checked:** FINDINGS "Saving at the death". The full regression (fullreg_svd.txt, the next baseline): 470 results, none changed; late steps 34,812 -> 34,826 of 65,432. Ten kinds of cart; the loop test on three seeds, no warnings. Not yet tried on the Pocket.
+- **Room after it** (free): fixed 151 (the --prof cart has 3), bank 0 18, the others as after W11.

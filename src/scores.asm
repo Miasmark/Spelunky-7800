@@ -120,6 +120,15 @@ rcd_p:
     LDX #RPLY0-RMON0          ; a play, a death
     JSR rc_inc
     LDX #RDTH0-RMON0
+    JSR rc_inc
+    LDA #LVGEN                ; saved from the next flip on (sv_tick; a test cart: not)
+    BEQ rcd_r
+    LDA #GSFIX
+    BNE rcd_r
+    LDA #1
+    STA SKSP
+rcd_r:
+    RTS
 rc_inc:
     SED
     LDA RMON0,X

@@ -451,6 +451,8 @@ RWIN0      = $5FD4            ;   wins (2 bytes each);
 RTUN0      = $5FD6            ;   the tunnel man's (3 bytes): his visits and what he was
 RTUN1      = $5FD7            ;   given, all games together (src/tunnelman.asm)
 RTUN2      = $5FD8
+SKSP       = $47CE            ; the death's save: 0 none, 1 to start, else its stack pointer
+                              ;   while it waits for the next blank (src/save.asm)
 RNEW       = $5FD9            ;   the new ones (bit 0 money, 1 kills, 2 saves)
 STB        = $46A0            ; the extended stats (the original's stats.txt): 48 counters, BCD,
                               ;   low byte first (41 used), at the overlays' first page's end
@@ -658,8 +660,6 @@ on2:
     BIT MSTAT
     BPL on2
     JSR flip
-    LDA FRAMEC
-    STA FLIPC
     LDA #CTRLON               ; DMA on, two-byte characters, 160A ($60, DMA off: --nodma)
     STA CTRL
 
@@ -803,12 +803,15 @@ idl2b:
     BIT MSTAT
     BPL idl2
     JSR flip
-    LDA FRAMEC
-    STA FLIPC
     LDA IDLO
     STA SHLO
     LDA IDHI
     STA SHHI
+    LDA SKSP                  ; a save under way (the death's): its next bytes, while
+    BEQ mn_nosv               ;   MARIA is idle (bank 0)
+    LDA #168
+    JSR b0_call
+mn_nosv:
     INC FRAMES
     INC MNCNT ;@MEASURE
     BPL mn_keep ;@MEASURE
@@ -835,6 +838,8 @@ flipped:
 
 ; show the set just built (at a vertical blank's start)
 flip:
+    LDA FRAMEC
+    STA FLIPC
     LDX BUILD                 ; (its message: the HUD's DLI)
     LDA DLMA,X
     STA NMSG

@@ -316,6 +316,7 @@ since the same day (FINDINGS "The webs and the things"; bank 1 763 free).
 | **Measured after R9 and the bomb arrows** (2026-12-31) | 157 | 86 | 214 | 92 | 25 | 168 | 139 |
 | **Measured after the pick-up signs** (2026-12-31) | 157 | 86 | 214 | 62 | 10 | 58 | 139 |
 | **Measured after W11** (2026-12-31) | 157 | 86 | 144 | 62 | 10 | 58 | 139 |
+| **Measured after saving at the death** (2026-12-31; the --prof cart: fixed 3) | 151 | 18 | 144 | 62 | 10 | 58 | 139 |
 | after saving, G5 and G6 (est., from R1-R4: A1 takes 1,103 more of bank 2, A2 1,461 more of bank 0; W9's web ball in bank 0, not 4) | 225 | 816 | 546 | 1,422 | 1,114 | 507 | 823 |
 
 **G3 took far more than its estimates, so saving, G5 and G6 no longer fit where they were placed** (banks 0, 4 and 6). A real game has 2,560 more in bank 0 than a test cart. **The room work R1-R4 (2026-12-22) makes them fit.** About 5,450 bytes stay free at the estimates; G3 and G4 took about twice theirs, and at twice these the total is still short by about 900, so measure after each row.

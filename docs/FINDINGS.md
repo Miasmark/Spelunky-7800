@@ -3682,3 +3682,14 @@ what differs is listed below.
 - **The test levels were there all along.** PLAN.md had W11 as "no test seed found yet". trapblock.py, over the 2,600 cached levels, finds 169 places where a block pushed off its support falls through a trap's line.
 - **The fault first:** six of them on the cart as it was: the original fires, the cart doesn't, all else the same. After the fix all six fire on the same step. The player and the blocks match on every step; in two scenes (tb_152, tb_515) the arrow's y is a pixel off for 7 steps, 8.8's rounding.
 - **A pushed block does not fire a trap,** in the original too: its xVel is always 0.
+
+## Saving at the death (2026-12-31)
+
+- **A long job on a slow wire can be cut anywhere the clock is low.** The bus waits as long as it likes, so the device routines stayed as they were: each byte's end asks whether this blank's share is used up, and if so the stack pointers are swapped.
+- **The lines** (svdmame.lua): every use of the port by the save is on lines 259.8 to 277.2 of a blank from 258 to 279, with 5 bytes a turn. Six would not fit.
+- **The player's stick is read on lines 22-30,** once a step, with MARIA on, as it always was.
+- **The model** (save_sim6.py; PART=old, PART=death): the 46 checks of before and 11 new ones. Left after each of its 30 turns, then finished and all saved: right each time. Switched off after each turn: the old records or the new, never a broken one.
+  It takes 30 turns where MAME took 18: its records are in an older build's order, the statistics' four before this one.
+- **In MAME:** switched off at GAME OVER, never left, the next boot has the records (a SaveKey, and an HSC); through the score screen as before, and with the button pressed at once.
+- **The room** (86 bytes of bank 0 for about 130) came from one reader for the SaveKey's two loops and the HSC header's 28 zeros, made instead of kept.
+- **A tap on one register never fires;** it has to cover the chip's block ($0280-$029F, $20-$3F). And a Lua read of cart RAM in a frame's end came back $FF again, with the false "fetched an instruction" warning: read the cart's `m_ram` item.
