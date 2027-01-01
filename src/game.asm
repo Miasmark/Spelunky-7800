@@ -422,6 +422,8 @@ KALIE      = $7F91            ;   the generator's CC0 .. CR1 bytes, free in play
 KALIH      = $7F92            ;   entry, its hole drawn; the defile under way (ex_altar's
 KBUSY      = $7F93            ;   guard: the other half's destroy has defile off)
 BALLS      = $47D2            ; the ball's slot + 1 (src/ball.asm; 0: none)
+KALTC      = $47D8            ; the level's sacrificial altar: its left half's column (0:
+KALTR      = $47D9            ;   none, or gone), its row (src/ball.asm's ka_find)
 TNBC       = $1D15            ; palette 1's colour 2 on the level-complete room's lines 136-199:
                               ;   the tunnel man's blue, or
                               ;   light grey (the ball's: src/ball.asm kb_rs)

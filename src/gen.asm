@@ -265,7 +265,7 @@ PROB_SNAKE = 8                ; scrClearGlobals' probabilities
 
     .org $8000
     JMP gen_level             ; $8000: a level (the seed in XS0..XS3, GLEVEL)
-    .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 ; $8003: src/ball.asm's eight jumps (tools/stbuild.py)
+    .byte 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 ; $8003: src/ball.asm's nine jumps (tools/stbuild.py)
 
 ; ==========================================================================
 ; A level: scrInitLevel's order

@@ -2841,8 +2841,8 @@ their whole flight.
   159 (double noise).
 - **Not done here**: kaliPunish 1 (the ball and chain) and 2 on (darkness and the ghost),
   built 2026-12-31 ("Kali's punishments"). The altar's own step (no solid
-  under it, in view: destroyed and defiled a step later) isn't built: a blast under the
-  altar that leaves it standing would differ. The head's alarm counts even off the
+  under it, in view: destroyed and defiled a step later): built 2027-01-01 ("The altar that
+  loses its floor"). The head's alarm counts even off the
   activation region.
 
 ## G3-5: Kali's sacrifice (2026-12-20)
@@ -3708,3 +3708,16 @@ what differs is listed below.
 - **A picture a distance, not a picture a link:** he can only be 0 to 17 steps of 2 pixels from it, so all 18 pictures of ball and chain fit in 126 columns.
 - **Down and the jump button pick up the ball,** not the damsel beside him, where both lie at his feet: in the original too. My first damsel room had no damsel for that reason.
 - **The test carts were the tight ones again:** the room's pictures fitted the game and not the fixed-level carts (822 bytes over). Their logic map is packed now.
+
+## The altar that loses its floor (2027-01-01)
+
+- **Every altar starts with a floor, but not always a brick.** All 51 altars in 177 generated levels (levels 2 to 4, seeds 1 to 59; build/harness/altscan.py) had one under both halves. One stood on a push block (level 4, seed 44), and so does level 3's seed 106.
+  Losing it takes the mattock, or a blast or the boulder that misses the altar.
+- **A mistake the full regression caught:** I read that list as "bricks" and tested the floor with `pts_abs`, which knows only the push blocks near the player. My push block tests had him beside it. An altar made on a push block broke as soon as it came into view, and in kb_r6 the ghost it brought killed the player (the run never ended: 69,023 steps). Now all the level's blocks are looked through.
+- **A bomb can't easily do it.** From the pit beside the floor (seed 13) a bomb either missed the last brick or took the altar in the same step, a pixel or two apart. All the scenes use the mattock.
+- **Exact:** the altar goes on the original's step dug from the left and from the right, with each of the three punishments; out of view it waits, and goes on the original's step as the player walks back (183).
+  Each edge tried is exact to the pixel: the left half at 451 and 452, the right half at 467 and 468, and from above at 332 and 333.
+- **A push block holds it up:** slid under the left half as the brick went, a block at x 225 or 240 keeps the altar and one at 224 or 241 doesn't, in both (MV_PB in mvtwin.py). The boulder's place there goes through the same test but wasn't tried.
+- **Two steps of difference on the way:** the ball and the ghost moved in the step they were made in. New instances step from the next one.
+- **A wrong guess:** I took Kali's head's cell as its own place, a column right and four rows up. It is the altar's cell, its place is in the offsets, and the first build did nothing.
+- **Left, all known before:** the ghost a pixel off for 21 steps (al_dig2); the player a pixel off after a swing throws him back (al_digr, a third swing: 1.8 then 1.08 in doubles); with the player moved 250 pixels at once, a far snake wakes a step early (the edge timing gap), which walking can't do.

@@ -36,7 +36,7 @@ import levelgen  # noqa: E402
 import palette  # noqa: E402
 
 CART_TYPE = 0xE002
-BALLJ = 27                          # bank 5's jumps at $8000: the generator's, src/ball.asm's eight
+BALLJ = 30                          # bank 5's jumps at $8000: the generator's, src/ball.asm's nine
 BANK = 0x4000
 DUMP = ROOT / "build" / "gmk"
 MAP_MARIA = 0x50D6          # MARIA's RAM: the character map, row r at $50D6 + 256 r
@@ -354,7 +354,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         "GSKPUN     = $%02X" % int(os.environ.get("SPL_KPUN") or 0),   # (tests: kaliPunish)
         "PREB       = $05",                 # a test cart's preloaded level: bank 5 (O8)
         "PSTSRC     = $9C00",               #   its play state after the image
-        f"MAPSRC     = ${0x9600 if fixed else map_src:04X}",
+        *([] if fixed else [f"MAPSRC     = ${map_src:04X}", "MAPPG      = $00"]),
         f"MAPLEN     = ${W * H:04X}",
         f"MAPCOLS    = ${W:02X}",
         f"MAPROWS    = ${H:02X}",
@@ -750,12 +750,16 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
                 chk = pack.pack_lz(bytes(bank0[:0x1000]))       # in the image's first 16 pages
                 assert len(chk) <= 0x800 and len(OB_LBK) <= 0x800, (len(chk), len(OB_LBK))
                 lmk = pack.pack_lz(bytes(bank0[0x1600:0x1C00]))   # the logic map, packed too
-                ball_top = 0x9600             # (src/ball.asm's code below the map)
-                front = bytes(BALLJ) + chk + OB_LBK + OB_RMK + lmk
+                mpk = pack.pack_lz(bytes(bank0[0x1000:0x1600]))   # and the characters' map
+                assert len(mpk) <= 0x800
+                ball_top = 0x9C00             # (src/ball.asm's code below the play state)
+                front = bytes(BALLJ) + chk + OB_LBK + OB_RMK + mpk + lmk
                 ball_low = 0x8000 + len(front)
                 assert ball_low <= ball_top
-                bank0[:0x1C00] = front.ljust(0x1600, b"\xFF") + bank0[0x1000:0x1600]
-                eq += [f"LMSRC      = ${ball_low - len(lmk):04X}",
+                bank0[:0x1C00] = front.ljust(0x1C00, b"\xFF")
+                eq += [f"MAPSRC     = ${ball_low - len(lmk) - len(mpk):04X}",
+                       f"MAPPG      = ${(len(mpk) + 255) // 256:02X}",
+                       f"LMSRC      = ${ball_low - len(lmk):04X}",
                        f"LMPG       = ${(len(lmk) + 255) // 256:02X}"]
                 eq += [f"CHRPG      = ${(len(chk) + 255) // 256:02X}",
                        f"LBSRC      = ${0x8000 + BALLJ + len(chk):04X}",
@@ -1386,7 +1390,7 @@ def build(level, seed, out, preview=False, bias=0.85, nodma=False, p0=(), game=F
         assert ball_low <= ball_at, f"bank 5: src/ball.asm {ball_low - ball_at} bytes over"
         at5 = 5 * BANK - 0x8000
         cpu[at5 + ball_at:at5 + ball_top] = bcode
-        ents = ("kb_start", "kb_step", "kb_player", "kb_pun", "kb_draw", "kb_tele", "kb_rst", "kb_rs")
+        ents = ("kb_start", "kb_step", "kb_player", "kb_pun", "kb_draw", "kb_tele", "kb_rst", "kb_rs", "ka_step")
         assert BALLJ == 3 + 3 * len(ents)
         cpu[at5 + 0x8003:at5 + 0x8000 + BALLJ] = b"".join(
             bytes((0x4C, bsym[n] & 0xFF, bsym[n] >> 8)) for n in ents)

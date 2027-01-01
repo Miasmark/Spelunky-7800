@@ -20,6 +20,7 @@ IK_BALL    = 39               ; its item kind (tools/g1kinds.py)
 
 ; ---- a level's start (oLevel's create): what he carries, then the ball ----
 kb_start:
+    JSR ka_find
     LDA #SH_IMCARRY
     JSR th_call
     LDA #0
@@ -101,6 +102,212 @@ kbp_b:
     JSR kb_new
 kbp_n:
     CLC
+    RTS
+
+; ---- the level's sacrificial altar: KALTC, KALTR, from Kali's head (one thing, made with
+; it; its cell is the altar's left half's, its own place in its offsets); none: KALTC 0 ----
+GOFF       = $7A40            ; (src/gen.asm's: the things, 6 bytes each; their count)
+GNOFF      = $7E55
+GO_KALI    = 5
+ka_find:
+    LDA #0
+    STA KALTC
+    LDA #<GOFF
+    STA PTR2
+    LDA #>GOFF
+    STA PTR2+1
+    LDX GNOFF
+    BEQ kaf_r
+kaf_l:
+    LDY #0
+    LDA (PTR2),Y
+    CMP #GO_KALI
+    BEQ kaf_y
+    LDA PTR2
+    CLC
+    ADC #6
+    STA PTR2
+    BCC kaf_n
+    INC PTR2+1
+kaf_n:
+    DEX
+    BNE kaf_l
+kaf_r:
+    RTS
+kaf_y:
+    LDY #2
+    LDA (PTR2),Y
+    STA KALTC
+    INY
+    LDA (PTR2),Y
+    STA KALTR
+    RTS
+
+; ---- oSacAltarLeft's step (each half's; bank 4's lv_step, while KALTC): in view (x past
+; the view's x - 20 and short of its x + 324, y past its y - 20 and short of its y + 244),
+; no solid at (x, y + 16): destroyed, as by a blast (bank 4's ex_altst) ----
+EXQ        = $4E44            ; (src/mines2.asm's: a cell's column, row)
+EXR        = $4E45
+ka_step:
+    LDX KALTR                 ; (the map: both halves' floors there, as nearly always)
+    INX
+    JSR ka_row
+    AND (PTR),Y
+    LSR A
+    BCS kaf_r
+    DEX                       ; the altar gone: no more
+    JSR ka_row
+    LSR A
+    BCS kas_1
+    LDA #0
+    STA KALTC
+    RTS
+kas_1:
+    LDA KALTC
+    JSR kas_h
+    LDA KALTC
+    BEQ kas_r                 ; (both gone with the left one)
+    CLC
+    ADC #1
+kas_h:                        ; the half at column A
+    STA EXQ
+    LDX #0
+    JSR ka_16                 ; PTX = its x
+    SEC
+    SBC IVXL
+    TAY
+    LDA PTXH
+    SBC IVXH
+    BEQ kas_x
+    CMP #1                    ; (0 .. 342: $156)
+    BNE kas_r
+    CPY #$57
+    BCS kas_r
+kas_x:
+    LDA KALTR
+    STA EXR
+    LDX #PTYL-PTXL
+    JSR ka_16                 ; PTY = its y
+    SEC
+    SBC IVYL
+    TAY
+    LDA PTYH
+    SBC IVYH
+    BEQ kas_y
+    CMP #1                    ; (0 .. 262: $106)
+    BNE kas_r
+    CPY #7
+    BCC kas_y
+kas_r:
+    RTS
+kas_y:
+    LDA PTYL                  ; + 16
+    CLC
+    ADC #16
+    STA PTYL
+    BCC kas_p
+    INC PTYH
+kas_p:
+    LDX EXR                   ; a brick there?
+    INX
+    JSR ka_row
+    LDY EXQ
+    LDA (PTR),Y
+    LSR A
+    BCS kas_r
+    LDX NBK                   ; a push block? (all the level's: pts_abs knows only those near
+kas_q:                        ;   the player. An altar can be made on one)
+    DEX
+    BMI kas_o
+    LDA PTXL
+    SEC
+    SBC BKXL,X
+    TAY
+    LDA PTXH
+    SBC BKXH,X
+    BNE kas_q
+    CPY #16
+    BCS kas_q
+    LDA PTYL
+    SEC
+    SBC BKYL,X
+    TAY
+    LDA PTYH
+    SBC BKYH,X
+    BNE kas_q
+    CPY #16
+    BCS kas_q
+    RTS
+kas_o:
+    LDX #1                    ; the boulder?
+kas_i:
+    LDA PTXL,X
+    STA QX1L,X
+    STA QX2L,X
+    LDA PTYL,X
+    STA QY1L,X
+    STA QY2L,X
+    DEX
+    BPL kas_i
+    JSR bl_meets
+    BCS kas_e
+    LDA GHE
+    PHA
+    LDA #102                  ; destroyed, with the other half: the defile
+    JSR area2
+    PLA                       ; (what it made steps from the next step, unlike a blast's,
+    EOR GHE                   ;   after this step's: the ghost's bit 7, the ball's state's)
+    LSR A
+    BCC kas_g
+    LDA GHE
+    ORA #$80
+    STA GHE
+kas_g:
+    LDX BALLS
+    BEQ kas_c
+    LDA KPUN                  ; (2 now: the ball just made)
+    CMP #2
+    BNE kas_c
+    LDA #$80
+    STA ESTAT-1,X
+kas_c:
+    LDA #0
+    STA KALTC
+    LDA #108                  ; the caches, as after a blast: what was in a brick now gone
+    JSR b0_call               ;   (bank 0's br_look), the things at rest, the enemies'
+    INC ENVG                  ;   cell cache, the push blocks at rest
+    LDA #$FF
+    STA NBCX
+    LDX #15
+    LDA #0
+kas_b:
+    STA BREST,X
+    DEX
+    BPL kas_b
+kas_e:
+    RTS
+
+ka_row:                       ; A = the map at the altar's left half's column, row X; Y the
+    LDA LMROWLO,X             ;   right half's
+    STA PTR
+    LDA LMROWHI,X
+    STA PTR+1
+    LDY KALTC
+    LDA (PTR),Y
+    INY
+    RTS
+
+ka_16:                        ; 16 A at PTX (X 0) or PTY: A its low byte
+    STA PTXL,X
+    LDA #0
+    LDY #4
+ka16_l:
+    ASL PTXL,X
+    ROL A
+    DEY
+    BNE ka16_l
+    STA PTXH,X
+    LDA PTXL,X
     RTS
 
 ; ---- KDX, KDY: the ball less the player ----

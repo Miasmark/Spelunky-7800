@@ -39,6 +39,8 @@
     JMP fd_scale                ; 93: the music's fade (bank 2's fd_tick: FD_SCALE)
     JMP dz_got                  ; 96: what sk_got gives: its sign (DZ_GOT)
     JMP dz_get                  ; 99: a sign or the coin at slot X (DZ_GET)
+    JMP exal_f                  ; 102: the altar's half at (EXQ, EXR) destroyed (bank 5's
+                                ;   ka_step)
 
 ; ==========================================================================
 ; The giant spider: hanging (oGiantSpiderHang, type 6: hp 10), loose (oGiantSpider,
@@ -3797,6 +3799,11 @@ lv_step:
     LDA OVYH
     SBC #0
     STA IVYH
+    LDA KALTC                   ; the sacrificial altar's step (bank 5)
+    BEQ lvs_na
+    LDA #27
+    JSR b5_call
+lvs_na:
     JSR lv_preg                 ; oLevel's player region (x-16 .. 2x by y-16 .. 2y)
     LDA LVF1                    ; the level's first step: every cell (the original's
     BEQ lvs_ft                  ;   things made before oLevel step before its first
@@ -6188,6 +6195,21 @@ exal_go:
     DEX
 exal_c:
     STX EXQ
+    JSR exal_f
+    PLA
+    STA EXSH
+    PLA
+    STA EXSL
+    PLA
+    STA EXT
+    PLA
+    STA EXR
+    PLA
+    STA EXQ
+    DEC KBUSY
+exal_r:
+    RTS
+exal_f:                         ; the altar's half at (EXQ, EXR), if there, destroyed
     JSR s4_gsol               ; its GSOL entry (cx, cy)
     STA BLQ1
     LDA GNSOLH
@@ -6217,8 +6239,7 @@ exal_d:
     STA EXSL
     LDA PTR2+1
     STA EXSH
-    JSR ex_solid
-    JMP exal_x
+    JMP ex_solid
 exal_n:
     LDA PTR2
     CLC
@@ -6234,18 +6255,6 @@ exal_n3:
     DEC BLQ1
     JMP exal_l
 exal_x:
-    PLA
-    STA EXSH
-    PLA
-    STA EXSL
-    PLA
-    STA EXT
-    PLA
-    STA EXR
-    PLA
-    STA EXQ
-    DEC KBUSY
-exal_r:
     RTS
 
 ; a lamp in the cell below (EXQ, EXR + 1) falls (oSolid's destroy): off the level's list,

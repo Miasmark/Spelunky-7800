@@ -251,14 +251,17 @@ shc_pre:
     JSR sh_unpb
     LDA #$C0
     JSR sh_mar
-    LDA #<MAPSRC              ; the map: to the CPU's $6000 first (the generator's RAM,
+    LDA #<MAPSRC              ; the map: to the CPU's $7000 first (the generator's RAM,
     STA PTR2                  ;   filled again below), then a row a page to MARIA's
     LDA #>MAPSRC              ;   $50D6
     STA PTR2+1
-    JSR s2_p60                ; PTR = $6000
-    LDX #6
-    JSR bank_copy
-    JSR s2_p60                ; PTR = $6000
+    LDX #MAPPG                ; (packed, as the others)
+    LDA #$70
+    LDY #0
+    JSR sh_unpb
+    JSR s2_p60                ; PTR = $7000
+    LDA #$70
+    STA PTR+1
     LDA #$D6
     STA PTR2
     LDA #$D0
